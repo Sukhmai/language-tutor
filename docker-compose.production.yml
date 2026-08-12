@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: languagetutor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: languagetutordb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  analyzer:
+    image: ghcr.io/sukhmai/language-tutor-analyzer:latest
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/sukhmai/language-tutor-api:latest
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on: [db, redis]
+    ports:
+      - "8080:8080" # no Caddy/frontend yet in this milestone; exposed directly for now
+
+  worker:
+    image: ghcr.io/sukhmai/language-tutor-worker:latest
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on: [db, redis, analyzer]
+
+volumes:
+  postgres_data:

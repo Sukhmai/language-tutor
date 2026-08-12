@@ -1,0 +1,169 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/redis/go-redis/v9"
+	"github.com/sukhmai/language-tutor/internal/apiutil"
+	"github.com/sukhmai/language-tutor/internal/db"
+	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
+	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
+	"github.com/sukhmai/language-tutor/internal/text"
+)
+
+const defaultPageSize = 20
+
+const defaultLanguage = "es"
+
+type TextHandler struct {
+	db  *db.Queries
+	rdb *redis.Client
+}
+
+var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
+
+func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv1.SubmitTextRequest]) (*connect.Response[textv1.SubmitTextResponse], error) {
+	if req.Msg.Content == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("content is required"))
+	}
+
+	language := req.Msg.Language
+	if language == "" {
+		language = defaultLanguage
+	}
+
+	row, err := h.db.CreateText(ctx, db.CreateTextParams{
+		Content:  req.Msg.Content,
+		Language: language,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// Non-blocking: enqueue analysis for the worker. Failure here doesn't
+	// fail text submission -- the text row still exists and can be
+	// re-analyzed later.
+	_ = text.Enqueue(ctx, h.rdb, row.ID.String())
+
+	return connect.NewResponse(&textv1.SubmitTextResponse{
+		Text: textRowToProto(row, nil),
+	}), nil
+}
+
+func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.GetTextRequest]) (*connect.Response[textv1.GetTextResponse], error) {
+	if req.Msg.TextId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id is required"))
+	}
+
+	id, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+
+	row, err := h.db.GetText(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+
+	tokens, err := h.db.GetTextTokens(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	return connect.NewResponse(&textv1.GetTextResponse{
+		Text: textRowToProto(row, tokens),
+	}), nil
+}
+
+func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1.ListTextsRequest]) (*connect.Response[textv1.ListTextsResponse], error) {
+	pageSize := req.Msg.PageSize
+	if pageSize <= 0 {
+		pageSize = defaultPageSize
+	}
+
+	params := db.ListTextsParams{
+		PageSize: pageSize + 1, // fetch one extra to determine has_next_page
+	}
+
+	if req.Msg.CursorTime != "" && req.Msg.CursorId != "" {
+		t, err := time.Parse(time.RFC3339, req.Msg.CursorTime)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_time"))
+		}
+		params.CursorTime = pgtype.Timestamptz{Time: t, Valid: true}
+
+		cursorID, err := apiutil.ParseUUID(req.Msg.CursorId)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_id"))
+		}
+		params.CursorID = cursorID
+	}
+
+	rows, err := h.db.ListTexts(ctx, params)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	hasNextPage := len(rows) > int(pageSize)
+	if hasNextPage {
+		rows = rows[:pageSize]
+	}
+
+	textIDs := make([]pgtype.UUID, len(rows))
+	for i, row := range rows {
+		textIDs[i] = row.ID
+	}
+
+	tokensByTextID := make(map[pgtype.UUID][]*db.TextToken)
+	if len(textIDs) > 0 {
+		allTokens, err := h.db.GetTextTokensForTexts(ctx, textIDs)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		for _, tok := range allTokens {
+			tokensByTextID[tok.TextID] = append(tokensByTextID[tok.TextID], tok)
+		}
+	}
+
+	texts := make([]*textv1.Text, len(rows))
+	for i, row := range rows {
+		texts[i] = textRowToProto(row, tokensByTextID[row.ID])
+	}
+
+	return connect.NewResponse(&textv1.ListTextsResponse{
+		Texts:       texts,
+		HasNextPage: hasNextPage,
+	}), nil
+}
+
+func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
+	t := &textv1.Text{
+		Id:        row.ID.String(),
+		Content:   row.Content,
+		Language:  row.Language,
+		CreatedAt: row.CreatedAt.Time.Format(time.RFC3339),
+	}
+	if row.AnalyzedAt.Valid {
+		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)
+	}
+	t.Tokens = make([]*textv1.Token, len(tokens))
+	for i, tok := range tokens {
+		t.Tokens[i] = &textv1.Token{
+			Surface:   tok.Surface,
+			Lemma:     tok.Lemma,
+			Pos:       tok.Pos,
+			Tense:     tok.Tense,
+			Mood:      tok.Mood,
+			Person:    tok.Person,
+			Number:    tok.Number,
+			Frequency: tok.Frequency,
+			Start:     tok.StartOffset,
+			End:       tok.EndOffset,
+		}
+	}
+	return t
+}

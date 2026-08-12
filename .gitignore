@@ -1,0 +1,16 @@
+.vscode
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+
+backend/tmp
+analyzer/.venv
+analyzer/__pycache__
+analyzer/**/__pycache__
+
+data

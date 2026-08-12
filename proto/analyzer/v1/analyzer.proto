@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package analyzer.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1";
+
+// AnalyzerToken mirrors text.v1.Token minus the frequency field -- this
+// service does linguistic analysis only. Frequency is resolved afterward
+// by the Go worker from Postgres, so frequency data lives in exactly one
+// place and this service stays stateless with no DB credentials.
+message AnalyzerToken {
+  string surface = 1;
+  string lemma   = 2;
+  string pos     = 3;
+  string tense   = 4;
+  string mood    = 5;
+  string person  = 6;
+  string number  = 7;
+  int32  start   = 8;
+  int32  end     = 9;
+}
+
+message AnalyzeRequest {
+  string text     = 1;
+  string language = 2; // e.g. "es"; lets the service route to the right model
+}
+
+message AnalyzeResponse {
+  repeated AnalyzerToken tokens = 1;
+}
+
+service AnalyzerService {
+  rpc Analyze(AnalyzeRequest) returns (AnalyzeResponse) {}
+}

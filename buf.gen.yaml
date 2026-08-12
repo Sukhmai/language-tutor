@@ -1,0 +1,14 @@
+version: v2
+plugins:
+  - remote: buf.build/protocolbuffers/go
+    out: backend/internal/gen
+    opt:
+      - paths=source_relative
+  - remote: buf.build/connectrpc/go
+    out: backend/internal/gen
+    opt:
+      - paths=source_relative
+  - remote: buf.build/bufbuild/py
+    out: analyzer/gen
+  - remote: buf.build/connectrpc/py
+    out: analyzer/gen

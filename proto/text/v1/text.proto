@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package text.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1";
+
+// Token is one linguistically-analyzed word (or punctuation mark) within a
+// submitted text. Produced once by the analysis worker and stored
+// immutably; never recomputed per view.
+message Token {
+  string surface   = 1;  // the literal text as it appears (e.g. "fue")
+  string lemma     = 2;  // dictionary headword (e.g. "ir" or "ser")
+  string pos       = 3;  // Universal POS tag, e.g. "VERB", "NOUN", "PUNCT"
+  string tense     = 4;  // e.g. "Past", "Pres" -- empty if not applicable
+  string mood      = 5;  // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
+  string person    = 6;  // "1" | "2" | "3" -- empty if not applicable
+  string number    = 7;  // "Sing" | "Plur" -- empty if not applicable
+  double frequency = 8;  // lemma-level frequency score (0 when lemma not found)
+  int32  start     = 9;  // byte offset into the original text
+  int32  end       = 10; // byte offset (exclusive)
+}
+
+message Text {
+  string         id          = 1;
+  string         content     = 2;
+  string         language    = 3; // BCP-47-ish, e.g. "es"
+  repeated Token tokens      = 4; // empty until analyzed_at is set
+  string         created_at  = 5; // RFC3339
+  string         analyzed_at = 6; // RFC3339; empty string = not yet analyzed
+}
+
+message SubmitTextRequest {
+  string content  = 1;
+  string language = 2; // defaults to "es" if empty
+}
+
+message SubmitTextResponse {
+  Text text = 1; // analyzed_at will be empty; tokens will be empty
+}
+
+message GetTextRequest {
+  string text_id = 1;
+}
+
+message GetTextResponse {
+  Text text = 1;
+}
+
+message ListTextsRequest {
+  // Cursor fields from the last text in the previous page. Omit on the
+  // first request.
+  string cursor_time = 1; // RFC3339 timestamp
+  string cursor_id   = 2; // text UUID
+  int32  page_size   = 3; // defaults to 20 if 0
+}
+
+message ListTextsResponse {
+  repeated Text texts         = 1;
+  bool          has_next_page = 2;
+}
+
+service TextService {
+  rpc SubmitText(SubmitTextRequest) returns (SubmitTextResponse) {}
+  rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
+  rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}
+}
