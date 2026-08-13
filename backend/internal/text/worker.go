@@ -90,6 +90,7 @@ func (w *Worker) process(ctx context.Context, payload string) error {
 	}
 
 	frequencies := make(map[string]float64, len(lemmas))
+	ranks := make(map[string]int32, len(lemmas))
 	if len(lemmas) > 0 {
 		rows, err := w.queries.GetLemmaFrequencies(ctx, db.GetLemmaFrequenciesParams{
 			Language: row.Language,
@@ -100,6 +101,7 @@ func (w *Worker) process(ctx context.Context, payload string) error {
 		}
 		for _, r := range rows {
 			frequencies[r.Lemma] = r.Frequency
+			ranks[r.Lemma] = r.Rank
 		}
 	}
 
@@ -119,18 +121,19 @@ func (w *Worker) process(ctx context.Context, payload string) error {
 
 	for i, tok := range resp.Tokens {
 		if err := qtx.InsertTextToken(ctx, db.InsertTextTokenParams{
-			TextID:      id,
-			Position:    int32(i),
-			Surface:     tok.Surface,
-			Lemma:       tok.Lemma,
-			Pos:         tok.Pos,
-			Tense:       tok.Tense,
-			Mood:        tok.Mood,
-			Person:      tok.Person,
-			Number:      tok.Number,
-			Frequency:   frequencies[strings.ToLower(tok.Lemma)],
-			StartOffset: tok.Start,
-			EndOffset:   tok.End,
+			TextID:        id,
+			Position:      int32(i),
+			Surface:       tok.Surface,
+			Lemma:         tok.Lemma,
+			Pos:           tok.Pos,
+			Tense:         tok.Tense,
+			Mood:          tok.Mood,
+			Person:        tok.Person,
+			Number:        tok.Number,
+			Frequency:     frequencies[strings.ToLower(tok.Lemma)],
+			FrequencyRank: ranks[strings.ToLower(tok.Lemma)],
+			StartOffset:   tok.Start,
+			EndOffset:     tok.End,
 		}); err != nil {
 			return fmt.Errorf("insert token %q for %q: %w", tok.Surface, job.TextID, err)
 		}

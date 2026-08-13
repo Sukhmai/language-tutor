@@ -52,6 +52,7 @@ func main() {
 
 	batch := &pgx.Batch{}
 	total := 0
+	rank := int32(0)
 	flush := func() {
 		if batch.Len() == 0 {
 			return
@@ -82,11 +83,12 @@ func main() {
 			continue
 		}
 
+		rank++
 		batch.Queue(
-			`INSERT INTO lemma_frequencies (language, lemma, frequency)
-			 VALUES ($1, $2, $3)
-			 ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency`,
-			language, lemma, frequency,
+			`INSERT INTO lemma_frequencies (language, lemma, frequency, rank)
+			 VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank = EXCLUDED.rank`,
+			language, lemma, frequency, rank,
 		)
 		total++
 

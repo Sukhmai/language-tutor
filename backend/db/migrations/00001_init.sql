@@ -24,6 +24,7 @@ CREATE TABLE text_tokens (
     person       TEXT             NOT NULL DEFAULT '',
     number       TEXT             NOT NULL DEFAULT '',
     frequency    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    frequency_rank INT            NOT NULL DEFAULT 0,
     start_offset INT              NOT NULL,
     end_offset   INT              NOT NULL
 );
@@ -38,6 +39,7 @@ CREATE TABLE lemma_frequencies (
     language  TEXT             NOT NULL,
     lemma     TEXT             NOT NULL,
     frequency DOUBLE PRECISION NOT NULL,
+    rank      INT              NOT NULL,
     PRIMARY KEY (language, lemma)
 );
 

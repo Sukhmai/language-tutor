@@ -12,3 +12,7 @@ plugins:
     out: analyzer/gen
   - remote: buf.build/connectrpc/py
     out: analyzer/gen
+  - remote: buf.build/bufbuild/es
+    out: frontend/src/lib/gen
+  - remote: buf.build/connectrpc/es
+    out: frontend/src/lib/gen

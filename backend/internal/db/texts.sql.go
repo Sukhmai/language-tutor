@@ -64,7 +64,7 @@ func (q *Queries) GetText(ctx context.Context, id pgtype.UUID) (*Text, error) {
 }
 
 const getTextTokens = `-- name: GetTextTokens :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = $1
 ORDER BY position ASC
@@ -91,6 +91,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 			&i.Person,
 			&i.Number,
 			&i.Frequency,
+			&i.FrequencyRank,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -105,7 +106,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 }
 
 const getTextTokensForTexts = `-- name: GetTextTokensForTexts :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = ANY($1::uuid[])
 ORDER BY text_id, position ASC
@@ -132,6 +133,7 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 			&i.Person,
 			&i.Number,
 			&i.Frequency,
+			&i.FrequencyRank,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -148,25 +150,26 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, start_offset, end_offset
+  frequency, frequency_rank, start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 )
 `
 
 type InsertTextTokenParams struct {
-	TextID      pgtype.UUID
-	Position    int32
-	Surface     string
-	Lemma       string
-	Pos         string
-	Tense       string
-	Mood        string
-	Person      string
-	Number      string
-	Frequency   float64
-	StartOffset int32
-	EndOffset   int32
+	TextID        pgtype.UUID
+	Position      int32
+	Surface       string
+	Lemma         string
+	Pos           string
+	Tense         string
+	Mood          string
+	Person        string
+	Number        string
+	Frequency     float64
+	FrequencyRank int32
+	StartOffset   int32
+	EndOffset     int32
 }
 
 func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams) error {
@@ -181,6 +184,7 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 		arg.Person,
 		arg.Number,
 		arg.Frequency,
+		arg.FrequencyRank,
 		arg.StartOffset,
 		arg.EndOffset,
 	)

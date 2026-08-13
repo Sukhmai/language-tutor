@@ -26,16 +26,17 @@ const (
 // immutably; never recomputed per view.
 type Token struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Surface       string                 `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`       // the literal text as it appears (e.g. "fue")
-	Lemma         string                 `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`           // dictionary headword (e.g. "ir" or "ser")
-	Pos           string                 `protobuf:"bytes,3,opt,name=pos,proto3" json:"pos,omitempty"`               // Universal POS tag, e.g. "VERB", "NOUN", "PUNCT"
-	Tense         string                 `protobuf:"bytes,4,opt,name=tense,proto3" json:"tense,omitempty"`           // e.g. "Past", "Pres" -- empty if not applicable
-	Mood          string                 `protobuf:"bytes,5,opt,name=mood,proto3" json:"mood,omitempty"`             // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
-	Person        string                 `protobuf:"bytes,6,opt,name=person,proto3" json:"person,omitempty"`         // "1" | "2" | "3" -- empty if not applicable
-	Number        string                 `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`         // "Sing" | "Plur" -- empty if not applicable
-	Frequency     float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"` // lemma-level frequency score (0 when lemma not found)
-	Start         int32                  `protobuf:"varint,9,opt,name=start,proto3" json:"start,omitempty"`          // byte offset into the original text
-	End           int32                  `protobuf:"varint,10,opt,name=end,proto3" json:"end,omitempty"`             // byte offset (exclusive)
+	Surface       string                 `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`                                    // the literal text as it appears (e.g. "fue")
+	Lemma         string                 `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`                                        // dictionary headword (e.g. "ir" or "ser")
+	Pos           string                 `protobuf:"bytes,3,opt,name=pos,proto3" json:"pos,omitempty"`                                            // Universal POS tag, e.g. "VERB", "NOUN", "PUNCT"
+	Tense         string                 `protobuf:"bytes,4,opt,name=tense,proto3" json:"tense,omitempty"`                                        // e.g. "Past", "Pres" -- empty if not applicable
+	Mood          string                 `protobuf:"bytes,5,opt,name=mood,proto3" json:"mood,omitempty"`                                          // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
+	Person        string                 `protobuf:"bytes,6,opt,name=person,proto3" json:"person,omitempty"`                                      // "1" | "2" | "3" -- empty if not applicable
+	Number        string                 `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`                                      // "Sing" | "Plur" -- empty if not applicable
+	Frequency     float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"`                              // lemma-level frequency score (0 when lemma not found)
+	Start         int32                  `protobuf:"varint,9,opt,name=start,proto3" json:"start,omitempty"`                                       // codepoint offset into the original text
+	End           int32                  `protobuf:"varint,10,opt,name=end,proto3" json:"end,omitempty"`                                          // codepoint offset (exclusive)
+	FrequencyRank int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"` // 1 = most frequent lemma for the language; 0 when lemma not found
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -136,6 +137,13 @@ func (x *Token) GetStart() int32 {
 func (x *Token) GetEnd() int32 {
 	if x != nil {
 		return x.End
+	}
+	return 0
+}
+
+func (x *Token) GetFrequencyRank() int32 {
+	if x != nil {
+		return x.FrequencyRank
 	}
 	return 0
 }
@@ -526,7 +534,7 @@ var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
-	"\x12text/v1/text.proto\x12\atext.v1\"\xe9\x01\n" +
+	"\x12text/v1/text.proto\x12\atext.v1\"\x90\x02\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x14\n" +
 	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n" +
@@ -538,7 +546,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\tfrequency\x18\b \x01(\x01R\tfrequency\x12\x14\n" +
 	"\x05start\x18\t \x01(\x05R\x05start\x12\x10\n" +
 	"\x03end\x18\n" +
-	" \x01(\x05R\x03end\"\xb4\x01\n" +
+	" \x01(\x05R\x03end\x12%\n" +
+	"\x0efrequency_rank\x18\v \x01(\x05R\rfrequencyRank\"\xb4\x01\n" +
 	"\x04Text\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1a\n" +

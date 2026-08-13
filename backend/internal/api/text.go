@@ -153,16 +153,17 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 	t.Tokens = make([]*textv1.Token, len(tokens))
 	for i, tok := range tokens {
 		t.Tokens[i] = &textv1.Token{
-			Surface:   tok.Surface,
-			Lemma:     tok.Lemma,
-			Pos:       tok.Pos,
-			Tense:     tok.Tense,
-			Mood:      tok.Mood,
-			Person:    tok.Person,
-			Number:    tok.Number,
-			Frequency: tok.Frequency,
-			Start:     tok.StartOffset,
-			End:       tok.EndOffset,
+			Surface:       tok.Surface,
+			Lemma:         tok.Lemma,
+			Pos:           tok.Pos,
+			Tense:         tok.Tense,
+			Mood:          tok.Mood,
+			Person:        tok.Person,
+			Number:        tok.Number,
+			Frequency:     tok.Frequency,
+			FrequencyRank: tok.FrequencyRank,
+			Start:         tok.StartOffset,
+			End:           tok.EndOffset,
 		}
 	}
 	return t

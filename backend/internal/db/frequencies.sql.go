@@ -10,7 +10,7 @@ import (
 )
 
 const getLemmaFrequencies = `-- name: GetLemmaFrequencies :many
-SELECT lemma, frequency
+SELECT lemma, frequency, rank
 FROM lemma_frequencies
 WHERE language = $1 AND lemma = ANY($2::text[])
 `
@@ -23,6 +23,7 @@ type GetLemmaFrequenciesParams struct {
 type GetLemmaFrequenciesRow struct {
 	Lemma     string
 	Frequency float64
+	Rank      int32
 }
 
 func (q *Queries) GetLemmaFrequencies(ctx context.Context, arg GetLemmaFrequenciesParams) ([]*GetLemmaFrequenciesRow, error) {
@@ -34,7 +35,7 @@ func (q *Queries) GetLemmaFrequencies(ctx context.Context, arg GetLemmaFrequenci
 	var items []*GetLemmaFrequenciesRow
 	for rows.Next() {
 		var i GetLemmaFrequenciesRow
-		if err := rows.Scan(&i.Lemma, &i.Frequency); err != nil {
+		if err := rows.Scan(&i.Lemma, &i.Frequency, &i.Rank); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -46,18 +47,24 @@ func (q *Queries) GetLemmaFrequencies(ctx context.Context, arg GetLemmaFrequenci
 }
 
 const upsertLemmaFrequency = `-- name: UpsertLemmaFrequency :exec
-INSERT INTO lemma_frequencies (language, lemma, frequency)
-VALUES ($1, $2, $3)
-ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency
+INSERT INTO lemma_frequencies (language, lemma, frequency, rank)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank = EXCLUDED.rank
 `
 
 type UpsertLemmaFrequencyParams struct {
 	Language  string
 	Lemma     string
 	Frequency float64
+	Rank      int32
 }
 
 func (q *Queries) UpsertLemmaFrequency(ctx context.Context, arg UpsertLemmaFrequencyParams) error {
-	_, err := q.db.Exec(ctx, upsertLemmaFrequency, arg.Language, arg.Lemma, arg.Frequency)
+	_, err := q.db.Exec(ctx, upsertLemmaFrequency,
+		arg.Language,
+		arg.Lemma,
+		arg.Frequency,
+		arg.Rank,
+	)
 	return err
 }

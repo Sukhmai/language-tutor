@@ -15,9 +15,10 @@ message Token {
   string mood      = 5;  // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
   string person    = 6;  // "1" | "2" | "3" -- empty if not applicable
   string number    = 7;  // "Sing" | "Plur" -- empty if not applicable
-  double frequency = 8;  // lemma-level frequency score (0 when lemma not found)
-  int32  start     = 9;  // byte offset into the original text
-  int32  end       = 10; // byte offset (exclusive)
+  double frequency      = 8;  // lemma-level frequency score (0 when lemma not found)
+  int32  start          = 9;  // codepoint offset into the original text
+  int32  end            = 10; // codepoint offset (exclusive)
+  int32  frequency_rank = 11; // 1 = most frequent lemma for the language; 0 when lemma not found
 }
 
 message Text {
