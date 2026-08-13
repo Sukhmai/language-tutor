@@ -94,6 +94,20 @@ export declare type Token = Message<"text.v1.Token"> & {
    * @generated from field: int32 frequency_rank = 11;
    */
   frequencyRank: number;
+
+  /**
+   * contextual gloss in the target language; empty if unavailable
+   *
+   * @generated from field: string translation = 12;
+   */
+  translation: string;
+
+  /**
+   * optional alternate senses; empty if none
+   *
+   * @generated from field: repeated string alt_translations = 13;
+   */
+  altTranslations: string[];
 };
 
 /**
@@ -143,6 +157,13 @@ export declare type Text = Message<"text.v1.Text"> & {
    * @generated from field: string analyzed_at = 6;
    */
   analyzedAt: string;
+
+  /**
+   * RFC3339; empty string = not yet translated
+   *
+   * @generated from field: string translated_at = 7;
+   */
+  translatedAt: string;
 };
 
 /**
@@ -166,6 +187,13 @@ export declare type SubmitTextRequest = Message<"text.v1.SubmitTextRequest"> & {
    * @generated from field: string language = 2;
    */
   language: string;
+
+  /**
+   * defaults to "en" if empty
+   *
+   * @generated from field: string target_language = 3;
+   */
+  targetLanguage: string;
 };
 
 /**

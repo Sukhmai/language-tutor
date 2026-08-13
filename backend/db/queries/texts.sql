@@ -1,6 +1,6 @@
 -- name: CreateText :one
-INSERT INTO texts (content, language)
-VALUES ($1, $2)
+INSERT INTO texts (content, language, target_language)
+VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: GetText :one
@@ -35,12 +35,20 @@ WHERE text_id = $1;
 -- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 );
 
 -- name: MarkTextAnalyzed :exec
 UPDATE texts
 SET analyzed_at = NOW()
 WHERE id = $1;
+
+-- name: MarkTextTranslated :exec
+UPDATE texts SET translated_at = NOW() WHERE id = $1;
+
+-- name: UpdateTokenTranslation :exec
+UPDATE text_tokens
+SET translation = $1, alt_translations = $2
+WHERE text_id = $3 AND position = $4;

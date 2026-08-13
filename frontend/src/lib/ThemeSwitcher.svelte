@@ -61,10 +61,7 @@
 
 <style>
 	.theme-switcher {
-		position: fixed;
-		top: 1rem;
-		right: 1rem;
-		z-index: 20;
+		position: relative;
 		font-family: var(--font-mono);
 		font-size: 0.7rem;
 		letter-spacing: 0.04em;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import { posLabel, tenseLabel, moodLabel, personLabel, numberLabel } from '$lib/wordLabels';
+	import { m } from '$lib/paraglide/messages.js';
 
 	let { token }: { token: Token } = $props();
 
@@ -93,7 +94,14 @@
 			role="tooltip"
 			style={`--shift: ${shift}px`}
 		>
-			<p class="lemma">{token.lemma}</p>
+			{#if token.translation}
+				<p class="lemma">{token.translation}</p>
+			{:else}
+				<p class="lemma lemma-muted">{token.lemma}</p>
+			{/if}
+			{#if token.altTranslations.length > 0}
+				<p class="alt-senses">{m.alsoLabel()}: {token.altTranslations.join(', ')}</p>
+			{/if}
 			{#if glossParts.length > 0}
 				<div class="gloss">
 					{#each glossParts as part (part.category)}
@@ -158,6 +166,16 @@
 		font-style: italic;
 		font-size: 1.05rem;
 		color: var(--text-color);
+	}
+
+	.lemma-muted {
+		color: var(--sub-color);
+	}
+
+	.alt-senses {
+		margin: 0.15rem 0 0;
+		font-size: 0.75rem;
+		color: var(--sub-color);
 	}
 
 	.gloss {

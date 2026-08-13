@@ -16,26 +16,30 @@ type LemmaFrequency struct {
 }
 
 type Text struct {
-	ID         pgtype.UUID
-	Content    string
-	Language   string
-	AnalyzedAt pgtype.Timestamptz
-	CreatedAt  pgtype.Timestamptz
+	ID             pgtype.UUID
+	Content        string
+	Language       string
+	TargetLanguage string
+	AnalyzedAt     pgtype.Timestamptz
+	TranslatedAt   pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
 }
 
 type TextToken struct {
-	ID            pgtype.UUID
-	TextID        pgtype.UUID
-	Position      int32
-	Surface       string
-	Lemma         string
-	Pos           string
-	Tense         string
-	Mood          string
-	Person        string
-	Number        string
-	Frequency     float64
-	FrequencyRank int32
-	StartOffset   int32
-	EndOffset     int32
+	ID              pgtype.UUID
+	TextID          pgtype.UUID
+	Position        int32
+	Surface         string
+	Lemma           string
+	Pos             string
+	Tense           string
+	Mood            string
+	Person          string
+	Number          string
+	Frequency       float64
+	FrequencyRank   int32
+	Translation     string
+	AltTranslations []string
+	StartOffset     int32
+	EndOffset       int32
 }

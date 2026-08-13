@@ -19,6 +19,8 @@ const defaultPageSize = 20
 
 const defaultLanguage = "es"
 
+const defaultTargetLanguage = "en"
+
 type TextHandler struct {
 	db  *db.Queries
 	rdb *redis.Client
@@ -36,9 +38,15 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 		language = defaultLanguage
 	}
 
+	targetLanguage := req.Msg.TargetLanguage
+	if targetLanguage == "" {
+		targetLanguage = defaultTargetLanguage
+	}
+
 	row, err := h.db.CreateText(ctx, db.CreateTextParams{
-		Content:  req.Msg.Content,
-		Language: language,
+		Content:        req.Msg.Content,
+		Language:       language,
+		TargetLanguage: targetLanguage,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -150,20 +158,25 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)
 	}
+	if row.TranslatedAt.Valid {
+		t.TranslatedAt = row.TranslatedAt.Time.Format(time.RFC3339)
+	}
 	t.Tokens = make([]*textv1.Token, len(tokens))
 	for i, tok := range tokens {
 		t.Tokens[i] = &textv1.Token{
-			Surface:       tok.Surface,
-			Lemma:         tok.Lemma,
-			Pos:           tok.Pos,
-			Tense:         tok.Tense,
-			Mood:          tok.Mood,
-			Person:        tok.Person,
-			Number:        tok.Number,
-			Frequency:     tok.Frequency,
-			FrequencyRank: tok.FrequencyRank,
-			Start:         tok.StartOffset,
-			End:           tok.EndOffset,
+			Surface:         tok.Surface,
+			Lemma:           tok.Lemma,
+			Pos:             tok.Pos,
+			Tense:           tok.Tense,
+			Mood:            tok.Mood,
+			Person:          tok.Person,
+			Number:          tok.Number,
+			Frequency:       tok.Frequency,
+			FrequencyRank:   tok.FrequencyRank,
+			Translation:     tok.Translation,
+			AltTranslations: tok.AltTranslations,
+			Start:           tok.StartOffset,
+			End:             tok.EndOffset,
 		}
 	}
 	return t

@@ -19,6 +19,8 @@ message Token {
   int32  start          = 9;  // codepoint offset into the original text
   int32  end            = 10; // codepoint offset (exclusive)
   int32  frequency_rank = 11; // 1 = most frequent lemma for the language; 0 when lemma not found
+  string translation           = 12; // contextual gloss in the target language; empty if unavailable
+  repeated string alt_translations = 13; // optional alternate senses; empty if none
 }
 
 message Text {
@@ -26,13 +28,15 @@ message Text {
   string         content     = 2;
   string         language    = 3; // BCP-47-ish, e.g. "es"
   repeated Token tokens      = 4; // empty until analyzed_at is set
-  string         created_at  = 5; // RFC3339
-  string         analyzed_at = 6; // RFC3339; empty string = not yet analyzed
+  string         created_at   = 5; // RFC3339
+  string         analyzed_at  = 6; // RFC3339; empty string = not yet analyzed
+  string         translated_at = 7; // RFC3339; empty string = not yet translated
 }
 
 message SubmitTextRequest {
-  string content  = 1;
-  string language = 2; // defaults to "es" if empty
+  string content         = 1;
+  string language        = 2; // defaults to "es" if empty
+  string target_language = 3; // defaults to "en" if empty
 }
 
 message SubmitTextResponse {

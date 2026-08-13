@@ -1,10 +1,12 @@
 -- +goose Up
 CREATE TABLE texts (
-    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    content      TEXT        NOT NULL,
-    language     TEXT        NOT NULL DEFAULT 'es',
-    analyzed_at  TIMESTAMPTZ,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    content         TEXT        NOT NULL,
+    language        TEXT        NOT NULL DEFAULT 'es',
+    target_language TEXT        NOT NULL DEFAULT 'en',
+    analyzed_at     TIMESTAMPTZ,
+    translated_at   TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX ON texts (created_at, id);
@@ -25,6 +27,8 @@ CREATE TABLE text_tokens (
     number       TEXT             NOT NULL DEFAULT '',
     frequency    DOUBLE PRECISION NOT NULL DEFAULT 0,
     frequency_rank INT            NOT NULL DEFAULT 0,
+    translation      TEXT             NOT NULL DEFAULT '',
+    alt_translations TEXT[]           NOT NULL DEFAULT '{}',
     start_offset INT              NOT NULL,
     end_offset   INT              NOT NULL
 );

@@ -25,20 +25,22 @@ const (
 // submitted text. Produced once by the analysis worker and stored
 // immutably; never recomputed per view.
 type Token struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Surface       string                 `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`                                    // the literal text as it appears (e.g. "fue")
-	Lemma         string                 `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`                                        // dictionary headword (e.g. "ir" or "ser")
-	Pos           string                 `protobuf:"bytes,3,opt,name=pos,proto3" json:"pos,omitempty"`                                            // Universal POS tag, e.g. "VERB", "NOUN", "PUNCT"
-	Tense         string                 `protobuf:"bytes,4,opt,name=tense,proto3" json:"tense,omitempty"`                                        // e.g. "Past", "Pres" -- empty if not applicable
-	Mood          string                 `protobuf:"bytes,5,opt,name=mood,proto3" json:"mood,omitempty"`                                          // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
-	Person        string                 `protobuf:"bytes,6,opt,name=person,proto3" json:"person,omitempty"`                                      // "1" | "2" | "3" -- empty if not applicable
-	Number        string                 `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`                                      // "Sing" | "Plur" -- empty if not applicable
-	Frequency     float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"`                              // lemma-level frequency score (0 when lemma not found)
-	Start         int32                  `protobuf:"varint,9,opt,name=start,proto3" json:"start,omitempty"`                                       // codepoint offset into the original text
-	End           int32                  `protobuf:"varint,10,opt,name=end,proto3" json:"end,omitempty"`                                          // codepoint offset (exclusive)
-	FrequencyRank int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"` // 1 = most frequent lemma for the language; 0 when lemma not found
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Surface         string                 `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`                                         // the literal text as it appears (e.g. "fue")
+	Lemma           string                 `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`                                             // dictionary headword (e.g. "ir" or "ser")
+	Pos             string                 `protobuf:"bytes,3,opt,name=pos,proto3" json:"pos,omitempty"`                                                 // Universal POS tag, e.g. "VERB", "NOUN", "PUNCT"
+	Tense           string                 `protobuf:"bytes,4,opt,name=tense,proto3" json:"tense,omitempty"`                                             // e.g. "Past", "Pres" -- empty if not applicable
+	Mood            string                 `protobuf:"bytes,5,opt,name=mood,proto3" json:"mood,omitempty"`                                               // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
+	Person          string                 `protobuf:"bytes,6,opt,name=person,proto3" json:"person,omitempty"`                                           // "1" | "2" | "3" -- empty if not applicable
+	Number          string                 `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`                                           // "Sing" | "Plur" -- empty if not applicable
+	Frequency       float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"`                                   // lemma-level frequency score (0 when lemma not found)
+	Start           int32                  `protobuf:"varint,9,opt,name=start,proto3" json:"start,omitempty"`                                            // codepoint offset into the original text
+	End             int32                  `protobuf:"varint,10,opt,name=end,proto3" json:"end,omitempty"`                                               // codepoint offset (exclusive)
+	FrequencyRank   int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"`      // 1 = most frequent lemma for the language; 0 when lemma not found
+	Translation     string                 `protobuf:"bytes,12,opt,name=translation,proto3" json:"translation,omitempty"`                                // contextual gloss in the target language; empty if unavailable
+	AltTranslations []string               `protobuf:"bytes,13,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"` // optional alternate senses; empty if none
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Token) Reset() {
@@ -148,14 +150,29 @@ func (x *Token) GetFrequencyRank() int32 {
 	return 0
 }
 
+func (x *Token) GetTranslation() string {
+	if x != nil {
+		return x.Translation
+	}
+	return ""
+}
+
+func (x *Token) GetAltTranslations() []string {
+	if x != nil {
+		return x.AltTranslations
+	}
+	return nil
+}
+
 type Text struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
-	Language      string                 `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`                       // BCP-47-ish, e.g. "es"
-	Tokens        []*Token               `protobuf:"bytes,4,rep,name=tokens,proto3" json:"tokens,omitempty"`                           // empty until analyzed_at is set
-	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`    // RFC3339
-	AnalyzedAt    string                 `protobuf:"bytes,6,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"` // RFC3339; empty string = not yet analyzed
+	Language      string                 `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`                             // BCP-47-ish, e.g. "es"
+	Tokens        []*Token               `protobuf:"bytes,4,rep,name=tokens,proto3" json:"tokens,omitempty"`                                 // empty until analyzed_at is set
+	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`          // RFC3339
+	AnalyzedAt    string                 `protobuf:"bytes,6,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"`       // RFC3339; empty string = not yet analyzed
+	TranslatedAt  string                 `protobuf:"bytes,7,opt,name=translated_at,json=translatedAt,proto3" json:"translated_at,omitempty"` // RFC3339; empty string = not yet translated
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -232,12 +249,20 @@ func (x *Text) GetAnalyzedAt() string {
 	return ""
 }
 
+func (x *Text) GetTranslatedAt() string {
+	if x != nil {
+		return x.TranslatedAt
+	}
+	return ""
+}
+
 type SubmitTextRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Content       string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	Language      string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"` // defaults to "es" if empty
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Content        string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`                                   // defaults to "es" if empty
+	TargetLanguage string                 `protobuf:"bytes,3,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"` // defaults to "en" if empty
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SubmitTextRequest) Reset() {
@@ -280,6 +305,13 @@ func (x *SubmitTextRequest) GetContent() string {
 func (x *SubmitTextRequest) GetLanguage() string {
 	if x != nil {
 		return x.Language
+	}
+	return ""
+}
+
+func (x *SubmitTextRequest) GetTargetLanguage() string {
+	if x != nil {
+		return x.TargetLanguage
 	}
 	return ""
 }
@@ -534,7 +566,7 @@ var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
-	"\x12text/v1/text.proto\x12\atext.v1\"\x90\x02\n" +
+	"\x12text/v1/text.proto\x12\atext.v1\"\xdd\x02\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x14\n" +
 	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n" +
@@ -547,7 +579,9 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x05start\x18\t \x01(\x05R\x05start\x12\x10\n" +
 	"\x03end\x18\n" +
 	" \x01(\x05R\x03end\x12%\n" +
-	"\x0efrequency_rank\x18\v \x01(\x05R\rfrequencyRank\"\xb4\x01\n" +
+	"\x0efrequency_rank\x18\v \x01(\x05R\rfrequencyRank\x12 \n" +
+	"\vtranslation\x18\f \x01(\tR\vtranslation\x12)\n" +
+	"\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\"\xd9\x01\n" +
 	"\x04Text\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1a\n" +
@@ -556,10 +590,12 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n" +
 	"\vanalyzed_at\x18\x06 \x01(\tR\n" +
-	"analyzedAt\"I\n" +
+	"analyzedAt\x12#\n" +
+	"\rtranslated_at\x18\a \x01(\tR\ftranslatedAt\"r\n" +
 	"\x11SubmitTextRequest\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
-	"\blanguage\x18\x02 \x01(\tR\blanguage\"7\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
+	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"7\n" +
 	"\x12SubmitTextResponse\x12!\n" +
 	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\")\n" +
 	"\x0eGetTextRequest\x12\x17\n" +

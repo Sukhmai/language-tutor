@@ -1,14 +1,196 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
 	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
+	import SettingsMenu from '$lib/SettingsMenu.svelte';
+	import { m } from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { page } from '$app/state';
 	import '../app.css';
 
-	let { children } = $props();
+	let { data, children } = $props();
+
+	const selectedId = $derived(page.url.searchParams.get('id'));
+	const onSubmitRoute = $derived(page.url.pathname === '/submit');
+
+	const timestampFormatter = $derived(
+		new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
+	);
+
+	function formatTimestamp(rfc3339: string) {
+		return timestampFormatter.format(new Date(rfc3339));
+	}
+
+	function preview(content: string) {
+		const singleLine = content.replace(/\s+/g, ' ').trim();
+		return singleLine.length > 60 ? `${singleLine.slice(0, 60)}…` : singleLine;
+	}
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<ThemeSwitcher />
-{@render children()}
+<div class="toolbar">
+	<ThemeSwitcher />
+	<SettingsMenu />
+</div>
+
+<div class="layout">
+	<nav class="sidebar">
+		<p class="eyebrow">{m.sidebarTitle()}</p>
+		<hr />
+		<ul>
+			<li>
+				<a href="/submit" class="new-entry" class:active={onSubmitRoute} aria-label={m.newTextLabel()}>
+					<span class="entry-text">
+						<span class="timestamp">{m.newEntryTimestamp()}</span>
+						<span class="preview">{m.newEntryLabel()}</span>
+					</span>
+					<span class="new-icon" aria-hidden="true">+</span>
+				</a>
+			</li>
+			{#each data.texts as t (t.id)}
+				<li>
+					<a href="/?id={t.id}" class:active={!onSubmitRoute && selectedId === t.id}>
+						<span class="timestamp">{formatTimestamp(t.createdAt)}</span>
+						<span class="preview">{preview(t.content)}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+		{#if data.texts.length === 0}
+			<p class="status">{m.noTextsYet()}</p>
+		{/if}
+	</nav>
+
+	{@render children()}
+</div>
+
+<style>
+	.toolbar {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.layout {
+		display: flex;
+		align-items: flex-start;
+		width: 100%;
+		margin: 0 auto;
+	}
+
+	.sidebar {
+		flex: 0 0 15%;
+		min-width: 250px;
+		position: sticky;
+		top: 0;
+		padding: 4rem 1rem 6rem 1.5rem;
+		border-right: 1px solid var(--sub-color);
+		min-height: 100vh;
+	}
+
+	.new-entry {
+		flex-direction: row !important;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem !important;
+	}
+
+	.entry-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+
+	.new-icon {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.2rem;
+		height: 1.2rem;
+		border-radius: 4px;
+		border: 1px solid var(--sub-color);
+		font-family: var(--font-mono);
+		line-height: 1;
+	}
+
+	.new-entry:hover .new-icon,
+	.new-entry.active .new-icon {
+		color: var(--main-color);
+		border-color: var(--main-color);
+	}
+
+	.sidebar ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.sidebar li + li {
+		margin-top: 0.5rem;
+	}
+
+	.sidebar a {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		padding: 0.5rem 0.6rem;
+		border-radius: 0.25rem;
+		text-decoration: none;
+		color: var(--text-color);
+	}
+
+	.sidebar a:hover {
+		background: var(--sub-alt-color);
+	}
+
+	.sidebar a.active {
+		background: var(--sub-alt-color);
+		box-shadow: inset 2px 0 0 var(--main-color);
+	}
+
+	.sidebar .timestamp {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.02em;
+		color: var(--sub-color);
+	}
+
+	.sidebar .preview {
+		font-family: var(--font-body);
+		font-size: 0.9rem;
+		color: var(--text-color);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.eyebrow {
+		margin: 0 0 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	hr {
+		margin: 0 0 2.5rem;
+		border: none;
+		border-top: 1px solid var(--sub-color);
+		opacity: 0.35;
+	}
+
+	.status {
+		font-family: var(--font-display);
+		font-style: italic;
+		color: var(--sub-color);
+	}
+</style>

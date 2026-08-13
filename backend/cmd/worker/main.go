@@ -48,7 +48,20 @@ func main() {
 	}
 	analyzer := text.NewAnalyzerClient(analyzerURL)
 
-	worker := text.NewWorker(rdb, pool, analyzer)
+	geminiAPIKey := os.Getenv("GEMINI_API_KEY")
+	if geminiAPIKey == "" {
+		log.Fatal("GEMINI_API_KEY is not set")
+	}
+	geminiModel := os.Getenv("GEMINI_MODEL")
+	if geminiModel == "" {
+		geminiModel = "gemini-flash-latest"
+	}
+	translator, err := text.NewGeminiTranslatorClient(ctx, geminiAPIKey, geminiModel)
+	if err != nil {
+		log.Fatalf("translator: %v", err)
+	}
+
+	worker := text.NewWorker(rdb, pool, analyzer, translator)
 
 	slog.Info("text worker starting")
 	if err := worker.Run(ctx); err != nil {

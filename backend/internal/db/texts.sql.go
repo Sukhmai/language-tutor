@@ -12,24 +12,27 @@ import (
 )
 
 const createText = `-- name: CreateText :one
-INSERT INTO texts (content, language)
-VALUES ($1, $2)
-RETURNING id, content, language, analyzed_at, created_at
+INSERT INTO texts (content, language, target_language)
+VALUES ($1, $2, $3)
+RETURNING id, content, language, target_language, analyzed_at, translated_at, created_at
 `
 
 type CreateTextParams struct {
-	Content  string
-	Language string
+	Content        string
+	Language       string
+	TargetLanguage string
 }
 
 func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, error) {
-	row := q.db.QueryRow(ctx, createText, arg.Content, arg.Language)
+	row := q.db.QueryRow(ctx, createText, arg.Content, arg.Language, arg.TargetLanguage)
 	var i Text
 	err := row.Scan(
 		&i.ID,
 		&i.Content,
 		&i.Language,
+		&i.TargetLanguage,
 		&i.AnalyzedAt,
+		&i.TranslatedAt,
 		&i.CreatedAt,
 	)
 	return &i, err
@@ -46,7 +49,7 @@ func (q *Queries) DeleteTextTokens(ctx context.Context, textID pgtype.UUID) erro
 }
 
 const getText = `-- name: GetText :one
-SELECT id, content, language, analyzed_at, created_at FROM texts
+SELECT id, content, language, target_language, analyzed_at, translated_at, created_at FROM texts
 WHERE id = $1
 `
 
@@ -57,14 +60,16 @@ func (q *Queries) GetText(ctx context.Context, id pgtype.UUID) (*Text, error) {
 		&i.ID,
 		&i.Content,
 		&i.Language,
+		&i.TargetLanguage,
 		&i.AnalyzedAt,
+		&i.TranslatedAt,
 		&i.CreatedAt,
 	)
 	return &i, err
 }
 
 const getTextTokens = `-- name: GetTextTokens :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = $1
 ORDER BY position ASC
@@ -92,6 +97,8 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 			&i.Number,
 			&i.Frequency,
 			&i.FrequencyRank,
+			&i.Translation,
+			&i.AltTranslations,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -106,7 +113,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 }
 
 const getTextTokensForTexts = `-- name: GetTextTokensForTexts :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = ANY($1::uuid[])
 ORDER BY text_id, position ASC
@@ -134,6 +141,8 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 			&i.Number,
 			&i.Frequency,
 			&i.FrequencyRank,
+			&i.Translation,
+			&i.AltTranslations,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -150,26 +159,28 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
 `
 
 type InsertTextTokenParams struct {
-	TextID        pgtype.UUID
-	Position      int32
-	Surface       string
-	Lemma         string
-	Pos           string
-	Tense         string
-	Mood          string
-	Person        string
-	Number        string
-	Frequency     float64
-	FrequencyRank int32
-	StartOffset   int32
-	EndOffset     int32
+	TextID          pgtype.UUID
+	Position        int32
+	Surface         string
+	Lemma           string
+	Pos             string
+	Tense           string
+	Mood            string
+	Person          string
+	Number          string
+	Frequency       float64
+	FrequencyRank   int32
+	Translation     string
+	AltTranslations []string
+	StartOffset     int32
+	EndOffset       int32
 }
 
 func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams) error {
@@ -185,6 +196,8 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 		arg.Number,
 		arg.Frequency,
 		arg.FrequencyRank,
+		arg.Translation,
+		arg.AltTranslations,
 		arg.StartOffset,
 		arg.EndOffset,
 	)
@@ -192,7 +205,7 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 }
 
 const listTexts = `-- name: ListTexts :many
-SELECT id, content, language, analyzed_at, created_at
+SELECT id, content, language, target_language, analyzed_at, translated_at, created_at
 FROM texts
 WHERE
   $1::timestamptz IS NULL
@@ -220,7 +233,9 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.ID,
 			&i.Content,
 			&i.Language,
+			&i.TargetLanguage,
 			&i.AnalyzedAt,
+			&i.TranslatedAt,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -241,5 +256,37 @@ WHERE id = $1
 
 func (q *Queries) MarkTextAnalyzed(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextAnalyzed, id)
+	return err
+}
+
+const markTextTranslated = `-- name: MarkTextTranslated :exec
+UPDATE texts SET translated_at = NOW() WHERE id = $1
+`
+
+func (q *Queries) MarkTextTranslated(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextTranslated, id)
+	return err
+}
+
+const updateTokenTranslation = `-- name: UpdateTokenTranslation :exec
+UPDATE text_tokens
+SET translation = $1, alt_translations = $2
+WHERE text_id = $3 AND position = $4
+`
+
+type UpdateTokenTranslationParams struct {
+	Translation     string
+	AltTranslations []string
+	TextID          pgtype.UUID
+	Position        int32
+}
+
+func (q *Queries) UpdateTokenTranslation(ctx context.Context, arg UpdateTokenTranslationParams) error {
+	_, err := q.db.Exec(ctx, updateTokenTranslation,
+		arg.Translation,
+		arg.AltTranslations,
+		arg.TextID,
+		arg.Position,
+	)
 	return err
 }
