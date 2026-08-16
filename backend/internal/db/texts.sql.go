@@ -12,31 +12,36 @@ import (
 )
 
 const createText = `-- name: CreateText :one
-INSERT INTO texts (user_id, content, language, target_language, source)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source
+INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url
 `
 
 type CreateTextParams struct {
 	UserID         pgtype.UUID
+	ThreadID       pgtype.UUID
 	Content        string
 	Language       string
 	TargetLanguage string
 	Source         string
+	Url            pgtype.Text
 }
 
 func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, error) {
 	row := q.db.QueryRow(ctx, createText,
 		arg.UserID,
+		arg.ThreadID,
 		arg.Content,
 		arg.Language,
 		arg.TargetLanguage,
 		arg.Source,
+		arg.Url,
 	)
 	var i Text
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.ThreadID,
 		&i.Content,
 		&i.Language,
 		&i.TargetLanguage,
@@ -44,6 +49,7 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.TranslatedAt,
 		&i.CreatedAt,
 		&i.Source,
+		&i.Url,
 	)
 	return &i, err
 }
@@ -59,7 +65,7 @@ func (q *Queries) DeleteTextTokens(ctx context.Context, textID pgtype.UUID) erro
 }
 
 const getText = `-- name: GetText :one
-SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url FROM texts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -74,6 +80,7 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.ThreadID,
 		&i.Content,
 		&i.Language,
 		&i.TargetLanguage,
@@ -81,12 +88,13 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.TranslatedAt,
 		&i.CreatedAt,
 		&i.Source,
+		&i.Url,
 	)
 	return &i, err
 }
 
 const getTextByID = `-- name: GetTextByID :one
-SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url FROM texts
 WHERE id = $1
 `
 
@@ -98,6 +106,7 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.ThreadID,
 		&i.Content,
 		&i.Language,
 		&i.TargetLanguage,
@@ -105,6 +114,7 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.TranslatedAt,
 		&i.CreatedAt,
 		&i.Source,
+		&i.Url,
 	)
 	return &i, err
 }
@@ -246,7 +256,7 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 }
 
 const listTexts = `-- name: ListTexts :many
-SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url
 FROM texts
 WHERE
   user_id = $1
@@ -282,6 +292,7 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.ThreadID,
 			&i.Content,
 			&i.Language,
 			&i.TargetLanguage,
@@ -289,6 +300,7 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.TranslatedAt,
 			&i.CreatedAt,
 			&i.Source,
+			&i.Url,
 		); err != nil {
 			return nil, err
 		}
@@ -317,6 +329,20 @@ UPDATE texts SET translated_at = NOW() WHERE id = $1
 
 func (q *Queries) MarkTextTranslated(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextTranslated, id)
+	return err
+}
+
+const updateTextContent = `-- name: UpdateTextContent :exec
+UPDATE texts SET content = $1 WHERE id = $2
+`
+
+type UpdateTextContentParams struct {
+	Content string
+	ID      pgtype.UUID
+}
+
+func (q *Queries) UpdateTextContent(ctx context.Context, arg UpdateTextContentParams) error {
+	_, err := q.db.Exec(ctx, updateTextContent, arg.Content, arg.ID)
 	return err
 }
 

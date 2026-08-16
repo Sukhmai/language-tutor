@@ -17,8 +17,9 @@ Language is a first-class parameter, not a hardcoded assumption — schema, prom
 
 ## Text analysis pipeline
 
-Submitted text (raw text today; URLs/video transcripts and AI-generated
-text are near-term extensions) is run through a linguistic analyzer that
+Submitted text (raw text, or a YouTube URL whose transcript is fetched
+server-side before analysis; other URL types and AI-generated text are
+near-term extensions) is run through a linguistic analyzer that
 annotates every token with its lemma, part-of-speech, morphology
 (tense/mood/person/number), and a lemma-level frequency score. Frequency is
 shown per lemma, not per conjugated form, so every conjugation of a verb
@@ -27,18 +28,30 @@ never recomputed per view.
 
 The pipeline has three stages:
 
-1. **SubmitText** (ConnectRPC, `text.v1.TextService`) — the Go API inserts a
-   `texts` row and does a fire-and-forget `LPUSH` onto the `text:analyze`
-   Redis list, then returns immediately. Enqueue failure never fails the
-   request.
+1. **SubmitText / SubmitURL** (ConnectRPC, `text.v1.TextService`) — the Go
+   API inserts a `texts` row and does a fire-and-forget enqueue of an Asynq
+   task (`text:analyze` for pasted/chat text, `text:fetch_transcript` for a
+   YouTube URL — see below), then returns immediately. Enqueue failure never
+   fails the request.
 2. **Worker** (`backend/cmd/worker`, package `internal/text`) — a separate
    Go binary, not a goroutine in the API process (mirrors the take repo's
-   resource-worker pattern). A blocking `BRPOP` loop pops a job, loads the
-   text row, calls the Python analyzer, resolves each token's lemma to a
+   resource-worker pattern). An Asynq server (`internal/jobs`, Redis-backed)
+   dispatches each task type to a handler: `HandleAnalyze` loads the text
+   row, calls the Python analyzer, resolves each token's lemma to a
    frequency via the `lemma_frequencies` table (batched lookup, not N
    queries), and writes `text_tokens` rows + sets `texts.analyzed_at` in one
-   transaction. No explicit job-status enum and no retries/DLQ in v1 —
-   "analyzed" is inferred from `analyzed_at IS NOT NULL`.
+   transaction; `HandleFetchTranscript` (for `source='youtube'`) downloads
+   the video's transcript via `internal/youtube` and writes it as the text's
+   content before handing off to `text:analyze`. There's still no explicit
+   job-status enum — "analyzed" is inferred from `analyzed_at IS NOT NULL` —
+   but retries/backoff/DLQ are no longer absent: a handler returning an
+   error is retried by Asynq with backoff up to that task type's `MaxRetry`,
+   then archived to Asynq's dead-task set. The one deliberate exception is
+   translation (`HandleTranslate`): a failed Gemini call is treated as a
+   non-fatal enrichment miss (translated_at is still set, tokens fall back
+   to showing the lemma) rather than retried at the job level — a fast
+   in-call retry for transient Gemini errors already lives in
+   `translator_client.go`'s `generateWithRetry`.
 3. **Analyzer service** (`analyzer/`, Python, internal-only) — a long-running
    ASGI server (uvicorn) with a spaCy Spanish model (`es_core_news_md`)
    loaded once at startup. Only the Go worker talks to it; the browser/

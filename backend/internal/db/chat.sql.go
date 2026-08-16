@@ -11,70 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createChatSession = `-- name: CreateChatSession :one
-INSERT INTO chat_sessions (user_id, language, target_language)
-VALUES ($1, $2, $3)
-RETURNING id, user_id, language, target_language, created_at
-`
-
-type CreateChatSessionParams struct {
-	UserID         pgtype.UUID
-	Language       string
-	TargetLanguage string
-}
-
-func (q *Queries) CreateChatSession(ctx context.Context, arg CreateChatSessionParams) (*ChatSession, error) {
-	row := q.db.QueryRow(ctx, createChatSession, arg.UserID, arg.Language, arg.TargetLanguage)
-	var i ChatSession
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Language,
-		&i.TargetLanguage,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
-
-const getChatSession = `-- name: GetChatSession :one
-SELECT id, user_id, language, target_language, created_at FROM chat_sessions
-WHERE id = $1 AND user_id = $2
-`
-
-type GetChatSessionParams struct {
-	ID     pgtype.UUID
-	UserID pgtype.UUID
-}
-
-func (q *Queries) GetChatSession(ctx context.Context, arg GetChatSessionParams) (*ChatSession, error) {
-	row := q.db.QueryRow(ctx, getChatSession, arg.ID, arg.UserID)
-	var i ChatSession
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Language,
-		&i.TargetLanguage,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
-
 const insertChatMessage = `-- name: InsertChatMessage :one
-INSERT INTO chat_messages (session_id, role, content, text_id)
+INSERT INTO chat_messages (thread_id, role, content, text_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, session_id, role, content, text_id, created_at
+RETURNING id, thread_id, role, content, text_id, created_at
 `
 
 type InsertChatMessageParams struct {
-	SessionID pgtype.UUID
-	Role      ChatMessageRole
-	Content   string
-	TextID    pgtype.UUID
+	ThreadID pgtype.UUID
+	Role     ChatMessageRole
+	Content  string
+	TextID   pgtype.UUID
 }
 
 func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (*ChatMessage, error) {
 	row := q.db.QueryRow(ctx, insertChatMessage,
-		arg.SessionID,
+		arg.ThreadID,
 		arg.Role,
 		arg.Content,
 		arg.TextID,
@@ -82,7 +34,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 	var i ChatMessage
 	err := row.Scan(
 		&i.ID,
-		&i.SessionID,
+		&i.ThreadID,
 		&i.Role,
 		&i.Content,
 		&i.TextID,
@@ -92,13 +44,13 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 }
 
 const listChatMessages = `-- name: ListChatMessages :many
-SELECT id, session_id, role, content, text_id, created_at FROM chat_messages
-WHERE session_id = $1
+SELECT id, thread_id, role, content, text_id, created_at FROM chat_messages
+WHERE thread_id = $1
 ORDER BY created_at ASC, id ASC
 `
 
-func (q *Queries) ListChatMessages(ctx context.Context, sessionID pgtype.UUID) ([]*ChatMessage, error) {
-	rows, err := q.db.Query(ctx, listChatMessages, sessionID)
+func (q *Queries) ListChatMessages(ctx context.Context, threadID pgtype.UUID) ([]*ChatMessage, error) {
+	rows, err := q.db.Query(ctx, listChatMessages, threadID)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +60,7 @@ func (q *Queries) ListChatMessages(ctx context.Context, sessionID pgtype.UUID) (
 		var i ChatMessage
 		if err := rows.Scan(
 			&i.ID,
-			&i.SessionID,
+			&i.ThreadID,
 			&i.Role,
 			&i.Content,
 			&i.TextID,

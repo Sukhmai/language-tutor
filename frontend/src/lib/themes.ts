@@ -14,9 +14,14 @@ export type Theme = {
 	errorExtra: string;
 	colorfulError: string;
 	colorfulErrorExtra: string;
+	labelPos: string;
+	labelTense: string;
+	labelMood: string;
+	labelPerson: string;
+	labelNumber: string;
 };
 
-export type ThemeName = 'horizon' | 'codex';
+export type ThemeName = 'horizon' | 'codex' | 'eink';
 
 export const themes: Record<ThemeName, Theme> = {
 	horizon: {
@@ -29,7 +34,12 @@ export const themes: Record<ThemeName, Theme> = {
 		error: '#d55170',
 		errorExtra: '#ff3d3d',
 		colorfulError: '#d55170',
-		colorfulErrorExtra: '#d55170'
+		colorfulErrorExtra: '#d55170',
+		labelPos: '#7fb2c9',
+		labelTense: '#c9a227',
+		labelMood: '#a97fc9',
+		labelPerson: '#c97f9e',
+		labelNumber: '#7fc98f'
 	},
 	// The original hand-picked palette (dark ink + rubric-red + gold leaf),
 	// kept as a selectable theme now that horizon is the default.
@@ -43,7 +53,35 @@ export const themes: Record<ThemeName, Theme> = {
 		error: '#8a3620',
 		errorExtra: '#5c2415',
 		colorfulError: '#8a3620',
-		colorfulErrorExtra: '#5c2415'
+		colorfulErrorExtra: '#5c2415',
+		labelPos: '#7fb2c9',
+		labelTense: '#c9a227',
+		labelMood: '#a97fc9',
+		labelPerson: '#c97f9e',
+		labelNumber: '#7fc98f'
+	},
+	// Paper-and-ink palette modeled on e-reader displays: near-white bg,
+	// near-black text, and everything else desaturated grays — no color
+	// used for anything but the (still muted) error states.
+	eink: {
+		bg: '#eeebe1',
+		caret: '#000000',
+		main: '#3a3a38',
+		sub: '#8a8578',
+		subAlt: '#e0dccd',
+		text: '#1c1c1a',
+		error: '#6b4646',
+		errorExtra: '#4a2e2e',
+		colorfulError: '#6b4646',
+		colorfulErrorExtra: '#4a2e2e',
+		// Darker, deeper versions of the same five hues used elsewhere, so
+		// chip text stays legible at 100% color-mix against a near-white
+		// page instead of the pastel tones meant for a dark bg.
+		labelPos: '#2f5f75',
+		labelTense: '#8a6d1e',
+		labelMood: '#5f3f75',
+		labelPerson: '#7a3f52',
+		labelNumber: '#3f6b47'
 	}
 };
 

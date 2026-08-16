@@ -2,6 +2,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
 	import SettingsMenu from '$lib/SettingsMenu.svelte';
+	import PracticeTrigger from '$lib/PracticeTrigger.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { page } from '$app/state';
@@ -28,6 +29,16 @@
 		const singleLine = content.replace(/\s+/g, ' ').trim();
 		return singleLine.length > 60 ? `${singleLine.slice(0, 60)}…` : singleLine;
 	}
+
+	function threadHref(t: { kind: string; id: string; textId: string }) {
+		return t.kind === 'chat' ? `/chat/${t.id}` : `/?id=${t.textId}`;
+	}
+
+	function threadActive(t: { kind: string; id: string; textId: string }) {
+		if (onSubmitRoute) return false;
+		if (t.kind === 'chat') return page.url.pathname === `/chat/${t.id}`;
+		return selectedId === t.textId;
+	}
 </script>
 
 <svelte:head>
@@ -37,6 +48,8 @@
 {#if isAuthRoute}
 	{@render children()}
 {:else}
+	<PracticeTrigger dueCount={data.dueCount} />
+
 	<div class="toolbar">
 		<ThemeSwitcher />
 		<SettingsMenu />
@@ -49,46 +62,45 @@
 		{/if}
 	</div>
 
-	<div class="layout">
-		<nav class="sidebar">
-			<p class="eyebrow">{m.sidebarTitle()}</p>
-			<hr />
-			<ul>
-				<li>
-					<a
-						href="/submit"
-						class="new-entry"
-						class:active={onSubmitRoute}
-						aria-label={m.newTextLabel()}
-					>
-						<span class="entry-text">
-							<span class="timestamp">{m.newEntryTimestamp()}</span>
-							<span class="preview">{m.newEntryLabel()}</span>
-						</span>
-						<span class="new-icon" aria-hidden="true">+</span>
-					</a>
-				</li>
-				<li>
-					<a href="/practice" class:active={onPracticeRoute}>
-						<span class="preview">{m.practiceLabel()}</span>
-					</a>
-				</li>
-				{#each data.texts as t (t.id)}
+	{#if onPracticeRoute}
+		{@render children()}
+	{:else}
+		<div class="layout">
+			<nav class="sidebar">
+				<p class="eyebrow">{m.sidebarTitle()}</p>
+				<hr />
+				<ul>
 					<li>
-						<a href="/?id={t.id}" class:active={!onSubmitRoute && selectedId === t.id}>
-							<span class="timestamp">{formatTimestamp(t.createdAt)}</span>
-							<span class="preview">{preview(t.content)}</span>
+						<a
+							href="/submit"
+							class="new-entry"
+							class:active={onSubmitRoute}
+							aria-label={m.newTextLabel()}
+						>
+							<span class="entry-text">
+								<span class="timestamp">{m.newEntryTimestamp()}</span>
+								<span class="preview">{m.newEntryLabel()}</span>
+							</span>
+							<span class="new-icon" aria-hidden="true">+</span>
 						</a>
 					</li>
-				{/each}
-			</ul>
-			{#if data.texts.length === 0}
-				<p class="status">{m.noTextsYet()}</p>
-			{/if}
-		</nav>
+					{#each data.threads as t (t.id)}
+						<li>
+							<a href={threadHref(t)} class:active={threadActive(t)}>
+								<span class="timestamp">{formatTimestamp(t.lastActivityAt)}</span>
+								<span class="preview">{preview(t.preview)}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+				{#if data.threads.length === 0}
+					<p class="status">{m.noTextsYet()}</p>
+				{/if}
+			</nav>
 
-		{@render children()}
-	</div>
+			{@render children()}
+		</div>
+	{/if}
 {/if}
 
 <style>

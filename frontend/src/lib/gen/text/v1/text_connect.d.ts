@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse } from "./text_pb.js";
+import { GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -19,6 +19,15 @@ export declare const TextService: {
       readonly name: "SubmitText",
       readonly I: typeof SubmitTextRequest,
       readonly O: typeof SubmitTextResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.SubmitURL
+     */
+    readonly submitURL: {
+      readonly name: "SubmitURL",
+      readonly I: typeof SubmitURLRequest,
+      readonly O: typeof SubmitURLResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

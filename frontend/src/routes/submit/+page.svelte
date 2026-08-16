@@ -4,16 +4,17 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { languageDisplayName } from '$lib/languages';
 	import { inputLanguageStore, targetLanguageStore } from '$lib/languageSettings.svelte';
-	import ChatReplyMessage from '$lib/ChatReplyMessage.svelte';
+	import ChatPanel from '$lib/ChatPanel.svelte';
+	import { autogrow } from '$lib/autogrow';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();
 
 	type Source = 'text' | 'url' | 'file' | 'chat';
-	const sources: { id: Source; label: () => string }[] = [
+	const sources: { id: Source; label: () => string; soon?: boolean }[] = [
 		{ id: 'text', label: m.sourceTextLabel },
 		{ id: 'url', label: m.sourceUrlLabel },
-		{ id: 'file', label: m.sourceFileLabel },
+		{ id: 'file', label: m.sourceFileLabel, soon: true },
 		{ id: 'chat', label: m.sourceChatLabel }
 	];
 
@@ -21,48 +22,6 @@
 	let submitting = $state(false);
 
 	const inputLanguageName = $derived(languageDisplayName(inputLanguageStore.current, getLocale()));
-
-	type ChatTurn = { role: 'user' | 'assistant'; content: string; textId?: string };
-	let chatMessages = $state<ChatTurn[]>([]);
-	let chatSessionId = $state<string | null>(null);
-	let chatInput = $state('');
-	let chatSending = $state(false);
-	let chatError = $state(false);
-
-	async function sendChatMessage() {
-		const content = chatInput.trim();
-		if (content === '' || chatSending) return;
-
-		chatMessages.push({ role: 'user', content });
-		chatInput = '';
-		chatSending = true;
-		chatError = false;
-
-		try {
-			const response = await fetch('/submit/chat', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					sessionId: chatSessionId,
-					language: inputLanguageStore.current,
-					targetLanguage: targetLanguageStore.current,
-					content
-				})
-			});
-			if (!response.ok) throw new Error('chat request failed');
-			const data = await response.json();
-			chatSessionId = data.sessionId;
-			chatMessages.push({
-				role: 'assistant',
-				content: data.assistantMessage.content,
-				textId: data.assistantMessage.textId
-			});
-		} catch {
-			chatError = true;
-		} finally {
-			chatSending = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -70,20 +29,19 @@
 </svelte:head>
 
 <main>
-	<p class="eyebrow">{m.newTextEyebrow()}</p>
-	<hr />
-
-	<div class="chips" role="tablist">
+	<div class="tabs" role="tablist">
 		{#each sources as s (s.id)}
 			<button
 				type="button"
-				class="chip"
+				class="tab"
 				class:active={source === s.id}
+				class:soon={s.soon}
 				role="tab"
 				aria-selected={source === s.id}
 				onclick={() => (source = s.id)}
 			>
 				{s.label()}
+				{#if s.soon}<span class="soon-tag">{m.comingSoonNote()}</span>{/if}
 			</button>
 		{/each}
 	</div>
@@ -91,6 +49,7 @@
 	{#if source === 'text'}
 		<form
 			method="POST"
+			action="?/submitText"
 			use:enhance={() => {
 				submitting = true;
 				return async ({ update }) => {
@@ -105,8 +64,8 @@
 				name="content"
 				class="content-input"
 				placeholder={m.textPlaceholder({ language: inputLanguageName })}
-				rows="12"
 				disabled={submitting}
+				use:autogrow
 			></textarea>
 			{#if form?.message}
 				<p class="error">{form.message}</p>
@@ -116,11 +75,33 @@
 			</button>
 		</form>
 	{:else if source === 'url'}
-		<div class="panel">
-			<input type="url" class="content-input" placeholder={m.urlPlaceholder()} />
-			<p class="coming-soon">{m.comingSoonNote()}</p>
-			<button type="button" class="submit-button" disabled>{m.submitButton()}</button>
-		</div>
+		<form
+			method="POST"
+			action="?/submitUrl"
+			use:enhance={() => {
+				submitting = true;
+				return async ({ update }) => {
+					await update();
+					submitting = false;
+				};
+			}}
+		>
+			<input type="hidden" name="language" value={inputLanguageStore.current} />
+			<input type="hidden" name="targetLanguage" value={targetLanguageStore.current} />
+			<input
+				type="url"
+				name="url"
+				class="content-input"
+				placeholder={m.urlPlaceholder()}
+				disabled={submitting}
+			/>
+			{#if form?.message}
+				<p class="error">{form.message}</p>
+			{/if}
+			<button type="submit" class="submit-button" disabled={submitting}>
+				{submitting ? m.submittingButton() : m.submitButton()}
+			</button>
+		</form>
 	{:else if source === 'file'}
 		<div class="panel">
 			<label class="file-drop">
@@ -131,47 +112,7 @@
 			<button type="button" class="submit-button" disabled>{m.submitButton()}</button>
 		</div>
 	{:else}
-		<div class="panel chat-panel">
-			{#if chatMessages.length > 0}
-				<div class="chat-transcript">
-					{#each chatMessages as turn, i (i)}
-						<div class="chat-turn" class:chat-turn-user={turn.role === 'user'}>
-							{#if turn.role === 'user'}
-								<p class="reply">{turn.content}</p>
-							{:else if turn.textId}
-								<ChatReplyMessage textId={turn.textId} initialContent={turn.content} />
-							{/if}
-						</div>
-					{/each}
-				</div>
-			{/if}
-			<form
-				onsubmit={(e) => {
-					e.preventDefault();
-					sendChatMessage();
-				}}
-			>
-				<textarea
-					bind:value={chatInput}
-					class="content-input"
-					placeholder={m.chatPlaceholder({ language: inputLanguageName })}
-					rows="3"
-					disabled={chatSending}
-					onkeydown={(e) => {
-						if (e.key === 'Enter' && !e.shiftKey) {
-							e.preventDefault();
-							sendChatMessage();
-						}
-					}}
-				></textarea>
-				{#if chatError}
-					<p class="error">{m.chatErrorGeneric()}</p>
-				{/if}
-				<button type="submit" class="submit-button" disabled={chatSending || chatInput.trim() === ''}>
-					{chatSending ? m.submittingButton() : m.chatSendButton()}
-				</button>
-			</form>
-		</div>
+		<ChatPanel />
 	{/if}
 </main>
 
@@ -200,34 +141,57 @@
 		opacity: 0.35;
 	}
 
-	.chips {
+	.tabs {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-bottom: 1.5rem;
+		gap: 1.75rem;
+		margin-bottom: 2rem;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
 	}
 
-	.chip {
+	.tab {
+		display: flex;
+		align-items: baseline;
+		gap: 0.4rem;
+		margin-bottom: -1px;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
+		font-size: 0.75rem;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--text-color);
-		background: var(--sub-alt-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 999px;
-		padding: 0.4rem 0.9rem;
+		color: var(--sub-color);
+		background: none;
+		border: none;
+		border-bottom: 2px solid transparent;
+		padding: 0 0 0.6rem;
 		cursor: pointer;
 	}
 
-	.chip:hover {
-		border-color: var(--main-color);
+	.tab:hover {
+		color: var(--text-color);
 	}
 
-	.chip.active {
-		background: color-mix(in srgb, var(--main-color) 20%, transparent);
-		border-color: var(--main-color);
+	.tab.active {
 		color: var(--main-color);
+		border-bottom-color: var(--sub-color);
+	}
+
+	.tab.soon {
+		opacity: 0.5;
+	}
+
+	.tab.soon:hover {
+		opacity: 0.8;
+	}
+
+	.tab.soon.active {
+		border-bottom-color: var(--sub-color);
+	}
+
+	.soon-tag {
+		font-size: 0.6rem;
+		letter-spacing: 0.05em;
+		text-transform: none;
+		color: var(--sub-color);
 	}
 
 	form,
@@ -247,7 +211,10 @@
 		border: 1px solid var(--sub-color);
 		border-radius: 6px;
 		padding: 0.75rem 0.9rem;
-		resize: vertical;
+		resize: none;
+		overflow-y: auto;
+		min-height: 8rem;
+		max-height: 60vh;
 	}
 
 	.content-input::placeholder {
@@ -257,39 +224,6 @@
 	.content-input:focus {
 		outline: none;
 		border-color: var(--main-color);
-	}
-
-	.chat-panel {
-		gap: 1.25rem;
-	}
-
-	.chat-transcript {
-		display: flex;
-		flex-direction: column;
-		gap: 0.85rem;
-	}
-
-	.chat-turn {
-		display: flex;
-	}
-
-	.chat-turn-user {
-		justify-content: flex-end;
-	}
-
-	.chat-turn-user .reply {
-		background: var(--sub-alt-color);
-		border-radius: 6px;
-		padding: 0.6rem 0.85rem;
-		max-width: 80%;
-	}
-
-	.chat-turn .reply {
-		margin: 0;
-		font-family: var(--font-body);
-		font-size: 1rem;
-		line-height: 1.7;
-		white-space: pre-wrap;
 	}
 
 	.file-drop {

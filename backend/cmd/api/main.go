@@ -5,10 +5,11 @@ import (
 	"log"
 	"os"
 
+	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
-	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/api"
 	"github.com/sukhmai/language-tutor/internal/chat"
+	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 )
 
@@ -32,31 +33,28 @@ func main() {
 	if redisURL == "" {
 		redisURL = "redis://localhost:6379"
 	}
-	redisOpts, err := redis.ParseURL(redisURL)
+	redisConnOpt, err := asynq.ParseRedisURI(redisURL)
 	if err != nil {
 		log.Fatalf("redis: %v", err)
 	}
-	rdb := redis.NewClient(redisOpts)
-	defer rdb.Close()
+	jobsClient := jobs.NewClient(redisConnOpt)
+	defer jobsClient.Close()
 
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		log.Fatal("JWT_SECRET is not set")
 	}
 
-	geminiAPIKey := os.Getenv("GEMINI_API_KEY")
-	if geminiAPIKey == "" {
-		log.Fatal("GEMINI_API_KEY is not set")
+	anthropicAPIKey := os.Getenv("ANTHROPIC_API_KEY")
+	if anthropicAPIKey == "" {
+		log.Fatal("ANTHROPIC_API_KEY is not set")
 	}
-	geminiModel := os.Getenv("GEMINI_MODEL")
-	if geminiModel == "" {
-		geminiModel = "gemini-flash-latest"
+	anthropicModel := os.Getenv("ANTHROPIC_MODEL")
+	if anthropicModel == "" {
+		anthropicModel = "claude-haiku-4-5"
 	}
-	chatClient, err := chat.NewGeminiChatClient(ctx, geminiAPIKey, geminiModel)
-	if err != nil {
-		log.Fatalf("chat client: %v", err)
-	}
+	chatClient := chat.NewAnthropicChatClient(anthropicAPIKey, anthropicModel)
 
-	srv := api.NewServer(pool, rdb, []byte(jwtSecret), chatClient)
+	srv := api.NewServer(pool, jobsClient, []byte(jwtSecret), chatClient)
 	log.Fatal(srv.Start(":8080"))
 }

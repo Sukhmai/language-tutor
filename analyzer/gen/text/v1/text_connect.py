@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .text_pb import GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse
+from .text_pb import GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 
 class TextService(Protocol):
     async def submit_text(self, request: SubmitTextRequest, ctx: RequestContext[SubmitTextRequest, SubmitTextResponse]) -> SubmitTextResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def submit_url(self, request: SubmitURLRequest, ctx: RequestContext[SubmitURLRequest, SubmitURLResponse]) -> SubmitURLResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse]) -> GetTextResponse:
@@ -58,6 +61,16 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.submit_text,
+                ),
+                "/text.v1.TextService/SubmitURL": Endpoint.unary(
+                    method=MethodInfo(
+                        name="SubmitURL",
+                        service_name="text.v1.TextService",
+                        input=SubmitURLRequest,
+                        output=SubmitURLResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.submit_url,
                 ),
                 "/text.v1.TextService/GetText": Endpoint.unary(
                     method=MethodInfo(
@@ -113,6 +126,26 @@ class TextServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def submit_url(
+        self,
+        request: SubmitURLRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SubmitURLResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SubmitURL",
+                service_name="text.v1.TextService",
+                input=SubmitURLRequest,
+                output=SubmitURLResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def get_text(
         self,
         request: GetTextRequest,
@@ -157,6 +190,9 @@ class TextServiceSync(Protocol):
     def submit_text(self, request: SubmitTextRequest, ctx: RequestContext[SubmitTextRequest, SubmitTextResponse]) -> SubmitTextResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def submit_url(self, request: SubmitURLRequest, ctx: RequestContext[SubmitURLRequest, SubmitURLResponse]) -> SubmitURLResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse]) -> GetTextResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -184,6 +220,16 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.submit_text,
+                ),
+                "/text.v1.TextService/SubmitURL": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="SubmitURL",
+                        service_name="text.v1.TextService",
+                        input=SubmitURLRequest,
+                        output=SubmitURLResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.submit_url,
                 ),
                 "/text.v1.TextService/GetText": EndpointSync.unary(
                     method=MethodInfo(
@@ -233,6 +279,25 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=SubmitTextRequest,
                 output=SubmitTextResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def submit_url(
+        self,
+        request: SubmitURLRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SubmitURLResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SubmitURL",
+                service_name="text.v1.TextService",
+                input=SubmitURLRequest,
+                output=SubmitURLResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

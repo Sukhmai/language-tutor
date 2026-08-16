@@ -15,17 +15,24 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'content is required' }, { status: 400 });
 	}
 
-	const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : '';
+	const threadId = typeof body?.threadId === 'string' ? body.threadId : '';
 	const language = isInputLanguage(body?.language) ? body.language : defaultInputLanguage;
 	const targetLanguage = isTargetLanguage(body?.targetLanguage)
 		? body.targetLanguage
 		: defaultTargetLanguage;
+	const responseLength = Number.isInteger(body?.responseLength) ? body.responseLength : 0;
 
 	const client = getChatClient(locals.userId);
 	try {
-		const response = await client.sendMessage({ sessionId, language, targetLanguage, content });
+		const response = await client.sendMessage({
+			threadId,
+			language,
+			targetLanguage,
+			content,
+			responseLength
+		});
 		return json({
-			sessionId: response.sessionId,
+			threadId: response.threadId,
 			assistantMessage: response.assistantMessage
 		});
 	} catch {

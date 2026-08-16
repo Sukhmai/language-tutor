@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
+import { saveWord, unsaveWord } from '$lib/server/wordActions';
 import { m } from '$lib/paraglide/messages.js';
 import {
 	defaultInputLanguage,
@@ -10,7 +11,7 @@ import {
 import type { Actions } from './$types';
 
 export const actions: Actions = {
-	default: async ({ request, locals }) => {
+	submitText: async ({ request, locals }) => {
 		const form = await request.formData();
 		const content = (form.get('content') ?? '').toString().trim();
 
@@ -37,5 +38,37 @@ export const actions: Actions = {
 		}
 
 		throw redirect(303, `/?id=${id}`);
-	}
+	},
+
+	submitUrl: async ({ request, locals }) => {
+		const form = await request.formData();
+		const url = (form.get('url') ?? '').toString().trim();
+
+		if (url === '') {
+			return fail(400, { message: m.submitErrorEmpty() });
+		}
+
+		const rawLanguage = form.get('language')?.toString();
+		const language = isInputLanguage(rawLanguage) ? rawLanguage : defaultInputLanguage;
+
+		const rawTargetLanguage = form.get('targetLanguage')?.toString();
+		const targetLanguage = isTargetLanguage(rawTargetLanguage)
+			? rawTargetLanguage
+			: defaultTargetLanguage;
+
+		const client = getTextClient(locals.userId);
+		let id: string;
+		try {
+			const response = await client.submitURL({ url, language, targetLanguage });
+			if (!response.text) throw new Error('SubmitURL returned no text');
+			id = response.text.id;
+		} catch {
+			return fail(502, { message: m.submitErrorGeneric() });
+		}
+
+		throw redirect(303, `/?id=${id}`);
+	},
+
+	saveWord,
+	unsaveWord
 };

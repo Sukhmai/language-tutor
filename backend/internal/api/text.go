@@ -3,17 +3,19 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
 	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	"github.com/sukhmai/language-tutor/internal/text"
+	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
 const defaultPageSize = 20
@@ -23,8 +25,8 @@ const defaultLanguage = "es"
 const defaultTargetLanguage = "en"
 
 type TextHandler struct {
-	db  *db.Queries
-	rdb *redis.Client
+	db         *db.Queries
+	jobsClient *asynq.Client
 }
 
 var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
@@ -49,10 +51,24 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 		targetLanguage = defaultTargetLanguage
 	}
 
+	// Every text belongs to a thread -- pasted text gets a fresh one-off
+	// thread (kind="text") so it appears as its own sidebar item, same as
+	// today's behavior before threads existed.
+	thread, err := h.db.CreateThread(ctx, db.CreateThreadParams{
+		UserID:         userID,
+		Kind:           "text",
+		Language:       language,
+		TargetLanguage: targetLanguage,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	// Enqueue failure doesn't fail text submission -- the text row still
 	// exists and can be re-analyzed later.
-	row, err := text.SubmitAndEnqueue(ctx, h.db, h.rdb, db.CreateTextParams{
+	row, err := text.SubmitAndEnqueue(ctx, h.db, h.jobsClient, db.CreateTextParams{
 		UserID:         userID,
+		ThreadID:       thread.ID,
 		Content:        req.Msg.Content,
 		Language:       language,
 		TargetLanguage: targetLanguage,
@@ -63,6 +79,61 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 	}
 
 	return connect.NewResponse(&textv1.SubmitTextResponse{
+		Text: textRowToProto(row, nil),
+	}), nil
+}
+
+func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1.SubmitURLRequest]) (*connect.Response[textv1.SubmitURLResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.Msg.Url == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("url is required"))
+	}
+
+	if _, err := youtube.ExtractVideoID(req.Msg.Url); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("not a supported youtube url: %w", err))
+	}
+
+	language := req.Msg.Language
+	if language == "" {
+		language = defaultLanguage
+	}
+
+	targetLanguage := req.Msg.TargetLanguage
+	if targetLanguage == "" {
+		targetLanguage = defaultTargetLanguage
+	}
+
+	thread, err := h.db.CreateThread(ctx, db.CreateThreadParams{
+		UserID:         userID,
+		Kind:           "text",
+		Language:       language,
+		TargetLanguage: targetLanguage,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// Content starts empty -- the fetch-transcript job fills it in before
+	// handing off to the same analyze/translate stages a pasted text goes
+	// through. Enqueue failure doesn't fail submission, matching SubmitText.
+	row, err := text.SubmitURLAndEnqueue(ctx, h.db, h.jobsClient, db.CreateTextParams{
+		UserID:         userID,
+		ThreadID:       thread.ID,
+		Content:        "",
+		Language:       language,
+		TargetLanguage: targetLanguage,
+		Source:         "youtube",
+		Url:            pgtype.Text{String: req.Msg.Url, Valid: true},
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	return connect.NewResponse(&textv1.SubmitURLResponse{
 		Text: textRowToProto(row, nil),
 	}), nil
 }
@@ -171,6 +242,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 		Language:  row.Language,
 		CreatedAt: row.CreatedAt.Time.Format(time.RFC3339),
 		Source:    row.Source,
+		Url:       row.Url.String,
 	}
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)

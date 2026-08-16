@@ -79,7 +79,7 @@ class ChatMessage(Message[_ChatMessageFields]):
         text_id: str
         created_at: str
 
-_SendMessageRequestFields: TypeAlias = Literal["session_id", "language", "target_language", "content"]
+_SendMessageRequestFields: TypeAlias = Literal["thread_id", "language", "target_language", "content", "response_length"]
 
 class SendMessageRequest(Message[_SendMessageRequestFields]):
     """
@@ -88,11 +88,11 @@ class SendMessageRequest(Message[_SendMessageRequestFields]):
     ```
 
     Attributes:
-        session_id:
-            empty to start a new session
+        thread_id:
+            empty to start a new chat thread
 
             ```proto
-            string session_id = 1;
+            string thread_id = 1;
             ```
         language:
             defaults to "es" if empty; ignored on turns after the first
@@ -112,28 +112,36 @@ class SendMessageRequest(Message[_SendMessageRequestFields]):
             ```proto
             string content = 4;
             ```
+        response_length:
+            target sentence count (1-25) for this reply; defaults if <= 0
+
+            ```proto
+            int32 response_length = 5;
+            ```
     """
 
-    __slots__ = ("session_id", "language", "target_language", "content")
+    __slots__ = ("thread_id", "language", "target_language", "content", "response_length")
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            session_id: str = "",
+            thread_id: str = "",
             language: str = "",
             target_language: str = "",
             content: str = "",
+            response_length: int = 0,
         ) -> None:
             pass
 
-        session_id: str
+        thread_id: str
         language: str
         target_language: str
         content: str
+        response_length: int
 
-_SendMessageResponseFields: TypeAlias = Literal["session_id", "assistant_message"]
+_SendMessageResponseFields: TypeAlias = Literal["thread_id", "assistant_message"]
 
 class SendMessageResponse(Message[_SendMessageResponseFields]):
     """
@@ -142,9 +150,9 @@ class SendMessageResponse(Message[_SendMessageResponseFields]):
     ```
 
     Attributes:
-        session_id:
+        thread_id:
             ```proto
-            string session_id = 1;
+            string thread_id = 1;
             ```
         assistant_message:
             ```proto
@@ -152,22 +160,22 @@ class SendMessageResponse(Message[_SendMessageResponseFields]):
             ```
     """
 
-    __slots__ = ("session_id", "assistant_message")
+    __slots__ = ("thread_id", "assistant_message")
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            session_id: str = "",
+            thread_id: str = "",
             assistant_message: ChatMessage | None = None,
         ) -> None:
             pass
 
-        session_id: str
+        thread_id: str
         assistant_message: ChatMessage | None
 
-_GetChatSessionRequestFields: TypeAlias = Literal["session_id"]
+_GetChatSessionRequestFields: TypeAlias = Literal["thread_id"]
 
 class GetChatSessionRequest(Message[_GetChatSessionRequestFields]):
     """
@@ -176,24 +184,24 @@ class GetChatSessionRequest(Message[_GetChatSessionRequestFields]):
     ```
 
     Attributes:
-        session_id:
+        thread_id:
             ```proto
-            string session_id = 1;
+            string thread_id = 1;
             ```
     """
 
-    __slots__ = ("session_id",)
+    __slots__ = ("thread_id",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            session_id: str = "",
+            thread_id: str = "",
         ) -> None:
             pass
 
-        session_id: str
+        thread_id: str
 
 _GetChatSessionResponseFields: TypeAlias = Literal["id", "language", "target_language", "messages"]
 
@@ -243,7 +251,7 @@ class GetChatSessionResponse(Message[_GetChatSessionResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x12chat/v1/chat.proto\x12\x07chat.v1"\x83\x01\n\x0bChatMessage\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04role\x18\x02 \x01(\tR\x04role\x12\x18\n\x07content\x18\x03 \x01(\tR\x07content\x12\x17\n\x07text_id\x18\x04 \x01(\tR\x06textId\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt"\x92\x01\n\x12SendMessageRequest\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x12\x18\n\x07content\x18\x04 \x01(\tR\x07content"w\n\x13SendMessageResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12A\n\x11assistant_message\x18\x02 \x01(\x0b2\x14.chat.v1.ChatMessageR\x10assistantMessage"6\n\x15GetChatSessionRequest\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId"\x9f\x01\n\x16GetChatSessionResponse\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x120\n\x08messages\x18\x04 \x03(\x0b2\x14.chat.v1.ChatMessageR\x08messages2\xae\x01\n\x0bChatService\x12J\n\x0bSendMessage\x12\x1b.chat.v1.SendMessageRequest\x1a\x1c.chat.v1.SendMessageResponse"\x00\x12S\n\x0eGetChatSession\x12\x1e.chat.v1.GetChatSessionRequest\x1a\x1f.chat.v1.GetChatSessionResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/chat/v1;chatv1b\x06proto3',
+    b'\n\x12chat/v1/chat.proto\x12\x07chat.v1"\x83\x01\n\x0bChatMessage\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04role\x18\x02 \x01(\tR\x04role\x12\x18\n\x07content\x18\x03 \x01(\tR\x07content\x12\x17\n\x07text_id\x18\x04 \x01(\tR\x06textId\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt"\xb9\x01\n\x12SendMessageRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x12\x18\n\x07content\x18\x04 \x01(\tR\x07content\x12\'\n\x0fresponse_length\x18\x05 \x01(\x05R\x0eresponseLength"u\n\x13SendMessageResponse\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId\x12A\n\x11assistant_message\x18\x02 \x01(\x0b2\x14.chat.v1.ChatMessageR\x10assistantMessage"4\n\x15GetChatSessionRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId"\x9f\x01\n\x16GetChatSessionResponse\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x120\n\x08messages\x18\x04 \x03(\x0b2\x14.chat.v1.ChatMessageR\x08messages2\xae\x01\n\x0bChatService\x12J\n\x0bSendMessage\x12\x1b.chat.v1.SendMessageRequest\x1a\x1c.chat.v1.SendMessageResponse"\x00\x12S\n\x0eGetChatSession\x12\x1e.chat.v1.GetChatSessionRequest\x1a\x1f.chat.v1.GetChatSessionResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/chat/v1;chatv1b\x06proto3',
     [],
     {
         "ChatMessage": ChatMessage,

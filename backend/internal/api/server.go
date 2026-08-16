@@ -5,13 +5,14 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/chat"
 	"github.com/sukhmai/language-tutor/internal/db"
 	chatv1connect "github.com/sukhmai/language-tutor/internal/gen/chat/v1/chatv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
+	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 )
@@ -21,7 +22,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, rdb *redis.Client, jwtSecret []byte, chatClient chat.ChatClient) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte, chatClient chat.ChatClient) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -29,17 +30,20 @@ func NewServer(pool *pgxpool.Pool, rdb *redis.Client, jwtSecret []byte, chatClie
 
 	mux := http.NewServeMux()
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
-		db:  queries,
-		rdb: rdb,
+		db:         queries,
+		jobsClient: jobsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(vocabv1connect.NewVocabServiceHandler(&VocabHandler{
 		db:   queries,
 		pool: pool,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(chatv1connect.NewChatServiceHandler(&ChatHandler{
-		db:   queries,
-		rdb:  rdb,
-		chat: chatClient,
+		db:         queries,
+		jobsClient: jobsClient,
+		chat:       chatClient,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
+		db: queries,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	// UserService has no auth interceptor: UpsertOAuthUser must be reachable
 	// before a session/JWT exists.

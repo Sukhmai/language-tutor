@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/chat"
@@ -23,9 +23,9 @@ import (
 const targetWordCap = 8
 
 type ChatHandler struct {
-	db   *db.Queries
-	rdb  *redis.Client
-	chat chat.ChatClient
+	db         *db.Queries
+	jobsClient *asynq.Client
+	chat       chat.ChatClient
 }
 
 var _ chatv1connect.ChatServiceHandler = (*ChatHandler)(nil)
@@ -40,12 +40,12 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("content is required"))
 	}
 
-	session, err := h.resolveSession(ctx, userID, req.Msg)
+	thread, err := h.resolveThread(ctx, userID, req.Msg)
 	if err != nil {
 		return nil, err
 	}
 
-	priorMessages, err := h.db.ListChatMessages(ctx, session.ID)
+	priorMessages, err := h.db.ListChatMessages(ctx, thread.ID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -54,9 +54,9 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 	// decision that user-authored chat text isn't run through the text
 	// pipeline in this version (see plan doc).
 	if _, err := h.db.InsertChatMessage(ctx, db.InsertChatMessageParams{
-		SessionID: session.ID,
-		Role:      db.ChatMessageRoleUser,
-		Content:   req.Msg.Content,
+		ThreadID: thread.ID,
+		Role:     db.ChatMessageRoleUser,
+		Content:  req.Msg.Content,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -68,7 +68,7 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 
 	learningLemmas, err := h.db.GetLearningLemmas(ctx, db.GetLearningLemmasParams{
 		UserID:   userID,
-		Language: session.Language,
+		Language: thread.Language,
 		Limit:    targetWordCap,
 	})
 	if err != nil {
@@ -77,13 +77,13 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 
 	ceilingRank, err := h.db.GetKnownFrequencyCeiling(ctx, db.GetKnownFrequencyCeilingParams{
 		UserID:   userID,
-		Language: session.Language,
+		Language: thread.Language,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	systemPrompt := chat.BuildSystemPrompt(session.Language, session.TargetLanguage, learningLemmas, ceilingRank)
+	systemPrompt := chat.BuildSystemPrompt(thread.Language, thread.TargetLanguage, learningLemmas, ceilingRank, req.Msg.ResponseLength)
 
 	// NOTE: this is where a future verify/rewrite pass (checking the
 	// reply's actual lemma coverage against the user's known words and
@@ -94,11 +94,12 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	textRow, err := text.SubmitAndEnqueue(ctx, h.db, h.rdb, db.CreateTextParams{
+	textRow, err := text.SubmitAndEnqueue(ctx, h.db, h.jobsClient, db.CreateTextParams{
 		UserID:         userID,
+		ThreadID:       thread.ID,
 		Content:        replyText,
-		Language:       session.Language,
-		TargetLanguage: session.TargetLanguage,
+		Language:       thread.Language,
+		TargetLanguage: thread.TargetLanguage,
 		Source:         "chat",
 	})
 	if err != nil {
@@ -106,23 +107,28 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 	}
 
 	assistantMsg, err := h.db.InsertChatMessage(ctx, db.InsertChatMessageParams{
-		SessionID: session.ID,
-		Role:      db.ChatMessageRoleAssistant,
-		Content:   replyText,
-		TextID:    textRow.ID,
+		ThreadID: thread.ID,
+		Role:     db.ChatMessageRoleAssistant,
+		Content:  replyText,
+		TextID:   textRow.ID,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	// Bumps the thread to the top of the sidebar on new activity.
+	if err := h.db.TouchThread(ctx, thread.ID); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	return connect.NewResponse(&chatv1.SendMessageResponse{
-		SessionId:        session.ID.String(),
+		ThreadId:         thread.ID.String(),
 		AssistantMessage: chatMessageToProto(assistantMsg),
 	}), nil
 }
 
-func (h *ChatHandler) resolveSession(ctx context.Context, userID pgtype.UUID, req *chatv1.SendMessageRequest) (*db.ChatSession, error) {
-	if req.SessionId == "" {
+func (h *ChatHandler) resolveThread(ctx context.Context, userID pgtype.UUID, req *chatv1.SendMessageRequest) (*db.Thread, error) {
+	if req.ThreadId == "" {
 		language := req.Language
 		if language == "" {
 			language = defaultLanguage
@@ -131,26 +137,27 @@ func (h *ChatHandler) resolveSession(ctx context.Context, userID pgtype.UUID, re
 		if targetLanguage == "" {
 			targetLanguage = defaultTargetLanguage
 		}
-		session, err := h.db.CreateChatSession(ctx, db.CreateChatSessionParams{
+		thread, err := h.db.CreateThread(ctx, db.CreateThreadParams{
 			UserID:         userID,
+			Kind:           "chat",
 			Language:       language,
 			TargetLanguage: targetLanguage,
 		})
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		return session, nil
+		return thread, nil
 	}
 
-	sessionID, err := apiutil.ParseUUID(req.SessionId)
+	threadID, err := apiutil.ParseUUID(req.ThreadId)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session_id"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid thread_id"))
 	}
-	session, err := h.db.GetChatSession(ctx, db.GetChatSessionParams{ID: sessionID, UserID: userID})
+	thread, err := h.db.GetThread(ctx, db.GetThreadParams{ID: threadID, UserID: userID, Kind: "chat"})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
-	return session, nil
+	return thread, nil
 }
 
 func (h *ChatHandler) GetChatSession(ctx context.Context, req *connect.Request[chatv1.GetChatSessionRequest]) (*connect.Response[chatv1.GetChatSessionResponse], error) {
@@ -159,21 +166,21 @@ func (h *ChatHandler) GetChatSession(ctx context.Context, req *connect.Request[c
 		return nil, err
 	}
 
-	if req.Msg.SessionId == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("session_id is required"))
+	if req.Msg.ThreadId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("thread_id is required"))
 	}
 
-	sessionID, err := apiutil.ParseUUID(req.Msg.SessionId)
+	threadID, err := apiutil.ParseUUID(req.Msg.ThreadId)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session_id"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid thread_id"))
 	}
 
-	session, err := h.db.GetChatSession(ctx, db.GetChatSessionParams{ID: sessionID, UserID: userID})
+	thread, err := h.db.GetThread(ctx, db.GetThreadParams{ID: threadID, UserID: userID, Kind: "chat"})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
 
-	messages, err := h.db.ListChatMessages(ctx, session.ID)
+	messages, err := h.db.ListChatMessages(ctx, thread.ID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -184,9 +191,9 @@ func (h *ChatHandler) GetChatSession(ctx context.Context, req *connect.Request[c
 	}
 
 	return connect.NewResponse(&chatv1.GetChatSessionResponse{
-		Id:             session.ID.String(),
-		Language:       session.Language,
-		TargetLanguage: session.TargetLanguage,
+		Id:             thread.ID.String(),
+		Language:       thread.Language,
+		TargetLanguage: thread.TargetLanguage,
 		Messages:       protoMessages,
 	}), nil
 }

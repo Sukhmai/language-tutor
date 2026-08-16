@@ -19,9 +19,30 @@ CREATE TABLE credentials (
 CREATE INDEX ON credentials (user_id);
 CREATE UNIQUE INDEX ON credentials (type, (credential_data->>'sub'));
 
+-- The unifying entity behind every sidebar item: a topic/conversation the
+-- user can resume, fork, or generate more content from. `kind` says what it
+-- wraps ('text' for a single pasted/generated text, 'chat' for an ongoing
+-- conversation; future kinds like 'quiz'/'video' slot in without a schema
+-- change). parent_thread_id supports forking and "generated from" links.
+CREATE TABLE threads (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id          UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind             TEXT        NOT NULL, -- 'text' | 'chat'
+    parent_thread_id UUID        REFERENCES threads(id) ON DELETE SET NULL,
+    title            TEXT, -- nullable; sidebar falls back to a content preview
+    language         TEXT        NOT NULL DEFAULT 'es',
+    target_language  TEXT        NOT NULL DEFAULT 'en',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ON threads (user_id, last_activity_at, id);
+CREATE INDEX ON threads (parent_thread_id);
+
 CREATE TABLE texts (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread_id       UUID        NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     content         TEXT        NOT NULL,
     language        TEXT        NOT NULL DEFAULT 'es',
     target_language TEXT        NOT NULL DEFAULT 'en',
@@ -31,6 +52,7 @@ CREATE TABLE texts (
 );
 
 CREATE INDEX ON texts (user_id, created_at, id);
+CREATE INDEX ON texts (thread_id);
 
 -- One row per analyzed token. Populated once by the worker when analysis
 -- completes; texts.analyzed_at is set in the same transaction as the last
@@ -138,39 +160,36 @@ CREATE INDEX ON review_events (user_word_id, created_at);
 -- same analyze/translate pipeline as pasted text; source distinguishes
 -- where a text came from for UI/analytics purposes only -- it has no
 -- effect on the pipeline itself.
-ALTER TABLE texts ADD COLUMN source TEXT NOT NULL DEFAULT 'paste'; -- 'paste' | 'chat'
-
-CREATE TABLE chat_sessions (
-    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    language        TEXT        NOT NULL DEFAULT 'es',
-    target_language TEXT        NOT NULL DEFAULT 'en',
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX ON chat_sessions (user_id, created_at, id);
+ALTER TABLE texts ADD COLUMN source TEXT NOT NULL DEFAULT 'paste'; -- 'paste' | 'chat' | 'youtube'
 
 CREATE TYPE chat_message_role AS ENUM ('user', 'assistant');
 
 -- User messages are stored for conversational context only -- not
 -- analyzed, not linked to a texts row (text_id stays NULL). Assistant
 -- messages get text_id populated once the corresponding texts row is
--- created (same request as the insert, see ChatHandler.SendMessage).
+-- created (same request as the insert, see ChatHandler.SendMessage). All
+-- messages in a conversation share one threads row (kind='chat'), so a
+-- multi-turn chat is a single sidebar item instead of one per turn.
 CREATE TABLE chat_messages (
     id         UUID              PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id UUID              NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+    thread_id  UUID              NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     role       chat_message_role NOT NULL,
     content    TEXT              NOT NULL,
     text_id    UUID              REFERENCES texts(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ       NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX ON chat_messages (session_id, created_at);
+CREATE INDEX ON chat_messages (thread_id, created_at);
+
+-- Source URL for texts ingested from an external source (e.g. a YouTube
+-- transcript) rather than pasted/generated directly. NULL for
+-- source='paste'/'chat'.
+ALTER TABLE texts ADD COLUMN url TEXT;
 
 -- +goose Down
+ALTER TABLE texts DROP COLUMN url;
 DROP TABLE chat_messages;
 DROP TYPE chat_message_role;
-DROP TABLE chat_sessions;
 ALTER TABLE texts DROP COLUMN source;
 DROP TABLE review_events;
 DROP TABLE word_contexts;
@@ -178,6 +197,7 @@ DROP TABLE user_words;
 DROP TABLE lemma_frequencies;
 DROP TABLE text_tokens;
 DROP TABLE texts;
+DROP TABLE threads;
 DROP TABLE credentials;
 DROP TYPE credential_type;
 DROP TABLE users;

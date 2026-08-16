@@ -104,7 +104,7 @@
 
 	.passage {
 		font-family: var(--font-body);
-		font-size: 1.35rem;
+		font-size: 1rem;
 		line-height: 1.85;
 		color: var(--text-color);
 		white-space: pre-wrap;

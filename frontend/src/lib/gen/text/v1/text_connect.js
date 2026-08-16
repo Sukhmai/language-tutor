@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse } from "./text_pb.js";
+import { GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitTextRequest, SubmitTextResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -19,6 +19,15 @@ export const TextService = {
       name: "SubmitText",
       I: SubmitTextRequest,
       O: SubmitTextResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.SubmitURL
+     */
+    submitURL: {
+      name: "SubmitURL",
+      I: SubmitURLRequest,
+      O: SubmitURLResponse,
       kind: MethodKind.Unary,
     },
     /**

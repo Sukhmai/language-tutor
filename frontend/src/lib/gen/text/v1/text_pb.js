@@ -8,7 +8,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
  * Describes the file text/v1/text.proto.
  */
 export const file_text_v1_text = /*@__PURE__*/
-  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEi+QEKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUipQEKBFRleHQSCgoCaWQYASABKAkSDwoHY29udGVudBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIeCgZ0b2tlbnMYBCADKAsyDi50ZXh0LnYxLlRva2VuEhIKCmNyZWF0ZWRfYXQYBSABKAkSEwoLYW5hbHl6ZWRfYXQYBiABKAkSFQoNdHJhbnNsYXRlZF9hdBgHIAEoCRIOCgZzb3VyY2UYCCABKAkiTwoRU3VibWl0VGV4dFJlcXVlc3QSDwoHY29udGVudBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCRIXCg90YXJnZXRfbGFuZ3VhZ2UYAyABKAkiMQoSU3VibWl0VGV4dFJlc3BvbnNlEhsKBHRleHQYASABKAsyDS50ZXh0LnYxLlRleHQiIQoOR2V0VGV4dFJlcXVlc3QSDwoHdGV4dF9pZBgBIAEoCSIuCg9HZXRUZXh0UmVzcG9uc2USGwoEdGV4dBgBIAEoCzINLnRleHQudjEuVGV4dCJNChBMaXN0VGV4dHNSZXF1ZXN0EhMKC2N1cnNvcl90aW1lGAEgASgJEhEKCWN1cnNvcl9pZBgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiSAoRTGlzdFRleHRzUmVzcG9uc2USHAoFdGV4dHMYASADKAsyDS50ZXh0LnYxLlRleHQSFQoNaGFzX25leHRfcGFnZRgCIAEoCDLcAQoLVGV4dFNlcnZpY2USRwoKU3VibWl0VGV4dBIaLnRleHQudjEuU3VibWl0VGV4dFJlcXVlc3QaGy50ZXh0LnYxLlN1Ym1pdFRleHRSZXNwb25zZSIAEj4KB0dldFRleHQSFy50ZXh0LnYxLkdldFRleHRSZXF1ZXN0GhgudGV4dC52MS5HZXRUZXh0UmVzcG9uc2UiABJECglMaXN0VGV4dHMSGS50ZXh0LnYxLkxpc3RUZXh0c1JlcXVlc3QaGi50ZXh0LnYxLkxpc3RUZXh0c1Jlc3BvbnNlIgBCP1o9Z2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi90ZXh0L3YxO3RleHR2MWIGcHJvdG8z");
+  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEi+QEKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUisgEKBFRleHQSCgoCaWQYASABKAkSDwoHY29udGVudBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIeCgZ0b2tlbnMYBCADKAsyDi50ZXh0LnYxLlRva2VuEhIKCmNyZWF0ZWRfYXQYBSABKAkSEwoLYW5hbHl6ZWRfYXQYBiABKAkSFQoNdHJhbnNsYXRlZF9hdBgHIAEoCRIOCgZzb3VyY2UYCCABKAkSCwoDdXJsGAkgASgJIk8KEVN1Ym1pdFRleHRSZXF1ZXN0Eg8KB2NvbnRlbnQYASABKAkSEAoIbGFuZ3VhZ2UYAiABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAMgASgJIjEKElN1Ym1pdFRleHRSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IkoKEFN1Ym1pdFVSTFJlcXVlc3QSCwoDdXJsGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgDIAEoCSIwChFTdWJtaXRVUkxSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IiEKDkdldFRleHRSZXF1ZXN0Eg8KB3RleHRfaWQYASABKAkiLgoPR2V0VGV4dFJlc3BvbnNlEhsKBHRleHQYASABKAsyDS50ZXh0LnYxLlRleHQiTQoQTGlzdFRleHRzUmVxdWVzdBITCgtjdXJzb3JfdGltZRgBIAEoCRIRCgljdXJzb3JfaWQYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFIkgKEUxpc3RUZXh0c1Jlc3BvbnNlEhwKBXRleHRzGAEgAygLMg0udGV4dC52MS5UZXh0EhUKDWhhc19uZXh0X3BhZ2UYAiABKAgyogIKC1RleHRTZXJ2aWNlEkcKClN1Ym1pdFRleHQSGi50ZXh0LnYxLlN1Ym1pdFRleHRSZXF1ZXN0GhsudGV4dC52MS5TdWJtaXRUZXh0UmVzcG9uc2UiABJECglTdWJtaXRVUkwSGS50ZXh0LnYxLlN1Ym1pdFVSTFJlcXVlc3QaGi50ZXh0LnYxLlN1Ym1pdFVSTFJlc3BvbnNlIgASPgoHR2V0VGV4dBIXLnRleHQudjEuR2V0VGV4dFJlcXVlc3QaGC50ZXh0LnYxLkdldFRleHRSZXNwb25zZSIAEkQKCUxpc3RUZXh0cxIZLnRleHQudjEuTGlzdFRleHRzUmVxdWVzdBoaLnRleHQudjEuTGlzdFRleHRzUmVzcG9uc2UiAEI/Wj1naXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL3RleHQvdjE7dGV4dHYxYgZwcm90bzM");
 
 /**
  * Describes the message text.v1.Token.
@@ -39,32 +39,46 @@ export const SubmitTextResponseSchema = /*@__PURE__*/
   messageDesc(file_text_v1_text, 3);
 
 /**
+ * Describes the message text.v1.SubmitURLRequest.
+ * Use `create(SubmitURLRequestSchema)` to create a new message.
+ */
+export const SubmitURLRequestSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 4);
+
+/**
+ * Describes the message text.v1.SubmitURLResponse.
+ * Use `create(SubmitURLResponseSchema)` to create a new message.
+ */
+export const SubmitURLResponseSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 5);
+
+/**
  * Describes the message text.v1.GetTextRequest.
  * Use `create(GetTextRequestSchema)` to create a new message.
  */
 export const GetTextRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 4);
+  messageDesc(file_text_v1_text, 6);
 
 /**
  * Describes the message text.v1.GetTextResponse.
  * Use `create(GetTextResponseSchema)` to create a new message.
  */
 export const GetTextResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 5);
+  messageDesc(file_text_v1_text, 7);
 
 /**
  * Describes the message text.v1.ListTextsRequest.
  * Use `create(ListTextsRequestSchema)` to create a new message.
  */
 export const ListTextsRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 6);
+  messageDesc(file_text_v1_text, 8);
 
 /**
  * Describes the message text.v1.ListTextsResponse.
  * Use `create(ListTextsResponseSchema)` to create a new message.
  */
 export const ListTextsResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 7);
+  messageDesc(file_text_v1_text, 9);
 
 /**
  * @generated from service text.v1.TextService

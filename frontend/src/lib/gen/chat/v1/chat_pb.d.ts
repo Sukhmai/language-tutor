@@ -63,11 +63,11 @@ export declare const ChatMessageSchema: GenMessage<ChatMessage>;
  */
 export declare type SendMessageRequest = Message<"chat.v1.SendMessageRequest"> & {
   /**
-   * empty to start a new session
+   * empty to start a new chat thread
    *
-   * @generated from field: string session_id = 1;
+   * @generated from field: string thread_id = 1;
    */
-  sessionId: string;
+  threadId: string;
 
   /**
    * defaults to "es" if empty; ignored on turns after the first
@@ -89,6 +89,13 @@ export declare type SendMessageRequest = Message<"chat.v1.SendMessageRequest"> &
    * @generated from field: string content = 4;
    */
   content: string;
+
+  /**
+   * target sentence count (1-25) for this reply; defaults if <= 0
+   *
+   * @generated from field: int32 response_length = 5;
+   */
+  responseLength: number;
 };
 
 /**
@@ -102,9 +109,9 @@ export declare const SendMessageRequestSchema: GenMessage<SendMessageRequest>;
  */
 export declare type SendMessageResponse = Message<"chat.v1.SendMessageResponse"> & {
   /**
-   * @generated from field: string session_id = 1;
+   * @generated from field: string thread_id = 1;
    */
-  sessionId: string;
+  threadId: string;
 
   /**
    * @generated from field: chat.v1.ChatMessage assistant_message = 2;
@@ -123,9 +130,9 @@ export declare const SendMessageResponseSchema: GenMessage<SendMessageResponse>;
  */
 export declare type GetChatSessionRequest = Message<"chat.v1.GetChatSessionRequest"> & {
   /**
-   * @generated from field: string session_id = 1;
+   * @generated from field: string thread_id = 1;
    */
-  sessionId: string;
+  threadId: string;
 };
 
 /**

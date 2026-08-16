@@ -1,7 +1,10 @@
 -- name: CreateText :one
-INSERT INTO texts (user_id, content, language, target_language, source)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
+
+-- name: UpdateTextContent :exec
+UPDATE texts SET content = $1 WHERE id = $2;
 
 -- name: GetText :one
 SELECT * FROM texts

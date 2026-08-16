@@ -7,10 +7,10 @@ tmp_dir = "tmp"
 
 [build]
   args_bin = []
-  bin = "./tmp/main"
-  cmd = "go build -o ./tmp/main ./cmd/worker/main.go"
+  bin = "./tmp/worker"
+  cmd = "go build -o ./tmp/worker ./cmd/worker/main.go"
   delay = 1000
-  entrypoint = ["./tmp/main"]
+  entrypoint = ["./tmp/worker"]
   exclude_dir = ["assets", "tmp", "vendor", "testdata"]
   exclude_file = []
   exclude_regex = ["_test.go"]

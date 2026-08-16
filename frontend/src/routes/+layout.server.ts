@@ -1,13 +1,21 @@
-import { getTextClient } from '$lib/server/textClient';
+import { getThreadClient } from '$lib/server/threadClient';
+import { getVocabClient } from '$lib/server/vocabClient';
+import { defaultInputLanguage } from '$lib/languages';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, url }) => {
+export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
+	depends('app:dueCount');
+
 	if (url.pathname.startsWith('/login') || url.pathname.startsWith('/auth')) {
-		return { texts: [], hasAccount: locals.hasAccount };
+		return { threads: [], hasAccount: locals.hasAccount, dueCount: 0 };
 	}
 
-	const client = getTextClient(locals.userId);
-	const list = await client.listTexts({ pageSize: 50 });
+	const threadClient = getThreadClient(locals.userId);
+	const vocabClient = getVocabClient(locals.userId);
+	const [list, due] = await Promise.all([
+		threadClient.listThreads({ pageSize: 50 }),
+		vocabClient.listDueWords({ language: defaultInputLanguage })
+	]);
 
-	return { texts: list.texts, hasAccount: locals.hasAccount };
+	return { threads: list.threads, hasAccount: locals.hasAccount, dueCount: due.cards.length };
 };

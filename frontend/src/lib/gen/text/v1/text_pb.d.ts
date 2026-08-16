@@ -173,11 +173,18 @@ export declare type Text = Message<"text.v1.Text"> & {
   translatedAt: string;
 
   /**
-   * "paste" | "chat"; defaults to "paste"
+   * "paste" | "chat" | "youtube"; defaults to "paste"
    *
    * @generated from field: string source = 8;
    */
   source: string;
+
+  /**
+   * source URL for "youtube"; empty otherwise
+   *
+   * @generated from field: string url = 9;
+   */
+  url: string;
 };
 
 /**
@@ -233,6 +240,54 @@ export declare type SubmitTextResponse = Message<"text.v1.SubmitTextResponse"> &
  * Use `create(SubmitTextResponseSchema)` to create a new message.
  */
 export declare const SubmitTextResponseSchema: GenMessage<SubmitTextResponse>;
+
+/**
+ * @generated from message text.v1.SubmitURLRequest
+ */
+export declare type SubmitURLRequest = Message<"text.v1.SubmitURLRequest"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * defaults to "es" if empty
+   *
+   * @generated from field: string language = 2;
+   */
+  language: string;
+
+  /**
+   * defaults to "en" if empty
+   *
+   * @generated from field: string target_language = 3;
+   */
+  targetLanguage: string;
+};
+
+/**
+ * Describes the message text.v1.SubmitURLRequest.
+ * Use `create(SubmitURLRequestSchema)` to create a new message.
+ */
+export declare const SubmitURLRequestSchema: GenMessage<SubmitURLRequest>;
+
+/**
+ * @generated from message text.v1.SubmitURLResponse
+ */
+export declare type SubmitURLResponse = Message<"text.v1.SubmitURLResponse"> & {
+  /**
+   * content empty, analyzed_at empty until transcript fetched+analyzed
+   *
+   * @generated from field: text.v1.Text text = 1;
+   */
+  text?: Text | undefined;
+};
+
+/**
+ * Describes the message text.v1.SubmitURLResponse.
+ * Use `create(SubmitURLResponseSchema)` to create a new message.
+ */
+export declare const SubmitURLResponseSchema: GenMessage<SubmitURLResponse>;
 
 /**
  * @generated from message text.v1.GetTextRequest
@@ -333,6 +388,14 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof SubmitTextRequestSchema;
     output: typeof SubmitTextResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.SubmitURL
+   */
+  submitURL: {
+    methodKind: "unary";
+    input: typeof SubmitURLRequestSchema;
+    output: typeof SubmitURLResponseSchema;
   },
   /**
    * @generated from rpc text.v1.TextService.GetText

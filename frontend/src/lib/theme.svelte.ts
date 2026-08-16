@@ -15,6 +15,11 @@ function applyTheme(theme: Theme) {
 	root.setProperty('--error-extra-color', theme.errorExtra);
 	root.setProperty('--colorful-error-color', theme.colorfulError);
 	root.setProperty('--colorful-error-extra-color', theme.colorfulErrorExtra);
+	root.setProperty('--label-pos', theme.labelPos);
+	root.setProperty('--label-tense', theme.labelTense);
+	root.setProperty('--label-mood', theme.labelMood);
+	root.setProperty('--label-person', theme.labelPerson);
+	root.setProperty('--label-number', theme.labelNumber);
 }
 
 function loadStoredThemeName(): ThemeName {

@@ -96,19 +96,11 @@ func (ns NullCredentialType) Value() (driver.Value, error) {
 
 type ChatMessage struct {
 	ID        pgtype.UUID
-	SessionID pgtype.UUID
+	ThreadID  pgtype.UUID
 	Role      ChatMessageRole
 	Content   string
 	TextID    pgtype.UUID
 	CreatedAt pgtype.Timestamptz
-}
-
-type ChatSession struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Language       string
-	TargetLanguage string
-	CreatedAt      pgtype.Timestamptz
 }
 
 type Credential struct {
@@ -139,6 +131,7 @@ type ReviewEvent struct {
 type Text struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
+	ThreadID       pgtype.UUID
 	Content        string
 	Language       string
 	TargetLanguage string
@@ -146,6 +139,7 @@ type Text struct {
 	TranslatedAt   pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	Source         string
+	Url            pgtype.Text
 }
 
 type TextToken struct {
@@ -165,6 +159,18 @@ type TextToken struct {
 	AltTranslations []string
 	StartOffset     int32
 	EndOffset       int32
+}
+
+type Thread struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Kind           string
+	ParentThreadID pgtype.UUID
+	Title          pgtype.Text
+	Language       string
+	TargetLanguage string
+	CreatedAt      pgtype.Timestamptz
+	LastActivityAt pgtype.Timestamptz
 }
 
 type User struct {

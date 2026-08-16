@@ -21,6 +21,8 @@ class Analyzer(AnalyzerService):
         doc = nlp(request.text)
         tokens = []
         for tok in doc:
+            if tok.is_space:
+                continue
             morph = tok.morph.to_dict()
             tokens.append(
                 AnalyzerToken(

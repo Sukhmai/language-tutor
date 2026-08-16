@@ -4,9 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"google.golang.org/genai"
+)
+
+// translateRetries and translateRetryBaseDelay bound the backoff applied to
+// the Gemini call below. Gemini's API returns transient 503 "high demand"
+// errors often enough in practice that a bare, unretried call regularly
+// fails; this is a best-effort mitigation, not a guarantee -- the caller
+// (worker.go's processTranslate) already treats a final failure here as
+// non-fatal and proceeds without translations.
+const (
+	translateRetries        = 3
+	translateRetryBaseDelay = 500 * time.Millisecond
 )
 
 // TranslatorClient produces a contextual translation for each token in a
@@ -109,10 +121,7 @@ Tokens:
 
 Return one entry per index, in the same order.`, sourceLang, targetLang, content, string(tokensJSON))
 
-	resp, err := c.client.Models.GenerateContent(ctx, c.model, genai.Text(prompt), &genai.GenerateContentConfig{
-		ResponseMIMEType: "application/json",
-		ResponseSchema:   responseSchema,
-	})
+	resp, err := c.generateWithRetry(ctx, prompt)
 	if err != nil {
 		return nil, fmt.Errorf("translator: generate content: %w", err)
 	}
@@ -127,4 +136,31 @@ Return one entry per index, in the same order.`, sourceLang, targetLang, content
 		result[e.I] = TokenTranslation{Primary: e.Translation, Alts: e.Alts}
 	}
 	return result, nil
+}
+
+// generateWithRetry retries transient Gemini failures (e.g. 503 "high
+// demand") with exponential backoff. It gives up immediately if ctx is
+// cancelled, and returns the last error if all attempts are exhausted.
+func (c *geminiTranslatorClient) generateWithRetry(ctx context.Context, prompt string) (*genai.GenerateContentResponse, error) {
+	var lastErr error
+	for attempt := range translateRetries {
+		if attempt > 0 {
+			delay := translateRetryBaseDelay * time.Duration(1<<(attempt-1))
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+
+		resp, err := c.client.Models.GenerateContent(ctx, c.model, genai.Text(prompt), &genai.GenerateContentConfig{
+			ResponseMIMEType: "application/json",
+			ResponseSchema:   responseSchema,
+		})
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }

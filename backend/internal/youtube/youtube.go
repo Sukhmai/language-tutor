@@ -1,0 +1,192 @@
+// Package youtube fetches transcripts for YouTube videos, feeding the
+// text-submission pipeline's "youtube" source. Extraction shells out to the
+// yt-dlp binary rather than reimplementing YouTube's undocumented internals
+// in Go -- yt-dlp's community actively tracks and patches YouTube's
+// anti-bot/client-versioning changes (this is a real, fast-moving arms
+// race: see the "unresolveable API drift" note below), which is a
+// maintenance burden this codebase shouldn't take on itself.
+//
+// Known limitation: as of writing, plain yt-dlp (no PO-Token provider
+// sidecar) is sufficient -- YouTube's PO-Token enforcement for the "subs"
+// context does not yet block every client yt-dlp falls back to. If YouTube
+// tightens this further, transcript fetches may start failing across the
+// board; the fix at that point is adding a PO-Token-provider sidecar
+// (e.g. bgutil-ytdlp-pot-provider), not something to build in Go.
+package youtube
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	ErrNotYouTubeURL = errors.New("not a youtube url")
+
+	videoIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+)
+
+// ExtractVideoID validates that rawURL points at youtube.com/youtu.be and
+// extracts its video ID. Non-YouTube URLs are rejected explicitly rather
+// than silently falling through to the pipeline.
+func ExtractVideoID(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("parse url: %w", err)
+	}
+
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	switch host {
+	case "youtube.com", "m.youtube.com":
+		if id := u.Query().Get("v"); videoIDPattern.MatchString(id) {
+			return id, nil
+		}
+		for _, prefix := range []string{"/shorts/", "/embed/", "/live/"} {
+			if rest, ok := strings.CutPrefix(u.Path, prefix); ok {
+				id, _, _ := strings.Cut(rest, "/")
+				if videoIDPattern.MatchString(id) {
+					return id, nil
+				}
+			}
+		}
+	case "youtu.be":
+		id, _, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+		if videoIDPattern.MatchString(id) {
+			return id, nil
+		}
+	default:
+		return "", ErrNotYouTubeURL
+	}
+
+	return "", fmt.Errorf("could not extract video id from %q", rawURL)
+}
+
+// Client fetches YouTube video transcripts by shelling out to yt-dlp.
+type Client struct {
+	// YtDlpPath is the yt-dlp executable to invoke. Defaults to "yt-dlp"
+	// resolved via PATH.
+	YtDlpPath string
+
+	// Timeout bounds a single yt-dlp invocation. Defaults to 60s.
+	Timeout time.Duration
+}
+
+func NewClient() *Client {
+	return &Client{}
+}
+
+// FetchTranscript downloads the transcript for videoID and flattens it into
+// plain text (the analyzer expects prose, not timestamped captions). It
+// first tries the requested lang, then falls back to "en" -- not every
+// video has a caption track in the requested language.
+func (c *Client) FetchTranscript(ctx context.Context, videoID, lang string) (string, error) {
+	if lang == "" {
+		lang = "en"
+	}
+
+	text, err := c.fetchTranscript(ctx, videoID, lang)
+	if err != nil && lang != "en" {
+		text, err = c.fetchTranscript(ctx, videoID, "en")
+	}
+	return text, err
+}
+
+func (c *Client) fetchTranscript(ctx context.Context, videoID, lang string) (string, error) {
+	tmpDir, err := os.MkdirTemp("", "yt-transcript-*")
+	if err != nil {
+		return "", fmt.Errorf("create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	timeout := c.Timeout
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	outputTemplate := filepath.Join(tmpDir, "transcript")
+	videoURL := "https://www.youtube.com/watch?v=" + videoID
+
+	cmd := exec.CommandContext(ctx, c.ytDlpPath(),
+		"--skip-download",
+		"--write-auto-sub",
+		"--write-sub",
+		"--sub-lang", lang,
+		"--sub-format", "json3",
+		"--no-warnings",
+		"-o", outputTemplate,
+		videoURL,
+	)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("yt-dlp: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+
+	matches, err := filepath.Glob(outputTemplate + "*.json3")
+	if err != nil {
+		return "", fmt.Errorf("glob subtitle files: %w", err)
+	}
+	if len(matches) == 0 {
+		return "", fmt.Errorf("no %q subtitles available for video %q", lang, videoID)
+	}
+
+	data, err := os.ReadFile(matches[0])
+	if err != nil {
+		return "", fmt.Errorf("read subtitle file: %w", err)
+	}
+
+	text, err := parseJSON3(data)
+	if err != nil {
+		return "", fmt.Errorf("parse subtitle file: %w", err)
+	}
+	if text == "" {
+		return "", errors.New("empty transcript")
+	}
+	return text, nil
+}
+
+func (c *Client) ytDlpPath() string {
+	if c.YtDlpPath != "" {
+		return c.YtDlpPath
+	}
+	return "yt-dlp"
+}
+
+// json3Doc is yt-dlp's --sub-format json3 shape: a flat, time-ordered event
+// list where each event carries plain (non-cascading) text segments --
+// unlike vtt, which repeats growing prefixes of each line for live-caption
+// styling and would need its own dedup pass.
+type json3Doc struct {
+	Events []struct {
+		Segs []struct {
+			UTF8 string `json:"utf8"`
+		} `json:"segs"`
+	} `json:"events"`
+}
+
+func parseJSON3(data []byte) (string, error) {
+	var doc json3Doc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return "", err
+	}
+
+	var sb strings.Builder
+	for _, ev := range doc.Events {
+		for _, seg := range ev.Segs {
+			sb.WriteString(seg.UTF8)
+		}
+	}
+
+	return strings.Join(strings.Fields(sb.String()), " "), nil
+}

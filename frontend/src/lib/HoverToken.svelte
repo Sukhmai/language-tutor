@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { deserialize } from '$app/forms';
+	import { invalidate } from '$app/navigation';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import { posLabel, tenseLabel, moodLabel, personLabel, numberLabel } from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
@@ -56,6 +57,7 @@
 			if (result.type === 'failure' || result.type === 'error') {
 				throw new Error('save toggle failed');
 			}
+			await invalidate('app:dueCount');
 		} catch {
 			if (previousStatus === undefined) {
 				delete savedLemmas[token.lemma];

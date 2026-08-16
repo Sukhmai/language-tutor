@@ -104,10 +104,11 @@ func (x *ChatMessage) GetCreatedAt() string {
 
 type SendMessageRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	SessionId      string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`                // empty to start a new session
-	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`                                   // defaults to "es" if empty; ignored on turns after the first
-	TargetLanguage string                 `protobuf:"bytes,3,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"` // defaults to "en" if empty; ignored on turns after the first
-	Content        string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`                                     // the user's message, required
+	ThreadId       string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`                    // empty to start a new chat thread
+	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`                                    // defaults to "es" if empty; ignored on turns after the first
+	TargetLanguage string                 `protobuf:"bytes,3,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`  // defaults to "en" if empty; ignored on turns after the first
+	Content        string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`                                      // the user's message, required
+	ResponseLength int32                  `protobuf:"varint,5,opt,name=response_length,json=responseLength,proto3" json:"response_length,omitempty"` // target sentence count (1-25) for this reply; defaults if <= 0
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -142,9 +143,9 @@ func (*SendMessageRequest) Descriptor() ([]byte, []int) {
 	return file_chat_v1_chat_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *SendMessageRequest) GetSessionId() string {
+func (x *SendMessageRequest) GetThreadId() string {
 	if x != nil {
-		return x.SessionId
+		return x.ThreadId
 	}
 	return ""
 }
@@ -170,9 +171,16 @@ func (x *SendMessageRequest) GetContent() string {
 	return ""
 }
 
+func (x *SendMessageRequest) GetResponseLength() int32 {
+	if x != nil {
+		return x.ResponseLength
+	}
+	return 0
+}
+
 type SendMessageResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ThreadId         string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	AssistantMessage *ChatMessage           `protobuf:"bytes,2,opt,name=assistant_message,json=assistantMessage,proto3" json:"assistant_message,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -208,9 +216,9 @@ func (*SendMessageResponse) Descriptor() ([]byte, []int) {
 	return file_chat_v1_chat_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *SendMessageResponse) GetSessionId() string {
+func (x *SendMessageResponse) GetThreadId() string {
 	if x != nil {
-		return x.SessionId
+		return x.ThreadId
 	}
 	return ""
 }
@@ -224,7 +232,7 @@ func (x *SendMessageResponse) GetAssistantMessage() *ChatMessage {
 
 type GetChatSessionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -259,9 +267,9 @@ func (*GetChatSessionRequest) Descriptor() ([]byte, []int) {
 	return file_chat_v1_chat_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *GetChatSessionRequest) GetSessionId() string {
+func (x *GetChatSessionRequest) GetThreadId() string {
 	if x != nil {
-		return x.SessionId
+		return x.ThreadId
 	}
 	return ""
 }
@@ -345,20 +353,18 @@ const file_chat_v1_chat_proto_rawDesc = "" +
 	"\acontent\x18\x03 \x01(\tR\acontent\x12\x17\n" +
 	"\atext_id\x18\x04 \x01(\tR\x06textId\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\tR\tcreatedAt\"\x92\x01\n" +
-	"\x12SendMessageRequest\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1a\n" +
+	"created_at\x18\x05 \x01(\tR\tcreatedAt\"\xb9\x01\n" +
+	"\x12SendMessageRequest\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
 	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x12\x18\n" +
-	"\acontent\x18\x04 \x01(\tR\acontent\"w\n" +
-	"\x13SendMessageResponse\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\x12A\n" +
-	"\x11assistant_message\x18\x02 \x01(\v2\x14.chat.v1.ChatMessageR\x10assistantMessage\"6\n" +
-	"\x15GetChatSessionRequest\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\x9f\x01\n" +
+	"\acontent\x18\x04 \x01(\tR\acontent\x12'\n" +
+	"\x0fresponse_length\x18\x05 \x01(\x05R\x0eresponseLength\"u\n" +
+	"\x13SendMessageResponse\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12A\n" +
+	"\x11assistant_message\x18\x02 \x01(\v2\x14.chat.v1.ChatMessageR\x10assistantMessage\"4\n" +
+	"\x15GetChatSessionRequest\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"\x9f\x01\n" +
 	"\x16GetChatSessionResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
