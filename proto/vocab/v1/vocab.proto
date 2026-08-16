@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package vocab.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1";
+
+// UserWord is a word a user has saved. Keyed on (user, language, lemma);
+// frequency_rank is read live from lemma_frequencies, not cached here.
+message UserWord {
+  string id             = 1;
+  string language       = 2;
+  string lemma          = 3;
+  string status         = 4; // "new" | "learning" | "known"
+  string created_at     = 5; // RFC3339
+  int32  frequency_rank = 6; // 1 = most frequent lemma for the language; 0 when unranked
+  double mastery_score  = 7; // 0-1, see review.go; drives the status transitions above
+  string next_review_at = 8; // RFC3339; empty if never scheduled (no review yet)
+}
+
+message SaveWordRequest {
+  string text_id        = 1;
+  int32  token_position = 2; // matches Token.position from the analyzed text
+}
+
+message SaveWordResponse {
+  UserWord word = 1;
+}
+
+message ListUserWordsRequest {
+  // Cursor fields from the last word in the previous page. Omit on the
+  // first request.
+  string cursor_time = 1; // RFC3339 timestamp
+  string cursor_id   = 2; // user_word UUID
+  int32  page_size   = 3; // defaults to 20 if 0
+}
+
+message ListUserWordsResponse {
+  repeated UserWord words       = 1;
+  bool              has_next_page = 2;
+}
+
+message RemoveWordRequest {
+  string text_id        = 1;
+  int32  token_position = 2; // matches Token.position from the analyzed text
+}
+
+message RemoveWordResponse {}
+
+message GetSavedLemmasRequest {
+  string          language = 1;
+  repeated string lemmas   = 2;
+}
+
+message GetSavedLemmasResponse {
+  // Only lemmas the user has saved are present; value is the word's status
+  // ("new" | "learning" | "known").
+  map<string, string> statuses = 1;
+}
+
+// ReviewCard is one word queued for practice. snippet_before/snippet_after
+// are the sentence split around the blanked target word -- never the full
+// snippet plus offsets, so the answer itself is never present in the
+// response (an offset-based blank would ship the answer to the client and
+// merely hide it with CSS/JS, visible in the network tab).
+message ReviewCard {
+  UserWord word           = 1;
+  string   snippet_before = 2;
+  string   snippet_after  = 3;
+}
+
+message ListDueWordsRequest {
+  string language     = 1;
+  int32  review_limit = 2; // words already due for review; defaults to 50
+  int32  new_limit     = 3; // never-reviewed words; defaults to 10 (Refold's ~5-10/day guidance)
+}
+
+message ListDueWordsResponse {
+  repeated ReviewCard cards = 1;
+}
+
+enum CheckResult {
+  CHECK_RESULT_UNSPECIFIED = 0;
+  CHECK_RESULT_EXACT       = 1;
+  CHECK_RESULT_CLOSE       = 2; // accent/case-only diff or a single-character typo
+  CHECK_RESULT_INCORRECT   = 3;
+}
+
+message SubmitAnswerRequest {
+  string user_word_id = 1;
+  string answer       = 2;
+  bool   is_retry      = 3; // true if this is the retry after a prior CLOSE result
+  int32  latency_ms    = 4;
+}
+
+// result is always set. correct_answer/word are only set when the call was
+// terminal (graded and rescheduled): CHECK_RESULT_EXACT always,
+// CHECK_RESULT_INCORRECT on a first attempt, or any result on a retry --
+// CLOSE on a first attempt is the one non-terminal case (client should
+// resubmit with is_retry=true).
+message SubmitAnswerResponse {
+  CheckResult result         = 1;
+  string      correct_answer = 2;
+  UserWord    word           = 3;
+}
+
+service VocabService {
+  rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
+  rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
+  rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
+  rpc GetSavedLemmas(GetSavedLemmasRequest) returns (GetSavedLemmasResponse) {}
+  rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
+  rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
+}

@@ -12,28 +12,38 @@ import (
 )
 
 const createText = `-- name: CreateText :one
-INSERT INTO texts (content, language, target_language)
-VALUES ($1, $2, $3)
-RETURNING id, content, language, target_language, analyzed_at, translated_at, created_at
+INSERT INTO texts (user_id, content, language, target_language, source)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source
 `
 
 type CreateTextParams struct {
+	UserID         pgtype.UUID
 	Content        string
 	Language       string
 	TargetLanguage string
+	Source         string
 }
 
 func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, error) {
-	row := q.db.QueryRow(ctx, createText, arg.Content, arg.Language, arg.TargetLanguage)
+	row := q.db.QueryRow(ctx, createText,
+		arg.UserID,
+		arg.Content,
+		arg.Language,
+		arg.TargetLanguage,
+		arg.Source,
+	)
 	var i Text
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.Content,
 		&i.Language,
 		&i.TargetLanguage,
 		&i.AnalyzedAt,
 		&i.TranslatedAt,
 		&i.CreatedAt,
+		&i.Source,
 	)
 	return &i, err
 }
@@ -49,21 +59,52 @@ func (q *Queries) DeleteTextTokens(ctx context.Context, textID pgtype.UUID) erro
 }
 
 const getText = `-- name: GetText :one
-SELECT id, content, language, target_language, analyzed_at, translated_at, created_at FROM texts
-WHERE id = $1
+SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source FROM texts
+WHERE id = $1 AND user_id = $2
 `
 
-func (q *Queries) GetText(ctx context.Context, id pgtype.UUID) (*Text, error) {
-	row := q.db.QueryRow(ctx, getText, id)
+type GetTextParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error) {
+	row := q.db.QueryRow(ctx, getText, arg.ID, arg.UserID)
 	var i Text
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.Content,
 		&i.Language,
 		&i.TargetLanguage,
 		&i.AnalyzedAt,
 		&i.TranslatedAt,
 		&i.CreatedAt,
+		&i.Source,
+	)
+	return &i, err
+}
+
+const getTextByID = `-- name: GetTextByID :one
+SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source FROM texts
+WHERE id = $1
+`
+
+// Unscoped lookup for internal worker use, where ownership was already
+// established at submission time and no caller identity is in scope.
+func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error) {
+	row := q.db.QueryRow(ctx, getTextByID, id)
+	var i Text
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Content,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.AnalyzedAt,
+		&i.TranslatedAt,
+		&i.CreatedAt,
+		&i.Source,
 	)
 	return &i, err
 }
@@ -205,23 +246,32 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 }
 
 const listTexts = `-- name: ListTexts :many
-SELECT id, content, language, target_language, analyzed_at, translated_at, created_at
+SELECT id, user_id, content, language, target_language, analyzed_at, translated_at, created_at, source
 FROM texts
 WHERE
-  $1::timestamptz IS NULL
-  OR (created_at, id) < ($1::timestamptz, $2::uuid)
+  user_id = $1
+  AND (
+    $2::timestamptz IS NULL
+    OR (created_at, id) < ($2::timestamptz, $3::uuid)
+  )
 ORDER BY created_at DESC, id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListTextsParams struct {
+	UserID     pgtype.UUID
 	CursorTime pgtype.Timestamptz
 	CursorID   pgtype.UUID
 	PageSize   int32
 }
 
 func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, error) {
-	rows, err := q.db.Query(ctx, listTexts, arg.CursorTime, arg.CursorID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listTexts,
+		arg.UserID,
+		arg.CursorTime,
+		arg.CursorID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +281,14 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 		var i Text
 		if err := rows.Scan(
 			&i.ID,
+			&i.UserID,
 			&i.Content,
 			&i.Language,
 			&i.TargetLanguage,
 			&i.AnalyzedAt,
 			&i.TranslatedAt,
 			&i.CreatedAt,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}

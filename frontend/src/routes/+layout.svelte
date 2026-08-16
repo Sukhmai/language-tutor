@@ -11,6 +11,10 @@
 
 	const selectedId = $derived(page.url.searchParams.get('id'));
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
+	const onPracticeRoute = $derived(page.url.pathname === '/practice');
+	const isAuthRoute = $derived(
+		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
+	);
 
 	const timestampFormatter = $derived(
 		new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
@@ -30,41 +34,62 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<div class="toolbar">
-	<ThemeSwitcher />
-	<SettingsMenu />
-</div>
+{#if isAuthRoute}
+	{@render children()}
+{:else}
+	<div class="toolbar">
+		<ThemeSwitcher />
+		<SettingsMenu />
+		{#if data.hasAccount}
+			<form method="POST" action="/auth/logout">
+				<button type="submit" class="sign-out">{m.signOut()}</button>
+			</form>
+		{:else}
+			<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
+		{/if}
+	</div>
 
-<div class="layout">
-	<nav class="sidebar">
-		<p class="eyebrow">{m.sidebarTitle()}</p>
-		<hr />
-		<ul>
-			<li>
-				<a href="/submit" class="new-entry" class:active={onSubmitRoute} aria-label={m.newTextLabel()}>
-					<span class="entry-text">
-						<span class="timestamp">{m.newEntryTimestamp()}</span>
-						<span class="preview">{m.newEntryLabel()}</span>
-					</span>
-					<span class="new-icon" aria-hidden="true">+</span>
-				</a>
-			</li>
-			{#each data.texts as t (t.id)}
+	<div class="layout">
+		<nav class="sidebar">
+			<p class="eyebrow">{m.sidebarTitle()}</p>
+			<hr />
+			<ul>
 				<li>
-					<a href="/?id={t.id}" class:active={!onSubmitRoute && selectedId === t.id}>
-						<span class="timestamp">{formatTimestamp(t.createdAt)}</span>
-						<span class="preview">{preview(t.content)}</span>
+					<a
+						href="/submit"
+						class="new-entry"
+						class:active={onSubmitRoute}
+						aria-label={m.newTextLabel()}
+					>
+						<span class="entry-text">
+							<span class="timestamp">{m.newEntryTimestamp()}</span>
+							<span class="preview">{m.newEntryLabel()}</span>
+						</span>
+						<span class="new-icon" aria-hidden="true">+</span>
 					</a>
 				</li>
-			{/each}
-		</ul>
-		{#if data.texts.length === 0}
-			<p class="status">{m.noTextsYet()}</p>
-		{/if}
-	</nav>
+				<li>
+					<a href="/practice" class:active={onPracticeRoute}>
+						<span class="preview">{m.practiceLabel()}</span>
+					</a>
+				</li>
+				{#each data.texts as t (t.id)}
+					<li>
+						<a href="/?id={t.id}" class:active={!onSubmitRoute && selectedId === t.id}>
+							<span class="timestamp">{formatTimestamp(t.createdAt)}</span>
+							<span class="preview">{preview(t.content)}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+			{#if data.texts.length === 0}
+				<p class="status">{m.noTextsYet()}</p>
+			{/if}
+		</nav>
 
-	{@render children()}
-</div>
+		{@render children()}
+	</div>
+{/if}
 
 <style>
 	.toolbar {
@@ -192,5 +217,36 @@
 		font-family: var(--font-display);
 		font-style: italic;
 		color: var(--sub-color);
+	}
+
+	.sign-out {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: var(--sub-color);
+		background: none;
+		border: 1px solid var(--sub-color);
+		border-radius: 0.25rem;
+		padding: 0.3rem 0.6rem;
+		cursor: pointer;
+	}
+
+	.sign-out:hover {
+		color: var(--main-color);
+		border-color: var(--main-color);
+	}
+
+	.sign-in {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: var(--bg-color);
+		background: var(--main-color);
+		border: 1px solid var(--main-color);
+		border-radius: 0.25rem;
+		padding: 0.3rem 0.6rem;
+		text-decoration: none;
+	}
+
+	.sign-in:hover {
+		opacity: 0.85;
 	}
 </style>

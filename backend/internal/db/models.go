@@ -5,8 +5,119 @@
 package db
 
 import (
+	"database/sql/driver"
+	"fmt"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type ChatMessageRole string
+
+const (
+	ChatMessageRoleUser      ChatMessageRole = "user"
+	ChatMessageRoleAssistant ChatMessageRole = "assistant"
+)
+
+func (e *ChatMessageRole) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ChatMessageRole(s)
+	case string:
+		*e = ChatMessageRole(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ChatMessageRole: %T", src)
+	}
+	return nil
+}
+
+type NullChatMessageRole struct {
+	ChatMessageRole ChatMessageRole
+	Valid           bool // Valid is true if ChatMessageRole is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullChatMessageRole) Scan(value interface{}) error {
+	if value == nil {
+		ns.ChatMessageRole, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ChatMessageRole.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullChatMessageRole) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ChatMessageRole), nil
+}
+
+type CredentialType string
+
+const (
+	CredentialTypeGoogle CredentialType = "google"
+)
+
+func (e *CredentialType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CredentialType(s)
+	case string:
+		*e = CredentialType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CredentialType: %T", src)
+	}
+	return nil
+}
+
+type NullCredentialType struct {
+	CredentialType CredentialType
+	Valid          bool // Valid is true if CredentialType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCredentialType) Scan(value interface{}) error {
+	if value == nil {
+		ns.CredentialType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CredentialType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCredentialType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CredentialType), nil
+}
+
+type ChatMessage struct {
+	ID        pgtype.UUID
+	SessionID pgtype.UUID
+	Role      ChatMessageRole
+	Content   string
+	TextID    pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type ChatSession struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type Credential struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Type           CredentialType
+	CredentialData []byte
+	CreatedAt      pgtype.Timestamptz
+}
 
 type LemmaFrequency struct {
 	Language  string
@@ -15,14 +126,26 @@ type LemmaFrequency struct {
 	Rank      int32
 }
 
+type ReviewEvent struct {
+	ID         pgtype.UUID
+	UserWordID pgtype.UUID
+	RecallType string
+	Outcome    float64
+	LatencyMs  pgtype.Int4
+	Metadata   []byte
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Text struct {
 	ID             pgtype.UUID
+	UserID         pgtype.UUID
 	Content        string
 	Language       string
 	TargetLanguage string
 	AnalyzedAt     pgtype.Timestamptz
 	TranslatedAt   pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
+	Source         string
 }
 
 type TextToken struct {
@@ -42,4 +165,37 @@ type TextToken struct {
 	AltTranslations []string
 	StartOffset     int32
 	EndOffset       int32
+}
+
+type User struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type UserWord struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	Lemma          string
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	NextReviewAt   pgtype.Timestamptz
+	Stability      pgtype.Float8
+	Difficulty     pgtype.Float8
+	MasteryScore   float64
+	FsrsState      int16
+	Reps           int32
+	Lapses         int32
+	ScheduledDays  int32
+	LastReviewedAt pgtype.Timestamptz
+}
+
+type WordContext struct {
+	ID          pgtype.UUID
+	UserWordID  pgtype.UUID
+	TextID      pgtype.UUID
+	StartOffset int32
+	EndOffset   int32
+	Snippet     string
+	CreatedAt   pgtype.Timestamptz
 }

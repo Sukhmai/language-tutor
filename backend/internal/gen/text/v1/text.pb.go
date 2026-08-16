@@ -39,6 +39,7 @@ type Token struct {
 	FrequencyRank   int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"`      // 1 = most frequent lemma for the language; 0 when lemma not found
 	Translation     string                 `protobuf:"bytes,12,opt,name=translation,proto3" json:"translation,omitempty"`                                // contextual gloss in the target language; empty if unavailable
 	AltTranslations []string               `protobuf:"bytes,13,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"` // optional alternate senses; empty if none
+	Position        int32                  `protobuf:"varint,14,opt,name=position,proto3" json:"position,omitempty"`                                     // index within the text, matches text_tokens.position
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -164,6 +165,13 @@ func (x *Token) GetAltTranslations() []string {
 	return nil
 }
 
+func (x *Token) GetPosition() int32 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
 type Text struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -173,6 +181,7 @@ type Text struct {
 	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`          // RFC3339
 	AnalyzedAt    string                 `protobuf:"bytes,6,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"`       // RFC3339; empty string = not yet analyzed
 	TranslatedAt  string                 `protobuf:"bytes,7,opt,name=translated_at,json=translatedAt,proto3" json:"translated_at,omitempty"` // RFC3339; empty string = not yet translated
+	Source        string                 `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`                                 // "paste" | "chat"; defaults to "paste"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -252,6 +261,13 @@ func (x *Text) GetAnalyzedAt() string {
 func (x *Text) GetTranslatedAt() string {
 	if x != nil {
 		return x.TranslatedAt
+	}
+	return ""
+}
+
+func (x *Text) GetSource() string {
+	if x != nil {
+		return x.Source
 	}
 	return ""
 }
@@ -566,7 +582,7 @@ var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
-	"\x12text/v1/text.proto\x12\atext.v1\"\xdd\x02\n" +
+	"\x12text/v1/text.proto\x12\atext.v1\"\xf9\x02\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x14\n" +
 	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n" +
@@ -581,7 +597,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	" \x01(\x05R\x03end\x12%\n" +
 	"\x0efrequency_rank\x18\v \x01(\x05R\rfrequencyRank\x12 \n" +
 	"\vtranslation\x18\f \x01(\tR\vtranslation\x12)\n" +
-	"\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\"\xd9\x01\n" +
+	"\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n" +
+	"\bposition\x18\x0e \x01(\x05R\bposition\"\xf1\x01\n" +
 	"\x04Text\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1a\n" +
@@ -591,7 +608,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n" +
 	"\vanalyzed_at\x18\x06 \x01(\tR\n" +
 	"analyzedAt\x12#\n" +
-	"\rtranslated_at\x18\a \x01(\tR\ftranslatedAt\"r\n" +
+	"\rtranslated_at\x18\a \x01(\tR\ftranslatedAt\x12\x16\n" +
+	"\x06source\x18\b \x01(\tR\x06source\"r\n" +
 	"\x11SubmitTextRequest\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +

@@ -10,7 +10,7 @@ import {
 import type { Actions } from './$types';
 
 export const actions: Actions = {
-	default: async ({ request }) => {
+	default: async ({ request, locals }) => {
 		const form = await request.formData();
 		const content = (form.get('content') ?? '').toString().trim();
 
@@ -26,7 +26,7 @@ export const actions: Actions = {
 			? rawTargetLanguage
 			: defaultTargetLanguage;
 
-		const client = getTextClient();
+		const client = getTextClient(locals.userId);
 		let id: string;
 		try {
 			const response = await client.submitText({ content, language, targetLanguage });

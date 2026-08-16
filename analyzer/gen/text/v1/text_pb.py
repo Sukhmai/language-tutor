@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from protobuf import DescFile
 
 
-_TokenFields: TypeAlias = Literal["surface", "lemma", "pos", "tense", "mood", "person", "number", "frequency", "start", "end", "frequency_rank", "translation", "alt_translations"]
+_TokenFields: TypeAlias = Literal["surface", "lemma", "pos", "tense", "mood", "person", "number", "frequency", "start", "end", "frequency_rank", "translation", "alt_translations", "position"]
 
 class Token(Message[_TokenFields]):
     """
@@ -106,9 +106,15 @@ class Token(Message[_TokenFields]):
             ```proto
             repeated string alt_translations = 13;
             ```
+        position:
+            index within the text, matches text_tokens.position
+
+            ```proto
+            int32 position = 14;
+            ```
     """
 
-    __slots__ = ("surface", "lemma", "pos", "tense", "mood", "person", "number", "frequency", "start", "end", "frequency_rank", "translation", "alt_translations")
+    __slots__ = ("surface", "lemma", "pos", "tense", "mood", "person", "number", "frequency", "start", "end", "frequency_rank", "translation", "alt_translations", "position")
 
     if TYPE_CHECKING:
 
@@ -128,6 +134,7 @@ class Token(Message[_TokenFields]):
             frequency_rank: int = 0,
             translation: str = "",
             alt_translations: list[str] | None = None,
+            position: int = 0,
         ) -> None:
             pass
 
@@ -144,8 +151,9 @@ class Token(Message[_TokenFields]):
         frequency_rank: int
         translation: str
         alt_translations: list[str]
+        position: int
 
-_TextFields: TypeAlias = Literal["id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at"]
+_TextFields: TypeAlias = Literal["id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source"]
 
 class Text(Message[_TextFields]):
     """
@@ -192,9 +200,15 @@ class Text(Message[_TextFields]):
             ```proto
             string translated_at = 7;
             ```
+        source:
+            "paste" | "chat"; defaults to "paste"
+
+            ```proto
+            string source = 8;
+            ```
     """
 
-    __slots__ = ("id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at")
+    __slots__ = ("id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source")
 
     if TYPE_CHECKING:
 
@@ -208,6 +222,7 @@ class Text(Message[_TextFields]):
             created_at: str = "",
             analyzed_at: str = "",
             translated_at: str = "",
+            source: str = "",
         ) -> None:
             pass
 
@@ -218,6 +233,7 @@ class Text(Message[_TextFields]):
         created_at: str
         analyzed_at: str
         translated_at: str
+        source: str
 
 _SubmitTextRequestFields: TypeAlias = Literal["content", "language", "target_language"]
 
@@ -434,7 +450,7 @@ class ListTextsResponse(Message[_ListTextsResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xdd\x02\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations"\xd9\x01\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt"r\n\x11SubmitTextRequest\x12\x18\n\x07content\x18\x01 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"7\n\x12SubmitTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage2\xdc\x01\n\x0bTextService\x12G\n\nSubmitText\x12\x1a.text.v1.SubmitTextRequest\x1a\x1b.text.v1.SubmitTextResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
+    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xf9\x02\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position"\xf1\x01\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source"r\n\x11SubmitTextRequest\x12\x18\n\x07content\x18\x01 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"7\n\x12SubmitTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage2\xdc\x01\n\x0bTextService\x12G\n\nSubmitText\x12\x1a.text.v1.SubmitTextRequest\x1a\x1b.text.v1.SubmitTextResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
     [],
     {
         "Token": Token,

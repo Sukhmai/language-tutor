@@ -21,6 +21,7 @@ message Token {
   int32  frequency_rank = 11; // 1 = most frequent lemma for the language; 0 when lemma not found
   string translation           = 12; // contextual gloss in the target language; empty if unavailable
   repeated string alt_translations = 13; // optional alternate senses; empty if none
+  int32  position               = 14; // index within the text, matches text_tokens.position
 }
 
 message Text {
@@ -31,6 +32,7 @@ message Text {
   string         created_at   = 5; // RFC3339
   string         analyzed_at  = 6; // RFC3339; empty string = not yet analyzed
   string         translated_at = 7; // RFC3339; empty string = not yet translated
+  string         source        = 8; // "paste" | "chat"; defaults to "paste"
 }
 
 message SubmitTextRequest {

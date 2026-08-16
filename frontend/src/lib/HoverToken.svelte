@@ -1,14 +1,71 @@
 <script lang="ts">
+	import { deserialize } from '$app/forms';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import { posLabel, tenseLabel, moodLabel, personLabel, numberLabel } from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
 
-	let { token }: { token: Token } = $props();
+	let {
+		token,
+		textId,
+		savedLemmas
+	}: { token: Token; textId: string; savedLemmas: Record<string, string> } = $props();
 
 	let active = $state(false);
 	let wrapperEl: HTMLSpanElement | undefined = $state();
 	let cardEl: HTMLDivElement | undefined = $state();
 	let shift = $state(0);
+	let saving = $state(false);
+	let iconPop = $state(false);
+
+	// Read from the passage-wide savedLemmas map (shared across every
+	// HoverToken instance) rather than local state, so saving/unsaving one
+	// occurrence of a lemma is reflected on every occurrence immediately.
+	// Status is "new" | "learning" | "known", or undefined when unsaved.
+	const status = $derived(savedLemmas[token.lemma]);
+	const isSaved = $derived(status !== undefined);
+	const showPersistentMark = $derived(isSaved && status !== 'known');
+
+	async function toggleSave(event: Event) {
+		// The hover card lives inside this same wrapper (so its position
+		// tracks the word), so a click anywhere in the read-only card would
+		// otherwise bubble up as a click on the word itself.
+		if (event.target !== wrapperEl) return;
+		if (token.pos === 'PUNCT' || saving) return;
+
+		const wasSaved = isSaved;
+		const previousStatus = status;
+		if (wasSaved) {
+			delete savedLemmas[token.lemma];
+		} else {
+			savedLemmas[token.lemma] = 'new';
+		}
+		saving = true;
+		iconPop = true;
+		setTimeout(() => (iconPop = false), 220);
+
+		const formData = new FormData();
+		formData.set('textId', textId);
+		formData.set('tokenPosition', String(token.position));
+
+		try {
+			const response = await fetch(wasSaved ? '?/unsaveWord' : '?/saveWord', {
+				method: 'POST',
+				body: formData
+			});
+			const result = deserialize(await response.text());
+			if (result.type === 'failure' || result.type === 'error') {
+				throw new Error('save toggle failed');
+			}
+		} catch {
+			if (previousStatus === undefined) {
+				delete savedLemmas[token.lemma];
+			} else {
+				savedLemmas[token.lemma] = previousStatus;
+			}
+		} finally {
+			saving = false;
+		}
+	}
 
 	type GlossPart = { category: 'pos' | 'tense' | 'mood' | 'person' | 'number'; label: string };
 
@@ -78,13 +135,23 @@
 	bind:this={wrapperEl}
 	class="token"
 	class:active
+	class:saved={showPersistentMark}
 	tabindex="0"
 	role="button"
+	aria-pressed={token.pos !== 'PUNCT' ? isSaved : undefined}
+	aria-label={token.pos !== 'PUNCT' ? (isSaved ? m.unsaveWordLabel() : m.saveWordLabel()) : undefined}
 	aria-describedby={active ? `gloss-${token.start}` : undefined}
 	onmouseenter={show}
 	onmouseleave={hide}
 	onfocus={show}
 	onblur={hide}
+	onclick={toggleSave}
+	onkeydown={(e) => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			toggleSave(e);
+		}
+	}}
 >
 	{token.surface}{#if active}
 		<div
@@ -94,6 +161,25 @@
 			role="tooltip"
 			style={`--shift: ${shift}px`}
 		>
+			{#if token.pos !== 'PUNCT'}
+				<svg
+					class="save-icon"
+					class:saved={isSaved}
+					class:pop={iconPop}
+					viewBox="0 0 24 24"
+					width="15"
+					height="15"
+					aria-hidden="true"
+				>
+					<path
+						d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
+						fill={isSaved ? 'var(--sub-color)' : 'none'}
+						stroke="var(--sub-color)"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			{/if}
 			{#if token.translation}
 				<p class="lemma">{token.translation}</p>
 			{:else}
@@ -124,13 +210,21 @@
 <style>
 	.token {
 		position: relative;
+		display: inline-block;
 		border-radius: 2px;
-		cursor: default;
+		cursor: pointer;
 		text-decoration: underline;
 		text-decoration-color: transparent;
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 		transition: text-decoration-color 120ms ease;
+	}
+
+	/* Persistent marker: this lemma is saved and not yet mastered. Distinct
+	   from the hover color so a saved-but-not-hovered word still reads
+	   differently from one you're just glancing at. */
+	.token.saved {
+		text-decoration-color: var(--sub-color);
 	}
 
 	.token:hover,
@@ -160,8 +254,39 @@
 		white-space: normal;
 	}
 
+	.save-icon {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.6rem;
+		opacity: 0.6;
+		transition:
+			opacity 120ms ease,
+			transform 120ms ease;
+	}
+
+	.save-icon.saved {
+		opacity: 1;
+	}
+
+	.save-icon.pop {
+		animation: save-icon-pop 220ms ease;
+	}
+
+	@keyframes save-icon-pop {
+		0% {
+			transform: scale(1);
+		}
+		45% {
+			transform: scale(1.45);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+
 	.lemma {
 		margin: 0;
+		padding-right: 1.25rem;
 		font-family: var(--font-display);
 		font-style: italic;
 		font-size: 1.05rem;

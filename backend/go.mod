@@ -5,9 +5,11 @@ go 1.26.3
 require (
 	connectrpc.com/connect v1.20.0
 	github.com/go-chi/chi/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/joho/godotenv v1.5.1
+	github.com/open-spaced-repetition/go-fsrs/v3 v3.3.1
 	github.com/redis/go-redis/v9 v9.22.0
 	google.golang.org/genai v1.68.0
 	google.golang.org/protobuf v1.36.12

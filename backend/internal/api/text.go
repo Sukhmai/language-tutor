@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
+	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
 	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
@@ -29,6 +30,11 @@ type TextHandler struct {
 var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
 
 func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv1.SubmitTextRequest]) (*connect.Response[textv1.SubmitTextResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	if req.Msg.Content == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("content is required"))
 	}
@@ -43,19 +49,18 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 		targetLanguage = defaultTargetLanguage
 	}
 
-	row, err := h.db.CreateText(ctx, db.CreateTextParams{
+	// Enqueue failure doesn't fail text submission -- the text row still
+	// exists and can be re-analyzed later.
+	row, err := text.SubmitAndEnqueue(ctx, h.db, h.rdb, db.CreateTextParams{
+		UserID:         userID,
 		Content:        req.Msg.Content,
 		Language:       language,
 		TargetLanguage: targetLanguage,
+		Source:         "paste",
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-
-	// Non-blocking: enqueue analysis for the worker. Failure here doesn't
-	// fail text submission -- the text row still exists and can be
-	// re-analyzed later.
-	_ = text.Enqueue(ctx, h.rdb, row.ID.String())
 
 	return connect.NewResponse(&textv1.SubmitTextResponse{
 		Text: textRowToProto(row, nil),
@@ -63,6 +68,11 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 }
 
 func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.GetTextRequest]) (*connect.Response[textv1.GetTextResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	if req.Msg.TextId == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id is required"))
 	}
@@ -72,7 +82,7 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
 	}
 
-	row, err := h.db.GetText(ctx, id)
+	row, err := h.db.GetText(ctx, db.GetTextParams{ID: id, UserID: userID})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
@@ -88,12 +98,18 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 }
 
 func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1.ListTextsRequest]) (*connect.Response[textv1.ListTextsResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	pageSize := req.Msg.PageSize
 	if pageSize <= 0 {
 		pageSize = defaultPageSize
 	}
 
 	params := db.ListTextsParams{
+		UserID:   userID,
 		PageSize: pageSize + 1, // fetch one extra to determine has_next_page
 	}
 
@@ -154,6 +170,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 		Content:   row.Content,
 		Language:  row.Language,
 		CreatedAt: row.CreatedAt.Time.Format(time.RFC3339),
+		Source:    row.Source,
 	}
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)
@@ -177,6 +194,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 			AltTranslations: tok.AltTranslations,
 			Start:           tok.StartOffset,
 			End:             tok.EndOffset,
+			Position:        tok.Position,
 		}
 	}
 	return t

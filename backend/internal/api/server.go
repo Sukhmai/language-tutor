@@ -7,8 +7,13 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/sukhmai/language-tutor/internal/auth"
+	"github.com/sukhmai/language-tutor/internal/chat"
 	"github.com/sukhmai/language-tutor/internal/db"
+	chatv1connect "github.com/sukhmai/language-tutor/internal/gen/chat/v1/chatv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
+	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
+	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 )
 
 type Server struct {
@@ -16,15 +21,31 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, rdb *redis.Client) *Server {
+func NewServer(pool *pgxpool.Pool, rdb *redis.Client, jwtSecret []byte, chatClient chat.ChatClient) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
+	authRequiredInterceptor := auth.NewRequiredInterceptor(jwtSecret)
 
 	mux := http.NewServeMux()
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
 		db:  queries,
 		rdb: rdb,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	mux.Handle(vocabv1connect.NewVocabServiceHandler(&VocabHandler{
+		db:   queries,
+		pool: pool,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	mux.Handle(chatv1connect.NewChatServiceHandler(&ChatHandler{
+		db:   queries,
+		rdb:  rdb,
+		chat: chatClient,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	// UserService has no auth interceptor: UpsertOAuthUser must be reachable
+	// before a session/JWT exists.
+	mux.Handle(userv1connect.NewUserServiceHandler(&UserHandler{
+		pool: pool,
+		db:   queries,
 	}, connect.WithInterceptors(loggingInterceptor)))
 
 	handler := middleware.Logger(middleware.Recoverer(mux))

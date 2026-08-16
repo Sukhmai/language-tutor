@@ -1,0 +1,106 @@
+package api
+
+import (
+	"context"
+	"errors"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/db"
+	userv1 "github.com/sukhmai/language-tutor/internal/gen/user/v1"
+	"github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
+)
+
+type UserHandler struct {
+	pool *pgxpool.Pool
+	db   *db.Queries
+}
+
+var _ userv1connect.UserServiceHandler = (*UserHandler)(nil)
+
+// CreateUser creates a bare user with no linked credential. Called once per
+// browser on first visit (see the frontend's hooks.server.ts) so a visitor
+// can use the product as a guest before ever signing in.
+func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv1.CreateUserRequest]) (*connect.Response[userv1.CreateUserResponse], error) {
+	user, err := h.db.CreateUser(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&userv1.CreateUserResponse{
+		UserId: user.ID.String(),
+	}), nil
+}
+
+// UpsertOAuthUser looks up the user linked to a given provider identity
+// (type + subject). If the credential is already linked to some user, that
+// user is returned as-is -- even if it differs from existing_user_id -- so
+// a returning user who tries the guest flow from a new browser lands back
+// on their real account (their guest session's data is simply abandoned).
+// If the credential doesn't exist yet, it's attached to existing_user_id
+// when provided (upgrading the caller's current guest user in place),
+// otherwise a new user is created. Called by the frontend BFF after it
+// completes an OAuth code exchange and fetches the provider profile; Go
+// itself never talks to the provider.
+func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[userv1.UpsertOAuthUserRequest]) (*connect.Response[userv1.UpsertOAuthUserResponse], error) {
+	credType := db.CredentialType(req.Msg.Provider)
+
+	existing, err := h.db.GetCredentialByTypeAndSub(ctx, db.GetCredentialByTypeAndSubParams{
+		CredType: credType,
+		Sub:      req.Msg.Subject,
+	})
+	if err == nil {
+		return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
+			UserId: existing.UserID.String(),
+		}), nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	qtx := h.db.WithTx(tx)
+
+	var targetUserID pgtype.UUID
+	created := false
+
+	if req.Msg.ExistingUserId != "" {
+		uid, err := uuid.Parse(req.Msg.ExistingUserId)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid existing_user_id"))
+		}
+		targetUserID = pgtype.UUID{Bytes: uid, Valid: true}
+	} else {
+		user, err := qtx.CreateUser(ctx)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		targetUserID = user.ID
+		created = true
+	}
+
+	_, err = qtx.CreateCredential(ctx, db.CreateCredentialParams{
+		UserID:         targetUserID,
+		Type:           credType,
+		CredentialData: []byte(req.Msg.ProfileJson),
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
+		UserId:  targetUserID.String(),
+		Created: created,
+	}), nil
+}

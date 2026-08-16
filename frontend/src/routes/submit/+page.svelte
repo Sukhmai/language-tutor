@@ -4,6 +4,7 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { languageDisplayName } from '$lib/languages';
 	import { inputLanguageStore, targetLanguageStore } from '$lib/languageSettings.svelte';
+	import ChatReplyMessage from '$lib/ChatReplyMessage.svelte';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();
@@ -20,6 +21,48 @@
 	let submitting = $state(false);
 
 	const inputLanguageName = $derived(languageDisplayName(inputLanguageStore.current, getLocale()));
+
+	type ChatTurn = { role: 'user' | 'assistant'; content: string; textId?: string };
+	let chatMessages = $state<ChatTurn[]>([]);
+	let chatSessionId = $state<string | null>(null);
+	let chatInput = $state('');
+	let chatSending = $state(false);
+	let chatError = $state(false);
+
+	async function sendChatMessage() {
+		const content = chatInput.trim();
+		if (content === '' || chatSending) return;
+
+		chatMessages.push({ role: 'user', content });
+		chatInput = '';
+		chatSending = true;
+		chatError = false;
+
+		try {
+			const response = await fetch('/submit/chat', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					sessionId: chatSessionId,
+					language: inputLanguageStore.current,
+					targetLanguage: targetLanguageStore.current,
+					content
+				})
+			});
+			if (!response.ok) throw new Error('chat request failed');
+			const data = await response.json();
+			chatSessionId = data.sessionId;
+			chatMessages.push({
+				role: 'assistant',
+				content: data.assistantMessage.content,
+				textId: data.assistantMessage.textId
+			});
+		} catch {
+			chatError = true;
+		} finally {
+			chatSending = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -88,10 +131,46 @@
 			<button type="button" class="submit-button" disabled>{m.submitButton()}</button>
 		</div>
 	{:else}
-		<div class="panel">
-			<textarea class="content-input" placeholder={m.chatPlaceholder()} rows="6"></textarea>
-			<p class="coming-soon">{m.comingSoonNote()}</p>
-			<button type="button" class="submit-button" disabled>{m.submitButton()}</button>
+		<div class="panel chat-panel">
+			{#if chatMessages.length > 0}
+				<div class="chat-transcript">
+					{#each chatMessages as turn, i (i)}
+						<div class="chat-turn" class:chat-turn-user={turn.role === 'user'}>
+							{#if turn.role === 'user'}
+								<p class="reply">{turn.content}</p>
+							{:else if turn.textId}
+								<ChatReplyMessage textId={turn.textId} initialContent={turn.content} />
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					sendChatMessage();
+				}}
+			>
+				<textarea
+					bind:value={chatInput}
+					class="content-input"
+					placeholder={m.chatPlaceholder({ language: inputLanguageName })}
+					rows="3"
+					disabled={chatSending}
+					onkeydown={(e) => {
+						if (e.key === 'Enter' && !e.shiftKey) {
+							e.preventDefault();
+							sendChatMessage();
+						}
+					}}
+				></textarea>
+				{#if chatError}
+					<p class="error">{m.chatErrorGeneric()}</p>
+				{/if}
+				<button type="submit" class="submit-button" disabled={chatSending || chatInput.trim() === ''}>
+					{chatSending ? m.submittingButton() : m.chatSendButton()}
+				</button>
+			</form>
 		</div>
 	{/if}
 </main>
@@ -178,6 +257,39 @@
 	.content-input:focus {
 		outline: none;
 		border-color: var(--main-color);
+	}
+
+	.chat-panel {
+		gap: 1.25rem;
+	}
+
+	.chat-transcript {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+
+	.chat-turn {
+		display: flex;
+	}
+
+	.chat-turn-user {
+		justify-content: flex-end;
+	}
+
+	.chat-turn-user .reply {
+		background: var(--sub-alt-color);
+		border-radius: 6px;
+		padding: 0.6rem 0.85rem;
+		max-width: 80%;
+	}
+
+	.chat-turn .reply {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 1rem;
+		line-height: 1.7;
+		white-space: pre-wrap;
 	}
 
 	.file-drop {

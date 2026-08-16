@@ -8,6 +8,14 @@
 
 	let { data }: { data: PageData } = $props();
 
+	// Shared across every HoverToken instance so saving/unsaving one
+	// occurrence of a lemma updates every other occurrence in the passage
+	// immediately, instead of only after a reload re-fetches savedWords.
+	let savedLemmas: Record<string, string> = $state({});
+	$effect(() => {
+		savedLemmas = { ...data.savedWords };
+	});
+
 	const segments = $derived(data.text ? buildSegments(data.text.content, data.text.tokens) : []);
 	const analyzing = $derived(data.text !== null && data.text.tokens.length === 0);
 	// analyzed_at is set well before translated_at (analysis is local/fast,
@@ -54,7 +62,7 @@
 		<p class="passage">
 			{#each segments as segment, i (i)}
 				{#if segment.type === 'token'}
-					<HoverToken token={segment.token} />
+					<HoverToken token={segment.token} textId={data.text.id} {savedLemmas} />
 				{:else}
 					{segment.text}
 				{/if}

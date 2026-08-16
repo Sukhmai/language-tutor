@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package user.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1";
+
+// CreateUser creates a bare user with no linked credential -- used to give
+// a brand-new visitor a real (guest) identity before they've signed in, so
+// they can use the product immediately and sign up later without losing
+// progress.
+message CreateUserRequest {}
+
+message CreateUserResponse {
+  string user_id = 1;
+}
+
+// UpsertOAuthUser is called by the frontend BFF after it has completed an
+// OAuth code exchange with a provider and fetched the user's profile. It
+// looks up (or creates) the corresponding user by provider + subject.
+message UpsertOAuthUserRequest {
+  string provider          = 1; // e.g. "google"
+  string subject           = 2; // provider's unique user ID (sub claim)
+  string profile_json      = 3; // raw profile blob stored in credential_data
+  string existing_user_id  = 4; // current session's user id, if any (e.g. a guest to upgrade)
+}
+
+message UpsertOAuthUserResponse {
+  string user_id = 1;
+  bool   created = 2; // true when a new user row was just created
+}
+
+service UserService {
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse) {}
+  rpc UpsertOAuthUser(UpsertOAuthUserRequest) returns (UpsertOAuthUserResponse) {}
+}

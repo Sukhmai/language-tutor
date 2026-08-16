@@ -88,7 +88,7 @@ func (w *Worker) processAnalyze(ctx context.Context, payload string) error {
 		return fmt.Errorf("parse text id %q: %w", job.TextID, err)
 	}
 
-	row, err := w.queries.GetText(ctx, id)
+	row, err := w.queries.GetTextByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("get text %q: %w", job.TextID, err)
 	}
@@ -175,7 +175,7 @@ func (w *Worker) processTranslate(ctx context.Context, payload string) error {
 		return fmt.Errorf("parse text id %q: %w", job.TextID, err)
 	}
 
-	row, err := w.queries.GetText(ctx, id)
+	row, err := w.queries.GetTextByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("get text %q: %w", job.TextID, err)
 	}

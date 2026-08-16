@@ -1,9 +1,15 @@
 -- name: CreateText :one
-INSERT INTO texts (content, language, target_language)
-VALUES ($1, $2, $3)
+INSERT INTO texts (user_id, content, language, target_language, source)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: GetText :one
+SELECT * FROM texts
+WHERE id = $1 AND user_id = $2;
+
+-- name: GetTextByID :one
+-- Unscoped lookup for internal worker use, where ownership was already
+-- established at submission time and no caller identity is in scope.
 SELECT * FROM texts
 WHERE id = $1;
 
@@ -11,8 +17,11 @@ WHERE id = $1;
 SELECT *
 FROM texts
 WHERE
-  sqlc.narg('cursor_time')::timestamptz IS NULL
-  OR (created_at, id) < (sqlc.narg('cursor_time')::timestamptz, sqlc.narg('cursor_id')::uuid)
+  user_id = @user_id
+  AND (
+    sqlc.narg('cursor_time')::timestamptz IS NULL
+    OR (created_at, id) < (sqlc.narg('cursor_time')::timestamptz, sqlc.narg('cursor_id')::uuid)
+  )
 ORDER BY created_at DESC, id DESC
 LIMIT @page_size;
 
