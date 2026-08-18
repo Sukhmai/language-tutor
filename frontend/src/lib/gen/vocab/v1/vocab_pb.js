@@ -8,7 +8,7 @@ import { enumDesc, fileDesc, messageDesc, serviceDesc, tsEnum } from "@bufbuild/
  * Describes the file vocab/v1/vocab.proto.
  */
 export const file_vocab_v1_vocab = /*@__PURE__*/
-  fileDesc("ChR2b2NhYi92MS92b2NhYi5wcm90bxIIdm9jYWIudjEiogEKCFVzZXJXb3JkEgoKAmlkGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEg0KBWxlbW1hGAMgASgJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2F0GAUgASgJEhYKDmZyZXF1ZW5jeV9yYW5rGAYgASgFEhUKDW1hc3Rlcnlfc2NvcmUYByABKAESFgoObmV4dF9yZXZpZXdfYXQYCCABKAkiOgoPU2F2ZVdvcmRSZXF1ZXN0Eg8KB3RleHRfaWQYASABKAkSFgoOdG9rZW5fcG9zaXRpb24YAiABKAUiNAoQU2F2ZVdvcmRSZXNwb25zZRIgCgR3b3JkGAEgASgLMhIudm9jYWIudjEuVXNlcldvcmQiUQoUTGlzdFVzZXJXb3Jkc1JlcXVlc3QSEwoLY3Vyc29yX3RpbWUYASABKAkSEQoJY3Vyc29yX2lkGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBSJRChVMaXN0VXNlcldvcmRzUmVzcG9uc2USIQoFd29yZHMYASADKAsyEi52b2NhYi52MS5Vc2VyV29yZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIIjwKEVJlbW92ZVdvcmRSZXF1ZXN0Eg8KB3RleHRfaWQYASABKAkSFgoOdG9rZW5fcG9zaXRpb24YAiABKAUiFAoSUmVtb3ZlV29yZFJlc3BvbnNlIjkKFUdldFNhdmVkTGVtbWFzUmVxdWVzdBIQCghsYW5ndWFnZRgBIAEoCRIOCgZsZW1tYXMYAiADKAkiiwEKFkdldFNhdmVkTGVtbWFzUmVzcG9uc2USQAoIc3RhdHVzZXMYASADKAsyLi52b2NhYi52MS5HZXRTYXZlZExlbW1hc1Jlc3BvbnNlLlN0YXR1c2VzRW50cnkaLwoNU3RhdHVzZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqsBCgpSZXZpZXdDYXJkEiAKBHdvcmQYASABKAsyEi52b2NhYi52MS5Vc2VyV29yZBIWCg5zbmlwcGV0X2JlZm9yZRgCIAEoCRIVCg1zbmlwcGV0X2FmdGVyGAMgASgJEiIKBG1vZGUYBCABKA4yFC52b2NhYi52MS5SZXZpZXdNb2RlEhcKD3dvcmRfY29udGV4dF9pZBgFIAEoCRIPCgdvcHRpb25zGAYgAygJIlAKE0xpc3REdWVXb3Jkc1JlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSFAoMcmV2aWV3X2xpbWl0GAIgASgFEhEKCW5ld19saW1pdBgDIAEoBSI7ChRMaXN0RHVlV29yZHNSZXNwb25zZRIjCgVjYXJkcxgBIAMoCzIULnZvY2FiLnYxLlJldmlld0NhcmQingEKE1N1Ym1pdEFuc3dlclJlcXVlc3QSFAoMdXNlcl93b3JkX2lkGAEgASgJEg4KBmFuc3dlchgCIAEoCRIQCghpc19yZXRyeRgDIAEoCBISCgpsYXRlbmN5X21zGAQgASgFEiIKBG1vZGUYBSABKA4yFC52b2NhYi52MS5SZXZpZXdNb2RlEhcKD3dvcmRfY29udGV4dF9pZBgGIAEoCSJ3ChRTdWJtaXRBbnN3ZXJSZXNwb25zZRIlCgZyZXN1bHQYASABKA4yFS52b2NhYi52MS5DaGVja1Jlc3VsdBIWCg5jb3JyZWN0X2Fuc3dlchgCIAEoCRIgCgR3b3JkGAMgASgLMhIudm9jYWIudjEuVXNlcldvcmQiLAoJUHJvYmVJdGVtEhEKCWl0ZW1fdHlwZRgBIAEoCRIMCgRmb3JtGAIgASgJIj4KFlN0YXJ0Vm9jYWJQcm9iZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSEgoKYmF0Y2hfc2l6ZRgCIAEoBSJRChdTdGFydFZvY2FiUHJvYmVSZXNwb25zZRISCgpzZXNzaW9uX2lkGAEgASgJEiIKBWl0ZW1zGAIgAygLMhMudm9jYWIudjEuUHJvYmVJdGVtIjAKEVByb2JlUmVzcG9uc2VJdGVtEgwKBGZvcm0YASABKAkSDQoFa25vd24YAiABKAgigAEKDFZvY2FiQWJpbGl0eRINCgV0aGV0YRgBIAEoARIQCgh0aGV0YV9zZRgCIAEoARIWCg5lc3RpbWF0ZWRfcmFuaxgDIAEoBRIaChJlc3RpbWF0ZWRfcmFua19sb3cYBCABKAUSGwoTZXN0aW1hdGVkX3JhbmtfaGlnaBgFIAEoBSJvChdTdWJtaXRWb2NhYlByb2JlUmVxdWVzdBIQCghsYW5ndWFnZRgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEi4KCXJlc3BvbnNlcxgDIAMoCzIbLnZvY2FiLnYxLlByb2JlUmVzcG9uc2VJdGVtIl4KGFN1Ym1pdFZvY2FiUHJvYmVSZXNwb25zZRInCgdhYmlsaXR5GAEgASgLMhYudm9jYWIudjEuVm9jYWJBYmlsaXR5EhkKEW5ld2x5X2tub3duX3dvcmRzGAIgASgFIioKFkdldFZvY2FiQWJpbGl0eVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkiWAoXR2V0Vm9jYWJBYmlsaXR5UmVzcG9uc2USJwoHYWJpbGl0eRgBIAEoCzIWLnZvY2FiLnYxLlZvY2FiQWJpbGl0eRIUCgxoYXNfZXN0aW1hdGUYAiABKAgqXgoKUmV2aWV3TW9kZRIbChdSRVZJRVdfTU9ERV9VTlNQRUNJRklFRBAAEhYKElJFVklFV19NT0RFX1JFQ0FMTBABEhsKF1JFVklFV19NT0RFX1JFQ09HTklUSU9OEAIqdwoLQ2hlY2tSZXN1bHQSHAoYQ0hFQ0tfUkVTVUxUX1VOU1BFQ0lGSUVEEAASFgoSQ0hFQ0tfUkVTVUxUX0VYQUNUEAESFgoSQ0hFQ0tfUkVTVUxUX0NMT1NFEAISGgoWQ0hFQ0tfUkVTVUxUX0lOQ09SUkVDVBADMvwFCgxWb2NhYlNlcnZpY2USQwoIU2F2ZVdvcmQSGS52b2NhYi52MS5TYXZlV29yZFJlcXVlc3QaGi52b2NhYi52MS5TYXZlV29yZFJlc3BvbnNlIgASSQoKUmVtb3ZlV29yZBIbLnZvY2FiLnYxLlJlbW92ZVdvcmRSZXF1ZXN0Ghwudm9jYWIudjEuUmVtb3ZlV29yZFJlc3BvbnNlIgASUgoNTGlzdFVzZXJXb3JkcxIeLnZvY2FiLnYxLkxpc3RVc2VyV29yZHNSZXF1ZXN0Gh8udm9jYWIudjEuTGlzdFVzZXJXb3Jkc1Jlc3BvbnNlIgASVQoOR2V0U2F2ZWRMZW1tYXMSHy52b2NhYi52MS5HZXRTYXZlZExlbW1hc1JlcXVlc3QaIC52b2NhYi52MS5HZXRTYXZlZExlbW1hc1Jlc3BvbnNlIgASTwoMTGlzdER1ZVdvcmRzEh0udm9jYWIudjEuTGlzdER1ZVdvcmRzUmVxdWVzdBoeLnZvY2FiLnYxLkxpc3REdWVXb3Jkc1Jlc3BvbnNlIgASTwoMU3VibWl0QW5zd2VyEh0udm9jYWIudjEuU3VibWl0QW5zd2VyUmVxdWVzdBoeLnZvY2FiLnYxLlN1Ym1pdEFuc3dlclJlc3BvbnNlIgASWAoPU3RhcnRWb2NhYlByb2JlEiAudm9jYWIudjEuU3RhcnRWb2NhYlByb2JlUmVxdWVzdBohLnZvY2FiLnYxLlN0YXJ0Vm9jYWJQcm9iZVJlc3BvbnNlIgASWwoQU3VibWl0Vm9jYWJQcm9iZRIhLnZvY2FiLnYxLlN1Ym1pdFZvY2FiUHJvYmVSZXF1ZXN0GiIudm9jYWIudjEuU3VibWl0Vm9jYWJQcm9iZVJlc3BvbnNlIgASWAoPR2V0Vm9jYWJBYmlsaXR5EiAudm9jYWIudjEuR2V0Vm9jYWJBYmlsaXR5UmVxdWVzdBohLnZvY2FiLnYxLkdldFZvY2FiQWJpbGl0eVJlc3BvbnNlIgBCQVo/Z2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi92b2NhYi92MTt2b2NhYnYxYgZwcm90bzM");
+  fileDesc("ChR2b2NhYi92MS92b2NhYi5wcm90bxIIdm9jYWIudjEi0QEKCFVzZXJXb3JkEgoKAmlkGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEg0KBWxlbW1hGAMgASgJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2F0GAUgASgJEhYKDmZyZXF1ZW5jeV9yYW5rGAYgASgFEhUKDW1hc3Rlcnlfc2NvcmUYByABKAESFgoObmV4dF9yZXZpZXdfYXQYCCABKAkSEwoLdHJhbnNsYXRpb24YCSABKAkSGAoQYWx0X3RyYW5zbGF0aW9ucxgKIAMoCSI6Cg9TYXZlV29yZFJlcXVlc3QSDwoHdGV4dF9pZBgBIAEoCRIWCg50b2tlbl9wb3NpdGlvbhgCIAEoBSI0ChBTYXZlV29yZFJlc3BvbnNlEiAKBHdvcmQYASABKAsyEi52b2NhYi52MS5Vc2VyV29yZCKoAQoUTGlzdFVzZXJXb3Jkc1JlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSFAoMY3Vyc29yX3ZhbHVlGAIgASgJEhEKCWN1cnNvcl9pZBgDIAEoCRIRCglwYWdlX3NpemUYBCABKAUSDgoGc2VhcmNoGAUgASgJEhAKCHN0YXR1c2VzGAYgAygJEiAKBHNvcnQYByABKA4yEi52b2NhYi52MS5Xb3JkU29ydCJRChVMaXN0VXNlcldvcmRzUmVzcG9uc2USIQoFd29yZHMYASADKAsyEi52b2NhYi52MS5Vc2VyV29yZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIIi8KCkNFRlJNYXJrZXISDQoFbGV2ZWwYASABKAkSEgoKd29yZF9jb3VudBgCIAEoBSKJAgoKVm9jYWJTdGF0cxI9Cg1zdGF0dXNfY291bnRzGAEgAygLMiYudm9jYWIudjEuVm9jYWJTdGF0cy5TdGF0dXNDb3VudHNFbnRyeRIdChVlZmZlY3RpdmVfa25vd25fd29yZHMYAiABKAESKgoMY2Vmcl9tYXJrZXJzGAMgAygLMhQudm9jYWIudjEuQ0VGUk1hcmtlchInCgdhYmlsaXR5GAQgASgLMhYudm9jYWIudjEuVm9jYWJBYmlsaXR5EhMKC2hhc19hYmlsaXR5GAUgASgIGjMKEVN0YXR1c0NvdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEiKAoUR2V0Vm9jYWJTdGF0c1JlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkiPAoVR2V0Vm9jYWJTdGF0c1Jlc3BvbnNlEiMKBXN0YXRzGAEgASgLMhQudm9jYWIudjEuVm9jYWJTdGF0cyI8ChFSZW1vdmVXb3JkUmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJEhYKDnRva2VuX3Bvc2l0aW9uGAIgASgFIhQKElJlbW92ZVdvcmRSZXNwb25zZSI5ChVHZXRTYXZlZExlbW1hc1JlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSDgoGbGVtbWFzGAIgAygJIosBChZHZXRTYXZlZExlbW1hc1Jlc3BvbnNlEkAKCHN0YXR1c2VzGAEgAygLMi4udm9jYWIudjEuR2V0U2F2ZWRMZW1tYXNSZXNwb25zZS5TdGF0dXNlc0VudHJ5Gi8KDVN0YXR1c2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKrAQoKUmV2aWV3Q2FyZBIgCgR3b3JkGAEgASgLMhIudm9jYWIudjEuVXNlcldvcmQSFgoOc25pcHBldF9iZWZvcmUYAiABKAkSFQoNc25pcHBldF9hZnRlchgDIAEoCRIiCgRtb2RlGAQgASgOMhQudm9jYWIudjEuUmV2aWV3TW9kZRIXCg93b3JkX2NvbnRleHRfaWQYBSABKAkSDwoHb3B0aW9ucxgGIAMoCSJQChNMaXN0RHVlV29yZHNSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJEhQKDHJldmlld19saW1pdBgCIAEoBRIRCgluZXdfbGltaXQYAyABKAUiOwoUTGlzdER1ZVdvcmRzUmVzcG9uc2USIwoFY2FyZHMYASADKAsyFC52b2NhYi52MS5SZXZpZXdDYXJkIp4BChNTdWJtaXRBbnN3ZXJSZXF1ZXN0EhQKDHVzZXJfd29yZF9pZBgBIAEoCRIOCgZhbnN3ZXIYAiABKAkSEAoIaXNfcmV0cnkYAyABKAgSEgoKbGF0ZW5jeV9tcxgEIAEoBRIiCgRtb2RlGAUgASgOMhQudm9jYWIudjEuUmV2aWV3TW9kZRIXCg93b3JkX2NvbnRleHRfaWQYBiABKAkidwoUU3VibWl0QW5zd2VyUmVzcG9uc2USJQoGcmVzdWx0GAEgASgOMhUudm9jYWIudjEuQ2hlY2tSZXN1bHQSFgoOY29ycmVjdF9hbnN3ZXIYAiABKAkSIAoEd29yZBgDIAEoCzISLnZvY2FiLnYxLlVzZXJXb3JkIiwKCVByb2JlSXRlbRIRCglpdGVtX3R5cGUYASABKAkSDAoEZm9ybRgCIAEoCSI+ChZTdGFydFZvY2FiUHJvYmVSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJEhIKCmJhdGNoX3NpemUYAiABKAUiUQoXU3RhcnRWb2NhYlByb2JlUmVzcG9uc2USEgoKc2Vzc2lvbl9pZBgBIAEoCRIiCgVpdGVtcxgCIAMoCzITLnZvY2FiLnYxLlByb2JlSXRlbSIwChFQcm9iZVJlc3BvbnNlSXRlbRIMCgRmb3JtGAEgASgJEg0KBWtub3duGAIgASgIIoABCgxWb2NhYkFiaWxpdHkSDQoFdGhldGEYASABKAESEAoIdGhldGFfc2UYAiABKAESFgoOZXN0aW1hdGVkX3JhbmsYAyABKAUSGgoSZXN0aW1hdGVkX3JhbmtfbG93GAQgASgFEhsKE2VzdGltYXRlZF9yYW5rX2hpZ2gYBSABKAUibwoXU3VibWl0Vm9jYWJQcm9iZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIuCglyZXNwb25zZXMYAyADKAsyGy52b2NhYi52MS5Qcm9iZVJlc3BvbnNlSXRlbSJeChhTdWJtaXRWb2NhYlByb2JlUmVzcG9uc2USJwoHYWJpbGl0eRgBIAEoCzIWLnZvY2FiLnYxLlZvY2FiQWJpbGl0eRIZChFuZXdseV9rbm93bl93b3JkcxgCIAEoBSIqChZHZXRWb2NhYkFiaWxpdHlSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJIlgKF0dldFZvY2FiQWJpbGl0eVJlc3BvbnNlEicKB2FiaWxpdHkYASABKAsyFi52b2NhYi52MS5Wb2NhYkFiaWxpdHkSFAoMaGFzX2VzdGltYXRlGAIgASgIKncKCFdvcmRTb3J0EhkKFVdPUkRfU09SVF9VTlNQRUNJRklFRBAAEhkKFVdPUkRfU09SVF9NQVNURVJZX0FTQxABEhoKFldPUkRfU09SVF9NQVNURVJZX0RFU0MQAhIZChVXT1JEX1NPUlRfTkVYVF9SRVZJRVcQAypeCgpSZXZpZXdNb2RlEhsKF1JFVklFV19NT0RFX1VOU1BFQ0lGSUVEEAASFgoSUkVWSUVXX01PREVfUkVDQUxMEAESGwoXUkVWSUVXX01PREVfUkVDT0dOSVRJT04QAip3CgtDaGVja1Jlc3VsdBIcChhDSEVDS19SRVNVTFRfVU5TUEVDSUZJRUQQABIWChJDSEVDS19SRVNVTFRfRVhBQ1QQARIWChJDSEVDS19SRVNVTFRfQ0xPU0UQAhIaChZDSEVDS19SRVNVTFRfSU5DT1JSRUNUEAMy0AYKDFZvY2FiU2VydmljZRJDCghTYXZlV29yZBIZLnZvY2FiLnYxLlNhdmVXb3JkUmVxdWVzdBoaLnZvY2FiLnYxLlNhdmVXb3JkUmVzcG9uc2UiABJJCgpSZW1vdmVXb3JkEhsudm9jYWIudjEuUmVtb3ZlV29yZFJlcXVlc3QaHC52b2NhYi52MS5SZW1vdmVXb3JkUmVzcG9uc2UiABJSCg1MaXN0VXNlcldvcmRzEh4udm9jYWIudjEuTGlzdFVzZXJXb3Jkc1JlcXVlc3QaHy52b2NhYi52MS5MaXN0VXNlcldvcmRzUmVzcG9uc2UiABJVCg5HZXRTYXZlZExlbW1hcxIfLnZvY2FiLnYxLkdldFNhdmVkTGVtbWFzUmVxdWVzdBogLnZvY2FiLnYxLkdldFNhdmVkTGVtbWFzUmVzcG9uc2UiABJPCgxMaXN0RHVlV29yZHMSHS52b2NhYi52MS5MaXN0RHVlV29yZHNSZXF1ZXN0Gh4udm9jYWIudjEuTGlzdER1ZVdvcmRzUmVzcG9uc2UiABJPCgxTdWJtaXRBbnN3ZXISHS52b2NhYi52MS5TdWJtaXRBbnN3ZXJSZXF1ZXN0Gh4udm9jYWIudjEuU3VibWl0QW5zd2VyUmVzcG9uc2UiABJYCg9TdGFydFZvY2FiUHJvYmUSIC52b2NhYi52MS5TdGFydFZvY2FiUHJvYmVSZXF1ZXN0GiEudm9jYWIudjEuU3RhcnRWb2NhYlByb2JlUmVzcG9uc2UiABJbChBTdWJtaXRWb2NhYlByb2JlEiEudm9jYWIudjEuU3VibWl0Vm9jYWJQcm9iZVJlcXVlc3QaIi52b2NhYi52MS5TdWJtaXRWb2NhYlByb2JlUmVzcG9uc2UiABJYCg9HZXRWb2NhYkFiaWxpdHkSIC52b2NhYi52MS5HZXRWb2NhYkFiaWxpdHlSZXF1ZXN0GiEudm9jYWIudjEuR2V0Vm9jYWJBYmlsaXR5UmVzcG9uc2UiABJSCg1HZXRWb2NhYlN0YXRzEh4udm9jYWIudjEuR2V0Vm9jYWJTdGF0c1JlcXVlc3QaHy52b2NhYi52MS5HZXRWb2NhYlN0YXRzUmVzcG9uc2UiAEJBWj9naXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL3ZvY2FiL3YxO3ZvY2FidjFiBnByb3RvMw");
 
 /**
  * Describes the message vocab.v1.UserWord.
@@ -46,136 +46,180 @@ export const ListUserWordsResponseSchema = /*@__PURE__*/
   messageDesc(file_vocab_v1_vocab, 4);
 
 /**
+ * Describes the message vocab.v1.CEFRMarker.
+ * Use `create(CEFRMarkerSchema)` to create a new message.
+ */
+export const CEFRMarkerSchema = /*@__PURE__*/
+  messageDesc(file_vocab_v1_vocab, 5);
+
+/**
+ * Describes the message vocab.v1.VocabStats.
+ * Use `create(VocabStatsSchema)` to create a new message.
+ */
+export const VocabStatsSchema = /*@__PURE__*/
+  messageDesc(file_vocab_v1_vocab, 6);
+
+/**
+ * Describes the message vocab.v1.GetVocabStatsRequest.
+ * Use `create(GetVocabStatsRequestSchema)` to create a new message.
+ */
+export const GetVocabStatsRequestSchema = /*@__PURE__*/
+  messageDesc(file_vocab_v1_vocab, 7);
+
+/**
+ * Describes the message vocab.v1.GetVocabStatsResponse.
+ * Use `create(GetVocabStatsResponseSchema)` to create a new message.
+ */
+export const GetVocabStatsResponseSchema = /*@__PURE__*/
+  messageDesc(file_vocab_v1_vocab, 8);
+
+/**
  * Describes the message vocab.v1.RemoveWordRequest.
  * Use `create(RemoveWordRequestSchema)` to create a new message.
  */
 export const RemoveWordRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 5);
+  messageDesc(file_vocab_v1_vocab, 9);
 
 /**
  * Describes the message vocab.v1.RemoveWordResponse.
  * Use `create(RemoveWordResponseSchema)` to create a new message.
  */
 export const RemoveWordResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 6);
+  messageDesc(file_vocab_v1_vocab, 10);
 
 /**
  * Describes the message vocab.v1.GetSavedLemmasRequest.
  * Use `create(GetSavedLemmasRequestSchema)` to create a new message.
  */
 export const GetSavedLemmasRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 7);
+  messageDesc(file_vocab_v1_vocab, 11);
 
 /**
  * Describes the message vocab.v1.GetSavedLemmasResponse.
  * Use `create(GetSavedLemmasResponseSchema)` to create a new message.
  */
 export const GetSavedLemmasResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 8);
+  messageDesc(file_vocab_v1_vocab, 12);
 
 /**
  * Describes the message vocab.v1.ReviewCard.
  * Use `create(ReviewCardSchema)` to create a new message.
  */
 export const ReviewCardSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 9);
+  messageDesc(file_vocab_v1_vocab, 13);
 
 /**
  * Describes the message vocab.v1.ListDueWordsRequest.
  * Use `create(ListDueWordsRequestSchema)` to create a new message.
  */
 export const ListDueWordsRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 10);
+  messageDesc(file_vocab_v1_vocab, 14);
 
 /**
  * Describes the message vocab.v1.ListDueWordsResponse.
  * Use `create(ListDueWordsResponseSchema)` to create a new message.
  */
 export const ListDueWordsResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 11);
+  messageDesc(file_vocab_v1_vocab, 15);
 
 /**
  * Describes the message vocab.v1.SubmitAnswerRequest.
  * Use `create(SubmitAnswerRequestSchema)` to create a new message.
  */
 export const SubmitAnswerRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 12);
+  messageDesc(file_vocab_v1_vocab, 16);
 
 /**
  * Describes the message vocab.v1.SubmitAnswerResponse.
  * Use `create(SubmitAnswerResponseSchema)` to create a new message.
  */
 export const SubmitAnswerResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 13);
+  messageDesc(file_vocab_v1_vocab, 17);
 
 /**
  * Describes the message vocab.v1.ProbeItem.
  * Use `create(ProbeItemSchema)` to create a new message.
  */
 export const ProbeItemSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 14);
+  messageDesc(file_vocab_v1_vocab, 18);
 
 /**
  * Describes the message vocab.v1.StartVocabProbeRequest.
  * Use `create(StartVocabProbeRequestSchema)` to create a new message.
  */
 export const StartVocabProbeRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 15);
+  messageDesc(file_vocab_v1_vocab, 19);
 
 /**
  * Describes the message vocab.v1.StartVocabProbeResponse.
  * Use `create(StartVocabProbeResponseSchema)` to create a new message.
  */
 export const StartVocabProbeResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 16);
+  messageDesc(file_vocab_v1_vocab, 20);
 
 /**
  * Describes the message vocab.v1.ProbeResponseItem.
  * Use `create(ProbeResponseItemSchema)` to create a new message.
  */
 export const ProbeResponseItemSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 17);
+  messageDesc(file_vocab_v1_vocab, 21);
 
 /**
  * Describes the message vocab.v1.VocabAbility.
  * Use `create(VocabAbilitySchema)` to create a new message.
  */
 export const VocabAbilitySchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 18);
+  messageDesc(file_vocab_v1_vocab, 22);
 
 /**
  * Describes the message vocab.v1.SubmitVocabProbeRequest.
  * Use `create(SubmitVocabProbeRequestSchema)` to create a new message.
  */
 export const SubmitVocabProbeRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 19);
+  messageDesc(file_vocab_v1_vocab, 23);
 
 /**
  * Describes the message vocab.v1.SubmitVocabProbeResponse.
  * Use `create(SubmitVocabProbeResponseSchema)` to create a new message.
  */
 export const SubmitVocabProbeResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 20);
+  messageDesc(file_vocab_v1_vocab, 24);
 
 /**
  * Describes the message vocab.v1.GetVocabAbilityRequest.
  * Use `create(GetVocabAbilityRequestSchema)` to create a new message.
  */
 export const GetVocabAbilityRequestSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 21);
+  messageDesc(file_vocab_v1_vocab, 25);
 
 /**
  * Describes the message vocab.v1.GetVocabAbilityResponse.
  * Use `create(GetVocabAbilityResponseSchema)` to create a new message.
  */
 export const GetVocabAbilityResponseSchema = /*@__PURE__*/
-  messageDesc(file_vocab_v1_vocab, 22);
+  messageDesc(file_vocab_v1_vocab, 26);
+
+/**
+ * Describes the enum vocab.v1.WordSort.
+ */
+export const WordSortSchema = /*@__PURE__*/
+  enumDesc(file_vocab_v1_vocab, 0);
+
+/**
+ * WordSort selects which ListUserWordsByX query backs ListUserWords (see
+ * internal/api/vocab.go) -- each sort needs its own keyset predicate over
+ * a different column, so this isn't just a display hint.
+ *
+ * @generated from enum vocab.v1.WordSort
+ */
+export const WordSort = /*@__PURE__*/
+  tsEnum(WordSortSchema);
 
 /**
  * Describes the enum vocab.v1.ReviewMode.
  */
 export const ReviewModeSchema = /*@__PURE__*/
-  enumDesc(file_vocab_v1_vocab, 0);
+  enumDesc(file_vocab_v1_vocab, 1);
 
 /**
  * ReviewMode selects which skill a ReviewCard tests. Both modes feed the
@@ -192,7 +236,7 @@ export const ReviewMode = /*@__PURE__*/
  * Describes the enum vocab.v1.CheckResult.
  */
 export const CheckResultSchema = /*@__PURE__*/
-  enumDesc(file_vocab_v1_vocab, 1);
+  enumDesc(file_vocab_v1_vocab, 2);
 
 /**
  * @generated from enum vocab.v1.CheckResult

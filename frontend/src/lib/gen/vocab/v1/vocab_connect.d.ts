@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -91,6 +91,15 @@ export declare const VocabService: {
       readonly name: "GetVocabAbility",
       readonly I: typeof GetVocabAbilityRequest,
       readonly O: typeof GetVocabAbilityResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetVocabStats
+     */
+    readonly getVocabStats: {
+      readonly name: "GetVocabStats",
+      readonly I: typeof GetVocabStatsRequest,
+      readonly O: typeof GetVocabStatsResponse,
       readonly kind: MethodKind.Unary,
     },
   }

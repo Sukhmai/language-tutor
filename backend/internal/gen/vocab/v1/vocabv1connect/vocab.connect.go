@@ -58,6 +58,9 @@ const (
 	// VocabServiceGetVocabAbilityProcedure is the fully-qualified name of the VocabService's
 	// GetVocabAbility RPC.
 	VocabServiceGetVocabAbilityProcedure = "/vocab.v1.VocabService/GetVocabAbility"
+	// VocabServiceGetVocabStatsProcedure is the fully-qualified name of the VocabService's
+	// GetVocabStats RPC.
+	VocabServiceGetVocabStatsProcedure = "/vocab.v1.VocabService/GetVocabStats"
 )
 
 // VocabServiceClient is a client for the vocab.v1.VocabService service.
@@ -71,6 +74,7 @@ type VocabServiceClient interface {
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
+	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 }
 
 // NewVocabServiceClient constructs a client for the vocab.v1.VocabService service. By default, it
@@ -138,6 +142,12 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("GetVocabAbility")),
 			connect.WithClientOptions(opts...),
 		),
+		getVocabStats: connect.NewClient[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse](
+			httpClient,
+			baseURL+VocabServiceGetVocabStatsProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetVocabStats")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -152,6 +162,7 @@ type vocabServiceClient struct {
 	startVocabProbe  *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
 	submitVocabProbe *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
 	getVocabAbility  *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
+	getVocabStats    *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
 }
 
 // SaveWord calls vocab.v1.VocabService.SaveWord.
@@ -199,6 +210,11 @@ func (c *vocabServiceClient) GetVocabAbility(ctx context.Context, req *connect.R
 	return c.getVocabAbility.CallUnary(ctx, req)
 }
 
+// GetVocabStats calls vocab.v1.VocabService.GetVocabStats.
+func (c *vocabServiceClient) GetVocabStats(ctx context.Context, req *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error) {
+	return c.getVocabStats.CallUnary(ctx, req)
+}
+
 // VocabServiceHandler is an implementation of the vocab.v1.VocabService service.
 type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
@@ -210,6 +226,7 @@ type VocabServiceHandler interface {
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
+	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 }
 
 // NewVocabServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -273,6 +290,12 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("GetVocabAbility")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceGetVocabStatsHandler := connect.NewUnaryHandler(
+		VocabServiceGetVocabStatsProcedure,
+		svc.GetVocabStats,
+		connect.WithSchema(vocabServiceMethods.ByName("GetVocabStats")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/vocab.v1.VocabService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VocabServiceSaveWordProcedure:
@@ -293,6 +316,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceSubmitVocabProbeHandler.ServeHTTP(w, r)
 		case VocabServiceGetVocabAbilityProcedure:
 			vocabServiceGetVocabAbilityHandler.ServeHTTP(w, r)
+		case VocabServiceGetVocabStatsProcedure:
+			vocabServiceGetVocabStatsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -336,4 +361,8 @@ func (UnimplementedVocabServiceHandler) SubmitVocabProbe(context.Context, *conne
 
 func (UnimplementedVocabServiceHandler) GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetVocabAbility is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetVocabStats is not implemented"))
 }

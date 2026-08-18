@@ -50,10 +50,6 @@
 
 <style>
 	.practice-trigger {
-		position: fixed;
-		top: 1rem;
-		left: 1rem;
-		z-index: 20;
 		display: flex;
 		align-items: center;
 		gap: 0.45rem;

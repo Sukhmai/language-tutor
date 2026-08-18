@@ -31,8 +31,11 @@ func TestStatusFor(t *testing.T) {
 		want         string
 	}{
 		{"never reviewed", 0, 0, "new"},
-		{"reviewed, not mastered", 3, 0.4, "learning"},
+		{"just started", 3, 0.1, "learning"},
+		{"familiar", 3, 0.3, "familiar"},
+		{"strong", 5, 0.6, "strong"},
 		{"reviewed, mastered", 12, 1, "known"},
+		{"at known threshold exactly", 12, 0.8, "known"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

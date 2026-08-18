@@ -10,11 +10,17 @@ message UserWord {
   string id             = 1;
   string language       = 2;
   string lemma          = 3;
-  string status         = 4; // "new" | "learning" | "known"
+  string status         = 4; // "new" | "learning" | "familiar" | "strong" | "known"
   string created_at     = 5; // RFC3339
   int32  frequency_rank = 6; // 1 = most frequent lemma for the language; 0 when unranked
   double mastery_score  = 7; // 0-1, see review.go; drives the status transitions above
   string next_review_at = 8; // RFC3339; empty if never scheduled (no review yet)
+  // Default translation for display outside any specific sentence (e.g.
+  // the vocab dashboard) -- from the word's most recent word_contexts
+  // row when one exists, else a best-effort lemma_senses lookup (see
+  // GetLemmaSenses in frequencies.sql). Empty if neither source has one.
+  string          translation      = 9;
+  repeated string alt_translations = 10;
 }
 
 message SaveWordRequest {
@@ -26,17 +32,61 @@ message SaveWordResponse {
   UserWord word = 1;
 }
 
+// WordSort selects which ListUserWordsByX query backs ListUserWords (see
+// internal/api/vocab.go) -- each sort needs its own keyset predicate over
+// a different column, so this isn't just a display hint.
+enum WordSort {
+  WORD_SORT_UNSPECIFIED  = 0; // most recently saved first (default)
+  WORD_SORT_MASTERY_ASC  = 1; // weakest first
+  WORD_SORT_MASTERY_DESC = 2; // strongest first
+  WORD_SORT_NEXT_REVIEW  = 3; // soonest due first; never-scheduled words last
+}
+
 message ListUserWordsRequest {
+  string language = 1;
   // Cursor fields from the last word in the previous page. Omit on the
-  // first request.
-  string cursor_time = 1; // RFC3339 timestamp
-  string cursor_id   = 2; // user_word UUID
-  int32  page_size   = 3; // defaults to 20 if 0
+  // first request. cursor_value's meaning depends on sort: RFC3339
+  // timestamp for UNSPECIFIED/NEXT_REVIEW, a decimal string for the
+  // MASTERY_* sorts.
+  string    cursor_value = 2;
+  string    cursor_id    = 3; // user_word UUID
+  int32     page_size    = 4; // defaults to 20 if 0
+  string    search       = 5; // lemma substring match, case-insensitive; empty = unfiltered
+  repeated string statuses = 6; // filter to these statuses; empty = unfiltered
+  WordSort  sort         = 7;
 }
 
 message ListUserWordsResponse {
   repeated UserWord words       = 1;
   bool              has_next_page = 2;
+}
+
+// CEFRMarker is one proficiency-level milestone on the vocab dashboard's
+// progress bar, expressed as a vocabulary-size threshold (see
+// internal/vocab/cefr.go).
+message CEFRMarker {
+  string level      = 1; // "A1".."C2"
+  int32  word_count = 2;
+}
+
+message VocabStats {
+  // status -> count of saved words currently in that status.
+  map<string, int32> status_counts = 1;
+  // Sum of mastery_score across every saved word -- a continuous
+  // "effective vocabulary size" for the progress bar's fill, rather than
+  // a raw count of only fully-"known" words.
+  double effective_known_words = 2;
+  repeated CEFRMarker cefr_markers = 3;
+  VocabAbility        ability      = 4;
+  bool                has_ability  = 5;
+}
+
+message GetVocabStatsRequest {
+  string language = 1;
+}
+
+message GetVocabStatsResponse {
+  VocabStats stats = 1;
 }
 
 message RemoveWordRequest {
@@ -194,4 +244,5 @@ service VocabService {
   rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
+  rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
 }

@@ -105,5 +105,25 @@
 	"assessmentRecapNote": "This estimate improves the more you play -- words you're unsure about will show up in practice instead of being assumed known.",
 	"assessmentRecapLowConfidenceNote": "A few too many guesses on unfamiliar-looking words this round, so nothing was marked known yet -- try again for a clearer read.",
 	"assessmentRecapDoneButton": "Done",
-	"assessmentRecapAgainButton": "Play again"
+	"assessmentRecapAgainButton": "Play again",
+
+	"wordStatusNew": "New",
+	"wordStatusLearning": "Learning",
+	"wordStatusFamiliar": "Familiar",
+	"wordStatusStrong": "Strong",
+	"wordStatusKnown": "Known",
+
+	"vocabLabel": "Vocabulary",
+	"vocabEyebrow": "Vocabulary",
+	"vocabEffectiveWordsLabel": "Words known",
+	"vocabSearchPlaceholder": "Search your vocabulary…",
+	"vocabSortRecency": "Recently saved",
+	"vocabSortMasteryAsc": "Weakest first",
+	"vocabSortMasteryDesc": "Strongest first",
+	"vocabSortNextReview": "Next review",
+	"vocabFilterAllLabel": "All",
+	"vocabEmptyState": "No words match your filters yet.",
+	"vocabNextReviewLabel": "Next review {date}",
+	"vocabNotScheduledLabel": "Not yet scheduled",
+	"vocabLoadMoreButton": "Load more"
 }

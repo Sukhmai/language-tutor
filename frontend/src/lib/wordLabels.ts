@@ -65,3 +65,32 @@ export const tenseLabel = (code: string): string => lookup(TENSE_LABELS, code);
 export const moodLabel = (code: string): string => lookup(MOOD_LABELS, code);
 export const personLabel = (code: string): string => lookup(PERSON_LABELS, code);
 export const numberLabel = (code: string): string => lookup(NUMBER_LABELS, code);
+
+// user_words.status labels/underline treatment, shared by HoverToken (the
+// reading-view underline) and the vocab dashboard (status badges/filters)
+// -- see internal/review.MasteryTiers for where these tiers come from.
+const STATUS_LABELS: Record<string, MessageFn> = {
+	new: m.wordStatusNew,
+	learning: m.wordStatusLearning,
+	familiar: m.wordStatusFamiliar,
+	strong: m.wordStatusStrong,
+	known: m.wordStatusKnown
+};
+
+export const statusLabel = (status: string): string => lookup(STATUS_LABELS, status);
+
+// Underline opacity (0-1) for a saved word's persistent reading-view
+// mark, keyed on --sub-color -- fades out as mastery climbs rather than
+// switching hue, so no new per-theme color variables are needed. 'new'
+// and 'known' both render with no persistent mark: 'new' because nothing
+// has been reviewed yet, 'known' because it no longer needs flagging.
+const STATUS_UNDERLINE_OPACITY: Record<string, number> = {
+	new: 0,
+	learning: 1,
+	familiar: 0.6,
+	strong: 0.25,
+	known: 0
+};
+
+export const statusUnderlineOpacity = (status: string | undefined): number =>
+	status !== undefined ? (STATUS_UNDERLINE_OPACITY[status] ?? 0) : 0;

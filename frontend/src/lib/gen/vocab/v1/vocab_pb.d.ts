@@ -33,7 +33,7 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   lemma: string;
 
   /**
-   * "new" | "learning" | "known"
+   * "new" | "learning" | "familiar" | "strong" | "known"
    *
    * @generated from field: string status = 4;
    */
@@ -66,6 +66,21 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
    * @generated from field: string next_review_at = 8;
    */
   nextReviewAt: string;
+
+  /**
+   * Default translation for display outside any specific sentence (e.g.
+   * the vocab dashboard) -- from the word's most recent word_contexts
+   * row when one exists, else a best-effort lemma_senses lookup (see
+   * GetLemmaSenses in frequencies.sql). Empty if neither source has one.
+   *
+   * @generated from field: string translation = 9;
+   */
+  translation: string;
+
+  /**
+   * @generated from field: repeated string alt_translations = 10;
+   */
+  altTranslations: string[];
 };
 
 /**
@@ -118,28 +133,52 @@ export declare const SaveWordResponseSchema: GenMessage<SaveWordResponse>;
  */
 export declare type ListUserWordsRequest = Message<"vocab.v1.ListUserWordsRequest"> & {
   /**
-   * Cursor fields from the last word in the previous page. Omit on the
-   * first request.
-   *
-   * RFC3339 timestamp
-   *
-   * @generated from field: string cursor_time = 1;
+   * @generated from field: string language = 1;
    */
-  cursorTime: string;
+  language: string;
+
+  /**
+   * Cursor fields from the last word in the previous page. Omit on the
+   * first request. cursor_value's meaning depends on sort: RFC3339
+   * timestamp for UNSPECIFIED/NEXT_REVIEW, a decimal string for the
+   * MASTERY_* sorts.
+   *
+   * @generated from field: string cursor_value = 2;
+   */
+  cursorValue: string;
 
   /**
    * user_word UUID
    *
-   * @generated from field: string cursor_id = 2;
+   * @generated from field: string cursor_id = 3;
    */
   cursorId: string;
 
   /**
    * defaults to 20 if 0
    *
-   * @generated from field: int32 page_size = 3;
+   * @generated from field: int32 page_size = 4;
    */
   pageSize: number;
+
+  /**
+   * lemma substring match, case-insensitive; empty = unfiltered
+   *
+   * @generated from field: string search = 5;
+   */
+  search: string;
+
+  /**
+   * filter to these statuses; empty = unfiltered
+   *
+   * @generated from field: repeated string statuses = 6;
+   */
+  statuses: string[];
+
+  /**
+   * @generated from field: vocab.v1.WordSort sort = 7;
+   */
+  sort: WordSort;
 };
 
 /**
@@ -168,6 +207,107 @@ export declare type ListUserWordsResponse = Message<"vocab.v1.ListUserWordsRespo
  * Use `create(ListUserWordsResponseSchema)` to create a new message.
  */
 export declare const ListUserWordsResponseSchema: GenMessage<ListUserWordsResponse>;
+
+/**
+ * CEFRMarker is one proficiency-level milestone on the vocab dashboard's
+ * progress bar, expressed as a vocabulary-size threshold (see
+ * internal/vocab/cefr.go).
+ *
+ * @generated from message vocab.v1.CEFRMarker
+ */
+export declare type CEFRMarker = Message<"vocab.v1.CEFRMarker"> & {
+  /**
+   * "A1".."C2"
+   *
+   * @generated from field: string level = 1;
+   */
+  level: string;
+
+  /**
+   * @generated from field: int32 word_count = 2;
+   */
+  wordCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.CEFRMarker.
+ * Use `create(CEFRMarkerSchema)` to create a new message.
+ */
+export declare const CEFRMarkerSchema: GenMessage<CEFRMarker>;
+
+/**
+ * @generated from message vocab.v1.VocabStats
+ */
+export declare type VocabStats = Message<"vocab.v1.VocabStats"> & {
+  /**
+   * status -> count of saved words currently in that status.
+   *
+   * @generated from field: map<string, int32> status_counts = 1;
+   */
+  statusCounts: { [key: string]: number };
+
+  /**
+   * Sum of mastery_score across every saved word -- a continuous
+   * "effective vocabulary size" for the progress bar's fill, rather than
+   * a raw count of only fully-"known" words.
+   *
+   * @generated from field: double effective_known_words = 2;
+   */
+  effectiveKnownWords: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.CEFRMarker cefr_markers = 3;
+   */
+  cefrMarkers: CEFRMarker[];
+
+  /**
+   * @generated from field: vocab.v1.VocabAbility ability = 4;
+   */
+  ability?: VocabAbility | undefined;
+
+  /**
+   * @generated from field: bool has_ability = 5;
+   */
+  hasAbility: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.VocabStats.
+ * Use `create(VocabStatsSchema)` to create a new message.
+ */
+export declare const VocabStatsSchema: GenMessage<VocabStats>;
+
+/**
+ * @generated from message vocab.v1.GetVocabStatsRequest
+ */
+export declare type GetVocabStatsRequest = Message<"vocab.v1.GetVocabStatsRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetVocabStatsRequest.
+ * Use `create(GetVocabStatsRequestSchema)` to create a new message.
+ */
+export declare const GetVocabStatsRequestSchema: GenMessage<GetVocabStatsRequest>;
+
+/**
+ * @generated from message vocab.v1.GetVocabStatsResponse
+ */
+export declare type GetVocabStatsResponse = Message<"vocab.v1.GetVocabStatsResponse"> & {
+  /**
+   * @generated from field: vocab.v1.VocabStats stats = 1;
+   */
+  stats?: VocabStats | undefined;
+};
+
+/**
+ * Describes the message vocab.v1.GetVocabStatsResponse.
+ * Use `create(GetVocabStatsResponseSchema)` to create a new message.
+ */
+export declare const GetVocabStatsResponseSchema: GenMessage<GetVocabStatsResponse>;
 
 /**
  * @generated from message vocab.v1.RemoveWordRequest
@@ -656,6 +796,48 @@ export declare type GetVocabAbilityResponse = Message<"vocab.v1.GetVocabAbilityR
 export declare const GetVocabAbilityResponseSchema: GenMessage<GetVocabAbilityResponse>;
 
 /**
+ * WordSort selects which ListUserWordsByX query backs ListUserWords (see
+ * internal/api/vocab.go) -- each sort needs its own keyset predicate over
+ * a different column, so this isn't just a display hint.
+ *
+ * @generated from enum vocab.v1.WordSort
+ */
+export enum WordSort {
+  /**
+   * most recently saved first (default)
+   *
+   * @generated from enum value: WORD_SORT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * weakest first
+   *
+   * @generated from enum value: WORD_SORT_MASTERY_ASC = 1;
+   */
+  MASTERY_ASC = 1,
+
+  /**
+   * strongest first
+   *
+   * @generated from enum value: WORD_SORT_MASTERY_DESC = 2;
+   */
+  MASTERY_DESC = 2,
+
+  /**
+   * soonest due first; never-scheduled words last
+   *
+   * @generated from enum value: WORD_SORT_NEXT_REVIEW = 3;
+   */
+  NEXT_REVIEW = 3,
+}
+
+/**
+ * Describes the enum vocab.v1.WordSort.
+ */
+export declare const WordSortSchema: GenEnum<WordSort>;
+
+/**
  * ReviewMode selects which skill a ReviewCard tests. Both modes feed the
  * same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
  * changes how the card is presented and graded, not which word/when it's
@@ -796,6 +978,14 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof GetVocabAbilityRequestSchema;
     output: typeof GetVocabAbilityResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetVocabStats
+   */
+  getVocabStats: {
+    methodKind: "unary";
+    input: typeof GetVocabStatsRequestSchema;
+    output: typeof GetVocabStatsResponseSchema;
   },
 }>;
 

@@ -2,8 +2,17 @@
 	import { deserialize } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
-	import { posLabel, tenseLabel, moodLabel, personLabel, numberLabel } from '$lib/wordLabels';
+	import {
+		posLabel,
+		tenseLabel,
+		moodLabel,
+		personLabel,
+		numberLabel,
+		statusUnderlineOpacity,
+		statusLabel
+	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
+	import WordCard from '$lib/WordCard.svelte';
 
 	let {
 		token,
@@ -21,10 +30,22 @@
 	// Read from the passage-wide savedLemmas map (shared across every
 	// HoverToken instance) rather than local state, so saving/unsaving one
 	// occurrence of a lemma is reflected on every occurrence immediately.
-	// Status is "new" | "learning" | "known", or undefined when unsaved.
+	// Status is one of internal/review.MasteryTiers' names ("learning" |
+	// "familiar" | "strong" | "known"), or "new"/undefined when unsaved.
 	const status = $derived(savedLemmas[token.lemma]);
 	const isSaved = $derived(status !== undefined);
-	const showPersistentMark = $derived(isSaved && status !== 'known');
+	// Mirrors the vocab dashboard's STATUS_COLOR_VAR so a word's tier reads
+	// the same color wherever it's shown.
+	const STATUS_COLOR_VAR: Record<string, string> = {
+		new: '--sub-color',
+		learning: '--sub-color',
+		familiar: '--label-tense',
+		strong: '--label-number',
+		known: '--main-color'
+	};
+	// Fades toward 0 as mastery climbs rather than switching off at a
+	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
+	const underlineOpacity = $derived(statusUnderlineOpacity(status));
 
 	async function toggleSave(event: Event) {
 		// The hover card lives inside this same wrapper (so its position
@@ -85,25 +106,6 @@
 			.map(([category, code, toLabel]): GlossPart => ({ category, label: toLabel(code) }))
 	);
 
-	// Rank 1 = most frequent lemma. Word frequency is long-tailed, so scale
-	// the bar logarithmically against the size of the seeded es_50k list
-	// (lemma_frequencies ranks can't exceed it) rather than linearly --
-	// otherwise nearly every real-world word crowds into a sliver near zero.
-	//
-	// A pure log ratio compresses evenly per order of magnitude, so e.g.
-	// rank 15 vs. rank 185 -- both words any learner already knows -- look
-	// nearly as different as rank 5000 vs. 50000. RANK_GAMMA reshapes the
-	// curve (same idea as gamma correction for perceived brightness/
-	// loudness) to keep familiar words reading as clearly full without
-	// changing their relative order -- rarer still always fills less.
-	const MAX_FREQUENCY_RANK = 50000;
-	const RANK_GAMMA = 0.5;
-	const rankRatio = $derived(
-		token.frequencyRank > 0
-			? (1 - Math.log(token.frequencyRank) / Math.log(MAX_FREQUENCY_RANK)) ** RANK_GAMMA
-			: 0
-	);
-
 	$effect(() => {
 		if (!active || !wrapperEl || !cardEl) {
 			shift = 0;
@@ -137,7 +139,7 @@
 	bind:this={wrapperEl}
 	class="token"
 	class:active
-	class:saved={showPersistentMark}
+	style={`--underline-opacity: ${underlineOpacity}`}
 	tabindex="0"
 	role="button"
 	aria-pressed={token.pos !== 'PUNCT' ? isSaved : undefined}
@@ -164,47 +166,48 @@
 			style={`--shift: ${shift}px`}
 		>
 			{#if token.pos !== 'PUNCT'}
-				<svg
-					class="save-icon"
-					class:saved={isSaved}
-					class:pop={iconPop}
-					viewBox="0 0 24 24"
-					width="15"
-					height="15"
-					aria-hidden="true"
-				>
-					<path
-						d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
-						fill={isSaved ? 'var(--sub-color)' : 'none'}
-						stroke="var(--sub-color)"
-						stroke-width="1.5"
-						stroke-linejoin="round"
-					/>
-				</svg>
-			{/if}
-			{#if token.translation}
-				<p class="lemma">{token.translation}</p>
-			{:else}
-				<p class="lemma lemma-muted">{token.lemma}</p>
-			{/if}
-			{#if token.altTranslations.length > 0}
-				<p class="alt-senses">{m.alsoLabel()}: {token.altTranslations.join(', ')}</p>
-			{/if}
-			{#if glossParts.length > 0}
-				<div class="gloss">
-					{#each glossParts as part (part.category)}
-						<span class="chip chip-{part.category}">{part.label}</span>
-					{/each}
+				<div class="card-badges">
+					{#if isSaved}
+						<span
+							class="status-pill"
+							style={`--pill-color: var(${STATUS_COLOR_VAR[status] ?? '--sub-color'})`}
+						>
+							{statusLabel(status)}
+						</span>
+					{/if}
+					<svg
+						class="save-icon"
+						class:saved={isSaved}
+						class:pop={iconPop}
+						viewBox="0 0 24 24"
+						width="15"
+						height="15"
+						aria-hidden="true"
+					>
+						<path
+							d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
+							fill={isSaved ? 'var(--sub-color)' : 'none'}
+							stroke="var(--sub-color)"
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</svg>
 				</div>
 			{/if}
-			{#if token.frequencyRank > 0}
-				<div class="freq" title={`rank ${token.frequencyRank} of known lemmas`}>
-					<span class="freq-track">
-						<span class="freq-fill" style={`width: ${rankRatio * 100}%`}></span>
-					</span>
-					<span class="freq-label">#{token.frequencyRank}</span>
-				</div>
-			{/if}
+			<WordCard
+				lemma={token.lemma}
+				translation={token.translation}
+				altTranslations={token.altTranslations}
+				frequencyRank={token.frequencyRank}
+			>
+				{#if glossParts.length > 0}
+					<div class="gloss">
+						{#each glossParts as part (part.category)}
+							<span class="chip chip-{part.category}">{part.label}</span>
+						{/each}
+					</div>
+				{/if}
+			</WordCard>
 		</div>
 	{/if}
 </span>
@@ -216,17 +219,20 @@
 		border-radius: 2px;
 		cursor: pointer;
 		text-decoration: underline;
-		text-decoration-color: transparent;
+		/* Persistent marker: fades from full opacity at 'learning' to none
+		   at 'known' (see --underline-opacity, set per-token from
+		   wordLabels.ts's statusUnderlineOpacity) rather than switching off
+		   at a single cutoff, so the mark itself reflects gradual progress.
+		   color-mix keeps this on the existing --sub-color var instead of
+		   adding new per-theme tier colors. */
+		text-decoration-color: color-mix(
+			in srgb,
+			var(--sub-color) calc(var(--underline-opacity, 0) * 100%),
+			transparent
+		);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 		transition: text-decoration-color 120ms ease;
-	}
-
-	/* Persistent marker: this lemma is saved and not yet mastered. Distinct
-	   from the hover color so a saved-but-not-hovered word still reads
-	   differently from one you're just glancing at. */
-	.token.saved {
-		text-decoration-color: var(--sub-color);
 	}
 
 	.token:hover,
@@ -256,10 +262,28 @@
 		white-space: normal;
 	}
 
-	.save-icon {
+	.card-badges {
 		position: absolute;
 		top: 0.5rem;
 		right: 0.6rem;
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.status-pill {
+		font-family: var(--font-mono);
+		font-size: 0.6rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--pill-color);
+		border: 1px solid var(--pill-color);
+		border-radius: 999px;
+		padding: 0.1rem 0.45rem;
+		white-space: nowrap;
+	}
+
+	.save-icon {
 		opacity: 0.6;
 		transition:
 			opacity 120ms ease,
@@ -286,23 +310,10 @@
 		}
 	}
 
-	.lemma {
-		margin: 0;
-		padding-right: 1.25rem;
-		font-family: var(--font-display);
-		font-style: italic;
-		font-size: 1.05rem;
-		color: var(--text-color);
-	}
-
-	.lemma-muted {
-		color: var(--sub-color);
-	}
-
-	.alt-senses {
-		margin: 0.15rem 0 0;
-		font-size: 0.75rem;
-		color: var(--sub-color);
+	/* Reserve space so the absolutely-positioned badges row (WordCard has no
+	   notion of it) never overlaps the first line of a long translation. */
+	.card :global(.lemma) {
+		padding-right: 3.5rem;
 	}
 
 	.gloss {
@@ -341,33 +352,5 @@
 
 	.chip-number {
 		--chip-color: var(--label-number);
-	}
-
-	.freq {
-		margin-top: 0.5rem;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.freq-track {
-		flex: 1;
-		height: 4px;
-		background: rgba(237, 227, 208, 0.15);
-		border-radius: 2px;
-		overflow: hidden;
-	}
-
-	.freq-fill {
-		display: block;
-		height: 100%;
-		background: var(--caret-color);
-	}
-
-	.freq-label {
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		color: var(--sub-color);
-		white-space: nowrap;
 	}
 </style>

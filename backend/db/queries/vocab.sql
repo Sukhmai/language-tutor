@@ -59,11 +59,15 @@ WHERE text_id = $1 AND position = $2;
 
 -- name: GetLearningLemmas :many
 -- Target words to weave into a generated chat reply: lemmas the user has
--- explicitly marked as mid-progress for this language, most recent first.
--- Kept as a fallback for GetLearningLemmasByRelevance below (used when the
--- analyzer/embedding call fails -- chat must never fail because of that).
+-- explicitly saved and hasn't fully mastered yet, most recent first.
+-- status is anything but 'new' (never reviewed -- nothing to reinforce
+-- yet) or 'known' (mastery_score >= review.MasteryTiers' top band --
+-- already solid, not a target) -- see internal/review.MasteryTiers for
+-- the full breakdown of what falls in between. Kept as a fallback for
+-- GetLearningLemmasByRelevance below (used when the analyzer/embedding
+-- call fails -- chat must never fail because of that).
 SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status = 'learning'
+WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
 ORDER BY created_at DESC
 LIMIT $3;
 
@@ -75,7 +79,7 @@ LIMIT $3;
 -- recency, so a freshly-saved word can still appear before its embed job
 -- runs.
 SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status = 'learning'
+WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
 ORDER BY (embedding IS NULL) ASC, embedding <=> $3, created_at DESC
 LIMIT $4;
 
@@ -104,26 +108,124 @@ LIMIT sqlc.arg(result_limit)::int;
 -- name: GetKnownFrequencyCeiling :one
 -- Soft frequency-rank ceiling: the rank of the least-frequent (highest
 -- rank number) lemma the user currently knows, used to steer chat
--- vocabulary difficulty. 0 when the user has no known words yet
--- (brand-new user, or no known-word ranks found), same "unranked"
--- convention as Token.frequency_rank; callers fall back to a fixed
--- baseline rank.
+-- vocabulary difficulty. status = 'known' is the top internal/review.
+-- MasteryTiers band (mastery_score >= 0.8), not literal 100% mastery.
+-- 0 when the user has no known words yet (brand-new user, or no
+-- known-word ranks found), same "unranked" convention as
+-- Token.frequency_rank; callers fall back to a fixed baseline rank.
 SELECT COALESCE(MAX(lf.rank), 0)::int AS ceiling_rank
 FROM user_words uw
 JOIN lemma_frequencies lf ON lf.language = uw.language AND lf.lemma = uw.lemma
 WHERE uw.user_id = $1 AND uw.language = $2 AND uw.status = 'known';
 
--- name: ListUserWords :many
-SELECT *
-FROM user_words
+-- Dashboard word-list queries (see internal/api/vocab.go's ListUserWords),
+-- one per WordSort mode rather than a single dynamic ORDER BY -- each
+-- sort needs its own keyset predicate over a different column, and
+-- next_review_at additionally needs NULLS LAST handling (a never-reviewed
+-- word has none yet). search/statuses are shared filters across all four:
+-- pass '' / an empty slice respectively when unfiltered.
+
+-- name: ListUserWordsByRecency :many
+SELECT * FROM user_words
 WHERE
   user_id = @user_id
+  AND language = @language
+  AND (@search::text = '' OR lemma ILIKE '%' || @search::text || '%')
+  AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
   AND (
     sqlc.narg('cursor_time')::timestamptz IS NULL
     OR (created_at, id) < (sqlc.narg('cursor_time')::timestamptz, sqlc.narg('cursor_id')::uuid)
   )
 ORDER BY created_at DESC, id DESC
 LIMIT @page_size;
+
+-- name: ListUserWordsByMasteryAsc :many
+-- Weakest-first -- surfaces words most in need of attention.
+SELECT * FROM user_words
+WHERE
+  user_id = @user_id
+  AND language = @language
+  AND (@search::text = '' OR lemma ILIKE '%' || @search::text || '%')
+  AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
+  AND (
+    sqlc.narg('cursor_mastery')::float8 IS NULL
+    OR (mastery_score, id) > (sqlc.narg('cursor_mastery')::float8, sqlc.narg('cursor_id')::uuid)
+  )
+ORDER BY mastery_score ASC, id ASC
+LIMIT @page_size;
+
+-- name: ListUserWordsByMasteryDesc :many
+-- Strongest-first.
+SELECT * FROM user_words
+WHERE
+  user_id = @user_id
+  AND language = @language
+  AND (@search::text = '' OR lemma ILIKE '%' || @search::text || '%')
+  AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
+  AND (
+    sqlc.narg('cursor_mastery')::float8 IS NULL
+    OR (mastery_score, id) < (sqlc.narg('cursor_mastery')::float8, sqlc.narg('cursor_id')::uuid)
+  )
+ORDER BY mastery_score DESC, id DESC
+LIMIT @page_size;
+
+-- name: ListUserWordsByNextReview :many
+-- Soonest-due-first; never-reviewed words (next_review_at IS NULL) sort
+-- last. has_cursor distinguishes "first page" from "the cursor row's own
+-- next_review_at was NULL" -- cursor_next_review being NULL can't carry
+-- that distinction by itself, since NULL is also what an absent cursor
+-- looks like.
+SELECT * FROM user_words
+WHERE
+  user_id = @user_id
+  AND language = @language
+  AND (@search::text = '' OR lemma ILIKE '%' || @search::text || '%')
+  AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
+  AND (
+    NOT @has_cursor::bool
+    OR (
+      sqlc.narg('cursor_next_review')::timestamptz IS NULL
+      AND next_review_at IS NULL
+      AND id > sqlc.narg('cursor_id')::uuid
+    )
+    OR (
+      sqlc.narg('cursor_next_review')::timestamptz IS NOT NULL
+      AND (
+        next_review_at IS NULL
+        OR (next_review_at, id) > (sqlc.narg('cursor_next_review')::timestamptz, sqlc.narg('cursor_id')::uuid)
+      )
+    )
+  )
+ORDER BY next_review_at ASC NULLS LAST, id ASC
+LIMIT @page_size;
+
+-- name: CountUserWordsByStatus :many
+-- Feeds GetVocabStats' status_counts map.
+SELECT status, count(*)::int AS count
+FROM user_words
+WHERE user_id = $1 AND language = $2
+GROUP BY status;
+
+-- name: SumUserWordsMastery :one
+-- Feeds GetVocabStats' effective_known_words (the dashboard progress
+-- bar's fill: a continuous sum rather than a raw "known" count, so
+-- partial progress on every saved word shows up immediately instead of
+-- only once a word crosses into the top tier).
+SELECT COALESCE(SUM(mastery_score), 0)::float8 AS total
+FROM user_words
+WHERE user_id = $1 AND language = $2;
+
+-- name: GetLatestWordContexts :many
+-- One most-recent context per user_word, batched for populating
+-- UserWord.translation/alt_translations across a dashboard page in a
+-- single query. Words saved via the vocab probe's bulk seeding have no
+-- word_contexts row at all (SeedGraduatedKnownWords only writes
+-- user_words) -- callers fall back to GetPrimaryLemmaSenses (see
+-- frequencies.sql) for those.
+SELECT DISTINCT ON (user_word_id) *
+FROM word_contexts
+WHERE user_word_id = ANY(@user_word_ids::uuid[])
+ORDER BY user_word_id, created_at DESC;
 
 -- name: GetDueReviewWords :many
 -- Words already exposed at least once (reps > 0) that are due for another

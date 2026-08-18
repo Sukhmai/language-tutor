@@ -105,5 +105,25 @@
 	"assessmentRecapNote": "Esta estimación mejora cuanto más juegas -- las palabras de las que no estás seguro aparecerán en la práctica en lugar de darse por conocidas.",
 	"assessmentRecapLowConfidenceNote": "Hubo demasiadas suposiciones sobre palabras que parecían desconocidas en esta ronda, así que no se marcó nada como conocido todavía -- inténtalo de nuevo para obtener una lectura más clara.",
 	"assessmentRecapDoneButton": "Listo",
-	"assessmentRecapAgainButton": "Jugar de nuevo"
+	"assessmentRecapAgainButton": "Jugar de nuevo",
+
+	"wordStatusNew": "Nueva",
+	"wordStatusLearning": "Aprendiendo",
+	"wordStatusFamiliar": "Familiar",
+	"wordStatusStrong": "Sólida",
+	"wordStatusKnown": "Dominada",
+
+	"vocabLabel": "Vocabulario",
+	"vocabEyebrow": "Vocabulario",
+	"vocabEffectiveWordsLabel": "Palabras conocidas",
+	"vocabSearchPlaceholder": "Busca en tu vocabulario…",
+	"vocabSortRecency": "Guardadas recientemente",
+	"vocabSortMasteryAsc": "Más débiles primero",
+	"vocabSortMasteryDesc": "Más sólidas primero",
+	"vocabSortNextReview": "Próximo repaso",
+	"vocabFilterAllLabel": "Todas",
+	"vocabEmptyState": "Ninguna palabra coincide con tus filtros todavía.",
+	"vocabNextReviewLabel": "Próximo repaso {date}",
+	"vocabNotScheduledLabel": "Aún sin programar",
+	"vocabLoadMoreButton": "Cargar más"
 }

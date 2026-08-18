@@ -3,6 +3,8 @@
 	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
 	import SettingsMenu from '$lib/SettingsMenu.svelte';
 	import PracticeTrigger from '$lib/PracticeTrigger.svelte';
+	import AssessmentTrigger from '$lib/AssessmentTrigger.svelte';
+	import VocabTrigger from '$lib/VocabTrigger.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { page } from '$app/state';
@@ -14,6 +16,7 @@
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
 	const onPracticeRoute = $derived(page.url.pathname === '/practice');
 	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
+	const onVocabRoute = $derived(page.url.pathname === '/vocab');
 	const isAuthRoute = $derived(
 		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
 	);
@@ -49,7 +52,11 @@
 {#if isAuthRoute}
 	{@render children()}
 {:else}
-	<PracticeTrigger dueCount={data.dueCount} />
+	<div class="top-left-triggers">
+		<PracticeTrigger dueCount={data.dueCount} />
+		<AssessmentTrigger />
+		<VocabTrigger />
+	</div>
 
 	<div class="toolbar">
 		<ThemeSwitcher />
@@ -63,7 +70,7 @@
 		{/if}
 	</div>
 
-	{#if onPracticeRoute || onAssessmentRoute}
+	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
 		{@render children()}
 	{:else}
 		<div class="layout">
@@ -83,11 +90,6 @@
 								<span class="preview">{m.newEntryLabel()}</span>
 							</span>
 							<span class="new-icon" aria-hidden="true">+</span>
-						</a>
-					</li>
-					<li>
-						<a href="/assessment">
-							<span class="preview">{m.assessmentLabel()}</span>
 						</a>
 					</li>
 					{#each data.threads as t (t.id)}
@@ -120,6 +122,17 @@
 		gap: 0.5rem;
 	}
 
+	.top-left-triggers {
+		position: fixed;
+		top: 1rem;
+		left: 1rem;
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+
 	.layout {
 		display: flex;
 		align-items: flex-start;
@@ -132,7 +145,7 @@
 		min-width: 250px;
 		position: sticky;
 		top: 0;
-		padding: 4rem 1rem 6rem 1.5rem;
+		padding: 8rem 1rem 6rem 1.5rem;
 		border-right: 1px solid var(--sub-color);
 		min-height: 100vh;
 	}

@@ -34,6 +34,44 @@ func (q *Queries) BackfillWordContextTranslations(ctx context.Context, textID pg
 	return err
 }
 
+const countUserWordsByStatus = `-- name: CountUserWordsByStatus :many
+SELECT status, count(*)::int AS count
+FROM user_words
+WHERE user_id = $1 AND language = $2
+GROUP BY status
+`
+
+type CountUserWordsByStatusParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+type CountUserWordsByStatusRow struct {
+	Status string
+	Count  int32
+}
+
+// Feeds GetVocabStats' status_counts map.
+func (q *Queries) CountUserWordsByStatus(ctx context.Context, arg CountUserWordsByStatusParams) ([]*CountUserWordsByStatusRow, error) {
+	rows, err := q.db.Query(ctx, countUserWordsByStatus, arg.UserID, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*CountUserWordsByStatusRow
+	for rows.Next() {
+		var i CountUserWordsByStatusRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteUserWord = `-- name: DeleteUserWord :execrows
 DELETE FROM user_words
 WHERE user_id = $1 AND language = $2 AND lemma = $3
@@ -182,10 +220,11 @@ type GetKnownFrequencyCeilingParams struct {
 
 // Soft frequency-rank ceiling: the rank of the least-frequent (highest
 // rank number) lemma the user currently knows, used to steer chat
-// vocabulary difficulty. 0 when the user has no known words yet
-// (brand-new user, or no known-word ranks found), same "unranked"
-// convention as Token.frequency_rank; callers fall back to a fixed
-// baseline rank.
+// vocabulary difficulty. status = 'known' is the top internal/review.
+// MasteryTiers band (mastery_score >= 0.8), not literal 100% mastery.
+// 0 when the user has no known words yet (brand-new user, or no
+// known-word ranks found), same "unranked" convention as
+// Token.frequency_rank; callers fall back to a fixed baseline rank.
 func (q *Queries) GetKnownFrequencyCeiling(ctx context.Context, arg GetKnownFrequencyCeilingParams) (int32, error) {
 	row := q.db.QueryRow(ctx, getKnownFrequencyCeiling, arg.UserID, arg.Language)
 	var ceiling_rank int32
@@ -193,9 +232,54 @@ func (q *Queries) GetKnownFrequencyCeiling(ctx context.Context, arg GetKnownFreq
 	return ceiling_rank, err
 }
 
+const getLatestWordContexts = `-- name: GetLatestWordContexts :many
+SELECT DISTINCT ON (user_word_id) id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
+FROM word_contexts
+WHERE user_word_id = ANY($1::uuid[])
+ORDER BY user_word_id, created_at DESC
+`
+
+// One most-recent context per user_word, batched for populating
+// UserWord.translation/alt_translations across a dashboard page in a
+// single query. Words saved via the vocab probe's bulk seeding have no
+// word_contexts row at all (SeedGraduatedKnownWords only writes
+// user_words) -- callers fall back to GetPrimaryLemmaSenses (see
+// frequencies.sql) for those.
+func (q *Queries) GetLatestWordContexts(ctx context.Context, userWordIds []pgtype.UUID) ([]*WordContext, error) {
+	rows, err := q.db.Query(ctx, getLatestWordContexts, userWordIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WordContext
+	for rows.Next() {
+		var i WordContext
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserWordID,
+			&i.TextID,
+			&i.StartOffset,
+			&i.EndOffset,
+			&i.TokenPosition,
+			&i.Snippet,
+			&i.Pos,
+			&i.Translation,
+			&i.AltTranslations,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLearningLemmas = `-- name: GetLearningLemmas :many
 SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status = 'learning'
+WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
 ORDER BY created_at DESC
 LIMIT $3
 `
@@ -207,9 +291,13 @@ type GetLearningLemmasParams struct {
 }
 
 // Target words to weave into a generated chat reply: lemmas the user has
-// explicitly marked as mid-progress for this language, most recent first.
-// Kept as a fallback for GetLearningLemmasByRelevance below (used when the
-// analyzer/embedding call fails -- chat must never fail because of that).
+// explicitly saved and hasn't fully mastered yet, most recent first.
+// status is anything but 'new' (never reviewed -- nothing to reinforce
+// yet) or 'known' (mastery_score >= review.MasteryTiers' top band --
+// already solid, not a target) -- see internal/review.MasteryTiers for
+// the full breakdown of what falls in between. Kept as a fallback for
+// GetLearningLemmasByRelevance below (used when the analyzer/embedding
+// call fails -- chat must never fail because of that).
 func (q *Queries) GetLearningLemmas(ctx context.Context, arg GetLearningLemmasParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, getLearningLemmas, arg.UserID, arg.Language, arg.Limit)
 	if err != nil {
@@ -232,7 +320,7 @@ func (q *Queries) GetLearningLemmas(ctx context.Context, arg GetLearningLemmasPa
 
 const getLearningLemmasByRelevance = `-- name: GetLearningLemmasByRelevance :many
 SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status = 'learning'
+WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
 ORDER BY (embedding IS NULL) ASC, embedding <=> $3, created_at DESC
 LIMIT $4
 `
@@ -715,29 +803,274 @@ func (q *Queries) ListLemmaFrequenciesWithoutEmbedding(ctx context.Context) ([]*
 	return items, nil
 }
 
-const listUserWords = `-- name: ListUserWords :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding
-FROM user_words
+const listUserWordsByMasteryAsc = `-- name: ListUserWordsByMasteryAsc :many
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
 WHERE
   user_id = $1
+  AND language = $2
+  AND ($3::text = '' OR lemma ILIKE '%' || $3::text || '%')
+  AND (cardinality($4::text[]) = 0 OR status = ANY($4::text[]))
   AND (
-    $2::timestamptz IS NULL
-    OR (created_at, id) < ($2::timestamptz, $3::uuid)
+    $5::float8 IS NULL
+    OR (mastery_score, id) > ($5::float8, $6::uuid)
   )
-ORDER BY created_at DESC, id DESC
-LIMIT $4
+ORDER BY mastery_score ASC, id ASC
+LIMIT $7
 `
 
-type ListUserWordsParams struct {
+type ListUserWordsByMasteryAscParams struct {
+	UserID        pgtype.UUID
+	Language      string
+	Search        string
+	Statuses      []string
+	CursorMastery pgtype.Float8
+	CursorID      pgtype.UUID
+	PageSize      int32
+}
+
+// Weakest-first -- surfaces words most in need of attention.
+func (q *Queries) ListUserWordsByMasteryAsc(ctx context.Context, arg ListUserWordsByMasteryAscParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, listUserWordsByMasteryAsc,
+		arg.UserID,
+		arg.Language,
+		arg.Search,
+		arg.Statuses,
+		arg.CursorMastery,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*UserWord
+	for rows.Next() {
+		var i UserWord
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Language,
+			&i.Lemma,
+			&i.Status,
+			&i.CreatedAt,
+			&i.NextReviewAt,
+			&i.Stability,
+			&i.Difficulty,
+			&i.MasteryScore,
+			&i.FsrsState,
+			&i.Reps,
+			&i.Lapses,
+			&i.ScheduledDays,
+			&i.LastReviewedAt,
+			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserWordsByMasteryDesc = `-- name: ListUserWordsByMasteryDesc :many
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+WHERE
+  user_id = $1
+  AND language = $2
+  AND ($3::text = '' OR lemma ILIKE '%' || $3::text || '%')
+  AND (cardinality($4::text[]) = 0 OR status = ANY($4::text[]))
+  AND (
+    $5::float8 IS NULL
+    OR (mastery_score, id) < ($5::float8, $6::uuid)
+  )
+ORDER BY mastery_score DESC, id DESC
+LIMIT $7
+`
+
+type ListUserWordsByMasteryDescParams struct {
+	UserID        pgtype.UUID
+	Language      string
+	Search        string
+	Statuses      []string
+	CursorMastery pgtype.Float8
+	CursorID      pgtype.UUID
+	PageSize      int32
+}
+
+// Strongest-first.
+func (q *Queries) ListUserWordsByMasteryDesc(ctx context.Context, arg ListUserWordsByMasteryDescParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, listUserWordsByMasteryDesc,
+		arg.UserID,
+		arg.Language,
+		arg.Search,
+		arg.Statuses,
+		arg.CursorMastery,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*UserWord
+	for rows.Next() {
+		var i UserWord
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Language,
+			&i.Lemma,
+			&i.Status,
+			&i.CreatedAt,
+			&i.NextReviewAt,
+			&i.Stability,
+			&i.Difficulty,
+			&i.MasteryScore,
+			&i.FsrsState,
+			&i.Reps,
+			&i.Lapses,
+			&i.ScheduledDays,
+			&i.LastReviewedAt,
+			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserWordsByNextReview = `-- name: ListUserWordsByNextReview :many
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+WHERE
+  user_id = $1
+  AND language = $2
+  AND ($3::text = '' OR lemma ILIKE '%' || $3::text || '%')
+  AND (cardinality($4::text[]) = 0 OR status = ANY($4::text[]))
+  AND (
+    NOT $5::bool
+    OR (
+      $6::timestamptz IS NULL
+      AND next_review_at IS NULL
+      AND id > $7::uuid
+    )
+    OR (
+      $6::timestamptz IS NOT NULL
+      AND (
+        next_review_at IS NULL
+        OR (next_review_at, id) > ($6::timestamptz, $7::uuid)
+      )
+    )
+  )
+ORDER BY next_review_at ASC NULLS LAST, id ASC
+LIMIT $8
+`
+
+type ListUserWordsByNextReviewParams struct {
+	UserID           pgtype.UUID
+	Language         string
+	Search           string
+	Statuses         []string
+	HasCursor        bool
+	CursorNextReview pgtype.Timestamptz
+	CursorID         pgtype.UUID
+	PageSize         int32
+}
+
+// Soonest-due-first; never-reviewed words (next_review_at IS NULL) sort
+// last. has_cursor distinguishes "first page" from "the cursor row's own
+// next_review_at was NULL" -- cursor_next_review being NULL can't carry
+// that distinction by itself, since NULL is also what an absent cursor
+// looks like.
+func (q *Queries) ListUserWordsByNextReview(ctx context.Context, arg ListUserWordsByNextReviewParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, listUserWordsByNextReview,
+		arg.UserID,
+		arg.Language,
+		arg.Search,
+		arg.Statuses,
+		arg.HasCursor,
+		arg.CursorNextReview,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*UserWord
+	for rows.Next() {
+		var i UserWord
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Language,
+			&i.Lemma,
+			&i.Status,
+			&i.CreatedAt,
+			&i.NextReviewAt,
+			&i.Stability,
+			&i.Difficulty,
+			&i.MasteryScore,
+			&i.FsrsState,
+			&i.Reps,
+			&i.Lapses,
+			&i.ScheduledDays,
+			&i.LastReviewedAt,
+			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserWordsByRecency = `-- name: ListUserWordsByRecency :many
+
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+WHERE
+  user_id = $1
+  AND language = $2
+  AND ($3::text = '' OR lemma ILIKE '%' || $3::text || '%')
+  AND (cardinality($4::text[]) = 0 OR status = ANY($4::text[]))
+  AND (
+    $5::timestamptz IS NULL
+    OR (created_at, id) < ($5::timestamptz, $6::uuid)
+  )
+ORDER BY created_at DESC, id DESC
+LIMIT $7
+`
+
+type ListUserWordsByRecencyParams struct {
 	UserID     pgtype.UUID
+	Language   string
+	Search     string
+	Statuses   []string
 	CursorTime pgtype.Timestamptz
 	CursorID   pgtype.UUID
 	PageSize   int32
 }
 
-func (q *Queries) ListUserWords(ctx context.Context, arg ListUserWordsParams) ([]*UserWord, error) {
-	rows, err := q.db.Query(ctx, listUserWords,
+// Dashboard word-list queries (see internal/api/vocab.go's ListUserWords),
+// one per WordSort mode rather than a single dynamic ORDER BY -- each
+// sort needs its own keyset predicate over a different column, and
+// next_review_at additionally needs NULLS LAST handling (a never-reviewed
+// word has none yet). search/statuses are shared filters across all four:
+// pass ” / an empty slice respectively when unfiltered.
+func (q *Queries) ListUserWordsByRecency(ctx context.Context, arg ListUserWordsByRecencyParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, listUserWordsByRecency,
 		arg.UserID,
+		arg.Language,
+		arg.Search,
+		arg.Statuses,
 		arg.CursorTime,
 		arg.CursorID,
 		arg.PageSize,
@@ -775,6 +1108,28 @@ func (q *Queries) ListUserWords(ctx context.Context, arg ListUserWordsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const sumUserWordsMastery = `-- name: SumUserWordsMastery :one
+SELECT COALESCE(SUM(mastery_score), 0)::float8 AS total
+FROM user_words
+WHERE user_id = $1 AND language = $2
+`
+
+type SumUserWordsMasteryParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+// Feeds GetVocabStats' effective_known_words (the dashboard progress
+// bar's fill: a continuous sum rather than a raw "known" count, so
+// partial progress on every saved word shows up immediately instead of
+// only once a word crosses into the top tier).
+func (q *Queries) SumUserWordsMastery(ctx context.Context, arg SumUserWordsMasteryParams) (float64, error) {
+	row := q.db.QueryRow(ctx, sumUserWordsMastery, arg.UserID, arg.Language)
+	var total float64
+	err := row.Scan(&total)
+	return total, err
 }
 
 const trimWordContexts = `-- name: TrimWordContexts :exec

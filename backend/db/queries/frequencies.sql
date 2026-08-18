@@ -15,6 +15,16 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 -- code: the first row per group is the instant default translation, and a
 -- group with more than one row is ambiguous -- resolved from sentence
 -- context by an LLM call instead of trusting sense_rank=1 blindly.
+--
+-- Also used, without any sentence context at all, by internal/api/vocab.go
+-- to fill in a default translation for words with no word_contexts row
+-- (e.g. probe-seeded ones -- see SeedGraduatedKnownWords). There, the pos
+-- group itself is chosen arbitrarily (alphabetically first) rather than
+-- from context, since there's no occurrence to disambiguate against --
+-- lemma_senses has no cross-POS ranking to fall back on. Same spirit as
+-- the documented homographic-lemma limitation in internal/vocab/probe.go:
+-- a deterministic best-effort default, not a claim about which sense is
+-- actually more common.
 SELECT lemma, pos, sense_rank, translation FROM lemma_senses
 WHERE language = $1 AND lemma = ANY(@lemmas::text[])
 ORDER BY lemma, pos, sense_rank;

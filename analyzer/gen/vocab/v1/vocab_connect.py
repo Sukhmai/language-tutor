@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .vocab_pb import GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -51,6 +51,9 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_vocab_ability(self, request: GetVocabAbilityRequest, ctx: RequestContext[GetVocabAbilityRequest, GetVocabAbilityResponse]) -> GetVocabAbilityResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse]) -> GetVocabStatsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -156,6 +159,16 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_vocab_ability,
+                ),
+                "/vocab.v1.VocabService/GetVocabStats": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetVocabStats",
+                        service_name="vocab.v1.VocabService",
+                        input=GetVocabStatsRequest,
+                        output=GetVocabStatsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_vocab_stats,
                 ),
             },
             interceptors=interceptors,
@@ -351,6 +364,26 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_vocab_stats(
+        self,
+        request: GetVocabStatsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetVocabStatsResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetVocabStats",
+                service_name="vocab.v1.VocabService",
+                input=GetVocabStatsRequest,
+                output=GetVocabStatsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class VocabServiceSync(Protocol):
     def save_word(self, request: SaveWordRequest, ctx: RequestContext[SaveWordRequest, SaveWordResponse]) -> SaveWordResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
@@ -377,6 +410,9 @@ class VocabServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_vocab_ability(self, request: GetVocabAbilityRequest, ctx: RequestContext[GetVocabAbilityRequest, GetVocabAbilityResponse]) -> GetVocabAbilityResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse]) -> GetVocabStatsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -480,6 +516,16 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_vocab_ability,
+                ),
+                "/vocab.v1.VocabService/GetVocabStats": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetVocabStats",
+                        service_name="vocab.v1.VocabService",
+                        input=GetVocabStatsRequest,
+                        output=GetVocabStatsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_vocab_stats,
                 ),
             },
             interceptors=interceptors,
@@ -661,6 +707,25 @@ class VocabServiceClientSync(ConnectClientSync):
                 service_name="vocab.v1.VocabService",
                 input=GetVocabAbilityRequest,
                 output=GetVocabAbilityResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_vocab_stats(
+        self,
+        request: GetVocabStatsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetVocabStatsResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetVocabStats",
+                service_name="vocab.v1.VocabService",
+                input=GetVocabStatsRequest,
+                output=GetVocabStatsResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

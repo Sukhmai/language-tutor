@@ -215,6 +215,11 @@ CREATE TABLE user_words (
 );
 
 CREATE UNIQUE INDEX ON user_words (user_id, language, lemma);
+-- Back the vocab dashboard's weakest/strongest-first and next-review-first
+-- word list sorts (see internal/api/vocab.go's ListUserWordsByMasteryAsc/
+-- Desc/ByNextReview) -- both are keyset-paginated on (sort column, id).
+CREATE INDEX ON user_words (user_id, language, mastery_score, id);
+CREATE INDEX ON user_words (user_id, language, next_review_at, id);
 
 -- Where a saved word was encountered. Snapshots offsets/snippet at save
 -- time rather than FK'ing to text_tokens, since tokens are deleted and

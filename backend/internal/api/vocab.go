@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
+	"strconv"
 	"strings"
 	"time"
 
@@ -120,8 +121,13 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		frequencyRank = freq.Rank
 	}
 
+	translations, err := h.resolveWordTranslations(ctx, text.Language, []*db.UserWord{userWord})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	return connect.NewResponse(&vocabv1.SaveWordResponse{
-		Word: userWordToProto(userWord, frequencyRank),
+		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID]),
 	}), nil
 }
 
@@ -239,37 +245,96 @@ func (h *VocabHandler) GetSavedLemmas(ctx context.Context, req *connect.Request[
 	return connect.NewResponse(&vocabv1.GetSavedLemmasResponse{Statuses: statuses}), nil
 }
 
+// ListUserWords backs the vocab dashboard's word list: search/status
+// filters plus one of four sorts (see WordSort), each keyset-paginated on
+// its own column -- see db/queries/vocab.sql's ListUserWordsBy* queries
+// for why this is four queries instead of one dynamic ORDER BY.
 func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[vocabv1.ListUserWordsRequest]) (*connect.Response[vocabv1.ListUserWordsResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
 
 	pageSize := req.Msg.PageSize
 	if pageSize <= 0 {
 		pageSize = defaultPageSize
 	}
-
-	params := db.ListUserWordsParams{
-		UserID:   userID,
-		PageSize: pageSize + 1, // fetch one extra to determine has_next_page
-	}
-
-	if req.Msg.CursorTime != "" && req.Msg.CursorId != "" {
-		t, err := time.Parse(time.RFC3339, req.Msg.CursorTime)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_time"))
-		}
-		params.CursorTime = pgtype.Timestamptz{Time: t, Valid: true}
-
-		cursorID, err := apiutil.ParseUUID(req.Msg.CursorId)
+	hasCursor := req.Msg.CursorId != ""
+	var cursorID pgtype.UUID
+	if hasCursor {
+		cursorID, err = apiutil.ParseUUID(req.Msg.CursorId)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_id"))
 		}
-		params.CursorID = cursorID
 	}
 
-	rows, err := h.db.ListUserWords(ctx, params)
+	search := strings.ToLower(req.Msg.Search)
+	statuses := req.Msg.Statuses
+	if statuses == nil {
+		statuses = []string{}
+	}
+	fetchLimit := pageSize + 1 // fetch one extra to determine has_next_page
+
+	var rows []*db.UserWord
+	switch req.Msg.Sort {
+	case vocabv1.WordSort_WORD_SORT_MASTERY_ASC, vocabv1.WordSort_WORD_SORT_MASTERY_DESC:
+		var cursorMastery pgtype.Float8
+		if hasCursor {
+			if req.Msg.CursorValue == "" {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("cursor_value is required for mastery sorts"))
+			}
+			m, err := strconv.ParseFloat(req.Msg.CursorValue, 64)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_value"))
+			}
+			cursorMastery = pgtype.Float8{Float64: m, Valid: true}
+		}
+		if req.Msg.Sort == vocabv1.WordSort_WORD_SORT_MASTERY_ASC {
+			rows, err = h.db.ListUserWordsByMasteryAsc(ctx, db.ListUserWordsByMasteryAscParams{
+				UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
+				CursorMastery: cursorMastery, CursorID: cursorID, PageSize: fetchLimit,
+			})
+		} else {
+			rows, err = h.db.ListUserWordsByMasteryDesc(ctx, db.ListUserWordsByMasteryDescParams{
+				UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
+				CursorMastery: cursorMastery, CursorID: cursorID, PageSize: fetchLimit,
+			})
+		}
+
+	case vocabv1.WordSort_WORD_SORT_NEXT_REVIEW:
+		var cursorNextReview pgtype.Timestamptz
+		if hasCursor && req.Msg.CursorValue != "" {
+			t, err := time.Parse(time.RFC3339Nano, req.Msg.CursorValue)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_value"))
+			}
+			cursorNextReview = pgtype.Timestamptz{Time: t, Valid: true}
+		}
+		rows, err = h.db.ListUserWordsByNextReview(ctx, db.ListUserWordsByNextReviewParams{
+			UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
+			HasCursor: hasCursor, CursorNextReview: cursorNextReview, CursorID: cursorID, PageSize: fetchLimit,
+		})
+
+	default: // WORD_SORT_UNSPECIFIED: recency
+		var cursorTime pgtype.Timestamptz
+		if hasCursor {
+			if req.Msg.CursorValue == "" {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("cursor_value is required"))
+			}
+			t, err := time.Parse(time.RFC3339Nano, req.Msg.CursorValue)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid cursor_value"))
+			}
+			cursorTime = pgtype.Timestamptz{Time: t, Valid: true}
+		}
+		rows, err = h.db.ListUserWordsByRecency(ctx, db.ListUserWordsByRecencyParams{
+			UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
+			CursorTime: cursorTime, CursorID: cursorID, PageSize: fetchLimit,
+		})
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -279,19 +344,68 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 		rows = rows[:pageSize]
 	}
 
+	translations, err := h.resolveWordTranslations(ctx, req.Msg.Language, rows)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	words := make([]*vocabv1.UserWord, len(rows))
 	for i, row := range rows {
 		var frequencyRank int32
 		if freq, err := h.db.GetLemmaFrequency(ctx, db.GetLemmaFrequencyParams{Language: row.Language, Lemma: row.Lemma}); err == nil {
 			frequencyRank = freq.Rank
 		}
-		words[i] = userWordToProto(row, frequencyRank)
+		words[i] = userWordToProto(row, frequencyRank, translations[row.ID])
 	}
 
 	return connect.NewResponse(&vocabv1.ListUserWordsResponse{
 		Words:       words,
 		HasNextPage: hasNextPage,
 	}), nil
+}
+
+// GetVocabStats feeds the vocab dashboard's progress bar (CEFR markers +
+// effective vocabulary size) and status-tier breakdown.
+func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[vocabv1.GetVocabStatsRequest]) (*connect.Response[vocabv1.GetVocabStatsResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+
+	counts, err := h.db.CountUserWordsByStatus(ctx, db.CountUserWordsByStatusParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	statusCounts := make(map[string]int32, len(counts))
+	for _, c := range counts {
+		statusCounts[c.Status] = c.Count
+	}
+
+	effectiveKnown, err := h.db.SumUserWordsMastery(ctx, db.SumUserWordsMasteryParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	markers := vocab.CEFRMarkers(req.Msg.Language)
+	cefrMarkers := make([]*vocabv1.CEFRMarker, len(markers))
+	for i, m := range markers {
+		cefrMarkers[i] = &vocabv1.CEFRMarker{Level: m.Level, WordCount: m.WordCount}
+	}
+
+	stats := &vocabv1.VocabStats{
+		StatusCounts:        statusCounts,
+		EffectiveKnownWords: effectiveKnown,
+		CefrMarkers:         cefrMarkers,
+	}
+	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
+		stats.Ability = vocabAbilityToProto(ability.Theta, ability.ThetaSe)
+		stats.HasAbility = true
+	}
+
+	return connect.NewResponse(&vocabv1.GetVocabStatsResponse{Stats: stats}), nil
 }
 
 func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vocabv1.ListDueWordsRequest]) (*connect.Response[vocabv1.ListDueWordsResponse], error) {
@@ -374,7 +488,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		}
 
 		card := &vocabv1.ReviewCard{
-			Word:          userWordToProto(row, frequencyRanks[row.ID]),
+			Word: userWordToProto(row, frequencyRanks[row.ID], wordTranslation{
+				Translation:     wc.Translation,
+				AltTranslations: wc.AltTranslations,
+			}),
 			Mode:          vocabv1.ReviewMode_REVIEW_MODE_RECALL,
 			WordContextId: wc.ID.String(),
 		}
@@ -563,10 +680,14 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	if freq, err := h.db.GetLemmaFrequency(ctx, db.GetLemmaFrequencyParams{Language: updated.Language, Lemma: updated.Lemma}); err == nil {
 		frequencyRank = freq.Rank
 	}
+	translations, err := h.resolveWordTranslations(ctx, updated.Language, []*db.UserWord{updated})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	resp := &vocabv1.SubmitAnswerResponse{
 		Result: checkResultToProto(result),
-		Word:   userWordToProto(updated, frequencyRank),
+		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID]),
 	}
 	if result != review.Exact {
 		resp.CorrectAnswer = correctAnswer
@@ -857,18 +978,111 @@ func checkResultToProto(r review.CheckResult) vocabv1.CheckResult {
 	}
 }
 
-func userWordToProto(row *db.UserWord, frequencyRank int32) *vocabv1.UserWord {
+func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation) *vocabv1.UserWord {
 	word := &vocabv1.UserWord{
-		Id:            row.ID.String(),
-		Language:      row.Language,
-		Lemma:         row.Lemma,
-		Status:        row.Status,
-		CreatedAt:     row.CreatedAt.Time.Format(time.RFC3339),
-		FrequencyRank: frequencyRank,
-		MasteryScore:  row.MasteryScore,
+		Id:              row.ID.String(),
+		Language:        row.Language,
+		Lemma:           row.Lemma,
+		Status:          row.Status,
+		CreatedAt:       row.CreatedAt.Time.Format(time.RFC3339Nano),
+		FrequencyRank:   frequencyRank,
+		MasteryScore:    row.MasteryScore,
+		Translation:     wt.Translation,
+		AltTranslations: wt.AltTranslations,
 	}
 	if row.NextReviewAt.Valid {
-		word.NextReviewAt = row.NextReviewAt.Time.Format(time.RFC3339)
+		word.NextReviewAt = row.NextReviewAt.Time.Format(time.RFC3339Nano)
 	}
 	return word
+}
+
+// wordTranslation is a default, sentence-free translation for a saved
+// word -- see resolveWordTranslations.
+type wordTranslation struct {
+	Translation     string
+	AltTranslations []string
+}
+
+// resolveWordTranslations batches a display translation for each word,
+// preferring its most recent word_contexts row (real, previously
+// sentence-resolved translation/alt_translations) and falling back to a
+// bare-lemma lookup against lemma_senses for words with none at all --
+// the common case for probe-seeded words, since SeedGraduatedKnownWords
+// only writes user_words rows, never word_contexts (see probe.go).
+//
+// The fallback picks one (lemma, pos) sense group per lemma -- the first
+// alphabetically by pos, per GetLemmaSenses' ORDER BY -- since there's no
+// sentence to disambiguate which POS is intended; translation is that
+// group's sense_rank=1 entry, alt_translations its remaining senses. This
+// mirrors internal/text's lookupSenses grouping, but without any
+// occurrence context: a deterministic best-effort default, not a claim
+// about which sense is actually most common for the lemma overall.
+func (h *VocabHandler) resolveWordTranslations(ctx context.Context, language string, words []*db.UserWord) (map[pgtype.UUID]wordTranslation, error) {
+	result := make(map[pgtype.UUID]wordTranslation, len(words))
+	if len(words) == 0 {
+		return result, nil
+	}
+
+	ids := make([]pgtype.UUID, len(words))
+	for i, w := range words {
+		ids[i] = w.ID
+	}
+	contexts, err := h.db.GetLatestWordContexts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range contexts {
+		if c.Translation != "" {
+			result[c.UserWordID] = wordTranslation{Translation: c.Translation, AltTranslations: c.AltTranslations}
+		}
+	}
+
+	lemmaToWordIDs := make(map[string][]pgtype.UUID)
+	for _, w := range words {
+		if _, ok := result[w.ID]; ok {
+			continue
+		}
+		lemmaToWordIDs[w.Lemma] = append(lemmaToWordIDs[w.Lemma], w.ID)
+	}
+	if len(lemmaToWordIDs) == 0 {
+		return result, nil
+	}
+	missingLemmas := make([]string, 0, len(lemmaToWordIDs))
+	for lemma := range lemmaToWordIDs {
+		missingLemmas = append(missingLemmas, lemma)
+	}
+
+	senseRows, err := h.db.GetLemmaSenses(ctx, db.GetLemmaSensesParams{Language: language, Lemmas: missingLemmas})
+	if err != nil {
+		return nil, err
+	}
+	type senseGroup struct {
+		pos    string
+		senses []string
+	}
+	groups := make(map[string]*senseGroup, len(missingLemmas))
+	for _, r := range senseRows {
+		g, ok := groups[r.Lemma]
+		if !ok {
+			g = &senseGroup{pos: r.Pos}
+			groups[r.Lemma] = g
+		}
+		if g.pos != r.Pos {
+			continue // a later (lemma, pos) group -- keep only the first
+		}
+		g.senses = append(g.senses, r.Translation)
+	}
+	for lemma, g := range groups {
+		if len(g.senses) == 0 {
+			continue
+		}
+		wt := wordTranslation{Translation: g.senses[0]}
+		if len(g.senses) > 1 {
+			wt.AltTranslations = g.senses[1:]
+		}
+		for _, id := range lemmaToWordIDs[lemma] {
+			result[id] = wt
+		}
+	}
+	return result, nil
 }
