@@ -1,29 +1,69 @@
 """One-off offline script: builds data/es_lemma_freq.csv.
 
 Downloads hermitdave/FrequencyWords' es_50k.txt (word-form frequency counts
-from OpenSubtitles, MIT licensed), lemmatizes each word-form with the same
-spaCy pipeline used at runtime (analyzer/server.py), and aggregates counts
-per lemma. Using the same lemmatizer here as at runtime avoids lemma-key
-mismatches between the frequency dictionary and live analysis.
+from OpenSubtitles, MIT licensed) and lemmatizes each word-form with the
+same pipeline used at runtime (analyzer/server.py): spaCy for POS/lemma,
+corrected via lemma_correction.correct_lemmas for verbs/clitic-attached
+forms Apertium's morphological analyzer recognizes. Using the same pipeline
+here as at runtime avoids lemma-key mismatches between the frequency
+dictionary and live analysis.
 
-Run manually, from the analyzer/ directory with its venv active:
+Unlike server.py, this script also validity-filters the *fallback* lemma
+(spaCy's own guess, used whenever Apertium doesn't recognize the surface
+form) against Apertium's Spanish dictionary headword list -- if it's not a
+real word, the whole word-form is dropped from the frequency count rather
+than kept as a bogus high-frequency entry. This is deliberately narrower
+than validating every lemma in the list: it only applies to the exact
+population lemma_correction.is_correction_candidate identifies as
+higher-risk (verbs/auxiliaries, or anything already showing the
+clitic-artifact signature) -- content words spaCy lemmatizes fine on their
+own are never sent through this filter, so real vocabulary outside
+Apertium's ~27k-lemma dictionary isn't lost. See lemma_correction.py for
+the full rationale on why spaCy's lemmatizer needs this correction in the
+first place.
 
-    python scripts/build_frequency_dict.py
+Must be run where both spaCy's es_core_news_md and Apertium's lt-proc/
+apertium-eng-spa are installed -- i.e. inside the analyzer image, not a
+bare local venv. From the repo root, after `docker compose build analyzer`:
 
-Only needs to be re-run if the source corpus or spaCy model version changes.
-The output CSV is checked into git; nothing at runtime depends on this
-script or on spaCy being available outside this one-off build step.
+    docker run --rm -v "$(pwd):/repo" -w /repo/analyzer \\
+        language-tutor-analyzer python scripts/build_frequency_dict.py
+
+Only needs to be re-run if the source corpus, spaCy model, or Apertium
+dictionary version changes. The output CSV is checked into git; nothing at
+runtime depends on this script.
 """
 
 import csv
+import sys
 import urllib.request
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
 import spacy
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lemma_correction import analyze_lemmas, is_correction_candidate, strip_clitic_artifact  # noqa: E402
+
 SOURCE_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/es/es_50k.txt"
+MONODIX_URL = "https://raw.githubusercontent.com/apertium/apertium-eng-spa/master/apertium-eng-spa.spa.dix"
 OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
+
+
+def load_valid_lemmas() -> set[str]:
+    """Single-word headwords from Apertium's Spanish monolingual dictionary
+    -- used only to validity-filter the spaCy fallback path (see module
+    docstring), not as the primary lemma source."""
+    print(f"Downloading {MONODIX_URL} ...")
+    with urllib.request.urlopen(MONODIX_URL) as resp:
+        root = ET.fromstring(resp.read())
+    section = root.find(".//section[@id='main']")
+    return {
+        e.get("lm").lower()
+        for e in section.findall("e")
+        if e.get("lm") and " " not in e.get("lm")
+    }
 
 
 def main() -> None:
@@ -40,18 +80,49 @@ def main() -> None:
         word_counts.append((word, int(count)))
     print(f"Loaded {len(word_counts)} word-form entries")
 
+    valid_lemmas = load_valid_lemmas()
+    print(f"Loaded {len(valid_lemmas)} valid lemmas from Apertium's monodix")
+
     print("Loading es_core_news_md ...")
     nlp = spacy.load("es_core_news_md", disable=["parser", "ner"])
 
-    lemma_totals: dict[str, int] = defaultdict(int)
     words = [w for w, _ in word_counts]
     counts = [c for _, c in word_counts]
 
-    print("Lemmatizing ...")
-    for doc, count in zip(nlp.pipe(words, batch_size=256), counts):
+    print("Tagging with spaCy ...")
+    spacy_lemmas: list[str] = []
+    pos_tags: list[str] = []
+    for doc in nlp.pipe(words, batch_size=256):
         if len(doc) == 0:
+            spacy_lemmas.append("")
+            pos_tags.append("")
             continue
-        lemma = doc[0].lemma_.lower()
+        spacy_lemmas.append(doc[0].lemma_.lower())
+        pos_tags.append(doc[0].pos_)
+
+    candidate_idx = [
+        i for i in range(len(words)) if is_correction_candidate(pos_tags[i], words[i], spacy_lemmas[i])
+    ]
+    print(f"Correcting {len(candidate_idx)} verb/clitic-artifact candidates via Apertium ...")
+    apertium_lemmas = analyze_lemmas([words[i] for i in candidate_idx])
+
+    final_lemmas = list(spacy_lemmas)
+    dropped = set()
+    for idx, apertium_lemma in zip(candidate_idx, apertium_lemmas):
+        if apertium_lemma is not None:
+            final_lemmas[idx] = apertium_lemma
+            continue
+        fallback = strip_clitic_artifact(spacy_lemmas[idx]) if " " in spacy_lemmas[idx] else spacy_lemmas[idx]
+        if fallback in valid_lemmas:
+            final_lemmas[idx] = fallback
+        else:
+            dropped.add(idx)
+    print(f"Dropped {len(dropped)} word-forms with no trustworthy lemma")
+
+    lemma_totals: dict[str, int] = defaultdict(int)
+    for i, (lemma, count) in enumerate(zip(final_lemmas, counts)):
+        if i in dropped or not lemma:
+            continue
         lemma_totals[lemma] += count
 
     print(f"Aggregated into {len(lemma_totals)} lemmas")

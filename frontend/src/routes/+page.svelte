@@ -17,6 +17,20 @@
 	});
 
 	const segments = $derived(data.text ? buildSegments(data.text.content, data.text.tokens) : []);
+	const youtubeVideoId = $derived(
+		data.text?.source === 'youtube' ? extractYoutubeVideoId(data.text.url) : null
+	);
+
+	function extractYoutubeVideoId(url: string): string | null {
+		try {
+			const parsed = new URL(url);
+			if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1) || null;
+			if (parsed.hostname.endsWith('youtube.com')) return parsed.searchParams.get('v');
+			return null;
+		} catch {
+			return null;
+		}
+	}
 	const analyzing = $derived(data.text !== null && data.text.tokens.length === 0);
 	// analyzed_at is set well before translated_at (analysis is local/fast,
 	// translation is a network LLM call) -- tokens/morphology/frequency
@@ -49,6 +63,18 @@
 </svelte:head>
 
 <main>
+	{#if youtubeVideoId}
+		<div class="video-embed">
+			<iframe
+				src={`https://www.youtube.com/embed/${youtubeVideoId}`}
+				title={m.annotationEyebrow()}
+				frameborder="0"
+				allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+				allowfullscreen
+			></iframe>
+		</div>
+	{/if}
+
 	<p class="eyebrow">
 		{m.annotationEyebrow()} · {(data.text?.language ?? defaultInputLanguage).toUpperCase()}
 	</p>
@@ -78,6 +104,24 @@
 		max-width: 40rem;
 		margin: 0 auto;
 		padding: 4rem 1.5rem 6rem;
+	}
+
+	.video-embed {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		margin: 0 0 2rem;
+		border-radius: 6px;
+		overflow: hidden;
+		background: var(--sub-alt-color);
+	}
+
+	.video-embed iframe {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		border: none;
 	}
 
 	.eyebrow {

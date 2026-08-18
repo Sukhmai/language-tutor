@@ -1,7 +1,9 @@
 :root {
-	/* Theme palette. Static defaults here match themes.ts's horizon entry
-	   (the SSR-rendered default); theme.svelte.ts overwrites these on :root
-	   client-side when the active theme changes. */
+	/* Theme palette. horizon is the default and lives directly on :root so
+	   it's what SSR paints before any JS runs. The other themes override
+	   via [data-theme], which app.html's blocking head-script sets from
+	   localStorage before first paint (see theme.svelte.ts) — this avoids
+	   a flash to horizon on refresh for users on another theme. */
 	--bg-color: #1c1e26;
 	--main-color: #c4a88a;
 	--caret-color: #bbbbbb;
@@ -23,6 +25,42 @@
 	--font-display: 'Fraunces', ui-serif, serif;
 	--font-body: 'Source Serif 4', ui-serif, serif;
 	--font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+:root[data-theme='codex'] {
+	--bg-color: #1c2333;
+	--main-color: #c1502e;
+	--caret-color: #c9a227;
+	--sub-color: #8d8672;
+	--sub-alt-color: #262f45;
+	--text-color: #ede3d0;
+	--error-color: #8a3620;
+	--error-extra-color: #5c2415;
+	--colorful-error-color: #8a3620;
+	--colorful-error-extra-color: #5c2415;
+	--label-pos: #7fb2c9;
+	--label-tense: #c9a227;
+	--label-mood: #a97fc9;
+	--label-person: #c97f9e;
+	--label-number: #7fc98f;
+}
+
+:root[data-theme='eink'] {
+	--bg-color: #eeebe1;
+	--main-color: #3a3a38;
+	--caret-color: #000000;
+	--sub-color: #8a8578;
+	--sub-alt-color: #e0dccd;
+	--text-color: #1c1c1a;
+	--error-color: #6b4646;
+	--error-extra-color: #4a2e2e;
+	--colorful-error-color: #6b4646;
+	--colorful-error-extra-color: #4a2e2e;
+	--label-pos: #2f5f75;
+	--label-tense: #8a6d1e;
+	--label-mood: #5f3f75;
+	--label-person: #7a3f52;
+	--label-number: #3f6b47;
 }
 
 * {

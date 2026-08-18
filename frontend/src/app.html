@@ -4,6 +4,20 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			// Runs synchronously before first paint to avoid a flash of the
+			// default (horizon) theme on refresh. Keep in sync with the
+			// theme names in src/lib/themes.ts and the default in
+			// src/lib/theme.svelte.ts — colors themselves stay only in
+			// app.css's [data-theme] blocks, so nothing here duplicates hex
+			// values.
+			try {
+				var theme = localStorage.getItem('theme');
+				if (theme && theme !== 'horizon') {
+					document.documentElement.setAttribute('data-theme', theme);
+				}
+			} catch (e) {}
+		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 		<link

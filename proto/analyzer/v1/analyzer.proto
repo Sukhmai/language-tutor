@@ -29,6 +29,26 @@ message AnalyzeResponse {
   repeated AnalyzerToken tokens = 1;
 }
 
+// EmbedMode distinguishes which side of retrieval a text is being embedded
+// for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
+// text prefix depending on this, which measurably improves retrieval
+// quality over using the same embedding for both sides.
+enum EmbedMode {
+  EMBED_MODE_UNSPECIFIED = 0;
+  EMBED_MODE_QUERY       = 1; // e.g. a user's live chat message
+  EMBED_MODE_DOCUMENT    = 2; // e.g. a stored vocabulary word/example
+}
+
+message EmbedRequest {
+  string    text = 1;
+  EmbedMode mode = 2;
+}
+
+message EmbedResponse {
+  repeated float embedding = 1;
+}
+
 service AnalyzerService {
   rpc Analyze(AnalyzeRequest) returns (AnalyzeResponse) {}
+  rpc Embed(EmbedRequest) returns (EmbedResponse) {}
 }

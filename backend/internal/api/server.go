@@ -15,6 +15,7 @@ import (
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
+	"github.com/sukhmai/language-tutor/internal/text"
 )
 
 type Server struct {
@@ -22,7 +23,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte, chatClient chat.ChatClient) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte, chatClient chat.ChatClient, analyzer text.AnalyzerClient) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -34,13 +35,15 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte, c
 		jobsClient: jobsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(vocabv1connect.NewVocabServiceHandler(&VocabHandler{
-		db:   queries,
-		pool: pool,
+		db:         queries,
+		pool:       pool,
+		jobsClient: jobsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(chatv1connect.NewChatServiceHandler(&ChatHandler{
 		db:         queries,
 		jobsClient: jobsClient,
 		chat:       chatClient,
+		analyzer:   analyzer,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
 		db: queries,

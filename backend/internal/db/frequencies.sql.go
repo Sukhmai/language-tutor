@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getLemmaFrequencies = `-- name: GetLemmaFrequencies :many
@@ -44,6 +46,162 @@ func (q *Queries) GetLemmaFrequencies(ctx context.Context, arg GetLemmaFrequenci
 		return nil, err
 	}
 	return items, nil
+}
+
+const getLemmaFrequenciesUpToRank = `-- name: GetLemmaFrequenciesUpToRank :many
+SELECT lemma, rank FROM lemma_frequencies
+WHERE language = $1 AND rank <= $2
+ORDER BY rank
+`
+
+type GetLemmaFrequenciesUpToRankParams struct {
+	Language string
+	Rank     int32
+}
+
+type GetLemmaFrequenciesUpToRankRow struct {
+	Lemma string
+	Rank  int32
+}
+
+// Every real lemma within a completed vocab probe's graduated seed zone
+// (see internal/vocab/probe.go's ComputeSeedZone/MasteryScoreForRank),
+// fetched so the caller can compute each one's own mastery_score/schedule
+// from its exact rank before the bulk seed insert (SeedGraduatedKnownWords).
+func (q *Queries) GetLemmaFrequenciesUpToRank(ctx context.Context, arg GetLemmaFrequenciesUpToRankParams) ([]*GetLemmaFrequenciesUpToRankRow, error) {
+	rows, err := q.db.Query(ctx, getLemmaFrequenciesUpToRank, arg.Language, arg.Rank)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetLemmaFrequenciesUpToRankRow
+	for rows.Next() {
+		var i GetLemmaFrequenciesUpToRankRow
+		if err := rows.Scan(&i.Lemma, &i.Rank); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getLemmaSenses = `-- name: GetLemmaSenses :many
+SELECT lemma, pos, sense_rank, translation FROM lemma_senses
+WHERE language = $1 AND lemma = ANY($2::text[])
+ORDER BY lemma, pos, sense_rank
+`
+
+type GetLemmaSensesParams struct {
+	Language string
+	Lemmas   []string
+}
+
+type GetLemmaSensesRow struct {
+	Lemma       string
+	Pos         string
+	SenseRank   int32
+	Translation string
+}
+
+// All senses for the given lemmas, across every pos, ordered so
+// sense_rank=1 (primary/most-frequent) comes first within each
+// (lemma, pos) group. Callers group rows by (lemma, pos) in application
+// code: the first row per group is the instant default translation, and a
+// group with more than one row is ambiguous -- resolved from sentence
+// context by an LLM call instead of trusting sense_rank=1 blindly.
+func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) ([]*GetLemmaSensesRow, error) {
+	rows, err := q.db.Query(ctx, getLemmaSenses, arg.Language, arg.Lemmas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetLemmaSensesRow
+	for rows.Next() {
+		var i GetLemmaSensesRow
+		if err := rows.Scan(
+			&i.Lemma,
+			&i.Pos,
+			&i.SenseRank,
+			&i.Translation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seedGraduatedKnownWords = `-- name: SeedGraduatedKnownWords :execrows
+INSERT INTO user_words (
+    user_id, language, lemma, status, mastery_score, fsrs_state,
+    stability, difficulty, reps, lapses, scheduled_days,
+    next_review_at, last_reviewed_at
+)
+SELECT
+    $1, $2, l.lemma, s.status, m.mastery_score, $3,
+    st.stability, $4, $5, $6, sd.scheduled_days,
+    nr.next_review_at, $7
+FROM unnest($8::text[]) WITH ORDINALITY AS l(lemma, ord)
+JOIN unnest($9::text[]) WITH ORDINALITY AS s(status, ord) USING (ord)
+JOIN unnest($10::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
+JOIN unnest($11::float8[]) WITH ORDINALITY AS st(stability, ord) USING (ord)
+JOIN unnest($12::int[]) WITH ORDINALITY AS sd(scheduled_days, ord) USING (ord)
+JOIN unnest($13::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
+ON CONFLICT (user_id, language, lemma) DO NOTHING
+`
+
+type SeedGraduatedKnownWordsParams struct {
+	UserID            pgtype.UUID
+	Language          string
+	FsrsState         int16
+	Difficulty        pgtype.Float8
+	Reps              int32
+	Lapses            int32
+	LastReviewedAt    pgtype.Timestamptz
+	Lemmas            []string
+	Statuses          []string
+	MasteryScores     []float64
+	Stabilities       []float64
+	ScheduledDaysList []int32
+	NextReviewAts     []pgtype.Timestamptz
+}
+
+// Graduated seed from a completed vocab probe (see
+// internal/vocab/probe.go's ComputeSeedZone/MasteryScoreForRank): each
+// lemma gets its own mastery_score/status/stability/schedule computed
+// from its rank (1.0/known for confidently-below-lower-bound ranks,
+// tapering via the Rasch curve up to the midpoint), rather than one flat
+// value for every seeded row -- see UpdateUserWordReview for the
+// normal-review equivalent this mirrors so seeded rows aren't re-surfaced
+// as new/due and don't misrender as unlearned in the reading view.
+// Doesn't touch any word the user already has a learning/known status for
+// (DO NOTHING, not an upsert).
+func (q *Queries) SeedGraduatedKnownWords(ctx context.Context, arg SeedGraduatedKnownWordsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedGraduatedKnownWords,
+		arg.UserID,
+		arg.Language,
+		arg.FsrsState,
+		arg.Difficulty,
+		arg.Reps,
+		arg.Lapses,
+		arg.LastReviewedAt,
+		arg.Lemmas,
+		arg.Statuses,
+		arg.MasteryScores,
+		arg.Stabilities,
+		arg.ScheduledDaysList,
+		arg.NextReviewAts,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertLemmaFrequency = `-- name: UpsertLemmaFrequency :exec

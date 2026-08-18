@@ -1,0 +1,72 @@
+package vocab
+
+import (
+	"math/rand"
+	"sort"
+)
+
+// MaxContextsPerWord caps how many word_contexts rows are kept per saved
+// word, trimmed after passive/backfill capture -- shared between the API
+// (save-time backfill) and the worker (passive reappearance capture) so
+// both enforce the same cap.
+const MaxContextsPerWord = 10
+
+// DistractorCandidate is one entry in the pool a recognition-mode
+// (multiple-choice meaning check) card draws its wrong options from.
+type DistractorCandidate struct {
+	Lemma         string
+	Translation   string
+	FrequencyRank int32
+	Pos           string
+}
+
+// BuildOptions returns target's translation plus n distractors drawn from
+// pool, shuffled together, or ok=false if pool doesn't have n usable
+// distractors (caller should fall back to a recall-mode card instead).
+// Distractors are chosen by closest frequency_rank to target -- keeps
+// difficulty roughly matched, since three ultra-common decoys next to a
+// rare target word would be trivially guessable -- softly preferring a
+// matching part of speech when enough same-POS candidates exist.
+func BuildOptions(pool []DistractorCandidate, target DistractorCandidate, n int) (options []string, ok bool) {
+	var samePOS, otherPOS []DistractorCandidate
+	for _, c := range pool {
+		if c.Lemma == target.Lemma || c.Translation == "" {
+			continue
+		}
+		if target.Pos != "" && c.Pos == target.Pos {
+			samePOS = append(samePOS, c)
+		} else {
+			otherPOS = append(otherPOS, c)
+		}
+	}
+
+	byRankDistance := func(cands []DistractorCandidate) {
+		sort.Slice(cands, func(i, j int) bool {
+			return rankDistance(cands[i].FrequencyRank, target.FrequencyRank) <
+				rankDistance(cands[j].FrequencyRank, target.FrequencyRank)
+		})
+	}
+	byRankDistance(samePOS)
+	byRankDistance(otherPOS)
+
+	candidates := append(samePOS, otherPOS...)
+	if len(candidates) < n {
+		return nil, false
+	}
+
+	options = make([]string, 0, n+1)
+	options = append(options, target.Translation)
+	for _, c := range candidates[:n] {
+		options = append(options, c.Translation)
+	}
+	rand.Shuffle(len(options), func(i, j int) { options[i], options[j] = options[j], options[i] })
+	return options, true
+}
+
+func rankDistance(a, b int32) int32 {
+	d := a - b
+	if d < 0 {
+		return -d
+	}
+	return d
+}

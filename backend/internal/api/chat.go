@@ -3,29 +3,49 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
+	pgvector "github.com/pgvector/pgvector-go"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/chat"
 	"github.com/sukhmai/language-tutor/internal/db"
+	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	chatv1 "github.com/sukhmai/language-tutor/internal/gen/chat/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/chat/v1/chatv1connect"
 	"github.com/sukhmai/language-tutor/internal/text"
 )
 
-// targetWordCap bounds how many "learning" lemmas are woven into the
-// system prompt as target words per turn -- a tuning constant, not an
-// architectural one.
-const targetWordCap = 8
+const (
+	// candidateWordCap bounds how many "learning"-status lemmas are pulled
+	// from Postgres as ranking candidates -- generous on purpose, since
+	// ranking (not this cap) is what determines relevance.
+	candidateWordCap = 8
+
+	// maxLearningWordsPerTurn/maxNewWordsPerTurn bound how many of those
+	// ranked candidates actually reach the prompt. Kept small deliberately:
+	// a short reply (a few sentences) only has room to naturally work in a
+	// couple of words before the model starts forcing them in awkwardly
+	// (this is what produced a nonexistent word, "almohado", in an earlier
+	// generation -- see prompt.go).
+	maxLearningWordsPerTurn = 2
+	maxNewWordsPerTurn      = 1
+
+	// newVocabRankWindow keeps "words to introduce" suggestions near the
+	// user's level -- topically relevant but obscure (e.g. C2) vocabulary
+	// isn't a good fit just because it's semantically close to the topic.
+	newVocabRankWindow = 1500
+)
 
 type ChatHandler struct {
 	db         *db.Queries
 	jobsClient *asynq.Client
 	chat       chat.ChatClient
+	analyzer   text.AnalyzerClient
 }
 
 var _ chatv1connect.ChatServiceHandler = (*ChatHandler)(nil)
@@ -66,15 +86,6 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 		history[i] = chat.Turn{Role: string(m.Role), Content: m.Content}
 	}
 
-	learningLemmas, err := h.db.GetLearningLemmas(ctx, db.GetLearningLemmasParams{
-		UserID:   userID,
-		Language: thread.Language,
-		Limit:    targetWordCap,
-	})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
 	ceilingRank, err := h.db.GetKnownFrequencyCeiling(ctx, db.GetKnownFrequencyCeilingParams{
 		UserID:   userID,
 		Language: thread.Language,
@@ -83,7 +94,9 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	systemPrompt := chat.BuildSystemPrompt(thread.Language, thread.TargetLanguage, learningLemmas, ceilingRank, req.Msg.ResponseLength)
+	learningLemmas, newVocabLemmas := h.selectTargetWords(ctx, userID, thread.Language, ceilingRank, req.Msg.Content)
+
+	systemPrompt := chat.BuildSystemPrompt(thread.Language, thread.TargetLanguage, learningLemmas, newVocabLemmas, ceilingRank, req.Msg.ResponseLength)
 
 	// NOTE: this is where a future verify/rewrite pass (checking the
 	// reply's actual lemma coverage against the user's known words and
@@ -125,6 +138,66 @@ func (h *ChatHandler) SendMessage(ctx context.Context, req *connect.Request[chat
 		ThreadId:         thread.ID.String(),
 		AssistantMessage: chatMessageToProto(assistantMsg),
 	}), nil
+}
+
+// selectTargetWords picks which "learning" words to reinforce and which
+// new-vocabulary words to optionally introduce, both ranked by topical
+// relevance to the user's message via embedding similarity. If the
+// analyzer/embedding call fails for any reason, this falls back to the
+// old recency-based selection and skips new-vocab suggestions entirely --
+// chat must never fail because embedding failed (same "non-fatal
+// enrichment miss" pattern as translation, see HandleTranslate).
+func (h *ChatHandler) selectTargetWords(ctx context.Context, userID pgtype.UUID, language string, ceilingRank int32, message string) (learning, newVocab []string) {
+	embedding, err := h.analyzer.Embed(ctx, message, analyzerv1.EmbedMode_EMBED_MODE_QUERY)
+	if err != nil {
+		slog.Error("chat: embedding message failed, falling back to recency-based target words", "err", err)
+		lemmas, err := h.db.GetLearningLemmas(ctx, db.GetLearningLemmasParams{
+			UserID:   userID,
+			Language: language,
+			Limit:    candidateWordCap,
+		})
+		if err != nil {
+			slog.Error("chat: fallback GetLearningLemmas failed", "err", err)
+			return nil, nil
+		}
+		return capWords(lemmas, maxLearningWordsPerTurn), nil
+	}
+	queryVector := db.NullVector{Vector: pgvector.NewVector(embedding), Valid: true}
+
+	lemmas, err := h.db.GetLearningLemmasByRelevance(ctx, db.GetLearningLemmasByRelevanceParams{
+		UserID:    userID,
+		Language:  language,
+		Embedding: queryVector,
+		Limit:     candidateWordCap,
+	})
+	if err != nil {
+		slog.Error("chat: GetLearningLemmasByRelevance failed", "err", err)
+	}
+	learning = capWords(lemmas, maxLearningWordsPerTurn)
+
+	if ceilingRank > 0 {
+		unknown, err := h.db.GetRelevantUnknownLemmas(ctx, db.GetRelevantUnknownLemmasParams{
+			Language:       language,
+			CeilingRank:    ceilingRank,
+			RankWindow:     newVocabRankWindow,
+			UserID:         userID,
+			QueryEmbedding: queryVector,
+			ResultLimit:    candidateWordCap,
+		})
+		if err != nil {
+			slog.Error("chat: GetRelevantUnknownLemmas failed", "err", err)
+		}
+		newVocab = capWords(unknown, maxNewWordsPerTurn)
+	}
+
+	return learning, newVocab
+}
+
+func capWords(words []string, max int) []string {
+	if len(words) > max {
+		return words[:max]
+	}
+	return words
 }
 
 func (h *ChatHandler) resolveThread(ctx context.Context, userID pgtype.UUID, req *chatv1.SendMessageRequest) (*db.Thread, error) {

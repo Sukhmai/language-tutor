@@ -9,3 +9,12 @@ sql:
         out: "internal/db"
         sql_package: "pgx/v5"
         emit_result_struct_pointers: true
+        overrides:
+          - db_type: "vector"
+            go_type: "github.com/pgvector/pgvector-go.Vector"
+          - column: "user_words.embedding"
+            go_type:
+              type: "NullVector"
+          - column: "lemma_frequencies.embedding"
+            go_type:
+              type: "NullVector"

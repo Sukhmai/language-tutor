@@ -13,6 +13,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
+	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
@@ -51,19 +52,6 @@ func main() {
 	}
 	analyzer := text.NewAnalyzerClient(analyzerURL)
 
-	geminiAPIKey := os.Getenv("GEMINI_API_KEY")
-	if geminiAPIKey == "" {
-		log.Fatal("GEMINI_API_KEY is not set")
-	}
-	geminiModel := os.Getenv("GEMINI_MODEL")
-	if geminiModel == "" {
-		geminiModel = "gemini-flash-latest"
-	}
-	translator, err := text.NewGeminiTranslatorClient(ctx, geminiAPIKey, geminiModel)
-	if err != nil {
-		log.Fatalf("translator: %v", err)
-	}
-
 	anthropicAPIKey := os.Getenv("ANTHROPIC_API_KEY")
 	if anthropicAPIKey == "" {
 		log.Fatal("ANTHROPIC_API_KEY is not set")
@@ -72,16 +60,19 @@ func main() {
 	if anthropicModel == "" {
 		anthropicModel = "claude-haiku-4-5"
 	}
+	translator := text.NewAnthropicTranslatorClient(anthropicAPIKey, anthropicModel)
 	segmenter := text.NewAnthropicSegmenterClient(anthropicAPIKey, anthropicModel)
 
 	youtubeClient := youtube.NewClient()
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, youtubeClient, jobsClient)
+	vocabHandlers := vocab.NewHandlers(pool, analyzer)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
 	mux.HandleFunc(jobs.TypeTranslateText, handlers.HandleTranslate)
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
+	mux.HandleFunc(jobs.TypeEmbedWord, vocabHandlers.HandleEmbedWord)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

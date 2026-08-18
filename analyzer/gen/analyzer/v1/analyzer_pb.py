@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal, TYPE_CHECKING, TypeAlias
 
-from protobuf import Message
+from protobuf import Enum, Message
 from protobuf._codegen import file_desc
 
 if TYPE_CHECKING:
@@ -160,14 +160,113 @@ class AnalyzeResponse(Message[_AnalyzeResponseFields]):
 
         tokens: list[AnalyzerToken]
 
+_EmbedRequestFields: TypeAlias = Literal["text", "mode"]
+
+class EmbedRequest(Message[_EmbedRequestFields]):
+    """
+    ```proto
+    message analyzer.v1.EmbedRequest
+    ```
+
+    Attributes:
+        text:
+            ```proto
+            string text = 1;
+            ```
+        mode:
+            ```proto
+            analyzer.v1.EmbedMode mode = 2;
+            ```
+    """
+
+    __slots__ = ("text", "mode")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            text: str = "",
+            mode: EmbedMode | None = None,
+        ) -> None:
+            pass
+
+        text: str
+        mode: EmbedMode
+
+_EmbedResponseFields: TypeAlias = Literal["embedding"]
+
+class EmbedResponse(Message[_EmbedResponseFields]):
+    """
+    ```proto
+    message analyzer.v1.EmbedResponse
+    ```
+
+    Attributes:
+        embedding:
+            ```proto
+            repeated float embedding = 1 [packed = true];
+            ```
+    """
+
+    __slots__ = ("embedding",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            embedding: list[float] | None = None,
+        ) -> None:
+            pass
+
+        embedding: list[float]
+
+class EmbedMode(Enum):
+    """
+    EmbedMode distinguishes which side of retrieval a text is being embedded
+    for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
+    text prefix depending on this, which measurably improves retrieval
+    quality over using the same embedding for both sides.
+
+    ```proto
+    enum analyzer.v1.EmbedMode
+    ```
+
+    Attributes:
+        UNSPECIFIED:
+            ```proto
+            EMBED_MODE_UNSPECIFIED = 0
+            ```
+        QUERY:
+            e.g. a user's live chat message
+
+            ```proto
+            EMBED_MODE_QUERY = 1
+            ```
+        DOCUMENT:
+            e.g. a stored vocabulary word/example
+
+            ```proto
+            EMBED_MODE_DOCUMENT = 2
+            ```
+    """
+
+    UNSPECIFIED = 0
+    QUERY = 1
+    DOCUMENT = 2
+
 
 _DESC = file_desc(
-    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens2Y\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
+    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens"N\n\x0cEmbedRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12*\n\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode"-\n\rEmbedResponse\x12\x1c\n\tembedding\x18\x01 \x03(\x02R\tembedding*V\n\tEmbedMode\x12\x1a\n\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n\x13EMBED_MODE_DOCUMENT\x10\x022\x9b\x01\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00\x12@\n\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
     [],
     {
         "AnalyzerToken": AnalyzerToken,
         "AnalyzeRequest": AnalyzeRequest,
         "AnalyzeResponse": AnalyzeResponse,
+        "EmbedRequest": EmbedRequest,
+        "EmbedResponse": EmbedResponse,
+        "EmbedMode": EmbedMode,
     },
 )
 

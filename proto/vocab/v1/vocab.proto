@@ -57,15 +57,36 @@ message GetSavedLemmasResponse {
   map<string, string> statuses = 1;
 }
 
+// ReviewMode selects which skill a ReviewCard tests. Both modes feed the
+// same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
+// changes how the card is presented and graded, not which word/when it's
+// next due.
+enum ReviewMode {
+  REVIEW_MODE_UNSPECIFIED = 0;
+  REVIEW_MODE_RECALL      = 1; // fill the blank in a sentence (existing flow)
+  REVIEW_MODE_RECOGNITION = 2; // multiple-choice: pick the word's meaning
+}
+
 // ReviewCard is one word queued for practice. snippet_before/snippet_after
 // are the sentence split around the blanked target word -- never the full
 // snippet plus offsets, so the answer itself is never present in the
 // response (an offset-based blank would ship the answer to the client and
-// merely hide it with CSS/JS, visible in the network tab).
+// merely hide it with CSS/JS, visible in the network tab). Set only for
+// REVIEW_MODE_RECALL; empty for REVIEW_MODE_RECOGNITION, which shows the
+// lemma itself rather than a sentence.
 message ReviewCard {
-  UserWord word           = 1;
-  string   snippet_before = 2;
-  string   snippet_after  = 3;
+  UserWord   word            = 1;
+  string     snippet_before  = 2;
+  string     snippet_after   = 3;
+  ReviewMode mode            = 4;
+  // Opaque id of the word_context this card was built from. Echoed back on
+  // SubmitAnswerRequest so grading re-checks the exact context shown,
+  // rather than independently re-fetching one (which could now differ,
+  // since contexts are drawn randomly from every place the word appeared).
+  string     word_context_id = 5;
+  // Shuffled translation options (correct + 3 distractors). Only set for
+  // REVIEW_MODE_RECOGNITION.
+  repeated string options    = 6;
 }
 
 message ListDueWordsRequest {
@@ -86,10 +107,14 @@ enum CheckResult {
 }
 
 message SubmitAnswerRequest {
-  string user_word_id = 1;
-  string answer       = 2;
-  bool   is_retry      = 3; // true if this is the retry after a prior CLOSE result
-  int32  latency_ms    = 4;
+  string user_word_id    = 1;
+  // For REVIEW_MODE_RECALL, the typed answer; for REVIEW_MODE_RECOGNITION,
+  // the selected option's text (one of ReviewCard.options verbatim).
+  string answer          = 2;
+  bool   is_retry         = 3; // true if this is the retry after a prior CLOSE result; RECOGNITION never sets this
+  int32  latency_ms       = 4;
+  ReviewMode mode         = 5; // echoes ReviewCard.mode
+  string word_context_id  = 6; // echoes ReviewCard.word_context_id
 }
 
 // result is always set. correct_answer/word are only set when the call was
@@ -103,6 +128,62 @@ message SubmitAnswerResponse {
   UserWord    word           = 3;
 }
 
+// ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a
+// lemma or a generated pseudoword, shown to the user as a fast Yes/No
+// "do you know this" tap rather than a multiple-choice question. The
+// client doesn't know (and shouldn't display) which type it is -- that
+// would defeat the point of mixing pseudowords in to catch overclaiming.
+message ProbeItem {
+  string item_type = 1; // "word" | "pseudoword"
+  string form       = 2; // the lemma or pseudoword surface form to show
+}
+
+message StartVocabProbeRequest {
+  string language   = 1;
+  int32  batch_size = 2; // defaults server-side (e.g. 30) if 0
+}
+
+message StartVocabProbeResponse {
+  string             session_id = 1;
+  repeated ProbeItem items      = 2;
+}
+
+message ProbeResponseItem {
+  string form  = 1; // echoes ProbeItem.form
+  bool   known = 2; // the user's self-report
+}
+
+// VocabAbility is the fitted Rasch ability estimate (see
+// internal/vocab/irt): a range, not a single misleadingly precise number
+// -- estimated_rank_low/high come from theta's confidence interval.
+message VocabAbility {
+  double theta               = 1;
+  double theta_se            = 2;
+  int32  estimated_rank      = 3;
+  int32  estimated_rank_low  = 4;
+  int32  estimated_rank_high = 5;
+}
+
+message SubmitVocabProbeRequest {
+  string                      language   = 1;
+  string                      session_id = 2;
+  repeated ProbeResponseItem  responses  = 3;
+}
+
+message SubmitVocabProbeResponse {
+  VocabAbility ability           = 1;
+  int32        newly_known_words = 2; // count bulk-seeded this round, for recap UI
+}
+
+message GetVocabAbilityRequest {
+  string language = 1;
+}
+
+message GetVocabAbilityResponse {
+  VocabAbility ability      = 1;
+  bool         has_estimate = 2;
+}
+
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
@@ -110,4 +191,7 @@ service VocabService {
   rpc GetSavedLemmas(GetSavedLemmasRequest) returns (GetSavedLemmasResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
+  rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
+  rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
+  rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
 }

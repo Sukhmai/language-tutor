@@ -249,7 +249,9 @@ export declare const GetSavedLemmasResponseSchema: GenMessage<GetSavedLemmasResp
  * are the sentence split around the blanked target word -- never the full
  * snippet plus offsets, so the answer itself is never present in the
  * response (an offset-based blank would ship the answer to the client and
- * merely hide it with CSS/JS, visible in the network tab).
+ * merely hide it with CSS/JS, visible in the network tab). Set only for
+ * REVIEW_MODE_RECALL; empty for REVIEW_MODE_RECOGNITION, which shows the
+ * lemma itself rather than a sentence.
  *
  * @generated from message vocab.v1.ReviewCard
  */
@@ -268,6 +270,29 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * @generated from field: string snippet_after = 3;
    */
   snippetAfter: string;
+
+  /**
+   * @generated from field: vocab.v1.ReviewMode mode = 4;
+   */
+  mode: ReviewMode;
+
+  /**
+   * Opaque id of the word_context this card was built from. Echoed back on
+   * SubmitAnswerRequest so grading re-checks the exact context shown,
+   * rather than independently re-fetching one (which could now differ,
+   * since contexts are drawn randomly from every place the word appeared).
+   *
+   * @generated from field: string word_context_id = 5;
+   */
+  wordContextId: string;
+
+  /**
+   * Shuffled translation options (correct + 3 distractors). Only set for
+   * REVIEW_MODE_RECOGNITION.
+   *
+   * @generated from field: repeated string options = 6;
+   */
+  options: string[];
 };
 
 /**
@@ -332,12 +357,15 @@ export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"
   userWordId: string;
 
   /**
+   * For REVIEW_MODE_RECALL, the typed answer; for REVIEW_MODE_RECOGNITION,
+   * the selected option's text (one of ReviewCard.options verbatim).
+   *
    * @generated from field: string answer = 2;
    */
   answer: string;
 
   /**
-   * true if this is the retry after a prior CLOSE result
+   * true if this is the retry after a prior CLOSE result; RECOGNITION never sets this
    *
    * @generated from field: bool is_retry = 3;
    */
@@ -347,6 +375,20 @@ export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"
    * @generated from field: int32 latency_ms = 4;
    */
   latencyMs: number;
+
+  /**
+   * echoes ReviewCard.mode
+   *
+   * @generated from field: vocab.v1.ReviewMode mode = 5;
+   */
+  mode: ReviewMode;
+
+  /**
+   * echoes ReviewCard.word_context_id
+   *
+   * @generated from field: string word_context_id = 6;
+   */
+  wordContextId: string;
 };
 
 /**
@@ -386,6 +428,266 @@ export declare type SubmitAnswerResponse = Message<"vocab.v1.SubmitAnswerRespons
  * Use `create(SubmitAnswerResponseSchema)` to create a new message.
  */
 export declare const SubmitAnswerResponseSchema: GenMessage<SubmitAnswerResponse>;
+
+/**
+ * ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a
+ * lemma or a generated pseudoword, shown to the user as a fast Yes/No
+ * "do you know this" tap rather than a multiple-choice question. The
+ * client doesn't know (and shouldn't display) which type it is -- that
+ * would defeat the point of mixing pseudowords in to catch overclaiming.
+ *
+ * @generated from message vocab.v1.ProbeItem
+ */
+export declare type ProbeItem = Message<"vocab.v1.ProbeItem"> & {
+  /**
+   * "word" | "pseudoword"
+   *
+   * @generated from field: string item_type = 1;
+   */
+  itemType: string;
+
+  /**
+   * the lemma or pseudoword surface form to show
+   *
+   * @generated from field: string form = 2;
+   */
+  form: string;
+};
+
+/**
+ * Describes the message vocab.v1.ProbeItem.
+ * Use `create(ProbeItemSchema)` to create a new message.
+ */
+export declare const ProbeItemSchema: GenMessage<ProbeItem>;
+
+/**
+ * @generated from message vocab.v1.StartVocabProbeRequest
+ */
+export declare type StartVocabProbeRequest = Message<"vocab.v1.StartVocabProbeRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * defaults server-side (e.g. 30) if 0
+   *
+   * @generated from field: int32 batch_size = 2;
+   */
+  batchSize: number;
+};
+
+/**
+ * Describes the message vocab.v1.StartVocabProbeRequest.
+ * Use `create(StartVocabProbeRequestSchema)` to create a new message.
+ */
+export declare const StartVocabProbeRequestSchema: GenMessage<StartVocabProbeRequest>;
+
+/**
+ * @generated from message vocab.v1.StartVocabProbeResponse
+ */
+export declare type StartVocabProbeResponse = Message<"vocab.v1.StartVocabProbeResponse"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: repeated vocab.v1.ProbeItem items = 2;
+   */
+  items: ProbeItem[];
+};
+
+/**
+ * Describes the message vocab.v1.StartVocabProbeResponse.
+ * Use `create(StartVocabProbeResponseSchema)` to create a new message.
+ */
+export declare const StartVocabProbeResponseSchema: GenMessage<StartVocabProbeResponse>;
+
+/**
+ * @generated from message vocab.v1.ProbeResponseItem
+ */
+export declare type ProbeResponseItem = Message<"vocab.v1.ProbeResponseItem"> & {
+  /**
+   * echoes ProbeItem.form
+   *
+   * @generated from field: string form = 1;
+   */
+  form: string;
+
+  /**
+   * the user's self-report
+   *
+   * @generated from field: bool known = 2;
+   */
+  known: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.ProbeResponseItem.
+ * Use `create(ProbeResponseItemSchema)` to create a new message.
+ */
+export declare const ProbeResponseItemSchema: GenMessage<ProbeResponseItem>;
+
+/**
+ * VocabAbility is the fitted Rasch ability estimate (see
+ * internal/vocab/irt): a range, not a single misleadingly precise number
+ * -- estimated_rank_low/high come from theta's confidence interval.
+ *
+ * @generated from message vocab.v1.VocabAbility
+ */
+export declare type VocabAbility = Message<"vocab.v1.VocabAbility"> & {
+  /**
+   * @generated from field: double theta = 1;
+   */
+  theta: number;
+
+  /**
+   * @generated from field: double theta_se = 2;
+   */
+  thetaSe: number;
+
+  /**
+   * @generated from field: int32 estimated_rank = 3;
+   */
+  estimatedRank: number;
+
+  /**
+   * @generated from field: int32 estimated_rank_low = 4;
+   */
+  estimatedRankLow: number;
+
+  /**
+   * @generated from field: int32 estimated_rank_high = 5;
+   */
+  estimatedRankHigh: number;
+};
+
+/**
+ * Describes the message vocab.v1.VocabAbility.
+ * Use `create(VocabAbilitySchema)` to create a new message.
+ */
+export declare const VocabAbilitySchema: GenMessage<VocabAbility>;
+
+/**
+ * @generated from message vocab.v1.SubmitVocabProbeRequest
+ */
+export declare type SubmitVocabProbeRequest = Message<"vocab.v1.SubmitVocabProbeRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: repeated vocab.v1.ProbeResponseItem responses = 3;
+   */
+  responses: ProbeResponseItem[];
+};
+
+/**
+ * Describes the message vocab.v1.SubmitVocabProbeRequest.
+ * Use `create(SubmitVocabProbeRequestSchema)` to create a new message.
+ */
+export declare const SubmitVocabProbeRequestSchema: GenMessage<SubmitVocabProbeRequest>;
+
+/**
+ * @generated from message vocab.v1.SubmitVocabProbeResponse
+ */
+export declare type SubmitVocabProbeResponse = Message<"vocab.v1.SubmitVocabProbeResponse"> & {
+  /**
+   * @generated from field: vocab.v1.VocabAbility ability = 1;
+   */
+  ability?: VocabAbility | undefined;
+
+  /**
+   * count bulk-seeded this round, for recap UI
+   *
+   * @generated from field: int32 newly_known_words = 2;
+   */
+  newlyKnownWords: number;
+};
+
+/**
+ * Describes the message vocab.v1.SubmitVocabProbeResponse.
+ * Use `create(SubmitVocabProbeResponseSchema)` to create a new message.
+ */
+export declare const SubmitVocabProbeResponseSchema: GenMessage<SubmitVocabProbeResponse>;
+
+/**
+ * @generated from message vocab.v1.GetVocabAbilityRequest
+ */
+export declare type GetVocabAbilityRequest = Message<"vocab.v1.GetVocabAbilityRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetVocabAbilityRequest.
+ * Use `create(GetVocabAbilityRequestSchema)` to create a new message.
+ */
+export declare const GetVocabAbilityRequestSchema: GenMessage<GetVocabAbilityRequest>;
+
+/**
+ * @generated from message vocab.v1.GetVocabAbilityResponse
+ */
+export declare type GetVocabAbilityResponse = Message<"vocab.v1.GetVocabAbilityResponse"> & {
+  /**
+   * @generated from field: vocab.v1.VocabAbility ability = 1;
+   */
+  ability?: VocabAbility | undefined;
+
+  /**
+   * @generated from field: bool has_estimate = 2;
+   */
+  hasEstimate: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.GetVocabAbilityResponse.
+ * Use `create(GetVocabAbilityResponseSchema)` to create a new message.
+ */
+export declare const GetVocabAbilityResponseSchema: GenMessage<GetVocabAbilityResponse>;
+
+/**
+ * ReviewMode selects which skill a ReviewCard tests. Both modes feed the
+ * same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
+ * changes how the card is presented and graded, not which word/when it's
+ * next due.
+ *
+ * @generated from enum vocab.v1.ReviewMode
+ */
+export enum ReviewMode {
+  /**
+   * @generated from enum value: REVIEW_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * fill the blank in a sentence (existing flow)
+   *
+   * @generated from enum value: REVIEW_MODE_RECALL = 1;
+   */
+  RECALL = 1,
+
+  /**
+   * multiple-choice: pick the word's meaning
+   *
+   * @generated from enum value: REVIEW_MODE_RECOGNITION = 2;
+   */
+  RECOGNITION = 2,
+}
+
+/**
+ * Describes the enum vocab.v1.ReviewMode.
+ */
+export declare const ReviewModeSchema: GenEnum<ReviewMode>;
 
 /**
  * @generated from enum vocab.v1.CheckResult
@@ -470,6 +772,30 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof SubmitAnswerRequestSchema;
     output: typeof SubmitAnswerResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.StartVocabProbe
+   */
+  startVocabProbe: {
+    methodKind: "unary";
+    input: typeof StartVocabProbeRequestSchema;
+    output: typeof StartVocabProbeResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.SubmitVocabProbe
+   */
+  submitVocabProbe: {
+    methodKind: "unary";
+    input: typeof SubmitVocabProbeRequestSchema;
+    output: typeof SubmitVocabProbeResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetVocabAbility
+   */
+  getVocabAbility: {
+    methodKind: "unary";
+    input: typeof GetVocabAbilityRequestSchema;
+    output: typeof GetVocabAbilityResponseSchema;
   },
 }>;
 

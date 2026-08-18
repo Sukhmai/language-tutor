@@ -1,0 +1,196 @@
+"""One-off offline script: builds data/es_lemma_pseudowords.csv.
+
+Generates plausible-but-nonexistent Spanish word forms ("pseudowords") used
+as the overclaiming-detection items in the Yes/No vocabulary probe (see
+backend/internal/vocab/probe.go, backend/internal/vocab/irt). A user
+claiming to know a pseudoword is direct per-item evidence of overclaiming
+(random guessing, cognate-driven false positives, etc.) -- this is the
+classic Yes/No vocabulary-size test design (Meara's X_Lex/Yes-No tests),
+and it needs no explicit cognate detection because it catches overclaiming
+generally.
+
+For a pseudoword to be a meaningful "catch" item, it has to look like it
+could be a real word at the frequency band it's standing in for -- an
+obviously-fake string is trivially rejected and tests nothing. So this
+script:
+
+  1. Reads data/es_lemma_freq.csv (already rank-ordered by
+     build_frequency_dict.py) and splits it into NUM_BANDS log-spaced rank
+     bands (log-spaced because difficulty is modeled on a log(rank) scale
+     everywhere else -- see internal/vocab/irt).
+  2. For each band, trains an order-3 character-level Markov model on the
+     real lemmas in that band (falling back to the whole list if a band is
+     too small to fit a model), and samples candidate forms with lengths
+     drawn from that band's real-lemma length distribution.
+  3. Rejects any candidate that collides with a real lemma anywhere in the
+     full frequency list (case-insensitive) -- guarantees genuine non-words
+     regardless of which band produced it.
+  4. Also rejects any candidate that happens to be a common English word
+     (hermitdave/FrequencyWords' en_50k.txt, same MIT-licensed source
+     family as build_frequency_dict.py's es_50k.txt). The training corpus
+     is Spanish-language movie/TV subtitles, which are full of English
+     proper nouns and loanwords, so the character model can and does
+     occasionally reproduce a real English word (spot-checked: "her",
+     "north", "comet" all showed up in an early run) -- a bad "catch" item
+     for a bilingual test-taker, who could plausibly claim to know it for
+     the wrong reason and quietly corrupt the false-alarm signal the whole
+     probe relies on.
+  5. Assigns each surviving pseudoword difficulty = log(midpoint rank of
+     its band), so real words and pseudowords share one difficulty axis at
+     fit time.
+
+No third-party dependencies (random, csv, math, collections, urllib) -- so
+unlike build_frequency_dict.py this can run in a bare local venv, though it
+does need network access to fetch the English exclusion list:
+
+    python scripts/build_pseudoword_dict.py
+
+Only needs to be re-run if data/es_lemma_freq.csv changes or the generation
+parameters below change. The output CSV is checked into git; nothing at
+runtime depends on this script.
+"""
+
+import csv
+import math
+import random
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+FREQ_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
+OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_pseudowords.csv"
+
+ENGLISH_WORDS_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
+
+NUM_BANDS = 10
+PSEUDOWORDS_PER_BAND = 60
+MAX_RANK = 20000  # matches probeMaxRank in internal/vocab/probe.go
+NGRAM_ORDER = 3
+MIN_LEN, MAX_LEN = 3, 14
+RNG_SEED = 42
+
+START = "\0"  # sentinel for "start of word" in the n-gram model
+
+
+def load_ranked_lemmas() -> list[str]:
+    with FREQ_CSV_PATH.open(newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader)  # header
+        lemmas = [row[0] for row in reader if row]
+    return lemmas[:MAX_RANK]
+
+
+def load_english_words() -> set[str]:
+    """Word-form column of hermitdave/FrequencyWords' en_50k.txt, lowercased
+    -- used only to reject generated pseudowords that happen to be real
+    English words (see module docstring point 4), not as a primary data
+    source."""
+    print(f"Downloading {ENGLISH_WORDS_URL} ...")
+    with urllib.request.urlopen(ENGLISH_WORDS_URL) as resp:
+        lines = resp.read().decode("utf-8").splitlines()
+    words = set()
+    for line in lines:
+        parts = line.strip().split()
+        if parts:
+            words.add(parts[0].lower())
+    return words
+
+
+def band_edges(n: int, num_bands: int) -> list[tuple[int, int]]:
+    """Log-spaced [start, end) rank index pairs covering [0, n)."""
+    log_n = math.log(n)
+    edges = [0] + [round(math.exp(log_n * (i + 1) / num_bands)) for i in range(num_bands)]
+    edges[-1] = n
+    return [(edges[i], max(edges[i], edges[i + 1])) for i in range(num_bands)]
+
+
+def train_ngram_model(words: list[str]) -> dict[str, list[str]]:
+    """Maps an (order-1)-char context to the list of chars observed to
+    follow it, across all training words. Sampling draws uniformly from
+    this list rather than tracking counts -- good enough for generating
+    plausible-looking strings, and keeps this dependency-free."""
+    model: dict[str, list[str]] = defaultdict(list)
+    for word in words:
+        padded = START * (NGRAM_ORDER - 1) + word + "$"
+        for i in range(len(padded) - NGRAM_ORDER + 1):
+            context = padded[i : i + NGRAM_ORDER - 1]
+            nxt = padded[i + NGRAM_ORDER - 1]
+            model[context].append(nxt)
+    return model
+
+
+def sample_word(model: dict[str, list[str]], length: int, rng: random.Random) -> str | None:
+    context = START * (NGRAM_ORDER - 1)
+    out = []
+    for _ in range(length * 3):  # generous attempt budget before giving up
+        choices = model.get(context)
+        if not choices:
+            return None
+        nxt = rng.choice(choices)
+        if nxt == "$":
+            if len(out) >= MIN_LEN:
+                return "".join(out)
+            context = START * (NGRAM_ORDER - 1)
+            out = []
+            continue
+        out.append(nxt)
+        if len(out) >= length:
+            return "".join(out)
+        context = (context + nxt)[-(NGRAM_ORDER - 1) :]
+    return None
+
+
+def main() -> None:
+    lemmas = load_ranked_lemmas()
+    print(f"Loaded {len(lemmas)} ranked lemmas (capped at {MAX_RANK})")
+
+    real_lemma_set = {w.lower() for w in lemmas}
+    english_word_set = load_english_words()
+    print(f"Loaded {len(english_word_set)} English words to exclude")
+    rng = random.Random(RNG_SEED)
+
+    rows: list[tuple[str, float]] = []
+    seen_forms: set[str] = set()
+
+    for band_idx, (start, end) in enumerate(band_edges(len(lemmas), NUM_BANDS)):
+        band_words = lemmas[start:end]
+        if len(band_words) < 20:
+            # Band too small to fit its own model -- fall back to the whole
+            # list rather than skip the band, so every band still gets
+            # pseudowords for sampling/fitting to draw on.
+            band_words = lemmas
+
+        model = train_ngram_model(band_words)
+        lengths = [len(w) for w in band_words if MIN_LEN <= len(w) <= MAX_LEN] or [6]
+
+        midpoint_rank = (start + end) / 2 + 1  # +1: ranks are 1-indexed
+        difficulty = math.log(midpoint_rank)
+
+        produced = 0
+        attempts = 0
+        while produced < PSEUDOWORDS_PER_BAND and attempts < PSEUDOWORDS_PER_BAND * 50:
+            attempts += 1
+            length = rng.choice(lengths)
+            candidate = sample_word(model, length, rng)
+            if candidate is None:
+                continue
+            if candidate in real_lemma_set or candidate in english_word_set or candidate in seen_forms:
+                continue
+            seen_forms.add(candidate)
+            rows.append((candidate, difficulty))
+            produced += 1
+
+        print(f"Band {band_idx} (ranks {start + 1}-{end}): generated {produced} pseudowords, difficulty={difficulty:.3f}")
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["form", "difficulty"])
+        for form, difficulty in rows:
+            writer.writerow([form, difficulty])
+
+    print(f"Wrote {len(rows)} pseudowords to {OUTPUT_PATH}")
+
+
+if __name__ == "__main__":
+    main()

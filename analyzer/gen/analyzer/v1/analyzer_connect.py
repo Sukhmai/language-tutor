@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .analyzer_pb import AnalyzeRequest, AnalyzeResponse
+from .analyzer_pb import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 
 class AnalyzerService(Protocol):
     async def analyze(self, request: AnalyzeRequest, ctx: RequestContext[AnalyzeRequest, AnalyzeResponse]) -> AnalyzeResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def embed(self, request: EmbedRequest, ctx: RequestContext[EmbedRequest, EmbedResponse]) -> EmbedResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -52,6 +55,16 @@ class AnalyzerServiceASGIApplication(ConnectASGIApplication[AnalyzerService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.analyze,
+                ),
+                "/analyzer.v1.AnalyzerService/Embed": Endpoint.unary(
+                    method=MethodInfo(
+                        name="Embed",
+                        service_name="analyzer.v1.AnalyzerService",
+                        input=EmbedRequest,
+                        output=EmbedResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.embed,
                 ),
             },
             interceptors=interceptors,
@@ -87,8 +100,31 @@ class AnalyzerServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def embed(
+        self,
+        request: EmbedRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> EmbedResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="Embed",
+                service_name="analyzer.v1.AnalyzerService",
+                input=EmbedRequest,
+                output=EmbedResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class AnalyzerServiceSync(Protocol):
     def analyze(self, request: AnalyzeRequest, ctx: RequestContext[AnalyzeRequest, AnalyzeResponse]) -> AnalyzeResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def embed(self, request: EmbedRequest, ctx: RequestContext[EmbedRequest, EmbedResponse]) -> EmbedResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -112,6 +148,16 @@ class AnalyzerServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.analyze,
+                ),
+                "/analyzer.v1.AnalyzerService/Embed": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="Embed",
+                        service_name="analyzer.v1.AnalyzerService",
+                        input=EmbedRequest,
+                        output=EmbedResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.embed,
                 ),
             },
             interceptors=interceptors,
@@ -141,6 +187,25 @@ class AnalyzerServiceClientSync(ConnectClientSync):
                 service_name="analyzer.v1.AnalyzerService",
                 input=AnalyzeRequest,
                 output=AnalyzeResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def embed(
+        self,
+        request: EmbedRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> EmbedResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="Embed",
+                service_name="analyzer.v1.AnalyzerService",
+                input=EmbedRequest,
+                output=EmbedResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

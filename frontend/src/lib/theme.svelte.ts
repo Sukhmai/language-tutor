@@ -1,25 +1,18 @@
 import { browser } from '$app/environment';
-import { themes, defaultThemeName, type ThemeName, type Theme } from './themes';
+import { themes, defaultThemeName, type ThemeName } from './themes';
 
 const STORAGE_KEY = 'theme';
 
-function applyTheme(theme: Theme) {
-	const root = document.documentElement.style;
-	root.setProperty('--bg-color', theme.bg);
-	root.setProperty('--main-color', theme.main);
-	root.setProperty('--caret-color', theme.caret);
-	root.setProperty('--sub-color', theme.sub);
-	root.setProperty('--sub-alt-color', theme.subAlt);
-	root.setProperty('--text-color', theme.text);
-	root.setProperty('--error-color', theme.error);
-	root.setProperty('--error-extra-color', theme.errorExtra);
-	root.setProperty('--colorful-error-color', theme.colorfulError);
-	root.setProperty('--colorful-error-extra-color', theme.colorfulErrorExtra);
-	root.setProperty('--label-pos', theme.labelPos);
-	root.setProperty('--label-tense', theme.labelTense);
-	root.setProperty('--label-mood', theme.labelMood);
-	root.setProperty('--label-person', theme.labelPerson);
-	root.setProperty('--label-number', theme.labelNumber);
+// Colors themselves live in app.css as [data-theme='...'] blocks (with
+// horizon as the bare :root default), not here, so that app.html's
+// pre-hydration blocking script can select a theme by just setting this
+// attribute — no CSS-var duplication needed in that inline script.
+function applyTheme(name: ThemeName) {
+	if (name === defaultThemeName) {
+		document.documentElement.removeAttribute('data-theme');
+	} else {
+		document.documentElement.setAttribute('data-theme', name);
+	}
 }
 
 function loadStoredThemeName(): ThemeName {
@@ -32,8 +25,10 @@ class ThemeStore {
 
 	constructor() {
 		if (browser) {
+			// data-theme is already set by app.html's blocking head-script
+			// (before this module even loads); this just syncs the store's
+			// reactive state to match, no re-application needed.
 			this.current = loadStoredThemeName();
-			applyTheme(themes[this.current]);
 		}
 	}
 
@@ -41,7 +36,7 @@ class ThemeStore {
 		this.current = name;
 		if (browser) {
 			localStorage.setItem(STORAGE_KEY, name);
-			applyTheme(themes[name]);
+			applyTheme(name);
 		}
 	}
 }

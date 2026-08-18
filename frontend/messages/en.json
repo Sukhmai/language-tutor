@@ -73,6 +73,8 @@
 	"practiceCloseRetry": "Close — try again",
 	"practiceCorrectAnswer": "The answer was: {answer}",
 	"practiceNextButton": "Next",
+	"practiceGiveUpButton": "Give up",
+	"practiceRecognitionPrompt": "What does this word mean?",
 	"practiceEmptyState": "Nothing due for practice right now.",
 	"practiceErrorGeneric": "Couldn't submit your answer. Please try again.",
 	"practiceRemainingCount": "{count} left",
@@ -86,5 +88,22 @@
 	"practiceRecapAccuracyLabel": "Accuracy",
 	"practiceRecapBestComboLabel": "Best streak",
 	"practiceRecapLeveledUpTitle": "Leveled up",
-	"practiceRecapDoneButton": "Done"
+	"practiceRecapDoneButton": "Done",
+
+	"assessmentLabel": "Vocabulary check",
+	"assessmentEyebrow": "Vocabulary check",
+	"assessmentPromptKnow": "Do you know this word?",
+	"assessmentItemCount": "{current} / {total}",
+	"assessmentKnowButton": "I know it",
+	"assessmentDontKnowButton": "I don't know it",
+	"assessmentErrorGeneric": "Couldn't submit your answers. Please try again.",
+	"assessmentErrorNoItems": "Couldn't load a vocabulary check right now. Please try again later.",
+	"assessmentRecapTitle": "Check complete",
+	"assessmentRecapRankLabel": "Estimated vocabulary size",
+	"assessmentRecapRangeNote": "Likely between {low} and {high} words",
+	"assessmentRecapNewWordsLabel": "Words marked known",
+	"assessmentRecapNote": "This estimate improves the more you play -- words you're unsure about will show up in practice instead of being assumed known.",
+	"assessmentRecapLowConfidenceNote": "A few too many guesses on unfamiliar-looking words this round, so nothing was marked known yet -- try again for a clearer read.",
+	"assessmentRecapDoneButton": "Done",
+	"assessmentRecapAgainButton": "Play again"
 }

@@ -1,4 +1,6 @@
 -- +goose Up
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE users (
     id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -77,18 +79,105 @@ CREATE TABLE text_tokens (
 );
 
 CREATE INDEX ON text_tokens (text_id, position);
+-- Backs the save-time backfill: finding every other occurrence of a lemma
+-- across a user's already-analyzed texts (see word_contexts above).
+CREATE INDEX ON text_tokens (LOWER(lemma));
 
 -- Lemma-level frequency dictionary, seeded offline from a preprocessing
 -- script (see analyzer/scripts/build_frequency_dict.py). One row per
 -- (language, lemma); looked up in batch by the worker after each
 -- analyzer call.
+-- embedding is seeded separately/offline too (see db/seed/embed_frequencies.go)
+-- once lemma_frequencies itself is loaded -- nullable since it's a later
+-- enrichment pass, not part of the base frequency data.
 CREATE TABLE lemma_frequencies (
-    language  TEXT             NOT NULL,
-    lemma     TEXT             NOT NULL,
-    frequency DOUBLE PRECISION NOT NULL,
-    rank      INT              NOT NULL,
+    language    TEXT             NOT NULL,
+    lemma       TEXT             NOT NULL,
+    frequency   DOUBLE PRECISION NOT NULL,
+    rank        INT              NOT NULL,
+    embedding   VECTOR(384),
     PRIMARY KEY (language, lemma)
 );
+
+-- Translations, seeded offline from a preprocessing script (see
+-- analyzer/scripts/build_sense_dict.py, which pulls multi-sense data from
+-- Wiktionary/kaikki.org) rather than the LLM: a bare lemma has no sentence
+-- context to disambiguate, so a static dictionary lookup is cheaper and
+-- more deterministic than a per-lemma LLM call. This is the *only* place
+-- translations live (lemma_frequencies deliberately does not also carry a
+-- translation column -- one source of truth). Keyed by (language, lemma,
+-- pos) rather than just (language, lemma) since the correct sense can
+-- depend on part of speech (e.g. "llama" the noun vs. a verb form of
+-- "llamar"); sense_rank=1 is the primary/most-frequent sense, used both as
+-- the instant default translation and, when a lemma has no other rows in
+-- that pos, as the answer used directly (no LLM needed). A pos with more
+-- than one row is genuinely ambiguous -- the worker (internal/text)
+-- resolves those from sentence context via an LLM call instead of trusting
+-- sense_rank=1 blindly. Lemmas the dictionary doesn't cover simply have no
+-- rows here.
+CREATE TABLE lemma_senses (
+    language    TEXT NOT NULL,
+    lemma       TEXT NOT NULL,
+    pos         TEXT NOT NULL,
+    sense_rank  INT  NOT NULL,
+    translation TEXT NOT NULL,
+    PRIMARY KEY (language, lemma, pos, sense_rank)
+);
+
+CREATE INDEX ON lemma_senses (language, lemma, pos);
+
+-- Generated non-words used as the "catch" items in the Yes/No vocabulary
+-- probe (see internal/vocab/probe.go): a user claiming to know a
+-- pseudoword is a direct, per-item signal of overclaiming (guessing,
+-- cognate-driven false positives, etc.) that the ability fit corrects
+-- for, without needing explicit cognate detection. Seeded offline (see
+-- analyzer/scripts/build_pseudoword_dict.py) from an n-gram model trained
+-- per frequency band, so each pseudoword's letter patterns/length match
+-- real words at that band -- an obviously-fake string wouldn't test
+-- overclaiming at all. difficulty is on the same log(rank) scale used for
+-- real lemmas (see internal/vocab/irt), so real words and pseudowords can
+-- be sampled/fit on one shared difficulty axis.
+CREATE TABLE lemma_pseudowords (
+    language   TEXT             NOT NULL,
+    form       TEXT             NOT NULL,
+    difficulty DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (language, form)
+);
+
+-- Persisted ability estimate from the Yes/No vocab probe (see
+-- internal/vocab/irt): theta/theta_se are a 1-parameter-logistic (Rasch)
+-- fit on the log(rank) difficulty scale, refit and overwritten after each
+-- probe session rather than versioned, since vocab_probe_responses below
+-- retains full history for re-fitting if the model ever changes.
+CREATE TABLE user_vocab_ability (
+    user_id           UUID             NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    language          TEXT             NOT NULL,
+    theta             DOUBLE PRECISION NOT NULL,
+    theta_se          DOUBLE PRECISION NOT NULL,
+    false_alarm_rate  DOUBLE PRECISION NOT NULL DEFAULT 0,
+    updated_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, language)
+);
+
+-- Append-only raw response log from every vocab probe session, one row
+-- per item shown. difficulty is snapshotted at ask-time rather than
+-- re-joined from lemma_frequencies/lemma_pseudowords at fit time -- same
+-- rationale as word_contexts snapshotting pos/translation -- so a past
+-- theta fit stays reproducible even if the frequency/pseudoword data is
+-- later rebuilt. session_id groups the items of one batch together.
+CREATE TABLE vocab_probe_responses (
+    id            UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       UUID             NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    language      TEXT             NOT NULL,
+    item_type     TEXT             NOT NULL, -- 'word' | 'pseudoword'
+    lemma_or_form TEXT             NOT NULL,
+    difficulty    DOUBLE PRECISION NOT NULL,
+    known         BOOLEAN          NOT NULL,
+    session_id    UUID             NOT NULL,
+    created_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ON vocab_probe_responses (user_id, language, created_at);
 
 -- A user's saved vocabulary. Keyed directly on (user_id, language, lemma)
 -- rather than through a separate `words` table -- frequency data already
@@ -116,7 +205,13 @@ CREATE TABLE user_words (
     reps             INT              NOT NULL DEFAULT 0,
     lapses           INT              NOT NULL DEFAULT 0,
     scheduled_days   INT              NOT NULL DEFAULT 0,
-    last_reviewed_at TIMESTAMPTZ
+    last_reviewed_at TIMESTAMPTZ,
+    -- Embedding of the lemma (+ an example sentence, when one exists) used
+    -- to retrieve topically-relevant target words for chat instead of just
+    -- the most recently saved ones. Nullable/backfilled async by a
+    -- vocab:embed job on save (see internal/vocab) -- never blocks saving
+    -- a word.
+    embedding        VECTOR(384)
 );
 
 CREATE UNIQUE INDEX ON user_words (user_id, language, lemma);
@@ -127,14 +222,21 @@ CREATE UNIQUE INDEX ON user_words (user_id, language, lemma);
 -- start_offset/end_offset are relative to `snippet` itself (not the
 -- original text's content) -- that's what the practice-review UI needs to
 -- blank the target word out of the sentence it's shown from.
+-- pos/translation/alt_translations snapshot the token they were captured
+-- from, same rationale as start_offset/end_offset/snippet above -- text_tokens
+-- rows are deleted and reinserted on re-analysis, so nothing here is FK'd.
 CREATE TABLE word_contexts (
-    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_word_id  UUID        NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
-    text_id       UUID        NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
-    start_offset  INT         NOT NULL,
-    end_offset    INT         NOT NULL,
-    snippet       TEXT        NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_word_id     UUID        NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
+    text_id          UUID        NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    start_offset     INT         NOT NULL,
+    end_offset       INT         NOT NULL,
+    token_position   INT         NOT NULL,
+    snippet          TEXT        NOT NULL,
+    pos              TEXT        NOT NULL DEFAULT '',
+    translation      TEXT        NOT NULL DEFAULT '',
+    alt_translations TEXT[]      NOT NULL DEFAULT '{}',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX ON word_contexts (user_word_id);
@@ -194,6 +296,10 @@ ALTER TABLE texts DROP COLUMN source;
 DROP TABLE review_events;
 DROP TABLE word_contexts;
 DROP TABLE user_words;
+DROP TABLE vocab_probe_responses;
+DROP TABLE user_vocab_ability;
+DROP TABLE lemma_pseudowords;
+DROP TABLE lemma_senses;
 DROP TABLE lemma_frequencies;
 DROP TABLE text_tokens;
 DROP TABLE texts;

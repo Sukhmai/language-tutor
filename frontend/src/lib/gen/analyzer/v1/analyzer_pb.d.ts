@@ -2,7 +2,7 @@
 // @generated from file analyzer/v1/analyzer.proto (package analyzer.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
@@ -111,6 +111,77 @@ export declare type AnalyzeResponse = Message<"analyzer.v1.AnalyzeResponse"> & {
 export declare const AnalyzeResponseSchema: GenMessage<AnalyzeResponse>;
 
 /**
+ * @generated from message analyzer.v1.EmbedRequest
+ */
+export declare type EmbedRequest = Message<"analyzer.v1.EmbedRequest"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * @generated from field: analyzer.v1.EmbedMode mode = 2;
+   */
+  mode: EmbedMode;
+};
+
+/**
+ * Describes the message analyzer.v1.EmbedRequest.
+ * Use `create(EmbedRequestSchema)` to create a new message.
+ */
+export declare const EmbedRequestSchema: GenMessage<EmbedRequest>;
+
+/**
+ * @generated from message analyzer.v1.EmbedResponse
+ */
+export declare type EmbedResponse = Message<"analyzer.v1.EmbedResponse"> & {
+  /**
+   * @generated from field: repeated float embedding = 1;
+   */
+  embedding: number[];
+};
+
+/**
+ * Describes the message analyzer.v1.EmbedResponse.
+ * Use `create(EmbedResponseSchema)` to create a new message.
+ */
+export declare const EmbedResponseSchema: GenMessage<EmbedResponse>;
+
+/**
+ * EmbedMode distinguishes which side of retrieval a text is being embedded
+ * for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
+ * text prefix depending on this, which measurably improves retrieval
+ * quality over using the same embedding for both sides.
+ *
+ * @generated from enum analyzer.v1.EmbedMode
+ */
+export enum EmbedMode {
+  /**
+   * @generated from enum value: EMBED_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * e.g. a user's live chat message
+   *
+   * @generated from enum value: EMBED_MODE_QUERY = 1;
+   */
+  QUERY = 1,
+
+  /**
+   * e.g. a stored vocabulary word/example
+   *
+   * @generated from enum value: EMBED_MODE_DOCUMENT = 2;
+   */
+  DOCUMENT = 2,
+}
+
+/**
+ * Describes the enum analyzer.v1.EmbedMode.
+ */
+export declare const EmbedModeSchema: GenEnum<EmbedMode>;
+
+/**
  * @generated from service analyzer.v1.AnalyzerService
  */
 export declare const AnalyzerService: GenService<{
@@ -121,6 +192,14 @@ export declare const AnalyzerService: GenService<{
     methodKind: "unary";
     input: typeof AnalyzeRequestSchema;
     output: typeof AnalyzeResponseSchema;
+  },
+  /**
+   * @generated from rpc analyzer.v1.AnalyzerService.Embed
+   */
+  embed: {
+    methodKind: "unary";
+    input: typeof EmbedRequestSchema;
+    output: typeof EmbedResponseSchema;
   },
 }>;
 

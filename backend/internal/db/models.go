@@ -116,6 +116,21 @@ type LemmaFrequency struct {
 	Lemma     string
 	Frequency float64
 	Rank      int32
+	Embedding NullVector
+}
+
+type LemmaPseudoword struct {
+	Language   string
+	Form       string
+	Difficulty float64
+}
+
+type LemmaSense struct {
+	Language    string
+	Lemma       string
+	Pos         string
+	SenseRank   int32
+	Translation string
 }
 
 type ReviewEvent struct {
@@ -178,6 +193,15 @@ type User struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type UserVocabAbility struct {
+	UserID         pgtype.UUID
+	Language       string
+	Theta          float64
+	ThetaSe        float64
+	FalseAlarmRate float64
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type UserWord struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
@@ -194,14 +218,31 @@ type UserWord struct {
 	Lapses         int32
 	ScheduledDays  int32
 	LastReviewedAt pgtype.Timestamptz
+	Embedding      NullVector
+}
+
+type VocabProbeResponse struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Language    string
+	ItemType    string
+	LemmaOrForm string
+	Difficulty  float64
+	Known       bool
+	SessionID   pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
 }
 
 type WordContext struct {
-	ID          pgtype.UUID
-	UserWordID  pgtype.UUID
-	TextID      pgtype.UUID
-	StartOffset int32
-	EndOffset   int32
-	Snippet     string
-	CreatedAt   pgtype.Timestamptz
+	ID              pgtype.UUID
+	UserWordID      pgtype.UUID
+	TextID          pgtype.UUID
+	StartOffset     int32
+	EndOffset       int32
+	TokenPosition   int32
+	Snippet         string
+	Pos             string
+	Translation     string
+	AltTranslations []string
+	CreatedAt       pgtype.Timestamptz
 }

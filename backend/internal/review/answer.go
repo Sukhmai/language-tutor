@@ -45,6 +45,24 @@ func Compare(typed, correct string) CheckResult {
 	return Incorrect
 }
 
+// MatchesTranslation reports whether selected (an MCQ option picked
+// verbatim from ReviewCard.options) matches the correct translation or any
+// alt translation, case/whitespace-insensitive. Recognition mode has no
+// Close/retry concept -- the option set is fixed and exact by
+// construction, unlike typed recall input.
+func MatchesTranslation(selected, correct string, alts []string) bool {
+	ns := strings.ToLower(strings.TrimSpace(selected))
+	if ns == strings.ToLower(strings.TrimSpace(correct)) {
+		return true
+	}
+	for _, alt := range alts {
+		if ns == strings.ToLower(strings.TrimSpace(alt)) {
+			return true
+		}
+	}
+	return false
+}
+
 // isAdjacentTransposition reports whether b is exactly a with two
 // neighboring runes swapped.
 func isAdjacentTransposition(a, b string) bool {

@@ -1,12 +1,15 @@
 package review
 
-// masteryTargetStabilityDays is the FSRS stability (in days) at which a
+// MasteryTargetStabilityDays is the FSRS stability (in days) at which a
 // word is considered mastered -- roughly "FSRS would only re-show this
 // ~twice a year." Deliberately not raw retrievability: retrievability
 // resets to ~1.0 right after every successful review regardless of actual
 // progress, which would make a poor "how well do I know this word" gauge.
-// Stability grows monotonically with real progress instead.
-const masteryTargetStabilityDays = 180
+// Stability grows monotonically with real progress instead. Exported so
+// internal/vocab's graduated probe seeding (see probe.go) can map a
+// mastery_score it derives directly back into an equivalent stability,
+// rather than duplicating this constant.
+const MasteryTargetStabilityDays = 180
 
 // MasteryScore normalizes FSRS stability against the mastery target,
 // clamped to [0, 1].
@@ -14,7 +17,7 @@ func MasteryScore(stabilityDays float64) float64 {
 	if stabilityDays <= 0 {
 		return 0
 	}
-	score := stabilityDays / masteryTargetStabilityDays
+	score := stabilityDays / MasteryTargetStabilityDays
 	if score > 1 {
 		return 1
 	}

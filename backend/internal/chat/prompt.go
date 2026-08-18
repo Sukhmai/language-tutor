@@ -27,7 +27,7 @@ const defaultResponseLengthSentences = 3
 // This returns a single string so a future verify/rewrite pass (checking
 // the reply's actual lemma coverage and regenerating on drift) can wrap
 // ChatClient.Reply's output without changing prompt construction at all.
-func BuildSystemPrompt(language, targetLanguage string, targetWords []string, ceilingRank int32, responseLengthSentences int32) string {
+func BuildSystemPrompt(language, targetLanguage string, targetWords, newVocabWords []string, ceilingRank int32, responseLengthSentences int32) string {
 	if ceilingRank <= 0 {
 		ceilingRank = newUserBaselineRank
 	}
@@ -42,6 +42,10 @@ func BuildSystemPrompt(language, targetLanguage string, targetWords []string, ce
 
 	if len(targetWords) > 0 {
 		fmt.Fprintf(&b, "Where it fits naturally, try to use these words: %s. Don't force them if they don't fit, and don't call attention to them. ", strings.Join(targetWords, ", "))
+	}
+
+	if len(newVocabWords) > 0 {
+		fmt.Fprintf(&b, "The learner doesn't know these words yet, but they're relevant here: %s. You may introduce at most one of them, only if it fits naturally, and only in a sentence where context makes its meaning inferable. Skip them entirely rather than force one in. ", strings.Join(newVocabWords, ", "))
 	}
 
 	b.WriteString("Respond as a natural conversational turn -- don't explain word choices or describe what you're doing.")

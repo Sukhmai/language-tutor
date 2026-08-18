@@ -91,7 +91,7 @@
 			<input
 				type="url"
 				name="url"
-				class="content-input"
+				class="content-input url-input"
 				placeholder={m.urlPlaceholder()}
 				disabled={submitting}
 			/>
@@ -215,6 +215,12 @@
 		overflow-y: auto;
 		min-height: 8rem;
 		max-height: 60vh;
+	}
+
+	.url-input {
+		min-height: 0;
+		height: auto;
+		padding: 0.65rem 0.9rem;
 	}
 
 	.content-input::placeholder {

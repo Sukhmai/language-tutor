@@ -14,6 +14,7 @@ import (
 // protocol (not gRPC -- see CLAUDE.md for why).
 type AnalyzerClient interface {
 	Analyze(ctx context.Context, text, language string) (*analyzerv1.AnalyzeResponse, error)
+	Embed(ctx context.Context, text string, mode analyzerv1.EmbedMode) ([]float32, error)
 }
 
 type connectAnalyzerClient struct {
@@ -35,4 +36,15 @@ func (c *connectAnalyzerClient) Analyze(ctx context.Context, text, language stri
 		return nil, fmt.Errorf("analyzer: analyze: %w", err)
 	}
 	return resp.Msg, nil
+}
+
+func (c *connectAnalyzerClient) Embed(ctx context.Context, text string, mode analyzerv1.EmbedMode) ([]float32, error) {
+	resp, err := c.client.Embed(ctx, connect.NewRequest(&analyzerv1.EmbedRequest{
+		Text: text,
+		Mode: mode,
+	}))
+	if err != nil {
+		return nil, fmt.Errorf("analyzer: embed: %w", err)
+	}
+	return resp.Msg.Embedding, nil
 }

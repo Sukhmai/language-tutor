@@ -9,6 +9,20 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
+// Turn is one prior message in a chat session's history, used to give the
+// model multi-turn context. Role is "user" or "assistant".
+type Turn struct {
+	Role    string
+	Content string
+}
+
+// ChatClient produces the next assistant reply for a chat session, given a
+// system prompt (see prompt.go), the prior turns, and the user's new
+// message.
+type ChatClient interface {
+	Reply(ctx context.Context, systemPrompt string, history []Turn, userMessage string) (string, error)
+}
+
 type anthropicChatClient struct {
 	client anthropic.Client
 	model  anthropic.Model
@@ -17,8 +31,8 @@ type anthropicChatClient struct {
 // NewAnthropicChatClient creates a ChatClient backed by the Anthropic API,
 // called directly (Claude Haiku by default) -- primary chat client because
 // SendMessage sits in a synchronous request path where a slow/unavailable
-// provider fails the user's request outright; see CLAUDE.md and the
-// translator's Gemini client (retried, non-blocking) for the contrast.
+// provider fails the user's request outright, unlike the background-job
+// translator/segmenter clients, which let Asynq retry instead.
 func NewAnthropicChatClient(apiKey, model string) ChatClient {
 	client := anthropic.NewClient(option.WithAPIKey(apiKey))
 	return &anthropicChatClient{client: client, model: anthropic.Model(model)}

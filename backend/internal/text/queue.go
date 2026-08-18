@@ -17,7 +17,7 @@ func SubmitAndEnqueue(ctx context.Context, queries *db.Queries, jobsClient *asyn
 	if err != nil {
 		return nil, err
 	}
-	_ = jobs.Enqueue(ctx, jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(3))
+	_ = jobs.Enqueue(ctx, jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(6))
 	return row, nil
 }
 
@@ -29,6 +29,6 @@ func SubmitURLAndEnqueue(ctx context.Context, queries *db.Queries, jobsClient *a
 	if err != nil {
 		return nil, err
 	}
-	_ = jobs.Enqueue(ctx, jobsClient, jobs.TypeFetchTranscript, row.ID.String(), asynq.MaxRetry(5))
+	_ = jobs.Enqueue(ctx, jobsClient, jobs.TypeFetchTranscript, row.ID.String(), asynq.MaxRetry(6))
 	return row, nil
 }

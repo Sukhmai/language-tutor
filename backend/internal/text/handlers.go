@@ -13,6 +13,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
@@ -103,7 +104,7 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 
 	slog.Info("text worker: transcript fetched", "text_id", row.ID.String(), "video_id", videoID)
 
-	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(3)); err != nil {
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue analyze for %q: %w", id, err)
 	}
 	return nil
@@ -134,6 +135,11 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("get lemma frequencies for %q: %w", id, err)
 	}
 
+	senses, err := h.lookupSenses(ctx, row.Language, resp.Tokens)
+	if err != nil {
+		return fmt.Errorf("get lemma senses for %q: %w", id, err)
+	}
+
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -149,6 +155,31 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 	}
 
 	for i, tok := range resp.Tokens {
+		// Instant dictionary fill: sense_rank=1 is the primary/default
+		// translation, shown immediately regardless of whether the lemma
+		// turns out to be ambiguous. Remaining senses (rank 2+) go into
+		// alt_translations so an ambiguous word already shows plausible
+		// alternates before HandleTranslate's LLM pass resolves the
+		// contextually-correct one. A lemma missing from the dictionary
+		// entirely gets a loading placeholder instead of "" -- it still
+		// needs an LLM call (see needsLLM in HandleTranslate) and an empty
+		// string reads as "no translation exists" rather than "not
+		// resolved yet".
+		translation := loadingPlaceholder
+		altTranslations := []string{}
+		if !needsTranslation(tok.Pos) {
+			// Punctuation never has a dictionary sense and never will --
+			// leave it "" rather than loadingPlaceholder so it doesn't sit
+			// forever waiting for an LLM call that would only ever answer
+			// with nothing (see the matching skip in HandleTranslate).
+			translation = ""
+		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok && len(group.senses) > 0 {
+			translation = group.senses[0]
+			if len(group.senses) > 1 {
+				altTranslations = group.senses[1:]
+			}
+		}
+
 		if err := qtx.InsertTextToken(ctx, db.InsertTextTokenParams{
 			TextID:          id,
 			Position:        int32(i),
@@ -161,8 +192,8 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			Number:          tok.Number,
 			Frequency:       frequencies[strings.ToLower(tok.Lemma)],
 			FrequencyRank:   ranks[strings.ToLower(tok.Lemma)],
-			Translation:     "",
-			AltTranslations: []string{}, // pgx encodes a nil slice as SQL NULL; the column is NOT NULL
+			Translation:     translation,
+			AltTranslations: altTranslations, // pgx encodes a nil slice as SQL NULL; the column is NOT NULL
 			StartOffset:     tok.Start,
 			EndOffset:       tok.End,
 		}); err != nil {
@@ -180,12 +211,13 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 
 	slog.Info("text worker: analysis complete", "text_id", row.ID.String(), "token_count", len(resp.Tokens))
 
-	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeTranslateText, row.ID.String(), asynq.MaxRetry(2)); err != nil {
-		// Non-fatal: matching the convention that enrichment enqueue
-		// failure never fails the job it follows. A text stuck at
-		// analyzed_at set / translated_at never set is an acceptable,
-		// visible-in-the-UI degradation (tokens show, lemma fallback
-		// covers it).
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeTranslateText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
+		// Non-fatal: matching the convention that enqueue failure never
+		// fails the job it follows. A text stuck at analyzed_at set /
+		// translated_at never set is a visible-in-the-UI degradation
+		// (tokens show, lemma fallback covers it) -- rare, since this is
+		// only the enqueue call failing (e.g. Redis blip), not the
+		// translation job itself, which gets its own long retry budget.
 		slog.Error("text worker: failed to enqueue translate job", "text_id", row.ID.String(), "err", err)
 	}
 
@@ -193,14 +225,15 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 }
 
 // HandleTranslate backfills contextual translations onto tokens already
-// written by HandleAnalyze. translated_at is set whether or not the
-// translation call itself succeeds (this handler always returns nil), so
-// "timestamp presence is the only status signal" holds and frontend polling
-// has a real stopping condition. Translation is a nice-to-have enrichment,
-// not an essential pipeline step -- unlike HandleAnalyze/HandleFetchTranscript,
-// its failures are deliberately not retried at the job level; the
-// per-attempt retry already lives inside translator_client.go's
-// generateWithRetry (fast, in-call backoff for a single Gemini call).
+// written by HandleAnalyze. Translations feed recognition-mode practice (and
+// future features), so a failure gets the same MaxRetry budget as
+// analysis/transcript-fetching (see the asynq.MaxRetry(6) passed at each
+// Enqueue call site) rather than being treated as skippable -- the error is
+// returned so Asynq retries with backoff, and it's only swallowed
+// (translated_at set with empty translations, handler returns nil) once
+// retries are exhausted. This keeps "timestamp presence is the only status
+// signal" true -- translated_at
+// always ends up set, just not before every retry has had its shot.
 func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	id, err := unmarshalPayload(t)
 	if err != nil {
@@ -237,9 +270,43 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
-	translations, err := h.translator.Translate(ctx, row.Content, analyzerTokens, row.Language, targetLang)
+	// Only lemmas the dictionary can't confidently answer for (needsLLM --
+	// either more than one sense, or no dictionary entry at all) need an
+	// LLM call. Everything else already got its context-independent
+	// translation written by HandleAnalyze. Recomputed here rather than
+	// persisted, so this stage can never fall out of sync with the
+	// ambiguity/coverage HandleAnalyze used to fill alt_translations.
+	senses, err := h.lookupSenses(ctx, row.Language, analyzerTokens)
 	if err != nil {
-		slog.Error("text worker: translation failed, continuing without translations", "text_id", row.ID.String(), "err", err)
+		return fmt.Errorf("get lemma senses for %q: %w", id, err)
+	}
+
+	needsLLMTokens := make([]TranslateToken, 0, len(tokens))
+	for _, tok := range tokens {
+		if !needsTranslation(tok.Pos) {
+			continue
+		}
+		group, _ := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos)
+		if group.needsLLM() {
+			needsLLMTokens = append(needsLLMTokens, TranslateToken{
+				Position: tok.Position,
+				Surface:  tok.Surface,
+				Lemma:    tok.Lemma,
+				Pos:      tok.Pos,
+			})
+		}
+	}
+
+	translations := map[int32]TokenTranslation{}
+	if len(needsLLMTokens) == 0 {
+		slog.Info("text worker: no tokens need an LLM call, skipping translation", "text_id", row.ID.String())
+	} else if translations, err = h.translator.Translate(ctx, row.Content, needsLLMTokens, row.Language, targetLang); err != nil {
+		retried, _ := asynq.GetRetryCount(ctx)
+		maxRetry, _ := asynq.GetMaxRetry(ctx)
+		if retried < maxRetry {
+			return fmt.Errorf("translate %q: %w", id, err)
+		}
+		slog.Error("text worker: translation failed after final retry, continuing without translations", "text_id", row.ID.String(), "err", err)
 		translations = map[int32]TokenTranslation{}
 	}
 
@@ -270,6 +337,13 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
+	// Any word already saved from this text before this job ran (SaveWord
+	// reads the token's translation at save time) got written with an empty
+	// translation -- fill those in now that the tokens have one.
+	if err := qtx.BackfillWordContextTranslations(ctx, id); err != nil {
+		return fmt.Errorf("backfill word context translations %q: %w", id, err)
+	}
+
 	if err := qtx.MarkTextTranslated(ctx, id); err != nil {
 		return fmt.Errorf("mark text translated %q: %w", id, err)
 	}
@@ -279,7 +353,189 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	}
 
 	slog.Info("text worker: translation complete", "text_id", row.ID.String(), "translated_count", len(translations))
+
+	h.captureReappearedContexts(ctx, row, tokens, translations)
+
 	return nil
+}
+
+// captureReappearedContexts auto-captures a word_contexts row for any
+// already-saved lemma that reappears in this text, so recall's context
+// pool keeps growing as the user reads more without requiring them to
+// explicitly re-save a word every time they see it again. Best-effort:
+// runs after the translation transaction commits (translations must exist
+// first) and never fails the job -- mirrors this handler's existing
+// tolerance for translation failures.
+func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, tokens []*db.TextToken, translations map[int32]TokenTranslation) {
+	firstOccurrence := make(map[string]*db.TextToken, len(tokens))
+	lemmas := make([]string, 0, len(tokens))
+	for _, tok := range tokens {
+		if tok.Lemma == "" {
+			continue
+		}
+		lemma := strings.ToLower(tok.Lemma)
+		if _, seen := firstOccurrence[lemma]; !seen {
+			firstOccurrence[lemma] = tok
+			lemmas = append(lemmas, lemma)
+		}
+	}
+	if len(lemmas) == 0 {
+		return
+	}
+
+	matches, err := h.queries.GetUserWordsByLemmas(ctx, db.GetUserWordsByLemmasParams{
+		UserID: row.UserID, Language: row.Language, Lemmas: lemmas,
+	})
+	if err != nil {
+		slog.Error("text worker: reappearance lookup failed", "text_id", row.ID.String(), "err", err)
+		return
+	}
+
+	for _, uw := range matches {
+		tok := firstOccurrence[uw.Lemma]
+		if tok == nil {
+			continue
+		}
+		translation, altTranslations := tok.Translation, tok.AltTranslations
+		if tr, ok := translations[tok.Position]; ok {
+			translation, altTranslations = tr.Primary, tr.Alts
+		}
+		if altTranslations == nil {
+			altTranslations = []string{}
+		}
+
+		snippet, start, end := vocab.ExtractSnippetWithOffsets(row.Content, tok.StartOffset, tok.EndOffset)
+		if err := h.queries.InsertWordContext(ctx, db.InsertWordContextParams{
+			UserWordID:      uw.ID,
+			TextID:          row.ID,
+			StartOffset:     start,
+			EndOffset:       end,
+			TokenPosition:   tok.Position,
+			Snippet:         snippet,
+			Pos:             tok.Pos,
+			Translation:     translation,
+			AltTranslations: altTranslations,
+		}); err != nil {
+			slog.Error("text worker: reappearance context insert failed", "text_id", row.ID.String(), "lemma", uw.Lemma, "err", err)
+			continue
+		}
+		if err := h.queries.TrimWordContexts(ctx, db.TrimWordContextsParams{UserWordID: uw.ID, Limit: vocab.MaxContextsPerWord}); err != nil {
+			slog.Error("text worker: reappearance context trim failed", "text_id", row.ID.String(), "lemma", uw.Lemma, "err", err)
+		}
+	}
+}
+
+// loadingPlaceholder stands in for a token's translation when neither the
+// dictionary nor (yet) the LLM has one -- distinct from "" so the frontend
+// can tell "still resolving" apart from "no translation available".
+// HandleTranslate overwrites it once the LLM call for that token lands; if
+// every retry is exhausted it's what's left showing, same as any other
+// degraded-but-visible fallback in this pipeline.
+const loadingPlaceholder = "…"
+
+// needsTranslation reports whether a token's pos is worth a dictionary
+// lookup / LLM call at all. Punctuation is the only pos the analyzer keeps
+// (analyzer/server.py filters out whitespace-only tokens, not punctuation,
+// since punctuation still needs its position/frequency for the UI) that
+// can never carry a translation -- sending it to the LLM only wastes
+// prompt space, and it would otherwise sit at loadingPlaceholder forever
+// since HandleTranslate has nothing to overwrite it with.
+func needsTranslation(pos string) bool {
+	return pos != "PUNCT"
+}
+
+// lemmaPosKey groups dictionary senses the same way translation-relevant
+// ambiguity actually works: by lemma *and* part of speech, since e.g. verb
+// forms of "llamar" and the noun "llama" share a lemma-adjacent surface
+// but never share a sense set.
+type lemmaPosKey struct {
+	lemma string
+	pos   string
+}
+
+// senseGroup is every dictionary sense for one (lemma, pos) pair, ordered
+// primary-first (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
+type senseGroup struct {
+	senses    []string
+	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
+}
+
+// needsLLM reports whether a (lemma, pos) pair's translation can't be
+// trusted from the dictionary alone: either it has more than one sense (the
+// dictionary can't say which one fits this occurrence), or the dictionary
+// has no entry for it at all (a zero-value senseGroup, e.g. a missing map
+// key -- ambiguous is false but there's still nothing to trust).
+func (g senseGroup) needsLLM() bool {
+	return g.ambiguous || len(g.senses) == 0
+}
+
+// senseIndex is every dictionary sense group, keyed by (lemma, pos).
+type senseIndex map[lemmaPosKey]senseGroup
+
+// lookup finds the sense group for a (lemma, pos) pair, falling back from
+// AUX to VERB when there's no direct hit. AUX is Universal Dependencies'
+// tag for a verb used auxiliarily/as a copula (ser, estar, haber, ir,
+// poder, querer, deber...) -- the same lexeme and sense as its VERB form,
+// just a different syntactic role, so it's the one POS split safe to
+// collapse here. build_sense_dict.py's kaikki-to-UPOS mapping never
+// produces AUX (Wiktionary has no such category), so these lemmas would
+// otherwise always miss the dictionary and cost an LLM call for a
+// translation the dictionary already has under VERB. Other POS splits
+// (e.g. DET/PRON/ADJ quantifiers) are genuine curation gaps, not this kind
+// of function-tag relabeling, and are handled by adding entries to
+// CLOSED_CLASS_TRANSLATIONS instead.
+func (idx senseIndex) lookup(lemma, pos string) (senseGroup, bool) {
+	if g, ok := idx[lemmaPosKey{lemma: lemma, pos: pos}]; ok {
+		return g, true
+	}
+	if pos == "AUX" {
+		if g, ok := idx[lemmaPosKey{lemma: lemma, pos: "VERB"}]; ok {
+			return g, true
+		}
+	}
+	return senseGroup{}, false
+}
+
+// lookupSenses batches a dictionary sense lookup for every distinct lemma
+// across tokens, grouped by (lemma, pos). Shared by HandleAnalyze (to fill
+// the instant default translation) and HandleTranslate (to decide which
+// tokens are worth an LLM call) so the two stages can never disagree about
+// what counts as ambiguous.
+func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*analyzerv1.AnalyzerToken) (senseIndex, error) {
+	lemmaSet := make(map[string]struct{}, len(tokens))
+	for _, tok := range tokens {
+		if tok.Lemma != "" {
+			lemmaSet[strings.ToLower(tok.Lemma)] = struct{}{}
+		}
+	}
+	lemmas := make([]string, 0, len(lemmaSet))
+	for lemma := range lemmaSet {
+		lemmas = append(lemmas, lemma)
+	}
+
+	groups := make(senseIndex)
+	if len(lemmas) == 0 {
+		return groups, nil
+	}
+
+	rows, err := h.queries.GetLemmaSenses(ctx, db.GetLemmaSensesParams{
+		Language: language,
+		Lemmas:   lemmas,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get lemma senses: %w", err)
+	}
+	for _, r := range rows {
+		key := lemmaPosKey{lemma: r.Lemma, pos: r.Pos}
+		g := groups[key]
+		g.senses = append(g.senses, r.Translation)
+		groups[key] = g
+	}
+	for key, g := range groups {
+		g.ambiguous = len(g.senses) > 1
+		groups[key] = g
+	}
+	return groups, nil
 }
 
 // lookupFrequencies batches a lemma-level frequency lookup for every

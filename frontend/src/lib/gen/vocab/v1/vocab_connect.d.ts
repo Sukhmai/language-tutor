@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetSavedLemmasRequest, GetSavedLemmasResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, SubmitAnswerRequest, SubmitAnswerResponse } from "./vocab_pb.js";
+import { GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -64,6 +64,33 @@ export declare const VocabService: {
       readonly name: "SubmitAnswer",
       readonly I: typeof SubmitAnswerRequest,
       readonly O: typeof SubmitAnswerResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.StartVocabProbe
+     */
+    readonly startVocabProbe: {
+      readonly name: "StartVocabProbe",
+      readonly I: typeof StartVocabProbeRequest,
+      readonly O: typeof StartVocabProbeResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.SubmitVocabProbe
+     */
+    readonly submitVocabProbe: {
+      readonly name: "SubmitVocabProbe",
+      readonly I: typeof SubmitVocabProbeRequest,
+      readonly O: typeof SubmitVocabProbeResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetVocabAbility
+     */
+    readonly getVocabAbility: {
+      readonly name: "GetVocabAbility",
+      readonly I: typeof GetVocabAbilityRequest,
+      readonly O: typeof GetVocabAbilityResponse,
       readonly kind: MethodKind.Unary,
     },
   }

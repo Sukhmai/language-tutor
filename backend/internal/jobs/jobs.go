@@ -17,6 +17,7 @@ const (
 	TypeAnalyzeText     = "text:analyze"
 	TypeTranslateText   = "text:translate"
 	TypeFetchTranscript = "text:fetch_transcript"
+	TypeEmbedWord       = "vocab:embed"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -24,6 +25,12 @@ const (
 // queue, so the row in Postgres stays the single source of truth.
 type TextPayload struct {
 	TextID string `json:"text_id"`
+}
+
+// WordPayload is the task payload for vocab:embed -- same "reload by ID"
+// rationale as TextPayload, just against user_words instead of texts.
+type WordPayload struct {
+	UserWordID string `json:"user_word_id"`
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -45,9 +52,25 @@ func Enqueue(ctx context.Context, client *asynq.Client, taskType, textID string,
 	return nil
 }
 
+// EnqueueEmbedWord marshals a WordPayload and pushes a TypeEmbedWord task.
+// Separate from Enqueue since its payload shape differs from every other
+// (text-pipeline) job type.
+func EnqueueEmbedWord(ctx context.Context, client *asynq.Client, userWordID string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(WordPayload{UserWordID: userWordID})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeEmbedWord, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeEmbedWord, err)
+	}
+	return nil
+}
+
 // NewServerConfig returns the shared asynq.Config for the worker process.
-// Asynq's default RetryDelayFunc (exponential backoff with jitter) is used
-// as-is -- no per-deployment tuning needed yet.
+// Asynq's default RetryDelayFunc (exponential-ish backoff with jitter) is
+// used as-is -- at the MaxRetry counts the text-pipeline stages use (see the
+// asynq.MaxRetry options passed at each Enqueue call site in internal/text),
+// it already spans tens of minutes, comparable to a hand-rolled schedule.
 func NewServerConfig() asynq.Config {
 	return asynq.Config{
 		Concurrency: 10,

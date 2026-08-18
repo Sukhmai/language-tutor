@@ -13,21 +13,32 @@ import (
 
 var scheduler = gofsrs.NewFSRS(gofsrs.DefaultParam())
 
-// Grade is the reduced Again/Good input a review actually accepts --
-// FSRS's Hard/Easy ratings are never sent (see the plan's UX decision:
-// most learners misuse them).
+// Grade is the FSRS rating a review maps to. Hard/Easy are never
+// self-reported by the user (learners misuse self-rated difficulty) --
+// instead they're assigned objectively by which exercise type succeeded:
+// a recognition-mode (multiple-choice meaning check) pass is weaker
+// evidence than a recall-mode (typed, cued-recall) pass, so it grades
+// Hard instead of Good, producing a smaller stability gain.
 type Grade int
 
 const (
 	GradeAgain Grade = iota
+	GradeHard
 	GradeGood
+	GradeEasy
 )
 
 func (g Grade) rating() gofsrs.Rating {
-	if g == GradeGood {
+	switch g {
+	case GradeHard:
+		return gofsrs.Hard
+	case GradeGood:
 		return gofsrs.Good
+	case GradeEasy:
+		return gofsrs.Easy
+	default:
+		return gofsrs.Again
 	}
-	return gofsrs.Again
 }
 
 // Card is the subset of go-fsrs's Card that user_words persists.

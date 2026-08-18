@@ -2,13 +2,13 @@
 // @generated from file analyzer/v1/analyzer.proto (package analyzer.v1, syntax proto3)
 /* eslint-disable */
 
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc, tsEnum } from "@bufbuild/protobuf/codegenv2";
 
 /**
  * Describes the file analyzer/v1/analyzer.proto.
  */
 export const file_analyzer_v1_analyzer = /*@__PURE__*/
-  fileDesc("ChphbmFseXplci92MS9hbmFseXplci5wcm90bxILYW5hbHl6ZXIudjEilQEKDUFuYWx5emVyVG9rZW4SDwoHc3VyZmFjZRgBIAEoCRINCgVsZW1tYRgCIAEoCRILCgNwb3MYAyABKAkSDQoFdGVuc2UYBCABKAkSDAoEbW9vZBgFIAEoCRIOCgZwZXJzb24YBiABKAkSDgoGbnVtYmVyGAcgASgJEg0KBXN0YXJ0GAggASgFEgsKA2VuZBgJIAEoBSIwCg5BbmFseXplUmVxdWVzdBIMCgR0ZXh0GAEgASgJEhAKCGxhbmd1YWdlGAIgASgJIj0KD0FuYWx5emVSZXNwb25zZRIqCgZ0b2tlbnMYASADKAsyGi5hbmFseXplci52MS5BbmFseXplclRva2VuMlkKD0FuYWx5emVyU2VydmljZRJGCgdBbmFseXplEhsuYW5hbHl6ZXIudjEuQW5hbHl6ZVJlcXVlc3QaHC5hbmFseXplci52MS5BbmFseXplUmVzcG9uc2UiAEJHWkVnaXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL2FuYWx5emVyL3YxO2FuYWx5emVydjFiBnByb3RvMw");
+  fileDesc("ChphbmFseXplci92MS9hbmFseXplci5wcm90bxILYW5hbHl6ZXIudjEilQEKDUFuYWx5emVyVG9rZW4SDwoHc3VyZmFjZRgBIAEoCRINCgVsZW1tYRgCIAEoCRILCgNwb3MYAyABKAkSDQoFdGVuc2UYBCABKAkSDAoEbW9vZBgFIAEoCRIOCgZwZXJzb24YBiABKAkSDgoGbnVtYmVyGAcgASgJEg0KBXN0YXJ0GAggASgFEgsKA2VuZBgJIAEoBSIwCg5BbmFseXplUmVxdWVzdBIMCgR0ZXh0GAEgASgJEhAKCGxhbmd1YWdlGAIgASgJIj0KD0FuYWx5emVSZXNwb25zZRIqCgZ0b2tlbnMYASADKAsyGi5hbmFseXplci52MS5BbmFseXplclRva2VuIkIKDEVtYmVkUmVxdWVzdBIMCgR0ZXh0GAEgASgJEiQKBG1vZGUYAiABKA4yFi5hbmFseXplci52MS5FbWJlZE1vZGUiIgoNRW1iZWRSZXNwb25zZRIRCgllbWJlZGRpbmcYASADKAIqVgoJRW1iZWRNb2RlEhoKFkVNQkVEX01PREVfVU5TUEVDSUZJRUQQABIUChBFTUJFRF9NT0RFX1FVRVJZEAESFwoTRU1CRURfTU9ERV9ET0NVTUVOVBACMpsBCg9BbmFseXplclNlcnZpY2USRgoHQW5hbHl6ZRIbLmFuYWx5emVyLnYxLkFuYWx5emVSZXF1ZXN0GhwuYW5hbHl6ZXIudjEuQW5hbHl6ZVJlc3BvbnNlIgASQAoFRW1iZWQSGS5hbmFseXplci52MS5FbWJlZFJlcXVlc3QaGi5hbmFseXplci52MS5FbWJlZFJlc3BvbnNlIgBCR1pFZ2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi9hbmFseXplci92MTthbmFseXplcnYxYgZwcm90bzM");
 
 /**
  * Describes the message analyzer.v1.AnalyzerToken.
@@ -30,6 +30,37 @@ export const AnalyzeRequestSchema = /*@__PURE__*/
  */
 export const AnalyzeResponseSchema = /*@__PURE__*/
   messageDesc(file_analyzer_v1_analyzer, 2);
+
+/**
+ * Describes the message analyzer.v1.EmbedRequest.
+ * Use `create(EmbedRequestSchema)` to create a new message.
+ */
+export const EmbedRequestSchema = /*@__PURE__*/
+  messageDesc(file_analyzer_v1_analyzer, 3);
+
+/**
+ * Describes the message analyzer.v1.EmbedResponse.
+ * Use `create(EmbedResponseSchema)` to create a new message.
+ */
+export const EmbedResponseSchema = /*@__PURE__*/
+  messageDesc(file_analyzer_v1_analyzer, 4);
+
+/**
+ * Describes the enum analyzer.v1.EmbedMode.
+ */
+export const EmbedModeSchema = /*@__PURE__*/
+  enumDesc(file_analyzer_v1_analyzer, 0);
+
+/**
+ * EmbedMode distinguishes which side of retrieval a text is being embedded
+ * for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
+ * text prefix depending on this, which measurably improves retrieval
+ * quality over using the same embedding for both sides.
+ *
+ * @generated from enum analyzer.v1.EmbedMode
+ */
+export const EmbedMode = /*@__PURE__*/
+  tsEnum(EmbedModeSchema);
 
 /**
  * @generated from service analyzer.v1.AnalyzerService

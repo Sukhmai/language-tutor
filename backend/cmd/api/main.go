@@ -11,6 +11,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/chat"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/text"
 )
 
 func main() {
@@ -55,6 +56,12 @@ func main() {
 	}
 	chatClient := chat.NewAnthropicChatClient(anthropicAPIKey, anthropicModel)
 
-	srv := api.NewServer(pool, jobsClient, []byte(jwtSecret), chatClient)
+	analyzerURL := os.Getenv("ANALYZER_URL")
+	if analyzerURL == "" {
+		log.Fatal("ANALYZER_URL is not set")
+	}
+	analyzer := text.NewAnalyzerClient(analyzerURL)
+
+	srv := api.NewServer(pool, jobsClient, []byte(jwtSecret), chatClient, analyzer)
 	log.Fatal(srv.Start(":8080"))
 }

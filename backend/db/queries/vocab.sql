@@ -5,8 +5,30 @@ ON CONFLICT (user_id, language, lemma) DO UPDATE SET language = EXCLUDED.languag
 RETURNING *;
 
 -- name: InsertWordContext :exec
-INSERT INTO word_contexts (user_word_id, text_id, start_offset, end_offset, snippet)
-VALUES ($1, $2, $3, $4, $5);
+INSERT INTO word_contexts (user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: TrimWordContexts :exec
+-- Caps the context pool per word so passive/backfill capture doesn't grow
+-- unbounded -- keeps the newest N, drops the rest.
+DELETE FROM word_contexts wc
+WHERE wc.user_word_id = $1 AND wc.id NOT IN (
+  SELECT inner_wc.id FROM word_contexts inner_wc
+  WHERE inner_wc.user_word_id = $1
+  ORDER BY inner_wc.created_at DESC
+  LIMIT $2
+);
+
+-- name: FindOtherLemmaOccurrences :many
+-- Save-time backfill: other occurrences of a lemma across the user's
+-- already-analyzed texts, excluding the text just saved from (that
+-- context is captured separately by InsertWordContext).
+SELECT tt.* FROM text_tokens tt
+JOIN texts t ON t.id = tt.text_id
+WHERE t.user_id = $1 AND t.language = $2
+  AND LOWER(tt.lemma) = LOWER($3) AND tt.text_id != $4
+ORDER BY t.created_at DESC
+LIMIT $5;
 
 -- name: DeleteUserWord :execrows
 DELETE FROM user_words
@@ -20,6 +42,17 @@ WHERE user_id = $1 AND language = $2 AND lemma = ANY(@lemmas::text[]);
 SELECT frequency, rank FROM lemma_frequencies
 WHERE language = $1 AND lemma = $2;
 
+-- name: UpdateLemmaFrequencyEmbedding :exec
+UPDATE lemma_frequencies SET embedding = $3
+WHERE language = $1 AND lemma = $2;
+
+-- name: ListLemmaFrequenciesWithoutEmbedding :many
+-- Used by the offline embed_frequencies backfill script (see db/seed) --
+-- lets it resume after a partial run instead of re-embedding everything.
+SELECT language, lemma FROM lemma_frequencies
+WHERE embedding IS NULL
+ORDER BY language, rank;
+
 -- name: GetTextToken :one
 SELECT * FROM text_tokens
 WHERE text_id = $1 AND position = $2;
@@ -27,10 +60,46 @@ WHERE text_id = $1 AND position = $2;
 -- name: GetLearningLemmas :many
 -- Target words to weave into a generated chat reply: lemmas the user has
 -- explicitly marked as mid-progress for this language, most recent first.
+-- Kept as a fallback for GetLearningLemmasByRelevance below (used when the
+-- analyzer/embedding call fails -- chat must never fail because of that).
 SELECT lemma FROM user_words
 WHERE user_id = $1 AND language = $2 AND status = 'learning'
 ORDER BY created_at DESC
 LIMIT $3;
+
+-- name: GetLearningLemmasByRelevance :many
+-- Same candidate set as GetLearningLemmas, but ranked by embedding
+-- similarity to the user's current chat message so target words match
+-- what they're actually talking about, not just recency. Rows without an
+-- embedding yet (backfill lag) sort after embedded ones and fall back to
+-- recency, so a freshly-saved word can still appear before its embed job
+-- runs.
+SELECT lemma FROM user_words
+WHERE user_id = $1 AND language = $2 AND status = 'learning'
+ORDER BY (embedding IS NULL) ASC, embedding <=> $3, created_at DESC
+LIMIT $4;
+
+-- name: UpdateUserWordEmbedding :exec
+UPDATE user_words SET embedding = $3
+WHERE id = $1 AND user_id = $2;
+
+-- name: GetRelevantUnknownLemmas :many
+-- Words the user hasn't saved yet, just above their known-frequency
+-- ceiling and topically relevant to their current chat message -- lets
+-- chat introduce new vocabulary beyond the tracked "learning" pool. The
+-- rank window keeps suggestions near the user's level rather than
+-- surfacing obscure vocabulary just because it's topically close.
+SELECT lf.lemma FROM lemma_frequencies lf
+WHERE lf.language = sqlc.arg(language)
+  AND lf.rank > sqlc.arg(ceiling_rank)::int
+  AND lf.rank <= sqlc.arg(ceiling_rank)::int + sqlc.arg(rank_window)::int
+  AND lf.embedding IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM user_words uw
+    WHERE uw.user_id = sqlc.arg(user_id) AND uw.language = sqlc.arg(language) AND uw.lemma = lf.lemma
+  )
+ORDER BY lf.embedding <=> sqlc.arg(query_embedding)
+LIMIT sqlc.arg(result_limit)::int;
 
 -- name: GetKnownFrequencyCeiling :one
 -- Soft frequency-rank ceiling: the rank of the least-frequent (highest
@@ -73,25 +142,50 @@ WHERE user_id = $1 AND language = $2 AND reps = 0
 ORDER BY created_at ASC
 LIMIT $3;
 
--- name: GetLatestWordContexts :many
--- One (most recent) context per user_word, batched for rendering a page of
--- review cards in a single query.
+-- name: GetRandomWordContexts :many
+-- One random context per user_word, batched for rendering a page of review
+-- cards in a single query -- randomized so recall doesn't always draw the
+-- same sentence for a word with many captured occurrences.
 SELECT DISTINCT ON (user_word_id) *
 FROM word_contexts
 WHERE user_word_id = ANY(@user_word_ids::uuid[])
-ORDER BY user_word_id, created_at DESC;
+ORDER BY user_word_id, random();
 
--- name: GetLatestWordContext :one
--- Single-word counterpart to GetLatestWordContexts, used when checking one
--- submitted answer against the surface form it was shown from.
+-- name: BackfillWordContextTranslations :exec
+-- Fills in translation/alt_translations on word_contexts rows that were
+-- saved before their text's translate job finished (translation was still
+-- "" at save time). Matched by (text_id, token_position) against the
+-- now-translated text_tokens for the same text -- word_contexts' own
+-- start/end offsets are relative to the extracted snippet, not the text's
+-- content, so they can't be joined against text_tokens' content-relative
+-- offsets directly.
+UPDATE word_contexts wc
+SET translation = tt.translation, alt_translations = tt.alt_translations
+FROM text_tokens tt
+WHERE wc.text_id = $1
+  AND wc.translation = ''
+  AND tt.text_id = wc.text_id
+  AND tt.position = wc.token_position
+  AND tt.translation != '';
+
+-- name: GetWordContextByID :one
+-- Fetches the exact context a review card was built from (its id is
+-- round-tripped through SubmitAnswer) so grading matches what was shown,
+-- not whatever GetRandomWordContexts would draw on a second call.
 SELECT * FROM word_contexts
-WHERE user_word_id = $1
-ORDER BY created_at DESC
-LIMIT 1;
+WHERE id = $1 AND user_word_id = $2;
 
 -- name: GetUserWord :one
 SELECT * FROM user_words
 WHERE id = $1 AND user_id = $2;
+
+-- name: GetUserWordByID :one
+-- Used by the vocab:embed worker job, which only has a user_word_id in its
+-- payload (see internal/jobs.WordPayload) -- no user_id to check ownership
+-- against, but that's fine, this is an internal system job, not a
+-- user-facing lookup.
+SELECT * FROM user_words
+WHERE id = $1;
 
 -- name: UpdateUserWordReview :one
 UPDATE user_words

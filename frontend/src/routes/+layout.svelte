@@ -13,6 +13,7 @@
 	const selectedId = $derived(page.url.searchParams.get('id'));
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
 	const onPracticeRoute = $derived(page.url.pathname === '/practice');
+	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
 	const isAuthRoute = $derived(
 		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
 	);
@@ -62,7 +63,7 @@
 		{/if}
 	</div>
 
-	{#if onPracticeRoute}
+	{#if onPracticeRoute || onAssessmentRoute}
 		{@render children()}
 	{:else}
 		<div class="layout">
@@ -82,6 +83,11 @@
 								<span class="preview">{m.newEntryLabel()}</span>
 							</span>
 							<span class="new-icon" aria-hidden="true">+</span>
+						</a>
+					</li>
+					<li>
+						<a href="/assessment">
+							<span class="preview">{m.assessmentLabel()}</span>
 						</a>
 					</li>
 					{#each data.threads as t (t.id)}

@@ -35,11 +35,14 @@ const (
 const (
 	// AnalyzerServiceAnalyzeProcedure is the fully-qualified name of the AnalyzerService's Analyze RPC.
 	AnalyzerServiceAnalyzeProcedure = "/analyzer.v1.AnalyzerService/Analyze"
+	// AnalyzerServiceEmbedProcedure is the fully-qualified name of the AnalyzerService's Embed RPC.
+	AnalyzerServiceEmbedProcedure = "/analyzer.v1.AnalyzerService/Embed"
 )
 
 // AnalyzerServiceClient is a client for the analyzer.v1.AnalyzerService service.
 type AnalyzerServiceClient interface {
 	Analyze(context.Context, *connect.Request[v1.AnalyzeRequest]) (*connect.Response[v1.AnalyzeResponse], error)
+	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 }
 
 // NewAnalyzerServiceClient constructs a client for the analyzer.v1.AnalyzerService service. By
@@ -59,12 +62,19 @@ func NewAnalyzerServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(analyzerServiceMethods.ByName("Analyze")),
 			connect.WithClientOptions(opts...),
 		),
+		embed: connect.NewClient[v1.EmbedRequest, v1.EmbedResponse](
+			httpClient,
+			baseURL+AnalyzerServiceEmbedProcedure,
+			connect.WithSchema(analyzerServiceMethods.ByName("Embed")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // analyzerServiceClient implements AnalyzerServiceClient.
 type analyzerServiceClient struct {
 	analyze *connect.Client[v1.AnalyzeRequest, v1.AnalyzeResponse]
+	embed   *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
 }
 
 // Analyze calls analyzer.v1.AnalyzerService.Analyze.
@@ -72,9 +82,15 @@ func (c *analyzerServiceClient) Analyze(ctx context.Context, req *connect.Reques
 	return c.analyze.CallUnary(ctx, req)
 }
 
+// Embed calls analyzer.v1.AnalyzerService.Embed.
+func (c *analyzerServiceClient) Embed(ctx context.Context, req *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error) {
+	return c.embed.CallUnary(ctx, req)
+}
+
 // AnalyzerServiceHandler is an implementation of the analyzer.v1.AnalyzerService service.
 type AnalyzerServiceHandler interface {
 	Analyze(context.Context, *connect.Request[v1.AnalyzeRequest]) (*connect.Response[v1.AnalyzeResponse], error)
+	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 }
 
 // NewAnalyzerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -90,10 +106,18 @@ func NewAnalyzerServiceHandler(svc AnalyzerServiceHandler, opts ...connect.Handl
 		connect.WithSchema(analyzerServiceMethods.ByName("Analyze")),
 		connect.WithHandlerOptions(opts...),
 	)
+	analyzerServiceEmbedHandler := connect.NewUnaryHandler(
+		AnalyzerServiceEmbedProcedure,
+		svc.Embed,
+		connect.WithSchema(analyzerServiceMethods.ByName("Embed")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/analyzer.v1.AnalyzerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AnalyzerServiceAnalyzeProcedure:
 			analyzerServiceAnalyzeHandler.ServeHTTP(w, r)
+		case AnalyzerServiceEmbedProcedure:
+			analyzerServiceEmbedHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -105,4 +129,8 @@ type UnimplementedAnalyzerServiceHandler struct{}
 
 func (UnimplementedAnalyzerServiceHandler) Analyze(context.Context, *connect.Request[v1.AnalyzeRequest]) (*connect.Response[v1.AnalyzeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("analyzer.v1.AnalyzerService.Analyze is not implemented"))
+}
+
+func (UnimplementedAnalyzerServiceHandler) Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("analyzer.v1.AnalyzerService.Embed is not implemented"))
 }

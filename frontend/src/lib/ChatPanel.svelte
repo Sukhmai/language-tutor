@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import ChatReplyMessage from '$lib/ChatReplyMessage.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
@@ -55,6 +56,7 @@
 				content: data.assistantMessage.content,
 				textId: data.assistantMessage.textId
 			});
+			invalidateAll();
 		} catch {
 			chatError = true;
 		} finally {

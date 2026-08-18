@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
-	import { CheckResult, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
+	import { CheckResult, ReviewMode, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -9,14 +10,20 @@
 	type Outcome = 'pending' | 'correct' | 'wrong';
 	type LevelUp = { lemma: string; from: string; to: string };
 
+	// A card graded "Again" is rescheduled by FSRS a few minutes out, not
+	// dropped -- it should resurface in *this* session once it's due again,
+	// the way Anki's learning steps do, rather than only reappearing next
+	// time the page happens to be reloaded.
+	const DUE_POLL_INTERVAL_MS = 30_000;
+
 	// The fixed roster for this session -- pips/recap are computed against
 	// this, never against `queue` (which shrinks as cards are answered).
 	// Re-seeded only when the due-set itself changes (a genuinely new
-	// session), not on every load() rerun, so mid-session invalidation
-	// doesn't wipe progress.
-	let originalCards = $state<ReviewCard[]>([...data.cards]);
-	let queue = $state<ReviewCard[]>([...data.cards]);
-	let outcomes = $state<Outcome[]>(data.cards.map(() => 'pending'));
+	// session/load()), not when the poll below appends newly-redue cards.
+	let lastLoadedIds = untrack(() => data.cards.map((c) => c.word?.id).join(','));
+	let originalCards = $state<ReviewCard[]>(untrack(() => [...data.cards]));
+	let queue = $state<ReviewCard[]>(untrack(() => [...data.cards]));
+	let outcomes = $state<Outcome[]>(untrack(() => data.cards.map(() => 'pending')));
 	let leveledUp = $state<LevelUp[]>([]);
 	let combo = $state(0);
 	let bestCombo = $state(0);
@@ -24,8 +31,8 @@
 
 	$effect(() => {
 		const incomingIds = data.cards.map((c) => c.word?.id).join(',');
-		const currentIds = originalCards.map((c) => c.word?.id).join(',');
-		if (incomingIds === currentIds) return;
+		if (incomingIds === lastLoadedIds) return;
+		lastLoadedIds = incomingIds;
 
 		originalCards = [...data.cards];
 		queue = [...data.cards];
@@ -34,6 +41,42 @@
 		combo = 0;
 		bestCombo = 0;
 		correctCount = 0;
+	});
+
+	// Polls for cards that have become newly due (most notably a just-failed
+	// card coming back off its short FSRS relearning step) and appends any
+	// not already sitting in the queue. Cards already answered correctly, or
+	// still pending, aren't due again yet so the backend won't return them --
+	// the id filter below is just belt-and-suspenders against a double-add.
+	async function pollDueWords() {
+		// Don't yank the user back into practice once they've reached the
+		// recap screen -- they've deliberately stopped for this session.
+		if (sessionFinished) return;
+		if (typeof document !== 'undefined' && document.hidden) return;
+		try {
+			const response = await fetch('?/refreshDue', { method: 'POST' });
+			const result = deserialize(await response.text());
+			if (result.type !== 'success') return;
+			const fresh = ((result.data as { cards?: ReviewCard[] })?.cards ?? []) as ReviewCard[];
+			const queuedIds = new Set(queue.map((c) => c.word?.id));
+			const newCards = fresh.filter((c) => c.word?.id && !queuedIds.has(c.word.id));
+			if (newCards.length === 0) return;
+
+			queue = [...queue, ...newCards];
+			originalCards = [...originalCards, ...newCards];
+			outcomes = [...outcomes, ...newCards.map(() => 'pending' as const)];
+		} catch {
+			// Best-effort -- a missed poll just means the card resurfaces on
+			// the next one instead.
+		}
+	}
+
+	let refreshTimer: ReturnType<typeof setInterval> | undefined;
+	onMount(() => {
+		refreshTimer = setInterval(pollDueWords, DUE_POLL_INTERVAL_MS);
+	});
+	onDestroy(() => {
+		if (refreshTimer) clearInterval(refreshTimer);
 	});
 
 	let answer = $state('');
@@ -51,6 +94,10 @@
 	const done = $derived(feedback === 'wrong' || (feedback === null && correctAnswer !== ''));
 	const sessionFinished = $derived(total > 0 && queue.length === 0);
 
+	$effect(() => {
+		if (card && !done) inputEl?.focus();
+	});
+
 	const statusLabels: Record<string, () => string> = {
 		new: m.practiceStatusNew,
 		learning: m.practiceStatusLearning,
@@ -64,7 +111,6 @@
 		correctAnswer = '';
 		errorMessage = '';
 		shownAt = Date.now();
-		inputEl?.focus();
 	}
 
 	function advance() {
@@ -72,16 +118,24 @@
 		resetForNextCard();
 	}
 
-	async function submit() {
-		if (!card || submitting || answer.trim() === '') return;
+	function selectOption(option: string) {
+		if (done || submitting) return;
+		answer = option;
+		submit();
+	}
+
+	async function submit(giveUp = false) {
+		if (!card || submitting || (!giveUp && answer.trim() === '')) return;
 		submitting = true;
 		errorMessage = '';
 
 		const formData = new FormData();
 		formData.set('userWordId', card.word?.id ?? '');
-		formData.set('answer', answer);
-		formData.set('isRetry', String(isRetry));
+		formData.set('answer', giveUp ? '' : answer);
+		formData.set('isRetry', String(giveUp ? true : isRetry));
 		formData.set('latencyMs', String(Date.now() - shownAt));
+		formData.set('wordContextId', card.wordContextId);
+		formData.set('mode', String(card.mode));
 
 		try {
 			const response = await fetch('?/submitAnswer', { method: 'POST', body: formData });
@@ -96,7 +150,7 @@
 				word?: { status?: string };
 			};
 
-			if (checkResult === CheckResult.CLOSE && !isRetry) {
+			if (checkResult === CheckResult.CLOSE && !isRetry && !giveUp) {
 				feedback = 'close';
 				answer = '';
 				isRetry = true;
@@ -104,7 +158,7 @@
 				return;
 			}
 
-			if (checkResult === CheckResult.EXACT) {
+			if (checkResult === CheckResult.EXACT && !giveUp) {
 				feedback = null;
 				correctAnswer = answer; // non-empty sentinel so `done` flips true
 				outcomes[currentIndex] = 'correct';
@@ -211,23 +265,41 @@
 					}
 				}}
 			>
-				<p class="sentence">
-					{card.snippetBefore}<span class="blank">
-						{#if done}
-							<span class="revealed" class:wrong={feedback === 'wrong'}>{correctAnswer}</span>
-						{:else}
-							<input
-								bind:this={inputEl}
-								bind:value={answer}
-								type="text"
-								autocomplete="off"
-								autocapitalize="off"
-								spellcheck="false"
-								disabled={submitting}
-							/>
-						{/if}
-					</span>{card.snippetAfter}
-				</p>
+				{#if card.mode === ReviewMode.RECOGNITION}
+					<p class="prompt-lemma">{card.word?.lemma}</p>
+					<div class="options" role="group" aria-label={m.practiceRecognitionPrompt()}>
+						{#each card.options as option (option)}
+							<button
+								type="button"
+								class="option-button"
+								class:correct-option={done && option === correctAnswer}
+								class:wrong-option={done && feedback === 'wrong' && option === answer}
+								disabled={submitting || done}
+								onclick={() => selectOption(option)}
+							>
+								{option}
+							</button>
+						{/each}
+					</div>
+				{:else}
+					<p class="sentence">
+						{card.snippetBefore}<span class="blank">
+							{#if done}
+								<span class="revealed" class:wrong={feedback === 'wrong'}>{correctAnswer}</span>
+							{:else}
+								<input
+									bind:this={inputEl}
+									bind:value={answer}
+									type="text"
+									autocomplete="off"
+									autocapitalize="off"
+									spellcheck="false"
+									disabled={submitting}
+								/>
+							{/if}
+						</span>{card.snippetAfter}
+					</p>
+				{/if}
 
 				{#if feedback === 'close'}
 					<p class="hint">{m.practiceCloseRetry()}</p>
@@ -239,13 +311,27 @@
 					<p class="error">{errorMessage}</p>
 				{/if}
 
-				<button
-					type="submit"
-					class="action-button"
-					disabled={submitting || (!done && answer.trim() === '')}
-				>
-					{done ? m.practiceNextButton() : m.practiceCheckButton()}
-				</button>
+				<div class="actions">
+					{#if !done}
+						<button
+							type="button"
+							class="action-button give-up"
+							disabled={submitting}
+							onclick={() => submit(true)}
+						>
+							{m.practiceGiveUpButton()}
+						</button>
+					{/if}
+					{#if done || card.mode !== ReviewMode.RECOGNITION}
+						<button
+							type="submit"
+							class="action-button"
+							disabled={submitting || (!done && answer.trim() === '')}
+						>
+							{done ? m.practiceNextButton() : m.practiceCheckButton()}
+						</button>
+					{/if}
+				</div>
 			</form>
 		</div>
 	{/if}
@@ -377,6 +463,51 @@
 		text-align: center;
 	}
 
+	.prompt-lemma {
+		margin: 0;
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: 1.6rem;
+		text-align: center;
+		color: var(--text-color);
+	}
+
+	.options {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 0.6rem;
+	}
+
+	.option-button {
+		font-family: var(--font-body);
+		font-size: 1rem;
+		color: var(--text-color);
+		background: var(--bg-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 0.5rem;
+		padding: 0.7rem 0.9rem;
+		cursor: pointer;
+		text-align: center;
+	}
+
+	.option-button:hover:not(:disabled) {
+		border-color: var(--main-color);
+	}
+
+	.option-button:disabled {
+		cursor: default;
+	}
+
+	.option-button.correct-option {
+		border-color: var(--main-color);
+		color: var(--main-color);
+	}
+
+	.option-button.wrong-option {
+		border-color: var(--error-color);
+		color: var(--error-color);
+	}
+
 	.blank {
 		display: inline-block;
 	}
@@ -385,7 +516,7 @@
 		font-family: var(--font-body);
 		font-size: 1.3rem;
 		color: var(--text-color);
-		background: var(--bg-color);
+		background: none;
 		border: none;
 		border-bottom: 2px solid var(--main-color);
 		padding: 0 0.3rem;
@@ -431,6 +562,13 @@
 		color: var(--error-color);
 	}
 
+	.actions {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+	}
+
 	.action-button {
 		align-self: center;
 		font-family: var(--font-mono);
@@ -451,6 +589,23 @@
 		color: var(--sub-color);
 		border-color: var(--sub-color);
 		cursor: not-allowed;
+	}
+
+	.action-button.give-up {
+		background: none;
+		color: var(--error-color);
+		border-color: var(--error-color);
+	}
+
+	.action-button.give-up:hover:not(:disabled) {
+		background: var(--error-color);
+		color: var(--bg-color);
+	}
+
+	.action-button.give-up:disabled {
+		background: none;
+		color: var(--sub-color);
+		border-color: var(--sub-color);
 	}
 
 	.recap-card {
