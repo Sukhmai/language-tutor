@@ -38,6 +38,10 @@ WHERE user_id = $1 AND language = $2 AND lemma = $3;
 SELECT * FROM user_words
 WHERE user_id = $1 AND language = $2 AND lemma = ANY(@lemmas::text[]);
 
+-- name: GetUserWordsByIDs :many
+SELECT * FROM user_words
+WHERE user_id = $1 AND id = ANY(@ids::uuid[]);
+
 -- name: GetLemmaFrequency :one
 SELECT frequency, rank FROM lemma_frequencies
 WHERE language = $1 AND lemma = $2;
@@ -109,7 +113,7 @@ LIMIT sqlc.arg(result_limit)::int;
 -- Soft frequency-rank ceiling: the rank of the least-frequent (highest
 -- rank number) lemma the user currently knows, used to steer chat
 -- vocabulary difficulty. status = 'known' is the top internal/review.
--- MasteryTiers band (mastery_score >= 0.8), not literal 100% mastery.
+-- MasteryTiers band (mastery_score >= 0.9), not literal 100% mastery.
 -- 0 when the user has no known words yet (brand-new user, or no
 -- known-word ranks found), same "unranked" convention as
 -- Token.frequency_rank; callers fall back to a fixed baseline rank.
@@ -219,7 +223,7 @@ WHERE user_id = $1 AND language = $2;
 -- One most-recent context per user_word, batched for populating
 -- UserWord.translation/alt_translations across a dashboard page in a
 -- single query. Words saved via the vocab probe's bulk seeding have no
--- word_contexts row at all (SeedGraduatedKnownWords only writes
+-- word_contexts row at all (SeedProvisionalKnownWords only writes
 -- user_words) -- callers fall back to GetPrimaryLemmaSenses (see
 -- frequencies.sql) for those.
 SELECT DISTINCT ON (user_word_id) *
@@ -227,31 +231,37 @@ FROM word_contexts
 WHERE user_word_id = ANY(@user_word_ids::uuid[])
 ORDER BY user_word_id, created_at DESC;
 
--- name: GetDueReviewWords :many
--- Words already exposed at least once (reps > 0) that are due for another
--- review now, soonest-due first.
-SELECT * FROM user_words
-WHERE user_id = $1 AND language = $2 AND reps > 0 AND next_review_at <= now()
-ORDER BY next_review_at ASC
-LIMIT $3;
-
--- name: GetNewWords :many
--- Never-reviewed words (reps = 0), oldest-saved first -- these are the
--- "first exposure" cards capped separately from due reviews (see
--- ListDueWordsRequest.new_limit).
-SELECT * FROM user_words
-WHERE user_id = $1 AND language = $2 AND reps = 0
-ORDER BY created_at ASC
-LIMIT $3;
-
 -- name: GetRandomWordContexts :many
 -- One random context per user_word, batched for rendering a page of review
 -- cards in a single query -- randomized so recall doesn't always draw the
--- same sentence for a word with many captured occurrences.
+-- same sentence for a word with many captured occurrences. Prefer a context
+-- with a usable translation so a recognition card does not silently fall
+-- back just because the random context was captured before translation ran.
 SELECT DISTINCT ON (user_word_id) *
 FROM word_contexts
 WHERE user_word_id = ANY(@user_word_ids::uuid[])
-ORDER BY user_word_id, random();
+ORDER BY user_word_id, (btrim(translation) = '' OR translation = '…'), random();
+
+-- A recognition card needs three wrong meanings. The old implementation
+-- sourced them only from the current due/new batch, so a user with fewer
+-- than four cards -- or a small due batch -- could never receive recognition
+-- even when the mode lottery selected it. Keep a modest dictionary-backed
+-- pool available as well; BuildOptions still prefers same-POS, frequency-
+-- matched candidates and removes duplicate meanings.
+-- name: GetRecognitionCandidates :many
+SELECT
+  ls.lemma,
+  ls.pos,
+  ls.translation,
+  COALESCE(lf.rank, 0)::int AS frequency_rank
+FROM lemma_senses ls
+LEFT JOIN lemma_frequencies lf
+  ON lf.language = ls.language AND lf.lemma = ls.lemma
+WHERE ls.language = $1
+  AND ls.sense_rank = 1
+  AND btrim(ls.translation) <> ''
+ORDER BY random()
+LIMIT $2;
 
 -- name: BackfillWordContextTranslations :exec
 -- Fills in translation/alt_translations on word_contexts rows that were
@@ -265,7 +275,7 @@ UPDATE word_contexts wc
 SET translation = tt.translation, alt_translations = tt.alt_translations
 FROM text_tokens tt
 WHERE wc.text_id = $1
-  AND wc.translation = ''
+  AND (btrim(wc.translation) = '' OR wc.translation = '…')
   AND tt.text_id = wc.text_id
   AND tt.position = wc.token_position
   AND tt.translation != '';
@@ -288,23 +298,3 @@ WHERE id = $1 AND user_id = $2;
 -- user-facing lookup.
 SELECT * FROM user_words
 WHERE id = $1;
-
--- name: UpdateUserWordReview :one
-UPDATE user_words
-SET
-  stability        = $3,
-  difficulty       = $4,
-  next_review_at   = $5,
-  reps             = $6,
-  lapses           = $7,
-  fsrs_state       = $8,
-  scheduled_days   = $9,
-  last_reviewed_at = $10,
-  mastery_score    = $11,
-  status           = $12
-WHERE id = $1 AND user_id = $2
-RETURNING *;
-
--- name: InsertReviewEvent :exec
-INSERT INTO review_events (user_word_id, recall_type, outcome, latency_ms)
-VALUES ($1, $2, $3, $4);

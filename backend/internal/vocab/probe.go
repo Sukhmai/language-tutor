@@ -27,15 +27,13 @@ const (
 	probePseudowordFraction = 0.4
 
 	// SeedZoneCertaintyThreshold is the fitted P(know) required, at theta's
-	// lower confidence bound, before a rank is treated as certain enough
-	// to seed outright at mastery_score=1 (see ComputeSeedZone).
+	// lower confidence bound, before a rank is included in the provisional
+	// confidence zone (see ComputeSeedZone).
 	SeedZoneCertaintyThreshold = 0.95
 
-	// seedZoneZScore sets how conservative the "certain" lower bound is --
-	// 1.96 is a ~95% one-sided confidence bound. Below this bound, mastery
-	// is set flat to 1; between it and the point estimate (theta itself),
-	// mastery tapers continuously via the Rasch curve instead of a second
-	// hard cutoff -- see ComputeSeedZone and MasteryScoreForRank.
+	// seedZoneZScore sets how conservative the lower confidence bound is.
+	// Each seeded rank still keeps its raw Rasch probability for evidence and
+	// scheduling; this bound only controls how far the zone extends.
 	seedZoneZScore = 1.96
 
 	// MaxAcceptableFalseAlarmRate: probe sessions whose pseudoword
@@ -49,6 +47,14 @@ const (
 	// 7x rank spread either side, wide enough to keep refining the
 	// estimate without re-covering the whole 1-20000 range every time.
 	probeCenterWindow = 2.0
+
+	// ProbePriorStrength keeps a probe from behaving like thousands of direct
+	// review observations. Its estimate remains useful, but actual answers
+	// can move mastery away from it.
+	ProbePriorStrength = 4.0
+
+	probeVerificationMinDays = 2
+	probeVerificationMaxDays = 180
 )
 
 // Real/pseudoword item-type strings used in vocabv1.ProbeItem.item_type and
@@ -133,26 +139,13 @@ func BandItemCounts(numBands int, batchSize int32) (realPerBand, pseudoPerBand i
 	return realPerBand, pseudoPerBand
 }
 
-// SeedZone bounds the graduated known-word seeding range derived from a
-// fitted ability estimate. Below LowerBoundRank, the model is confident
-// enough (SeedZoneCertaintyThreshold at theta's lower confidence bound)
-// to treat as fully known outright: mastery_score=1. Between
-// LowerBoundRank and MidpointRank (theta's own point-estimate rank,
-// P(know)=0.5), mastery tapers continuously via the Rasch curve itself
-// instead of a second hard cutoff -- see MasteryScoreForRank. Beyond
-// MidpointRank the model gives better-than-even odds the word is
-// *unknown*, so nothing is seeded there; those words are left for organic
-// reading-encounter saves instead of a probe-driven guess.
-//
-// Stacking a single hard "confident" cutoff (as this used to be) throws
-// away most of what the probe actually learned: the cutoff alone can end
-// up an order of magnitude below the point estimate for a modest batch
-// size, so a user who really does know ~2000 words might only see the
-// top ~30 marked known. Seeding the graduated zone up to the midpoint
-// keeps that information instead of discarding it, at the cost of lower
-// per-word confidence near the midpoint -- which MasteryScoreForRank
-// reflects in the mastery_score/schedule it returns, not in whether the
-// word gets seeded at all.
+// SeedZone bounds the provisional-confidence range derived from a fitted
+// ability estimate. LowerBoundRank is the conservative confidence boundary;
+// MidpointRank is theta's point-estimate rank (P(know)=0.5). The caller seeds
+// up to MidpointRank, retains each word's raw probability as a bounded prior,
+// and maps that probability to its own verification interval. Beyond
+// MidpointRank the model gives better-than-even odds the word is unknown, so
+// those words are left for organic reading-encounter saves.
 type SeedZone struct {
 	LowerBoundRank int32 // 0 if even rank 1 doesn't clear the certainty threshold
 	MidpointRank   int32 // 0 if theta is at or below rank 1's difficulty
@@ -179,16 +172,39 @@ func rankAtDifficulty(difficulty float64) int32 {
 	return int32(rank)
 }
 
-// MasteryScoreForRank returns the mastery_score to seed for a lemma at
-// the given rank within zone: 1.0 (fully known) at or below the zone's
-// conservative lower-bound rank, otherwise the Rasch model's raw P(know)
-// at theta -- which is exactly 0.5 at MidpointRank and decreases beyond
-// it. Callers should only seed ranks up to and including MidpointRank;
-// behavior past it is left well-defined (still returns the raw
-// probability) but isn't meant to be used.
+// MasteryScoreForRank is retained for legacy callers/tests that need the old
+// graduated score. New probe seeding should use ProbeConfidenceForRank so
+// even the easiest words remain distinguishable from certainty.
 func MasteryScoreForRank(rank int32, zone SeedZone, theta float64) float64 {
 	if rank <= zone.LowerBoundRank {
 		return 1.0
 	}
 	return irt.ProbKnow(theta, math.Log(float64(rank)))
+}
+
+// ProbeConfidenceForRank is the raw Rasch probability used as a provisional
+// prior. Unlike MasteryScoreForRank, it intentionally does not floor the
+// easiest words to 1: scheduling and evidence need to retain the distinction
+// between "very likely" and "certain".
+func ProbeConfidenceForRank(rank int32, theta float64) float64 {
+	if rank <= 0 {
+		return 0
+	}
+	return irt.ProbKnow(theta, math.Log(float64(rank)))
+}
+
+// ProbeVerificationIntervalDays maps provisional confidence to a nonlinear
+// verification interval. Words near the 50% boundary are the most uncertain
+// and should be checked soon; very easy words can wait much longer.
+func ProbeVerificationIntervalDays(probability float64) int32 {
+	if probability < 0.5 {
+		probability = 0.5
+	}
+	if probability > 1 {
+		probability = 1
+	}
+	x := 2*probability - 1
+	days := float64(probeVerificationMinDays) +
+		float64(probeVerificationMaxDays-probeVerificationMinDays)*x*x
+	return int32(math.Round(days))
 }

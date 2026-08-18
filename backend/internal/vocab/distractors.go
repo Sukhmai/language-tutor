@@ -3,6 +3,7 @@ package vocab
 import (
 	"math/rand"
 	"sort"
+	"strings"
 )
 
 // MaxContextsPerWord caps how many word_contexts rows are kept per saved
@@ -29,10 +30,16 @@ type DistractorCandidate struct {
 // matching part of speech when enough same-POS candidates exist.
 func BuildOptions(pool []DistractorCandidate, target DistractorCandidate, n int) (options []string, ok bool) {
 	var samePOS, otherPOS []DistractorCandidate
+	seenTranslations := map[string]struct{}{normalizedTranslation(target.Translation): {}}
 	for _, c := range pool {
-		if c.Lemma == target.Lemma || c.Translation == "" {
+		translationKey := normalizedTranslation(c.Translation)
+		if c.Lemma == target.Lemma || translationKey == "" {
 			continue
 		}
+		if _, seen := seenTranslations[translationKey]; seen {
+			continue
+		}
+		seenTranslations[translationKey] = struct{}{}
 		if target.Pos != "" && c.Pos == target.Pos {
 			samePOS = append(samePOS, c)
 		} else {
@@ -69,4 +76,8 @@ func rankDistance(a, b int32) int32 {
 		return -d
 	}
 	return d
+}
+
+func normalizedTranslation(translation string) string {
+	return strings.ToLower(strings.TrimSpace(translation))
 }

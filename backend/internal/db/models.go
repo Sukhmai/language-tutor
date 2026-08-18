@@ -111,6 +111,21 @@ type Credential struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type EvidenceEvent struct {
+	ID           pgtype.UUID
+	UserWordID   pgtype.UUID
+	ReviewCardID pgtype.UUID
+	Skill        string
+	Source       string
+	TargetForm   string
+	Outcome      float64
+	Weight       float64
+	LatencyMs    pgtype.Int4
+	SourceID     pgtype.UUID
+	Metadata     []byte
+	CreatedAt    pgtype.Timestamptz
+}
+
 type LemmaFrequency struct {
 	Language  string
 	Lemma     string
@@ -133,14 +148,23 @@ type LemmaSense struct {
 	Translation string
 }
 
-type ReviewEvent struct {
-	ID         pgtype.UUID
-	UserWordID pgtype.UUID
-	RecallType string
-	Outcome    float64
-	LatencyMs  pgtype.Int4
-	Metadata   []byte
-	CreatedAt  pgtype.Timestamptz
+type ReviewCard struct {
+	ID             pgtype.UUID
+	UserWordID     pgtype.UUID
+	Skill          string
+	TargetForm     string
+	Phase          string
+	NextReviewAt   pgtype.Timestamptz
+	Stability      float64
+	Difficulty     float64
+	FsrsState      int16
+	Reps           int32
+	Lapses         int32
+	ScheduledDays  int32
+	LastReviewedAt pgtype.Timestamptz
+	NextReviewMode string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 type Text struct {
@@ -210,14 +234,8 @@ type UserWord struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	NextReviewAt   pgtype.Timestamptz
-	Stability      pgtype.Float8
-	Difficulty     pgtype.Float8
 	MasteryScore   float64
-	FsrsState      int16
-	Reps           int32
-	Lapses         int32
-	ScheduledDays  int32
-	LastReviewedAt pgtype.Timestamptz
+	NextReviewMode string
 	Embedding      NullVector
 }
 
@@ -233,6 +251,17 @@ type VocabProbeResponse struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type VocabProbeSession struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	Theta          pgtype.Float8
+	ThetaSe        pgtype.Float8
+	FalseAlarmRate pgtype.Float8
+	ModelVersion   string
+	CreatedAt      pgtype.Timestamptz
+}
+
 type WordContext struct {
 	ID              pgtype.UUID
 	UserWordID      pgtype.UUID
@@ -245,4 +274,19 @@ type WordContext struct {
 	Translation     string
 	AltTranslations []string
 	CreatedAt       pgtype.Timestamptz
+}
+
+type WordMastery struct {
+	UserWordID             pgtype.UUID
+	Skill                  string
+	TargetForm             string
+	ProvisionalProbability float64
+	ProvisionalStrength    float64
+	VerifiedPositiveWeight float64
+	VerifiedNegativeWeight float64
+	MasteryProbability     float64
+	VerificationCount      int32
+	LastEvidenceAt         pgtype.Timestamptz
+	ModelVersion           string
+	UpdatedAt              pgtype.Timestamptz
 }

@@ -25,13 +25,14 @@ export const actions: Actions = {
 	submitAnswer: async ({ request, locals }) => {
 		const form = await request.formData();
 		const userWordId = (form.get('userWordId') ?? '').toString();
+		const reviewCardId = (form.get('reviewCardId') ?? '').toString();
 		const answer = (form.get('answer') ?? '').toString();
 		const isRetry = form.get('isRetry') === 'true';
 		const latencyMs = Number(form.get('latencyMs'));
 		const wordContextId = (form.get('wordContextId') ?? '').toString();
 		const mode = Number(form.get('mode')) as ReviewMode;
 
-		if (userWordId === '' || wordContextId === '') {
+		if (userWordId === '' || reviewCardId === '' || (mode !== ReviewMode.REVIEW_MODE_RECOGNITION && wordContextId === '')) {
 			return fail(400, { message: m.practiceErrorGeneric() });
 		}
 
@@ -39,6 +40,7 @@ export const actions: Actions = {
 		try {
 			const response = await client.submitAnswer({
 				userWordId,
+				reviewCardId,
 				answer,
 				isRetry,
 				latencyMs: Number.isFinite(latencyMs) ? latencyMs : 0,

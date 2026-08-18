@@ -81,6 +81,15 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
    * @generated from field: repeated string alt_translations = 10;
    */
   altTranslations: string[];
+
+  /**
+   * The exercise type already chosen for this word's next review. New words
+   * start with recognition; later reviews are assigned when the prior answer
+   * is graded so the dashboard and practice card agree.
+   *
+   * @generated from field: vocab.v1.ReviewMode next_review_mode = 11;
+   */
+  nextReviewMode: ReviewMode;
 };
 
 /**
@@ -433,6 +442,14 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * @generated from field: repeated string options = 6;
    */
   options: string[];
+
+  /**
+   * Opaque review-card id. This is distinct from the word id because a word
+   * can eventually have separate schedules for recall, production, or forms.
+   *
+   * @generated from field: string id = 7;
+   */
+  id: string;
 };
 
 /**
@@ -529,6 +546,13 @@ export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"
    * @generated from field: string word_context_id = 6;
    */
   wordContextId: string;
+
+  /**
+   * echoes ReviewCard.id
+   *
+   * @generated from field: string review_card_id = 7;
+   */
+  reviewCardId: string;
 };
 
 /**

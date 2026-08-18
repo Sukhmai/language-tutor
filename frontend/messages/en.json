@@ -81,6 +81,8 @@
 	"exitPracticeLabel": "Exit",
 	"practiceStatusNew": "New",
 	"practiceStatusLearning": "Learning",
+	"practiceStatusFamiliar": "Familiar",
+	"practiceStatusStrong": "Strong",
 	"practiceStatusKnown": "Known",
 	"practiceComboLabel": "{count} in a row",
 	"practiceRecapTitle": "Session complete",
@@ -123,7 +125,9 @@
 	"vocabSortNextReview": "Next review",
 	"vocabFilterAllLabel": "All",
 	"vocabEmptyState": "No words match your filters yet.",
-	"vocabNextReviewLabel": "Next review {date}",
 	"vocabNotScheduledLabel": "Not yet scheduled",
+	"vocabReviewStateLabel": "Review state",
+	"vocabReviewTypeRecognition": "meaning",
+	"vocabReviewTypeRecall": "sentence recall",
 	"vocabLoadMoreButton": "Load more"
 }

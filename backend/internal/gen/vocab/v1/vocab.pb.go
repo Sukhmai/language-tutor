@@ -199,8 +199,12 @@ type UserWord struct {
 	// GetLemmaSenses in frequencies.sql). Empty if neither source has one.
 	Translation     string   `protobuf:"bytes,9,opt,name=translation,proto3" json:"translation,omitempty"`
 	AltTranslations []string `protobuf:"bytes,10,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The exercise type already chosen for this word's next review. New words
+	// start with recognition; later reviews are assigned when the prior answer
+	// is graded so the dashboard and practice card agree.
+	NextReviewMode ReviewMode `protobuf:"varint,11,opt,name=next_review_mode,json=nextReviewMode,proto3,enum=vocab.v1.ReviewMode" json:"next_review_mode,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UserWord) Reset() {
@@ -301,6 +305,13 @@ func (x *UserWord) GetAltTranslations() []string {
 		return x.AltTranslations
 	}
 	return nil
+}
+
+func (x *UserWord) GetNextReviewMode() ReviewMode {
+	if x != nil {
+		return x.NextReviewMode
+	}
+	return ReviewMode_REVIEW_MODE_UNSPECIFIED
 }
 
 type SaveWordRequest struct {
@@ -976,7 +987,10 @@ type ReviewCard struct {
 	WordContextId string `protobuf:"bytes,5,opt,name=word_context_id,json=wordContextId,proto3" json:"word_context_id,omitempty"`
 	// Shuffled translation options (correct + 3 distractors). Only set for
 	// REVIEW_MODE_RECOGNITION.
-	Options       []string `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
+	Options []string `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
+	// Opaque review-card id. This is distinct from the word id because a word
+	// can eventually have separate schedules for recall, production, or forms.
+	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1051,6 +1065,13 @@ func (x *ReviewCard) GetOptions() []string {
 		return x.Options
 	}
 	return nil
+}
+
+func (x *ReviewCard) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 type ListDueWordsRequest struct {
@@ -1167,6 +1188,7 @@ type SubmitAnswerRequest struct {
 	LatencyMs     int32      `protobuf:"varint,4,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
 	Mode          ReviewMode `protobuf:"varint,5,opt,name=mode,proto3,enum=vocab.v1.ReviewMode" json:"mode,omitempty"`                // echoes ReviewCard.mode
 	WordContextId string     `protobuf:"bytes,6,opt,name=word_context_id,json=wordContextId,proto3" json:"word_context_id,omitempty"` // echoes ReviewCard.word_context_id
+	ReviewCardId  string     `protobuf:"bytes,7,opt,name=review_card_id,json=reviewCardId,proto3" json:"review_card_id,omitempty"`    // echoes ReviewCard.id
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1239,6 +1261,13 @@ func (x *SubmitAnswerRequest) GetMode() ReviewMode {
 func (x *SubmitAnswerRequest) GetWordContextId() string {
 	if x != nil {
 		return x.WordContextId
+	}
+	return ""
+}
+
+func (x *SubmitAnswerRequest) GetReviewCardId() string {
+	if x != nil {
+		return x.ReviewCardId
 	}
 	return ""
 }
@@ -1812,7 +1841,7 @@ var File_vocab_v1_vocab_proto protoreflect.FileDescriptor
 
 const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\n" +
-	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\xc2\x02\n" +
+	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\x82\x03\n" +
 	"\bUserWord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12\x14\n" +
@@ -1825,7 +1854,8 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x0enext_review_at\x18\b \x01(\tR\fnextReviewAt\x12 \n" +
 	"\vtranslation\x18\t \x01(\tR\vtranslation\x12)\n" +
 	"\x10alt_translations\x18\n" +
-	" \x03(\tR\x0faltTranslations\"Q\n" +
+	" \x03(\tR\x0faltTranslations\x12>\n" +
+	"\x10next_review_mode\x18\v \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\"Q\n" +
 	"\x0fSaveWordRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12%\n" +
 	"\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition\":\n" +
@@ -1873,7 +1903,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\bstatuses\x18\x01 \x03(\v2..vocab.v1.GetSavedLemmasResponse.StatusesEntryR\bstatuses\x1a;\n" +
 	"\rStatusesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xec\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfc\x01\n" +
 	"\n" +
 	"ReviewCard\x12&\n" +
 	"\x04word\x18\x01 \x01(\v2\x12.vocab.v1.UserWordR\x04word\x12%\n" +
@@ -1881,13 +1911,14 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\rsnippet_after\x18\x03 \x01(\tR\fsnippetAfter\x12(\n" +
 	"\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n" +
 	"\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n" +
-	"\aoptions\x18\x06 \x03(\tR\aoptions\"q\n" +
+	"\aoptions\x18\x06 \x03(\tR\aoptions\x12\x0e\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"q\n" +
 	"\x13ListDueWordsRequest\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12!\n" +
 	"\freview_limit\x18\x02 \x01(\x05R\vreviewLimit\x12\x1b\n" +
 	"\tnew_limit\x18\x03 \x01(\x05R\bnewLimit\"B\n" +
 	"\x14ListDueWordsResponse\x12*\n" +
-	"\x05cards\x18\x01 \x03(\v2\x14.vocab.v1.ReviewCardR\x05cards\"\xdb\x01\n" +
+	"\x05cards\x18\x01 \x03(\v2\x14.vocab.v1.ReviewCardR\x05cards\"\x81\x02\n" +
 	"\x13SubmitAnswerRequest\x12 \n" +
 	"\fuser_word_id\x18\x01 \x01(\tR\n" +
 	"userWordId\x12\x16\n" +
@@ -1896,7 +1927,8 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\n" +
 	"latency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n" +
 	"\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n" +
-	"\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\"\x94\x01\n" +
+	"\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n" +
+	"\x0ereview_card_id\x18\a \x01(\tR\freviewCardId\"\x94\x01\n" +
 	"\x14SubmitAnswerResponse\x12-\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n" +
 	"\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n" +
@@ -2011,49 +2043,50 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	nil,                              // 31: vocab.v1.GetSavedLemmasResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
-	3,  // 0: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
-	0,  // 1: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
-	3,  // 2: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
-	30, // 3: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
-	8,  // 4: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
-	25, // 5: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
-	9,  // 6: vocab.v1.GetVocabStatsResponse.stats:type_name -> vocab.v1.VocabStats
-	31, // 7: vocab.v1.GetSavedLemmasResponse.statuses:type_name -> vocab.v1.GetSavedLemmasResponse.StatusesEntry
-	3,  // 8: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
-	1,  // 9: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
-	16, // 10: vocab.v1.ListDueWordsResponse.cards:type_name -> vocab.v1.ReviewCard
-	1,  // 11: vocab.v1.SubmitAnswerRequest.mode:type_name -> vocab.v1.ReviewMode
-	2,  // 12: vocab.v1.SubmitAnswerResponse.result:type_name -> vocab.v1.CheckResult
-	3,  // 13: vocab.v1.SubmitAnswerResponse.word:type_name -> vocab.v1.UserWord
-	21, // 14: vocab.v1.StartVocabProbeResponse.items:type_name -> vocab.v1.ProbeItem
-	24, // 15: vocab.v1.SubmitVocabProbeRequest.responses:type_name -> vocab.v1.ProbeResponseItem
-	25, // 16: vocab.v1.SubmitVocabProbeResponse.ability:type_name -> vocab.v1.VocabAbility
-	25, // 17: vocab.v1.GetVocabAbilityResponse.ability:type_name -> vocab.v1.VocabAbility
-	4,  // 18: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	12, // 19: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 20: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	14, // 21: vocab.v1.VocabService.GetSavedLemmas:input_type -> vocab.v1.GetSavedLemmasRequest
-	17, // 22: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	19, // 23: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	22, // 24: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	26, // 25: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	28, // 26: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	10, // 27: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	5,  // 28: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	13, // 29: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 30: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	15, // 31: vocab.v1.VocabService.GetSavedLemmas:output_type -> vocab.v1.GetSavedLemmasResponse
-	18, // 32: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	20, // 33: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	23, // 34: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	27, // 35: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	29, // 36: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	11, // 37: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	28, // [28:38] is the sub-list for method output_type
-	18, // [18:28] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
+	3,  // 1: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
+	0,  // 2: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
+	3,  // 3: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
+	30, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
+	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
+	25, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
+	9,  // 7: vocab.v1.GetVocabStatsResponse.stats:type_name -> vocab.v1.VocabStats
+	31, // 8: vocab.v1.GetSavedLemmasResponse.statuses:type_name -> vocab.v1.GetSavedLemmasResponse.StatusesEntry
+	3,  // 9: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
+	1,  // 10: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
+	16, // 11: vocab.v1.ListDueWordsResponse.cards:type_name -> vocab.v1.ReviewCard
+	1,  // 12: vocab.v1.SubmitAnswerRequest.mode:type_name -> vocab.v1.ReviewMode
+	2,  // 13: vocab.v1.SubmitAnswerResponse.result:type_name -> vocab.v1.CheckResult
+	3,  // 14: vocab.v1.SubmitAnswerResponse.word:type_name -> vocab.v1.UserWord
+	21, // 15: vocab.v1.StartVocabProbeResponse.items:type_name -> vocab.v1.ProbeItem
+	24, // 16: vocab.v1.SubmitVocabProbeRequest.responses:type_name -> vocab.v1.ProbeResponseItem
+	25, // 17: vocab.v1.SubmitVocabProbeResponse.ability:type_name -> vocab.v1.VocabAbility
+	25, // 18: vocab.v1.GetVocabAbilityResponse.ability:type_name -> vocab.v1.VocabAbility
+	4,  // 19: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	12, // 20: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 21: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	14, // 22: vocab.v1.VocabService.GetSavedLemmas:input_type -> vocab.v1.GetSavedLemmasRequest
+	17, // 23: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	19, // 24: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	22, // 25: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	26, // 26: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	28, // 27: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	10, // 28: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	5,  // 29: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	13, // 30: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 31: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	15, // 32: vocab.v1.VocabService.GetSavedLemmas:output_type -> vocab.v1.GetSavedLemmasResponse
+	18, // 33: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	20, // 34: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	23, // 35: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	27, // 36: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	29, // 37: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	11, // 38: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	29, // [29:39] is the sub-list for method output_type
+	19, // [19:29] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }

@@ -3,7 +3,7 @@
 	import { deserialize } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { WordSort } from '$lib/gen/vocab/v1/vocab_pb';
+	import { ReviewMode, WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { UserWord } from '$lib/gen/vocab/v1/vocab_pb';
 	import { statusLabel } from '$lib/wordLabels';
 	import WordCard from '$lib/WordCard.svelte';
@@ -11,7 +11,7 @@
 
 	let { data }: { data: PageData } = $props();
 
-	const STATUSES = ['learning', 'familiar', 'strong', 'known'] as const;
+	const STATUSES = ['new', 'learning', 'familiar', 'strong', 'known'] as const;
 	// Reuses existing theme-safe chip/accent vars rather than inventing new
 	// ones -- distinct from HoverToken's underline treatment (a fading
 	// opacity on one color), since a badge needs to stay legible at rest,
@@ -52,7 +52,10 @@
 		return () => observer.disconnect();
 	});
 
-	const dateFormatter = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' });
+	const dateFormatter = new Intl.DateTimeFormat(getLocale(), {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	});
 
 	function toggleStatus(status: string) {
 		selectedStatuses = selectedStatuses.includes(status)
@@ -102,6 +105,12 @@
 			return word.nextReviewAt;
 		}
 		return word.createdAt;
+	}
+
+	function reviewTypeLabel(mode: ReviewMode): string {
+		return mode === ReviewMode.RECOGNITION
+			? m.vocabReviewTypeRecognition()
+			: m.vocabReviewTypeRecall();
 	}
 
 	async function loadMore() {
@@ -219,11 +228,22 @@
 						>
 							{statusLabel(word.status)}
 						</span>
-						<span class="next-review">
-							{word.nextReviewAt
-								? m.vocabNextReviewLabel({ date: dateFormatter.format(new Date(word.nextReviewAt)) })
-								: m.vocabNotScheduledLabel()}
-						</span>
+						<div class="review-state" aria-label={m.vocabReviewStateLabel()}>
+							<div class="review-schedule">
+								<svg class="review-schedule-icon" viewBox="0 0 16 16" aria-hidden="true">
+									<rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+									<path d="M5 2.5v2M11 2.5v2M2.5 6.5h11" />
+								</svg>
+								{#if word.nextReviewAt}
+									<time datetime={word.nextReviewAt}>
+										{dateFormatter.format(new Date(word.nextReviewAt))}
+									</time>
+								{:else}
+									<span>{m.vocabNotScheduledLabel()}</span>
+								{/if}
+							</div>
+							<span class="review-type">{reviewTypeLabel(word.nextReviewMode)}</span>
+						</div>
 					</div>
 				</li>
 			{/each}
@@ -428,11 +448,58 @@
 		white-space: nowrap;
 	}
 
-	.next-review {
+	.review-state {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.4rem;
+		border-left: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+		padding-left: 0.75rem;
+	}
+
+	.review-schedule {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
 		font-family: var(--font-mono);
 		font-size: 0.65rem;
 		color: var(--sub-color);
 		white-space: nowrap;
+	}
+
+	.review-schedule-icon {
+		width: 0.8rem;
+		height: 0.8rem;
+		flex-shrink: 0;
+		fill: none;
+		stroke: var(--main-color);
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-width: 1.25;
+	}
+
+	.review-type {
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		color: var(--main-color);
+		border: 1px solid color-mix(in srgb, var(--main-color) 50%, transparent);
+		border-radius: 999px;
+		padding: 0.15rem 0.45rem;
+		white-space: nowrap;
+	}
+
+	@media (max-width: 28rem) {
+		.word-row {
+			align-items: flex-start;
+		}
+
+		.review-state {
+			align-items: flex-start;
+			border-top: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+			border-left: 0;
+			padding-top: 0.55rem;
+			padding-left: 0;
+		}
 	}
 
 	.load-sentinel {

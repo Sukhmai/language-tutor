@@ -2,6 +2,19 @@
 -- internal/vocab/irt). Split out from vocab.sql/frequencies.sql to keep
 -- those files scoped to their existing concerns.
 
+-- name: CreateVocabProbeSession :one
+INSERT INTO vocab_probe_sessions (user_id, language)
+VALUES ($1, $2)
+RETURNING *;
+
+-- name: CompleteVocabProbeSession :one
+UPDATE vocab_probe_sessions
+SET theta = $2,
+    theta_se = $3,
+    false_alarm_rate = $4
+WHERE id = $1 AND user_id = $5
+RETURNING *;
+
 -- name: SampleLemmasInRankRange :many
 -- Stratified real-word items for one probe batch band: a random sample of
 -- lemmas within [min_rank, max_rank), used as the "real word" half of a

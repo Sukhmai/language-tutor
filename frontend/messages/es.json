@@ -81,6 +81,8 @@
 	"exitPracticeLabel": "Salir",
 	"practiceStatusNew": "Nueva",
 	"practiceStatusLearning": "Aprendiendo",
+	"practiceStatusFamiliar": "Familiar",
+	"practiceStatusStrong": "Fuerte",
 	"practiceStatusKnown": "Dominada",
 	"practiceComboLabel": "{count} seguidas",
 	"practiceRecapTitle": "Sesión completa",
@@ -123,7 +125,9 @@
 	"vocabSortNextReview": "Próximo repaso",
 	"vocabFilterAllLabel": "Todas",
 	"vocabEmptyState": "Ninguna palabra coincide con tus filtros todavía.",
-	"vocabNextReviewLabel": "Próximo repaso {date}",
 	"vocabNotScheduledLabel": "Aún sin programar",
+	"vocabReviewStateLabel": "Estado del repaso",
+	"vocabReviewTypeRecognition": "significado",
+	"vocabReviewTypeRecall": "recuerdo en frase",
 	"vocabLoadMoreButton": "Cargar más"
 }

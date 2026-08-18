@@ -13,7 +13,7 @@ message UserWord {
   string status         = 4; // "new" | "learning" | "familiar" | "strong" | "known"
   string created_at     = 5; // RFC3339
   int32  frequency_rank = 6; // 1 = most frequent lemma for the language; 0 when unranked
-  double mastery_score  = 7; // 0-1, see review.go; drives the status transitions above
+  double mastery_score  = 7; // 0-1 evidence-derived overall estimate; drives the status tiers above
   string next_review_at = 8; // RFC3339; empty if never scheduled (no review yet)
   // Default translation for display outside any specific sentence (e.g.
   // the vocab dashboard) -- from the word's most recent word_contexts
@@ -21,6 +21,10 @@ message UserWord {
   // GetLemmaSenses in frequencies.sql). Empty if neither source has one.
   string          translation      = 9;
   repeated string alt_translations = 10;
+  // The exercise type already chosen for this word's next review. New words
+  // start with recognition; later reviews are assigned when the prior answer
+  // is graded so the dashboard and practice card agree.
+  ReviewMode next_review_mode = 11;
 }
 
 message SaveWordRequest {
@@ -103,7 +107,7 @@ message GetSavedLemmasRequest {
 
 message GetSavedLemmasResponse {
   // Only lemmas the user has saved are present; value is the word's status
-  // ("new" | "learning" | "known").
+  // ("new" | "learning" | "familiar" | "strong" | "known").
   map<string, string> statuses = 1;
 }
 
@@ -133,10 +137,14 @@ message ReviewCard {
   // SubmitAnswerRequest so grading re-checks the exact context shown,
   // rather than independently re-fetching one (which could now differ,
   // since contexts are drawn randomly from every place the word appeared).
+  // Empty for context-free recognition cards, such as probe-inferred words.
   string     word_context_id = 5;
   // Shuffled translation options (correct + 3 distractors). Only set for
   // REVIEW_MODE_RECOGNITION.
   repeated string options    = 6;
+  // Opaque review-card id. This is distinct from the word id because a word
+  // can eventually have separate schedules for recall, production, or forms.
+  string id                  = 7;
 }
 
 message ListDueWordsRequest {
@@ -165,6 +173,7 @@ message SubmitAnswerRequest {
   int32  latency_ms       = 4;
   ReviewMode mode         = 5; // echoes ReviewCard.mode
   string word_context_id  = 6; // echoes ReviewCard.word_context_id
+  string review_card_id   = 7; // echoes ReviewCard.id
 }
 
 // result is always set. correct_answer/word are only set when the call was

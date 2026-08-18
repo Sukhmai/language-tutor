@@ -20,7 +20,7 @@
 	// this, never against `queue` (which shrinks as cards are answered).
 	// Re-seeded only when the due-set itself changes (a genuinely new
 	// session/load()), not when the poll below appends newly-redue cards.
-	let lastLoadedIds = untrack(() => data.cards.map((c) => c.word?.id).join(','));
+	let lastLoadedIds = untrack(() => data.cards.map((c) => c.id).join(','));
 	let originalCards = $state<ReviewCard[]>(untrack(() => [...data.cards]));
 	let queue = $state<ReviewCard[]>(untrack(() => [...data.cards]));
 	let outcomes = $state<Outcome[]>(untrack(() => data.cards.map(() => 'pending')));
@@ -30,7 +30,7 @@
 	let correctCount = $state(0);
 
 	$effect(() => {
-		const incomingIds = data.cards.map((c) => c.word?.id).join(',');
+		const incomingIds = data.cards.map((c) => c.id).join(',');
 		if (incomingIds === lastLoadedIds) return;
 		lastLoadedIds = incomingIds;
 
@@ -58,8 +58,8 @@
 			const result = deserialize(await response.text());
 			if (result.type !== 'success') return;
 			const fresh = ((result.data as { cards?: ReviewCard[] })?.cards ?? []) as ReviewCard[];
-			const queuedIds = new Set(queue.map((c) => c.word?.id));
-			const newCards = fresh.filter((c) => c.word?.id && !queuedIds.has(c.word.id));
+			const queuedIds = new Set(queue.map((c) => c.id));
+			const newCards = fresh.filter((c) => c.id && !queuedIds.has(c.id));
 			if (newCards.length === 0) return;
 
 			queue = [...queue, ...newCards];
@@ -101,6 +101,8 @@
 	const statusLabels: Record<string, () => string> = {
 		new: m.practiceStatusNew,
 		learning: m.practiceStatusLearning,
+		familiar: m.practiceStatusFamiliar,
+		strong: m.practiceStatusStrong,
 		known: m.practiceStatusKnown
 	};
 
@@ -131,6 +133,7 @@
 
 		const formData = new FormData();
 		formData.set('userWordId', card.word?.id ?? '');
+		formData.set('reviewCardId', card.id ?? '');
 		formData.set('answer', giveUp ? '' : answer);
 		formData.set('isRetry', String(giveUp ? true : isRetry));
 		formData.set('latencyMs', String(Date.now() - shownAt));

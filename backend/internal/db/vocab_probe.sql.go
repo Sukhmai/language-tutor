@@ -11,6 +11,76 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeVocabProbeSession = `-- name: CompleteVocabProbeSession :one
+UPDATE vocab_probe_sessions
+SET theta = $2,
+    theta_se = $3,
+    false_alarm_rate = $4
+WHERE id = $1 AND user_id = $5
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at
+`
+
+type CompleteVocabProbeSessionParams struct {
+	ID             pgtype.UUID
+	Theta          pgtype.Float8
+	ThetaSe        pgtype.Float8
+	FalseAlarmRate pgtype.Float8
+	UserID         pgtype.UUID
+}
+
+func (q *Queries) CompleteVocabProbeSession(ctx context.Context, arg CompleteVocabProbeSessionParams) (*VocabProbeSession, error) {
+	row := q.db.QueryRow(ctx, completeVocabProbeSession,
+		arg.ID,
+		arg.Theta,
+		arg.ThetaSe,
+		arg.FalseAlarmRate,
+		arg.UserID,
+	)
+	var i VocabProbeSession
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Language,
+		&i.Theta,
+		&i.ThetaSe,
+		&i.FalseAlarmRate,
+		&i.ModelVersion,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
+const createVocabProbeSession = `-- name: CreateVocabProbeSession :one
+
+INSERT INTO vocab_probe_sessions (user_id, language)
+VALUES ($1, $2)
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at
+`
+
+type CreateVocabProbeSessionParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+// Queries backing the Yes/No vocab probe (see internal/vocab/probe.go,
+// internal/vocab/irt). Split out from vocab.sql/frequencies.sql to keep
+// those files scoped to their existing concerns.
+func (q *Queries) CreateVocabProbeSession(ctx context.Context, arg CreateVocabProbeSessionParams) (*VocabProbeSession, error) {
+	row := q.db.QueryRow(ctx, createVocabProbeSession, arg.UserID, arg.Language)
+	var i VocabProbeSession
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Language,
+		&i.Theta,
+		&i.ThetaSe,
+		&i.FalseAlarmRate,
+		&i.ModelVersion,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const getPseudowordDifficulties = `-- name: GetPseudowordDifficulties :many
 SELECT form, difficulty FROM lemma_pseudowords
 WHERE language = $1 AND form = ANY($2::text[])
@@ -83,7 +153,6 @@ type InsertVocabProbeResponsesParams struct {
 }
 
 const sampleLemmasInRankRange = `-- name: SampleLemmasInRankRange :many
-
 SELECT lemma, rank FROM lemma_frequencies
 WHERE language = $1 AND rank >= $3::int AND rank < $4::int
 ORDER BY random()
@@ -102,9 +171,6 @@ type SampleLemmasInRankRangeRow struct {
 	Rank  int32
 }
 
-// Queries backing the Yes/No vocab probe (see internal/vocab/probe.go,
-// internal/vocab/irt). Split out from vocab.sql/frequencies.sql to keep
-// those files scoped to their existing concerns.
 // Stratified real-word items for one probe batch band: a random sample of
 // lemmas within [min_rank, max_rank), used as the "real word" half of a
 // Yes/No probe batch (see vocab.SampleProbeBatch).

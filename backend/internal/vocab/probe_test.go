@@ -148,3 +148,21 @@ func TestMasteryScoreForRank(t *testing.T) {
 		prev = got
 	}
 }
+
+func TestProbeConfidenceAndVerificationInterval(t *testing.T) {
+	theta := math.Log(2000)
+	easy := ProbeConfidenceForRank(100, theta)
+	boundary := ProbeConfidenceForRank(2000, theta)
+	if easy <= boundary || boundary < 0.49 || boundary > 0.51 {
+		t.Fatalf("probe confidences = easy %v, boundary %v; want easy > boundary ~= 0.5", easy, boundary)
+	}
+	if got := ProbeVerificationIntervalDays(boundary); got != 2 {
+		t.Fatalf("boundary verification interval = %d, want 2 days", got)
+	}
+	if got := ProbeVerificationIntervalDays(easy); got <= 2 || got >= 180 {
+		t.Fatalf("easy verification interval = %d, want between 2 and 180 days", got)
+	}
+	if got := ProbeVerificationIntervalDays(1); got != 180 {
+		t.Fatalf("certain verification interval = %d, want 180 days", got)
+	}
+}

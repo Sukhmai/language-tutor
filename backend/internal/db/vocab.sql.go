@@ -16,7 +16,7 @@ UPDATE word_contexts wc
 SET translation = tt.translation, alt_translations = tt.alt_translations
 FROM text_tokens tt
 WHERE wc.text_id = $1
-  AND wc.translation = ''
+  AND (btrim(wc.translation) = '' OR wc.translation = '…')
   AND tt.text_id = wc.text_id
   AND tt.position = wc.token_position
   AND tt.translation != ''
@@ -154,58 +154,6 @@ func (q *Queries) FindOtherLemmaOccurrences(ctx context.Context, arg FindOtherLe
 	return items, nil
 }
 
-const getDueReviewWords = `-- name: GetDueReviewWords :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
-WHERE user_id = $1 AND language = $2 AND reps > 0 AND next_review_at <= now()
-ORDER BY next_review_at ASC
-LIMIT $3
-`
-
-type GetDueReviewWordsParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Limit    int32
-}
-
-// Words already exposed at least once (reps > 0) that are due for another
-// review now, soonest-due first.
-func (q *Queries) GetDueReviewWords(ctx context.Context, arg GetDueReviewWordsParams) ([]*UserWord, error) {
-	rows, err := q.db.Query(ctx, getDueReviewWords, arg.UserID, arg.Language, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*UserWord
-	for rows.Next() {
-		var i UserWord
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Language,
-			&i.Lemma,
-			&i.Status,
-			&i.CreatedAt,
-			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
-			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
-			&i.Embedding,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getKnownFrequencyCeiling = `-- name: GetKnownFrequencyCeiling :one
 SELECT COALESCE(MAX(lf.rank), 0)::int AS ceiling_rank
 FROM user_words uw
@@ -221,7 +169,7 @@ type GetKnownFrequencyCeilingParams struct {
 // Soft frequency-rank ceiling: the rank of the least-frequent (highest
 // rank number) lemma the user currently knows, used to steer chat
 // vocabulary difficulty. status = 'known' is the top internal/review.
-// MasteryTiers band (mastery_score >= 0.8), not literal 100% mastery.
+// MasteryTiers band (mastery_score >= 0.9), not literal 100% mastery.
 // 0 when the user has no known words yet (brand-new user, or no
 // known-word ranks found), same "unranked" convention as
 // Token.frequency_rank; callers fall back to a fixed baseline rank.
@@ -242,7 +190,7 @@ ORDER BY user_word_id, created_at DESC
 // One most-recent context per user_word, batched for populating
 // UserWord.translation/alt_translations across a dashboard page in a
 // single query. Words saved via the vocab probe's bulk seeding have no
-// word_contexts row at all (SeedGraduatedKnownWords only writes
+// word_contexts row at all (SeedProvisionalKnownWords only writes
 // user_words) -- callers fall back to GetPrimaryLemmaSenses (see
 // frequencies.sql) for those.
 func (q *Queries) GetLatestWordContexts(ctx context.Context, userWordIds []pgtype.UUID) ([]*WordContext, error) {
@@ -385,69 +333,18 @@ func (q *Queries) GetLemmaFrequency(ctx context.Context, arg GetLemmaFrequencyPa
 	return &i, err
 }
 
-const getNewWords = `-- name: GetNewWords :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
-WHERE user_id = $1 AND language = $2 AND reps = 0
-ORDER BY created_at ASC
-LIMIT $3
-`
-
-type GetNewWordsParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Limit    int32
-}
-
-// Never-reviewed words (reps = 0), oldest-saved first -- these are the
-// "first exposure" cards capped separately from due reviews (see
-// ListDueWordsRequest.new_limit).
-func (q *Queries) GetNewWords(ctx context.Context, arg GetNewWordsParams) ([]*UserWord, error) {
-	rows, err := q.db.Query(ctx, getNewWords, arg.UserID, arg.Language, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*UserWord
-	for rows.Next() {
-		var i UserWord
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Language,
-			&i.Lemma,
-			&i.Status,
-			&i.CreatedAt,
-			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
-			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
-			&i.Embedding,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getRandomWordContexts = `-- name: GetRandomWordContexts :many
 SELECT DISTINCT ON (user_word_id) id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
 FROM word_contexts
 WHERE user_word_id = ANY($1::uuid[])
-ORDER BY user_word_id, random()
+ORDER BY user_word_id, (btrim(translation) = '' OR translation = '…'), random()
 `
 
 // One random context per user_word, batched for rendering a page of review
 // cards in a single query -- randomized so recall doesn't always draw the
-// same sentence for a word with many captured occurrences.
+// same sentence for a word with many captured occurrences. Prefer a context
+// with a usable translation so a recognition card does not silently fall
+// back just because the random context was captured before translation ran.
 func (q *Queries) GetRandomWordContexts(ctx context.Context, userWordIds []pgtype.UUID) ([]*WordContext, error) {
 	rows, err := q.db.Query(ctx, getRandomWordContexts, userWordIds)
 	if err != nil {
@@ -469,6 +366,65 @@ func (q *Queries) GetRandomWordContexts(ctx context.Context, userWordIds []pgtyp
 			&i.Translation,
 			&i.AltTranslations,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRecognitionCandidates = `-- name: GetRecognitionCandidates :many
+SELECT
+  ls.lemma,
+  ls.pos,
+  ls.translation,
+  COALESCE(lf.rank, 0)::int AS frequency_rank
+FROM lemma_senses ls
+LEFT JOIN lemma_frequencies lf
+  ON lf.language = ls.language AND lf.lemma = ls.lemma
+WHERE ls.language = $1
+  AND ls.sense_rank = 1
+  AND btrim(ls.translation) <> ''
+ORDER BY random()
+LIMIT $2
+`
+
+type GetRecognitionCandidatesParams struct {
+	Language string
+	Limit    int32
+}
+
+type GetRecognitionCandidatesRow struct {
+	Lemma         string
+	Pos           string
+	Translation   string
+	FrequencyRank int32
+}
+
+// A recognition card needs three wrong meanings. The old implementation
+// sourced them only from the current due/new batch, so a user with fewer
+// than four cards -- or a small due batch -- could never receive recognition
+// even when the mode lottery selected it. Keep a modest dictionary-backed
+// pool available as well; BuildOptions still prefers same-POS, frequency-
+// matched candidates and removes duplicate meanings.
+func (q *Queries) GetRecognitionCandidates(ctx context.Context, arg GetRecognitionCandidatesParams) ([]*GetRecognitionCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, getRecognitionCandidates, arg.Language, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetRecognitionCandidatesRow
+	for rows.Next() {
+		var i GetRecognitionCandidatesRow
+		if err := rows.Scan(
+			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
+			&i.FrequencyRank,
 		); err != nil {
 			return nil, err
 		}
@@ -570,7 +526,7 @@ func (q *Queries) GetTextToken(ctx context.Context, arg GetTextTokenParams) (*Te
 }
 
 const getUserWord = `-- name: GetUserWord :one
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE id = $1 AND user_id = $2
 `
 
@@ -590,21 +546,15 @@ func (q *Queries) GetUserWord(ctx context.Context, arg GetUserWordParams) (*User
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,
-		&i.Stability,
-		&i.Difficulty,
 		&i.MasteryScore,
-		&i.FsrsState,
-		&i.Reps,
-		&i.Lapses,
-		&i.ScheduledDays,
-		&i.LastReviewedAt,
+		&i.NextReviewMode,
 		&i.Embedding,
 	)
 	return &i, err
 }
 
 const getUserWordByID = `-- name: GetUserWordByID :one
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE id = $1
 `
 
@@ -623,21 +573,56 @@ func (q *Queries) GetUserWordByID(ctx context.Context, id pgtype.UUID) (*UserWor
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,
-		&i.Stability,
-		&i.Difficulty,
 		&i.MasteryScore,
-		&i.FsrsState,
-		&i.Reps,
-		&i.Lapses,
-		&i.ScheduledDays,
-		&i.LastReviewedAt,
+		&i.NextReviewMode,
 		&i.Embedding,
 	)
 	return &i, err
 }
 
+const getUserWordsByIDs = `-- name: GetUserWordsByIDs :many
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+WHERE user_id = $1 AND id = ANY($2::uuid[])
+`
+
+type GetUserWordsByIDsParams struct {
+	UserID pgtype.UUID
+	Ids    []pgtype.UUID
+}
+
+func (q *Queries) GetUserWordsByIDs(ctx context.Context, arg GetUserWordsByIDsParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, getUserWordsByIDs, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*UserWord
+	for rows.Next() {
+		var i UserWord
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Language,
+			&i.Lemma,
+			&i.Status,
+			&i.CreatedAt,
+			&i.NextReviewAt,
+			&i.MasteryScore,
+			&i.NextReviewMode,
+			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUserWordsByLemmas = `-- name: GetUserWordsByLemmas :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE user_id = $1 AND language = $2 AND lemma = ANY($3::text[])
 `
 
@@ -664,14 +649,8 @@ func (q *Queries) GetUserWordsByLemmas(ctx context.Context, arg GetUserWordsByLe
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
 			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
+			&i.NextReviewMode,
 			&i.Embedding,
 		); err != nil {
 			return nil, err
@@ -714,28 +693,6 @@ func (q *Queries) GetWordContextByID(ctx context.Context, arg GetWordContextByID
 		&i.CreatedAt,
 	)
 	return &i, err
-}
-
-const insertReviewEvent = `-- name: InsertReviewEvent :exec
-INSERT INTO review_events (user_word_id, recall_type, outcome, latency_ms)
-VALUES ($1, $2, $3, $4)
-`
-
-type InsertReviewEventParams struct {
-	UserWordID pgtype.UUID
-	RecallType string
-	Outcome    float64
-	LatencyMs  pgtype.Int4
-}
-
-func (q *Queries) InsertReviewEvent(ctx context.Context, arg InsertReviewEventParams) error {
-	_, err := q.db.Exec(ctx, insertReviewEvent,
-		arg.UserWordID,
-		arg.RecallType,
-		arg.Outcome,
-		arg.LatencyMs,
-	)
-	return err
 }
 
 const insertWordContext = `-- name: InsertWordContext :exec
@@ -804,7 +761,7 @@ func (q *Queries) ListLemmaFrequenciesWithoutEmbedding(ctx context.Context) ([]*
 }
 
 const listUserWordsByMasteryAsc = `-- name: ListUserWordsByMasteryAsc :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -854,14 +811,8 @@ func (q *Queries) ListUserWordsByMasteryAsc(ctx context.Context, arg ListUserWor
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
 			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
+			&i.NextReviewMode,
 			&i.Embedding,
 		); err != nil {
 			return nil, err
@@ -875,7 +826,7 @@ func (q *Queries) ListUserWordsByMasteryAsc(ctx context.Context, arg ListUserWor
 }
 
 const listUserWordsByMasteryDesc = `-- name: ListUserWordsByMasteryDesc :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -925,14 +876,8 @@ func (q *Queries) ListUserWordsByMasteryDesc(ctx context.Context, arg ListUserWo
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
 			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
+			&i.NextReviewMode,
 			&i.Embedding,
 		); err != nil {
 			return nil, err
@@ -946,7 +891,7 @@ func (q *Queries) ListUserWordsByMasteryDesc(ctx context.Context, arg ListUserWo
 }
 
 const listUserWordsByNextReview = `-- name: ListUserWordsByNextReview :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1013,14 +958,8 @@ func (q *Queries) ListUserWordsByNextReview(ctx context.Context, arg ListUserWor
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
 			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
+			&i.NextReviewMode,
 			&i.Embedding,
 		); err != nil {
 			return nil, err
@@ -1035,7 +974,7 @@ func (q *Queries) ListUserWordsByNextReview(ctx context.Context, arg ListUserWor
 
 const listUserWordsByRecency = `-- name: ListUserWordsByRecency :many
 
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding FROM user_words
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1090,14 +1029,8 @@ func (q *Queries) ListUserWordsByRecency(ctx context.Context, arg ListUserWordsB
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
-			&i.Stability,
-			&i.Difficulty,
 			&i.MasteryScore,
-			&i.FsrsState,
-			&i.Reps,
-			&i.Lapses,
-			&i.ScheduledDays,
-			&i.LastReviewedAt,
+			&i.NextReviewMode,
 			&i.Embedding,
 		); err != nil {
 			return nil, err
@@ -1186,80 +1119,11 @@ func (q *Queries) UpdateUserWordEmbedding(ctx context.Context, arg UpdateUserWor
 	return err
 }
 
-const updateUserWordReview = `-- name: UpdateUserWordReview :one
-UPDATE user_words
-SET
-  stability        = $3,
-  difficulty       = $4,
-  next_review_at   = $5,
-  reps             = $6,
-  lapses           = $7,
-  fsrs_state       = $8,
-  scheduled_days   = $9,
-  last_reviewed_at = $10,
-  mastery_score    = $11,
-  status           = $12
-WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding
-`
-
-type UpdateUserWordReviewParams struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Stability      pgtype.Float8
-	Difficulty     pgtype.Float8
-	NextReviewAt   pgtype.Timestamptz
-	Reps           int32
-	Lapses         int32
-	FsrsState      int16
-	ScheduledDays  int32
-	LastReviewedAt pgtype.Timestamptz
-	MasteryScore   float64
-	Status         string
-}
-
-func (q *Queries) UpdateUserWordReview(ctx context.Context, arg UpdateUserWordReviewParams) (*UserWord, error) {
-	row := q.db.QueryRow(ctx, updateUserWordReview,
-		arg.ID,
-		arg.UserID,
-		arg.Stability,
-		arg.Difficulty,
-		arg.NextReviewAt,
-		arg.Reps,
-		arg.Lapses,
-		arg.FsrsState,
-		arg.ScheduledDays,
-		arg.LastReviewedAt,
-		arg.MasteryScore,
-		arg.Status,
-	)
-	var i UserWord
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Language,
-		&i.Lemma,
-		&i.Status,
-		&i.CreatedAt,
-		&i.NextReviewAt,
-		&i.Stability,
-		&i.Difficulty,
-		&i.MasteryScore,
-		&i.FsrsState,
-		&i.Reps,
-		&i.Lapses,
-		&i.ScheduledDays,
-		&i.LastReviewedAt,
-		&i.Embedding,
-	)
-	return &i, err
-}
-
 const upsertUserWord = `-- name: UpsertUserWord :one
 INSERT INTO user_words (user_id, language, lemma)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, language, lemma) DO UPDATE SET language = EXCLUDED.language
-RETURNING id, user_id, language, lemma, status, created_at, next_review_at, stability, difficulty, mastery_score, fsrs_state, reps, lapses, scheduled_days, last_reviewed_at, embedding
+RETURNING id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
 `
 
 type UpsertUserWordParams struct {
@@ -1279,14 +1143,8 @@ func (q *Queries) UpsertUserWord(ctx context.Context, arg UpsertUserWordParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,
-		&i.Stability,
-		&i.Difficulty,
 		&i.MasteryScore,
-		&i.FsrsState,
-		&i.Reps,
-		&i.Lapses,
-		&i.ScheduledDays,
-		&i.LastReviewedAt,
+		&i.NextReviewMode,
 		&i.Embedding,
 	)
 	return &i, err

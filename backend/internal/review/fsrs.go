@@ -41,7 +41,7 @@ func (g Grade) rating() gofsrs.Rating {
 	}
 }
 
-// Card is the subset of go-fsrs's Card that user_words persists.
+// Card is the subset of go-fsrs's Card that review_cards persists.
 type Card struct {
 	State         int16
 	Stability     float64

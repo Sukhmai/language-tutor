@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +20,7 @@ import (
 	vocabv1 "github.com/sukhmai/language-tutor/internal/gen/vocab/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/mastery"
 	"github.com/sukhmai/language-tutor/internal/review"
 	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/vocab/irt"
@@ -32,6 +32,7 @@ const (
 
 	backfillContextLimit  = 5 // other-occurrence rows pulled at save time
 	distractorCount       = 3 // wrong options alongside the correct translation
+	recognitionPoolLimit  = 500
 	minRecognitionMastery = 0.1
 	baseRecognitionChance = 0.5
 	masteryWeight         = 0.4
@@ -86,6 +87,24 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		Lemma:    lemma,
 	})
 	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// A saved word starts with an empty evidence-derived mastery state and a
+	// separate inferred/new review card. The card owns FSRS state; mastery is
+	// updated only when an actual answer is submitted.
+	if _, err := h.db.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{
+		UserWordID: userWord.ID,
+		Skill:      mastery.SkillMeaningRecognition,
+		TargetForm: "",
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if _, err := h.db.UpsertReviewCard(ctx, db.UpsertReviewCardParams{
+		UserWordID: userWord.ID,
+		Skill:      "lemma_recall",
+		TargetForm: "",
+	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -427,27 +446,35 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		newLimit = defaultNewLimit
 	}
 
-	dueRows, err := h.db.GetDueReviewWords(ctx, db.GetDueReviewWordsParams{UserID: userID, Language: req.Msg.Language, Limit: reviewLimit})
+	dueCards, err := h.db.GetDueReviewCards(ctx, db.GetDueReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: reviewLimit})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	newRows, err := h.db.GetNewWords(ctx, db.GetNewWordsParams{UserID: userID, Language: req.Msg.Language, Limit: newLimit})
+	newCards, err := h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: newLimit})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	rows := append(dueRows, newRows...)
-	if len(rows) == 0 {
+	cardRows := append(dueCards, newCards...)
+	if len(cardRows) == 0 {
 		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
 	}
 
-	ids := make([]pgtype.UUID, len(rows))
-	for i, row := range rows {
-		ids[i] = row.ID
+	wordIDs := make([]pgtype.UUID, len(cardRows))
+	for i, card := range cardRows {
+		wordIDs[i] = card.UserWordID
+	}
+	wordRows, err := h.db.GetUserWordsByIDs(ctx, db.GetUserWordsByIDsParams{UserID: userID, Ids: wordIDs})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	wordByID := make(map[pgtype.UUID]*db.UserWord, len(wordRows))
+	for _, row := range wordRows {
+		wordByID[row.ID] = row
 	}
 	// Random, not latest -- recall should draw from every place the word
 	// has appeared, not always the same sentence.
-	contexts, err := h.db.GetRandomWordContexts(ctx, ids)
+	contexts, err := h.db.GetRandomWordContexts(ctx, wordIDs)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -455,14 +482,33 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	for _, c := range contexts {
 		contextByWord[c.UserWordID] = c
 	}
+	translations, err := h.resolveWordTranslations(ctx, req.Msg.Language, wordRows)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
-	// One pass to resolve frequency ranks and build the distractor pool
-	// recognition-mode cards draw wrong options from (other due words'
-	// translations, from this same batch).
-	frequencyRanks := make(map[pgtype.UUID]int32, len(rows))
-	pool := make([]vocab.DistractorCandidate, 0, len(rows))
-	for _, row := range rows {
-		wc, ok := contextByWord[row.ID]
+	dictionaryCandidates, err := h.db.GetRecognitionCandidates(ctx, db.GetRecognitionCandidatesParams{
+		Language: req.Msg.Language,
+		Limit:    recognitionPoolLimit,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// One pass to resolve frequency ranks and build the distractor pool.
+	// Recognition-mode cards draw wrong options from the current batch plus a
+	// dictionary-backed pool, so a small due/new batch can still use meaning
+	// recognition.
+	frequencyRanks := make(map[pgtype.UUID]int32, len(cardRows))
+	pool := make([]vocab.DistractorCandidate, 0, len(cardRows)+len(dictionaryCandidates))
+	for _, candidate := range dictionaryCandidates {
+		pool = append(pool, vocab.DistractorCandidate{
+			Lemma: candidate.Lemma, Translation: candidate.Translation,
+			FrequencyRank: candidate.FrequencyRank, Pos: candidate.Pos,
+		})
+	}
+	for _, reviewCard := range cardRows {
+		row, ok := wordByID[reviewCard.UserWordID]
 		if !ok {
 			continue
 		}
@@ -471,42 +517,72 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			rank = freq.Rank
 		}
 		frequencyRanks[row.ID] = rank
-		if wc.Translation != "" {
+		wt := translations[row.ID]
+		if usableTranslation(wt.Translation) {
+			pos := ""
+			if wc, ok := contextByWord[row.ID]; ok {
+				pos = wc.Pos
+			}
 			pool = append(pool, vocab.DistractorCandidate{
-				Lemma: row.Lemma, Translation: wc.Translation, FrequencyRank: rank, Pos: wc.Pos,
+				Lemma: row.Lemma, Translation: wt.Translation, FrequencyRank: rank, Pos: pos,
 			})
 		}
 	}
 
-	cards := make([]*vocabv1.ReviewCard, 0, len(rows))
-	for _, row := range rows {
-		wc, ok := contextByWord[row.ID]
+	cards := make([]*vocabv1.ReviewCard, 0, len(cardRows))
+	for _, reviewCard := range cardRows {
+		row, ok := wordByID[reviewCard.UserWordID]
 		if !ok {
-			// A saved word always gets a context at save time, but guard
-			// against it anyway rather than quizzing on an empty sentence.
 			continue
+		}
+		wc, hasContext := contextByWord[row.ID]
+		wt := translations[row.ID]
+		if hasContext && usableTranslation(wc.Translation) {
+			wt = wordTranslation{Translation: wc.Translation, AltTranslations: wc.AltTranslations}
 		}
 
 		card := &vocabv1.ReviewCard{
-			Word: userWordToProto(row, frequencyRanks[row.ID], wordTranslation{
-				Translation:     wc.Translation,
-				AltTranslations: wc.AltTranslations,
-			}),
-			Mode:          vocabv1.ReviewMode_REVIEW_MODE_RECALL,
-			WordContextId: wc.ID.String(),
+			Id:   reviewCard.ID.String(),
+			Word: userWordToProto(row, frequencyRanks[row.ID], wt),
+			Mode: nextReviewModeForCard(reviewCard),
+		}
+		if hasContext {
+			card.WordContextId = wc.ID.String()
 		}
 
-		if wc.Translation != "" && rand.Float64() < recognitionChance(row.MasteryScore) {
+		if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION && usableTranslation(wt.Translation) {
+			pos := ""
+			if hasContext {
+				pos = wc.Pos
+			}
 			target := vocab.DistractorCandidate{
-				Lemma: row.Lemma, Translation: wc.Translation, FrequencyRank: frequencyRanks[row.ID], Pos: wc.Pos,
+				Lemma: row.Lemma, Translation: wt.Translation, FrequencyRank: frequencyRanks[row.ID], Pos: pos,
 			}
 			if options, ok := vocab.BuildOptions(pool, target, distractorCount); ok {
 				card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
 				card.Options = options
+			} else if hasContext {
+				card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECALL
+			} else {
+				// Inferred probe words have no sentence to fall back to. If the
+				// dictionary pool cannot produce recognition distractors, leave
+				// this card queued rather than returning an unanswerable prompt.
+				continue
+			}
+		} else if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION {
+			if hasContext {
+				// A missing translation is not a valid recognition prompt. This
+				// is a defensive fallback for old/degraded rows.
+				card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECALL
+			} else {
+				continue
 			}
 		}
 
 		if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECALL {
+			if !hasContext {
+				continue
+			}
 			before, after := splitSnippet(wc.Snippet, wc.StartOffset, wc.EndOffset)
 			card.SnippetBefore = before
 			card.SnippetAfter = after
@@ -518,12 +594,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	return connect.NewResponse(&vocabv1.ListDueWordsResponse{Cards: cards}), nil
 }
 
-// recognitionChance is the probability a due card is shown as a
-// recognition (multiple-choice meaning check) rather than recall
-// (fill-the-blank) card. Starts near baseRecognitionChance for new/
-// low-mastery words, tapers toward minRecognitionMastery as mastery grows
-// -- never fully stops, so meaning gets re-checked "every once in a while"
-// even for well-known words.
+// recognitionChance is the probability assigned to the next review after a
+// word has been exposed once. First exposure is handled separately by
+// nextReviewModeForWord: recognition is the gentler first step. Later cards
+// start near 50/50 and taper toward recall as mastery grows.
 func recognitionChance(masteryScore float64) float64 {
 	p := baseRecognitionChance - masteryWeight*masteryScore
 	if p < minRecognitionMastery {
@@ -535,54 +609,107 @@ func recognitionChance(masteryScore float64) float64 {
 	return p
 }
 
+func nextReviewModeForWord(row *db.UserWord) vocabv1.ReviewMode {
+	if row.NextReviewMode == "recognition" {
+		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
+	}
+	return vocabv1.ReviewMode_REVIEW_MODE_RECALL
+}
+
+func nextReviewModeForCard(card *db.ReviewCard) vocabv1.ReviewMode {
+	if card.NextReviewMode == "recognition" {
+		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
+	}
+	return vocabv1.ReviewMode_REVIEW_MODE_RECALL
+}
+
+func chooseNextReviewMode(masteryScore float64) string {
+	if rand.Float64() < recognitionChance(masteryScore) {
+		return "recognition"
+	}
+	return "recall"
+}
+
+func usableTranslation(translation string) bool {
+	trimmed := strings.TrimSpace(translation)
+	return trimmed != "" && trimmed != "…"
+}
+
 func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vocabv1.SubmitAnswerRequest]) (*connect.Response[vocabv1.SubmitAnswerResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	if req.Msg.UserWordId == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("user_word_id is required"))
+	if req.Msg.ReviewCardId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("review_card_id is required"))
 	}
-	userWordID, err := apiutil.ParseUUID(req.Msg.UserWordId)
+	reviewCardID, err := apiutil.ParseUUID(req.Msg.ReviewCardId)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid user_word_id"))
-	}
-	if req.Msg.WordContextId == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("word_context_id is required"))
-	}
-	wordContextID, err := apiutil.ParseUUID(req.Msg.WordContextId)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid word_context_id"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid review_card_id"))
 	}
 
-	// Ownership check doubles as existence check.
-	row, err := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: userWordID, UserID: userID})
+	// Ownership check doubles as existence check for the scheduled card.
+	reviewCard, err := h.db.GetReviewCard(ctx, db.GetReviewCardParams{ID: reviewCardID, UserID: userID})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
+	userWordID := reviewCard.UserWordID
+	if req.Msg.UserWordId != "" {
+		requestedWordID, parseErr := apiutil.ParseUUID(req.Msg.UserWordId)
+		if parseErr != nil || requestedWordID != userWordID {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("review_card_id and user_word_id do not match"))
+		}
+	}
 
-	// Grade against the exact context the card was built from, not
-	// "latest"/"random" fetched again -- ListDueWords draws a random
-	// context per card, so an independent re-fetch here could silently
-	// disagree with what the client was actually shown.
-	wordContext, err := h.db.GetWordContextByID(ctx, db.GetWordContextByIDParams{ID: wordContextID, UserWordID: userWordID})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("word context not found"))
+	var wordContext *db.WordContext
+	if req.Msg.WordContextId != "" {
+		wordContextID, parseErr := apiutil.ParseUUID(req.Msg.WordContextId)
+		if parseErr != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid word_context_id"))
+		}
+
+		// Grade against the exact context the card was built from, not
+		// "latest"/"random" fetched again -- ListDueWords draws a random
+		// context per card, so an independent re-fetch here could silently
+		// disagree with what the client was actually shown.
+		wordContext, err = h.db.GetWordContextByID(ctx, db.GetWordContextByIDParams{ID: wordContextID, UserWordID: userWordID})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("word context not found"))
+		}
 	}
 
 	var (
 		result        review.CheckResult
 		grade         review.Grade
-		recallType    string
 		correctAnswer string
 	)
 
 	switch req.Msg.Mode {
 	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
-		recallType = "recognition"
-		correctAnswer = wordContext.Translation
-		if review.MatchesTranslation(req.Msg.Answer, wordContext.Translation, wordContext.AltTranslations) {
+		var translation string
+		var altTranslations []string
+		if wordContext != nil && usableTranslation(wordContext.Translation) {
+			translation = wordContext.Translation
+			altTranslations = wordContext.AltTranslations
+		} else {
+			userWord, lookupErr := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: userWordID, UserID: userID})
+			if lookupErr != nil {
+				return nil, connect.NewError(connect.CodeNotFound, lookupErr)
+			}
+			translations, lookupErr := h.resolveWordTranslations(ctx, userWord.Language, []*db.UserWord{userWord})
+			if lookupErr != nil {
+				return nil, connect.NewError(connect.CodeInternal, lookupErr)
+			}
+			fallback := translations[userWord.ID]
+			translation = fallback.Translation
+			altTranslations = fallback.AltTranslations
+		}
+		if !usableTranslation(translation) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("recognition card has no translation"))
+		}
+		correctAnswer = translation
+		if review.MatchesTranslation(req.Msg.Answer, translation, altTranslations) {
 			result = review.Exact
 			grade = review.GradeHard // weaker evidence than recall -- smaller stability gain
 		} else {
@@ -591,7 +718,9 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		}
 
 	default: // REVIEW_MODE_RECALL
-		recallType = "recall"
+		if wordContext == nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("word_context_id is required for recall"))
+		}
 		runes := []rune(wordContext.Snippet)
 		start, end := wordContext.StartOffset, wordContext.EndOffset
 		if start < 0 || end > int32(len(runes)) || start > end {
@@ -617,18 +746,25 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 	now := time.Now()
 	next := review.Schedule(review.Card{
-		State:         row.FsrsState,
-		Stability:     row.Stability.Float64,
-		Difficulty:    row.Difficulty.Float64,
-		Reps:          row.Reps,
-		Lapses:        row.Lapses,
-		ScheduledDays: row.ScheduledDays,
-		Due:           row.NextReviewAt.Time,
-		LastReview:    row.LastReviewedAt.Time,
+		State:         reviewCard.FsrsState,
+		Stability:     reviewCard.Stability,
+		Difficulty:    reviewCard.Difficulty,
+		Reps:          reviewCard.Reps,
+		Lapses:        reviewCard.Lapses,
+		ScheduledDays: reviewCard.ScheduledDays,
+		Due:           reviewCard.NextReviewAt.Time,
+		LastReview:    reviewCard.LastReviewedAt.Time,
 	}, grade, now)
 
-	masteryScore := review.MasteryScore(next.Stability)
-	status := review.StatusFor(next.Reps, masteryScore)
+	skill := mastery.SkillCuedRecall
+	if req.Msg.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION {
+		skill = mastery.SkillMeaningRecognition
+	}
+	outcome := 0.0
+	if result == review.Exact {
+		outcome = 1.0
+	}
+	weight := mastery.EvidenceWeight(skill, "scheduled_review")
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -637,38 +773,108 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	defer tx.Rollback(ctx)
 	qtx := h.db.WithTx(tx)
 
-	updated, err := qtx.UpdateUserWordReview(ctx, db.UpdateUserWordReviewParams{
-		ID:             userWordID,
-		UserID:         userID,
-		Stability:      pgtype.Float8{Float64: next.Stability, Valid: true},
-		Difficulty:     pgtype.Float8{Float64: next.Difficulty, Valid: true},
-		NextReviewAt:   pgtype.Timestamptz{Time: next.Due, Valid: true},
-		Reps:           next.Reps,
-		Lapses:         next.Lapses,
-		FsrsState:      next.State,
-		ScheduledDays:  next.ScheduledDays,
-		LastReviewedAt: pgtype.Timestamptz{Time: next.LastReview, Valid: true},
-		MasteryScore:   masteryScore,
-		Status:         status,
+	masteryRow, err := qtx.GetWordMastery(ctx, db.GetWordMasteryParams{
+		UserWordID: userWordID,
+		Skill:      skill,
+		TargetForm: reviewCard.TargetForm,
 	})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		masteryRow, err = qtx.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{
+			UserWordID: userWordID,
+			Skill:      skill,
+			TargetForm: reviewCard.TargetForm,
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
 	}
 
-	outcome := 0.0
-	if result == review.Exact {
-		outcome = 1.0
+	masteryState := mastery.State{
+		ProvisionalProbability: masteryRow.ProvisionalProbability,
+		ProvisionalStrength:    masteryRow.ProvisionalStrength,
+		VerifiedPositive:       masteryRow.VerifiedPositiveWeight,
+		VerifiedNegative:       masteryRow.VerifiedNegativeWeight,
 	}
+	masteryState = mastery.ApplyEvidence(masteryState, outcome, weight)
+	skillScore := mastery.Score(masteryState)
+
 	var latencyMs pgtype.Int4
 	if req.Msg.LatencyMs > 0 {
 		latencyMs = pgtype.Int4{Int32: req.Msg.LatencyMs, Valid: true}
 	}
-	if err := qtx.InsertReviewEvent(ctx, db.InsertReviewEventParams{
-		UserWordID: userWordID,
-		RecallType: recallType,
-		Outcome:    outcome,
-		LatencyMs:  latencyMs,
+	if _, err := qtx.UpdateWordMastery(ctx, db.UpdateWordMasteryParams{
+		UserWordID:             userWordID,
+		Skill:                  skill,
+		TargetForm:             reviewCard.TargetForm,
+		VerifiedPositiveWeight: masteryState.VerifiedPositive,
+		VerifiedNegativeWeight: masteryState.VerifiedNegative,
+		MasteryProbability:     skillScore,
+		LastEvidenceAt:         pgtype.Timestamptz{Time: now, Valid: true},
+		ModelVersion:           mastery.ModelVersion,
 	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	masteryRows, err := qtx.GetWordMasteryForWord(ctx, userWordID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	masteryStates := make([]mastery.State, len(masteryRows))
+	for i, row := range masteryRows {
+		masteryStates[i] = mastery.State{
+			ProvisionalProbability: row.ProvisionalProbability,
+			ProvisionalStrength:    row.ProvisionalStrength,
+			VerifiedPositive:       row.VerifiedPositiveWeight,
+			VerifiedNegative:       row.VerifiedNegativeWeight,
+		}
+	}
+	masteryScore := mastery.CompositeScore(masteryStates)
+	status := review.StatusFor(masteryScore, false)
+	nextReviewMode := chooseNextReviewMode(masteryScore)
+	if _, err := qtx.InsertEvidenceEvent(ctx, db.InsertEvidenceEventParams{
+		UserWordID:   userWordID,
+		ReviewCardID: reviewCard.ID,
+		Skill:        skill,
+		Source:       "scheduled_review",
+		TargetForm:   reviewCard.TargetForm,
+		Outcome:      outcome,
+		Weight:       weight,
+		LatencyMs:    latencyMs,
+		SourceID:     reviewCard.ID,
+		Metadata:     []byte("{}"),
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if _, err := qtx.UpdateReviewCard(ctx, db.UpdateReviewCardParams{
+		ID:             reviewCard.ID,
+		UserWordID:     userWordID,
+		Phase:          "active",
+		NextReviewAt:   pgtype.Timestamptz{Time: next.Due, Valid: true},
+		Stability:      next.Stability,
+		Difficulty:     next.Difficulty,
+		FsrsState:      next.State,
+		Reps:           next.Reps,
+		Lapses:         next.Lapses,
+		ScheduledDays:  next.ScheduledDays,
+		LastReviewedAt: pgtype.Timestamptz{Time: next.LastReview, Valid: true},
+		NextReviewMode: nextReviewMode,
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if _, err := qtx.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{
+		ID:           userWordID,
+		UserID:       userID,
+		MasteryScore: masteryScore,
+		Status:       status,
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	updated, err := qtx.UpdateUserWordScheduleCache(ctx, db.UpdateUserWordScheduleCacheParams{
+		ID:             userWordID,
+		UserID:         userID,
+		NextReviewAt:   pgtype.Timestamptz{Time: next.Due, Valid: true},
+		NextReviewMode: nextReviewMode,
+	})
+	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -751,8 +957,16 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	}
 	rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
 
+	session, err := h.db.CreateVocabProbeSession(ctx, db.CreateVocabProbeSessionParams{
+		UserID:   userID,
+		Language: req.Msg.Language,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	return connect.NewResponse(&vocabv1.StartVocabProbeResponse{
-		SessionId: uuid.New().String(),
+		SessionId: session.ID.String(),
 		Items:     items,
 	}), nil
 }
@@ -761,10 +975,10 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 // difficulty server-side (never trusts the client's item_type/difficulty,
 // only the form + known self-report), fits an ability estimate via
 // irt.FitTheta on the real-word responses, and -- unless the pseudoword
-// false-alarm rate is too high to trust the session -- bulk-seeds a
-// graduated range of user_words with real FSRS state, one mastery_score
-// per rank rather than a single flat value (see
-// vocab.ComputeSeedZone/MasteryScoreForRank and SeedGraduatedKnownWords).
+// false-alarm rate is too high to trust the session -- bulk-seeds the
+// provisional-confidence zone as user_words + word_mastery priors + inferred
+// review cards. No direct evidence or active FSRS history is fabricated for
+// probe-seeded rows; the first real answer activates the card.
 func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Request[vocabv1.SubmitVocabProbeRequest]) (*connect.Response[vocabv1.SubmitVocabProbeResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -842,6 +1056,15 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	if _, err := h.db.CompleteVocabProbeSession(ctx, db.CompleteVocabProbeSessionParams{
+		ID:             sessionID,
+		Theta:          pgtype.Float8{Float64: theta, Valid: true},
+		ThetaSe:        pgtype.Float8{Float64: thetaSE, Valid: true},
+		FalseAlarmRate: pgtype.Float8{Float64: falseAlarmRate, Valid: true},
+		UserID:         userID,
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	var newlyKnown int32
 	if falseAlarmRate <= vocab.MaxAcceptableFalseAlarmRate {
@@ -854,51 +1077,61 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
 			if len(lemmaRows) > 0 {
-				// A blank card's first Easy-grade schedule supplies the
-				// FSRS difficulty/state fields, which don't vary per word
-				// here -- only mastery_score/stability/status/schedule do
-				// (see vocab.MasteryScoreForRank), computed per-lemma below
-				// from each word's own rank rather than one flat value for
-				// the whole seeded set.
-				base := review.Schedule(review.Card{}, review.GradeEasy, time.Now())
 				now := time.Now()
 
 				lemmas := make([]string, len(lemmaRows))
 				statuses := make([]string, len(lemmaRows))
 				masteryScores := make([]float64, len(lemmaRows))
-				stabilities := make([]float64, len(lemmaRows))
-				scheduledDays := make([]int32, len(lemmaRows))
+				priorStrengths := make([]float64, len(lemmaRows))
 				nextReviewAts := make([]pgtype.Timestamptz, len(lemmaRows))
+				nextReviewModes := make([]string, len(lemmaRows))
 
 				for i, row := range lemmaRows {
-					mastery := vocab.MasteryScoreForRank(row.Rank, zone, theta)
-					stabilityDays := mastery * review.MasteryTargetStabilityDays
-					days := int32(math.Round(stabilityDays))
+					confidence := vocab.ProbeConfidenceForRank(row.Rank, theta)
+					days := vocab.ProbeVerificationIntervalDays(confidence)
 
 					lemmas[i] = row.Lemma
-					statuses[i] = review.StatusFor(1, mastery)
-					masteryScores[i] = mastery
-					stabilities[i] = stabilityDays
-					scheduledDays[i] = days
+					statuses[i] = review.StatusFor(confidence, false)
+					masteryScores[i] = confidence
+					priorStrengths[i] = vocab.ProbePriorStrength
 					nextReviewAts[i] = pgtype.Timestamptz{Time: now.AddDate(0, 0, int(days)), Valid: true}
+					nextReviewModes[i] = "recognition"
 				}
 
-				count, err := h.db.SeedGraduatedKnownWords(ctx, db.SeedGraduatedKnownWordsParams{
-					UserID:            userID,
-					Language:          req.Msg.Language,
-					FsrsState:         base.State,
-					Difficulty:        pgtype.Float8{Float64: base.Difficulty, Valid: true},
-					Reps:              1,
-					Lapses:            0,
-					LastReviewedAt:    pgtype.Timestamptz{Time: now, Valid: true},
-					Lemmas:            lemmas,
-					Statuses:          statuses,
-					MasteryScores:     masteryScores,
-					Stabilities:       stabilities,
-					ScheduledDaysList: scheduledDays,
-					NextReviewAts:     nextReviewAts,
+				count, err := h.db.SeedProvisionalKnownWords(ctx, db.SeedProvisionalKnownWordsParams{
+					UserID:        userID,
+					Language:      req.Msg.Language,
+					Lemmas:        lemmas,
+					Statuses:      statuses,
+					MasteryScores: masteryScores,
+					NextReviewAts: nextReviewAts,
 				})
 				if err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				if _, err := h.db.SeedWordMasteryPriors(ctx, db.SeedWordMasteryPriorsParams{
+					UserID:        userID,
+					Language:      req.Msg.Language,
+					Lemmas:        lemmas,
+					Probabilities: masteryScores,
+					Strengths:     priorStrengths,
+				}); err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				if _, err := h.db.RefreshUserWordCachesFromMastery(ctx, db.RefreshUserWordCachesFromMasteryParams{
+					UserID:   userID,
+					Language: req.Msg.Language,
+					Lemmas:   lemmas,
+				}); err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				if _, err := h.db.SeedProvisionalReviewCards(ctx, db.SeedProvisionalReviewCardsParams{
+					Lemmas:          lemmas,
+					NextReviewAts:   nextReviewAts,
+					NextReviewModes: nextReviewModes,
+					UserID:          userID,
+					Language:        req.Msg.Language,
+				}); err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
 				}
 				newlyKnown = int32(count)
@@ -989,6 +1222,7 @@ func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation) 
 		MasteryScore:    row.MasteryScore,
 		Translation:     wt.Translation,
 		AltTranslations: wt.AltTranslations,
+		NextReviewMode:  nextReviewModeForWord(row),
 	}
 	if row.NextReviewAt.Valid {
 		word.NextReviewAt = row.NextReviewAt.Time.Format(time.RFC3339Nano)
@@ -1007,7 +1241,7 @@ type wordTranslation struct {
 // preferring its most recent word_contexts row (real, previously
 // sentence-resolved translation/alt_translations) and falling back to a
 // bare-lemma lookup against lemma_senses for words with none at all --
-// the common case for probe-seeded words, since SeedGraduatedKnownWords
+// the common case for probe-seeded words, since SeedProvisionalKnownWords
 // only writes user_words rows, never word_contexts (see probe.go).
 //
 // The fallback picks one (lemma, pos) sense group per lemma -- the first
