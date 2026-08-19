@@ -2,13 +2,13 @@
 // @generated from file text/v1/text.proto (package text.v1, syntax proto3)
 /* eslint-disable */
 
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc, tsEnum } from "@bufbuild/protobuf/codegenv2";
 
 /**
  * Describes the file text/v1/text.proto.
  */
 export const file_text_v1_text = /*@__PURE__*/
-  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEi+QEKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUisgEKBFRleHQSCgoCaWQYASABKAkSDwoHY29udGVudBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIeCgZ0b2tlbnMYBCADKAsyDi50ZXh0LnYxLlRva2VuEhIKCmNyZWF0ZWRfYXQYBSABKAkSEwoLYW5hbHl6ZWRfYXQYBiABKAkSFQoNdHJhbnNsYXRlZF9hdBgHIAEoCRIOCgZzb3VyY2UYCCABKAkSCwoDdXJsGAkgASgJIk8KEVN1Ym1pdFRleHRSZXF1ZXN0Eg8KB2NvbnRlbnQYASABKAkSEAoIbGFuZ3VhZ2UYAiABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAMgASgJIjEKElN1Ym1pdFRleHRSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IkoKEFN1Ym1pdFVSTFJlcXVlc3QSCwoDdXJsGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgDIAEoCSIwChFTdWJtaXRVUkxSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IiEKDkdldFRleHRSZXF1ZXN0Eg8KB3RleHRfaWQYASABKAkiLgoPR2V0VGV4dFJlc3BvbnNlEhsKBHRleHQYASABKAsyDS50ZXh0LnYxLlRleHQiTQoQTGlzdFRleHRzUmVxdWVzdBITCgtjdXJzb3JfdGltZRgBIAEoCRIRCgljdXJzb3JfaWQYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFIkgKEUxpc3RUZXh0c1Jlc3BvbnNlEhwKBXRleHRzGAEgAygLMg0udGV4dC52MS5UZXh0EhUKDWhhc19uZXh0X3BhZ2UYAiABKAgyogIKC1RleHRTZXJ2aWNlEkcKClN1Ym1pdFRleHQSGi50ZXh0LnYxLlN1Ym1pdFRleHRSZXF1ZXN0GhsudGV4dC52MS5TdWJtaXRUZXh0UmVzcG9uc2UiABJECglTdWJtaXRVUkwSGS50ZXh0LnYxLlN1Ym1pdFVSTFJlcXVlc3QaGi50ZXh0LnYxLlN1Ym1pdFVSTFJlc3BvbnNlIgASPgoHR2V0VGV4dBIXLnRleHQudjEuR2V0VGV4dFJlcXVlc3QaGC50ZXh0LnYxLkdldFRleHRSZXNwb25zZSIAEkQKCUxpc3RUZXh0cxIZLnRleHQudjEuTGlzdFRleHRzUmVxdWVzdBoaLnRleHQudjEuTGlzdFRleHRzUmVzcG9uc2UiAEI/Wj1naXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL3RleHQvdjE7dGV4dHYxYgZwcm90bzM");
+  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEi+QEKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUiYgoOUHJvY2Vzc2luZ1N0ZXASCwoDa2V5GAEgASgJEi0KBnN0YXR1cxgCIAEoDjIdLnRleHQudjEuUHJvY2Vzc2luZ1N0ZXBTdGF0dXMSFAoMY29tcGxldGVkX2F0GAMgASgJIuUBCgRUZXh0EgoKAmlkGAEgASgJEg8KB2NvbnRlbnQYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSHgoGdG9rZW5zGAQgAygLMg4udGV4dC52MS5Ub2tlbhISCgpjcmVhdGVkX2F0GAUgASgJEhMKC2FuYWx5emVkX2F0GAYgASgJEhUKDXRyYW5zbGF0ZWRfYXQYByABKAkSDgoGc291cmNlGAggASgJEgsKA3VybBgJIAEoCRIxChBwcm9jZXNzaW5nX3N0ZXBzGAogAygLMhcudGV4dC52MS5Qcm9jZXNzaW5nU3RlcCJPChFTdWJtaXRUZXh0UmVxdWVzdBIPCgdjb250ZW50GAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgDIAEoCSIxChJTdWJtaXRUZXh0UmVzcG9uc2USGwoEdGV4dBgBIAEoCzINLnRleHQudjEuVGV4dCJKChBTdWJtaXRVUkxSZXF1ZXN0EgsKA3VybBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCRIXCg90YXJnZXRfbGFuZ3VhZ2UYAyABKAkiMAoRU3VibWl0VVJMUmVzcG9uc2USGwoEdGV4dBgBIAEoCzINLnRleHQudjEuVGV4dCIhCg5HZXRUZXh0UmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJIi4KD0dldFRleHRSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0Ik0KEExpc3RUZXh0c1JlcXVlc3QSEwoLY3Vyc29yX3RpbWUYASABKAkSEQoJY3Vyc29yX2lkGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBSJIChFMaXN0VGV4dHNSZXNwb25zZRIcCgV0ZXh0cxgBIAMoCzINLnRleHQudjEuVGV4dBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIKtMBChRQcm9jZXNzaW5nU3RlcFN0YXR1cxImCiJQUk9DRVNTSU5HX1NURVBfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIgoeUFJPQ0VTU0lOR19TVEVQX1NUQVRVU19QRU5ESU5HEAESJgoiUFJPQ0VTU0lOR19TVEVQX1NUQVRVU19JTl9QUk9HUkVTUxACEiMKH1BST0NFU1NJTkdfU1RFUF9TVEFUVVNfQ09NUExFVEUQAxIiCh5QUk9DRVNTSU5HX1NURVBfU1RBVFVTX1NLSVBQRUQQBDKiAgoLVGV4dFNlcnZpY2USRwoKU3VibWl0VGV4dBIaLnRleHQudjEuU3VibWl0VGV4dFJlcXVlc3QaGy50ZXh0LnYxLlN1Ym1pdFRleHRSZXNwb25zZSIAEkQKCVN1Ym1pdFVSTBIZLnRleHQudjEuU3VibWl0VVJMUmVxdWVzdBoaLnRleHQudjEuU3VibWl0VVJMUmVzcG9uc2UiABI+CgdHZXRUZXh0EhcudGV4dC52MS5HZXRUZXh0UmVxdWVzdBoYLnRleHQudjEuR2V0VGV4dFJlc3BvbnNlIgASRAoJTGlzdFRleHRzEhkudGV4dC52MS5MaXN0VGV4dHNSZXF1ZXN0GhoudGV4dC52MS5MaXN0VGV4dHNSZXNwb25zZSIAQj9aPWdpdGh1Yi5jb20vc3VraG1haS9sYW5ndWFnZS10dXRvci9pbnRlcm5hbC9nZW4vdGV4dC92MTt0ZXh0djFiBnByb3RvMw");
 
 /**
  * Describes the message text.v1.Token.
@@ -18,67 +18,86 @@ export const TokenSchema = /*@__PURE__*/
   messageDesc(file_text_v1_text, 0);
 
 /**
+ * Describes the message text.v1.ProcessingStep.
+ * Use `create(ProcessingStepSchema)` to create a new message.
+ */
+export const ProcessingStepSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 1);
+
+/**
  * Describes the message text.v1.Text.
  * Use `create(TextSchema)` to create a new message.
  */
 export const TextSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 1);
+  messageDesc(file_text_v1_text, 2);
 
 /**
  * Describes the message text.v1.SubmitTextRequest.
  * Use `create(SubmitTextRequestSchema)` to create a new message.
  */
 export const SubmitTextRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 2);
+  messageDesc(file_text_v1_text, 3);
 
 /**
  * Describes the message text.v1.SubmitTextResponse.
  * Use `create(SubmitTextResponseSchema)` to create a new message.
  */
 export const SubmitTextResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 3);
+  messageDesc(file_text_v1_text, 4);
 
 /**
  * Describes the message text.v1.SubmitURLRequest.
  * Use `create(SubmitURLRequestSchema)` to create a new message.
  */
 export const SubmitURLRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 4);
+  messageDesc(file_text_v1_text, 5);
 
 /**
  * Describes the message text.v1.SubmitURLResponse.
  * Use `create(SubmitURLResponseSchema)` to create a new message.
  */
 export const SubmitURLResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 5);
+  messageDesc(file_text_v1_text, 6);
 
 /**
  * Describes the message text.v1.GetTextRequest.
  * Use `create(GetTextRequestSchema)` to create a new message.
  */
 export const GetTextRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 6);
+  messageDesc(file_text_v1_text, 7);
 
 /**
  * Describes the message text.v1.GetTextResponse.
  * Use `create(GetTextResponseSchema)` to create a new message.
  */
 export const GetTextResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 7);
+  messageDesc(file_text_v1_text, 8);
 
 /**
  * Describes the message text.v1.ListTextsRequest.
  * Use `create(ListTextsRequestSchema)` to create a new message.
  */
 export const ListTextsRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 8);
+  messageDesc(file_text_v1_text, 9);
 
 /**
  * Describes the message text.v1.ListTextsResponse.
  * Use `create(ListTextsResponseSchema)` to create a new message.
  */
 export const ListTextsResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 9);
+  messageDesc(file_text_v1_text, 10);
+
+/**
+ * Describes the enum text.v1.ProcessingStepStatus.
+ */
+export const ProcessingStepStatusSchema = /*@__PURE__*/
+  enumDesc(file_text_v1_text, 0);
+
+/**
+ * @generated from enum text.v1.ProcessingStepStatus
+ */
+export const ProcessingStepStatus = /*@__PURE__*/
+  tsEnum(ProcessingStepStatusSchema);
 
 /**
  * @generated from service text.v1.TextService

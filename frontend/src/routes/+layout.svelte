@@ -52,23 +52,30 @@
 {#if isAuthRoute}
 	{@render children()}
 {:else}
-	<div class="top-left-triggers">
-		<PracticeTrigger dueCount={data.dueCount} />
-		<AssessmentTrigger />
-		<VocabTrigger />
-	</div>
+	<!-- Practice owns its whole viewport and carries its own header, so both
+	     floating corners step on it: the trigger stack is a second way out
+	     sitting on the passage, and the toolbar lands square on the header's
+	     Exit link. Practice renders theme and language inline in that header
+	     instead, where they can't collide. -->
+	{#if !onPracticeRoute}
+		<div class="top-left-triggers">
+			<PracticeTrigger dueCount={data.dueCount} />
+			<AssessmentTrigger />
+			<VocabTrigger />
+		</div>
 
-	<div class="toolbar">
-		<ThemeSwitcher />
-		<SettingsMenu />
-		{#if data.hasAccount}
-			<form method="POST" action="/auth/logout">
-				<button type="submit" class="sign-out">{m.signOut()}</button>
-			</form>
-		{:else}
-			<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
-		{/if}
-	</div>
+		<div class="toolbar">
+			<ThemeSwitcher />
+			<SettingsMenu />
+			{#if data.hasAccount}
+				<form method="POST" action="/auth/logout">
+					<button type="submit" class="sign-out">{m.signOut()}</button>
+				</form>
+			{:else}
+				<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
+			{/if}
+		</div>
+	{/if}
 
 	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
 		{@render children()}

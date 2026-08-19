@@ -6,6 +6,49 @@ RETURNING *;
 -- name: UpdateTextContent :exec
 UPDATE texts SET content = $1 WHERE id = $2;
 
+-- name: MarkTextTranscriptDownloaded :exec
+UPDATE texts
+SET transcript_downloaded_at = NOW(),
+    transcript_source = 'youtube_caption',
+    transcript_provider = NULL,
+    transcript_model = NULL
+WHERE id = $1;
+
+-- name: MarkTextAudioDownloaded :exec
+UPDATE texts
+SET audio_downloaded_at = NOW(),
+    transcript_source = 'audio_stt'
+WHERE id = $1;
+
+-- name: MarkTextTranscriptFormatted :exec
+UPDATE texts
+SET transcript_formatted_at = NOW()
+WHERE id = $1;
+
+-- name: StoreDiarizedTranscript :exec
+UPDATE texts
+SET content = $1,
+    transcript_source = 'audio_stt',
+    transcript_provider = $2,
+    transcript_model = $3,
+    transcribed_at = NOW()
+WHERE id = $4;
+
+-- name: DeleteTextTranscriptTurns :exec
+DELETE FROM text_transcript_turns
+WHERE text_id = $1;
+
+-- name: InsertTextTranscriptTurn :exec
+INSERT INTO text_transcript_turns (
+  text_id, position, speaker, start_millis, end_millis, confidence, content
+) VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: GetTextTranscriptTurns :many
+SELECT text_id, position, speaker, start_millis, end_millis, confidence, content
+FROM text_transcript_turns
+WHERE text_id = $1
+ORDER BY position ASC;
+
 -- name: GetText :one
 SELECT * FROM texts
 WHERE id = $1 AND user_id = $2;

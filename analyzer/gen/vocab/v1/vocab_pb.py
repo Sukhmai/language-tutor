@@ -58,7 +58,7 @@ class UserWord(Message[_UserWordFields]):
             int32 frequency_rank = 6;
             ```
         mastery_score:
-            0-1, see review.go; drives the status transitions above
+            0-1 evidence-derived overall estimate; drives the status tiers above
 
             ```proto
             double mastery_score = 7;
@@ -553,7 +553,7 @@ class GetSavedLemmasResponse(Message[_GetSavedLemmasResponseFields]):
     Attributes:
         statuses:
             Only lemmas the user has saved are present; value is the word's status
-            ("new" | "learning" | "known").
+            ("new" | "learning" | "familiar" | "strong" | "known").
 
             ```proto
             map<string, string> statuses = 1;
@@ -573,7 +573,136 @@ class GetSavedLemmasResponse(Message[_GetSavedLemmasResponseFields]):
 
         statuses: dict[str, str]
 
-_ReviewCardFields: TypeAlias = Literal["word", "snippet_before", "snippet_after", "mode", "word_context_id", "options", "id"]
+_ReviewContextFields: TypeAlias = Literal["text_id", "title", "token_position", "saved_at", "lead_in", "lead_out", "passage_start", "passage_end", "pos", "tense", "mood", "person", "number"]
+
+class ReviewContext(Message[_ReviewContextFields]):
+    """
+    ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
+    from, so the learner can answer inside the text the word was saved from
+    rather than a bare sentence. It upholds the same invariant as
+    snippet_before/snippet_after below: the answer is never present. The
+    target sentence still arrives split around the blank; lead_in/lead_out
+    are only the *surrounding* sentences (rendered dimmed), and any of those
+    that happen to repeat the answer's surface form are dropped rather than
+    masked. Set only for REVIEW_MODE_RECALL -- the recognition modes are
+    context-free before submission, and for typed recognition a passage would
+    spell out the very lemma being asked for.
+
+    ```proto
+    message vocab.v1.ReviewContext
+    ```
+
+    Attributes:
+        text_id:
+            ```proto
+            string text_id = 1;
+            ```
+        title:
+            source thread's title, else a content preview
+
+            ```proto
+            string title = 2;
+            ```
+        token_position:
+            matches text.v1.Token.position
+
+            ```proto
+            int32 token_position = 3;
+            ```
+        saved_at:
+            RFC3339; when the word was saved from this text
+
+            ```proto
+            string saved_at = 4;
+            ```
+        lead_in:
+            dimmed text before the target sentence
+
+            ```proto
+            string lead_in = 5;
+            ```
+        lead_out:
+            dimmed text after it
+
+            ```proto
+            string lead_out = 6;
+            ```
+        passage_start:
+            Codepoint offsets of [lead_in .. lead_out) within the source text's
+            content. The post-answer view does have the full text (fetched after
+            grading) and re-slices exactly this window, rather than recomputing the
+            sentence-boundary rule client-side and drifting from what was shown.
+
+            ```proto
+            int32 passage_start = 7;
+            ```
+        passage_end:
+            ```proto
+            int32 passage_end = 8;
+            ```
+        pos:
+            Target token morphology, for the "what form is wanted" line. Safe to
+            send pre-answer in any mode: these identify a form, not the word.
+
+            ```proto
+            string pos = 9;
+            ```
+        tense:
+            ```proto
+            string tense = 10;
+            ```
+        mood:
+            ```proto
+            string mood = 11;
+            ```
+        person:
+            ```proto
+            string person = 12;
+            ```
+        number:
+            ```proto
+            string number = 13;
+            ```
+    """
+
+    __slots__ = ("text_id", "title", "token_position", "saved_at", "lead_in", "lead_out", "passage_start", "passage_end", "pos", "tense", "mood", "person", "number")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            text_id: str = "",
+            title: str = "",
+            token_position: int = 0,
+            saved_at: str = "",
+            lead_in: str = "",
+            lead_out: str = "",
+            passage_start: int = 0,
+            passage_end: int = 0,
+            pos: str = "",
+            tense: str = "",
+            mood: str = "",
+            person: str = "",
+            number: str = "",
+        ) -> None:
+            pass
+
+        text_id: str
+        title: str
+        token_position: int
+        saved_at: str
+        lead_in: str
+        lead_out: str
+        passage_start: int
+        passage_end: int
+        pos: str
+        tense: str
+        mood: str
+        person: str
+        number: str
+
+_ReviewCardFields: TypeAlias = Literal["word", "snippet_before", "snippet_after", "mode", "word_context_id", "options", "id", "context"]
 
 class ReviewCard(Message[_ReviewCardFields]):
     """
@@ -582,8 +711,9 @@ class ReviewCard(Message[_ReviewCardFields]):
     snippet plus offsets, so the answer itself is never present in the
     response (an offset-based blank would ship the answer to the client and
     merely hide it with CSS/JS, visible in the network tab). Set only for
-    REVIEW_MODE_RECALL; empty for REVIEW_MODE_RECOGNITION, which shows the
-    lemma itself rather than a sentence.
+    REVIEW_MODE_RECALL; empty for both recognition modes, which are context-free
+    before submission. Typed recognition shows UserWord.translation and asks for
+    UserWord.lemma; multiple-choice recognition shows the lemma and options.
 
     ```proto
     message vocab.v1.ReviewCard
@@ -611,13 +741,14 @@ class ReviewCard(Message[_ReviewCardFields]):
             SubmitAnswerRequest so grading re-checks the exact context shown,
             rather than independently re-fetching one (which could now differ,
             since contexts are drawn randomly from every place the word appeared).
+            Empty for context-free recognition cards, such as probe-inferred words.
 
             ```proto
             string word_context_id = 5;
             ```
         options:
             Shuffled translation options (correct + 3 distractors). Only set for
-            REVIEW_MODE_RECOGNITION.
+            REVIEW_MODE_RECOGNITION; typed recognition has no options.
 
             ```proto
             repeated string options = 6;
@@ -629,9 +760,17 @@ class ReviewCard(Message[_ReviewCardFields]):
             ```proto
             string id = 7;
             ```
+        context:
+            The passage this card's sentence sits inside. Only set for
+            REVIEW_MODE_RECALL, and omitted when the caller passes
+            ListDueWordsRequest.omit_context.
+
+            ```proto
+            optional vocab.v1.ReviewContext context = 8;
+            ```
     """
 
-    __slots__ = ("word", "snippet_before", "snippet_after", "mode", "word_context_id", "options", "id")
+    __slots__ = ("word", "snippet_before", "snippet_after", "mode", "word_context_id", "options", "id", "context")
 
     if TYPE_CHECKING:
 
@@ -645,6 +784,7 @@ class ReviewCard(Message[_ReviewCardFields]):
             word_context_id: str = "",
             options: list[str] | None = None,
             id: str = "",
+            context: ReviewContext | None = None,
         ) -> None:
             pass
 
@@ -655,8 +795,9 @@ class ReviewCard(Message[_ReviewCardFields]):
         word_context_id: str
         options: list[str]
         id: str
+        context: ReviewContext | None
 
-_ListDueWordsRequestFields: TypeAlias = Literal["language", "review_limit", "new_limit"]
+_ListDueWordsRequestFields: TypeAlias = Literal["language", "review_limit", "new_limit", "omit_context"]
 
 class ListDueWordsRequest(Message[_ListDueWordsRequestFields]):
     """
@@ -681,9 +822,17 @@ class ListDueWordsRequest(Message[_ListDueWordsRequestFields]):
             ```proto
             int32 new_limit = 3;
             ```
+        omit_context:
+            Skip assembling ReviewCard.context. Callers that only need the size of
+            the due set (e.g. the layout's practice badge, refetched on every
+            navigation) shouldn't pay for passage assembly they discard.
+
+            ```proto
+            bool omit_context = 4;
+            ```
     """
 
-    __slots__ = ("language", "review_limit", "new_limit")
+    __slots__ = ("language", "review_limit", "new_limit", "omit_context")
 
     if TYPE_CHECKING:
 
@@ -693,12 +842,14 @@ class ListDueWordsRequest(Message[_ListDueWordsRequestFields]):
             language: str = "",
             review_limit: int = 0,
             new_limit: int = 0,
+            omit_context: bool = False,
         ) -> None:
             pass
 
         language: str
         review_limit: int
         new_limit: int
+        omit_context: bool
 
 _ListDueWordsResponseFields: TypeAlias = Literal["cards"]
 
@@ -742,14 +893,16 @@ class SubmitAnswerRequest(Message[_SubmitAnswerRequestFields]):
             string user_word_id = 1;
             ```
         answer:
-            For REVIEW_MODE_RECALL, the typed answer; for REVIEW_MODE_RECOGNITION,
-            the selected option's text (one of ReviewCard.options verbatim).
+            For REVIEW_MODE_RECALL, the typed answer from the sentence; for
+            REVIEW_MODE_TYPED_RECOGNITION, the saved lemma typed from its translation;
+            for REVIEW_MODE_RECOGNITION, the selected option's text (one of
+            ReviewCard.options verbatim).
 
             ```proto
             string answer = 2;
             ```
         is_retry:
-            true if this is the retry after a prior CLOSE result; RECOGNITION never sets this
+            true if this is the retry after a prior CLOSE result; MCQ recognition never sets this
 
             ```proto
             bool is_retry = 3;
@@ -803,7 +956,7 @@ class SubmitAnswerRequest(Message[_SubmitAnswerRequestFields]):
         word_context_id: str
         review_card_id: str
 
-_SubmitAnswerResponseFields: TypeAlias = Literal["result", "correct_answer", "word"]
+_SubmitAnswerResponseFields: TypeAlias = Literal["result", "correct_answer", "word", "context_text_id", "context_token_position"]
 
 class SubmitAnswerResponse(Message[_SubmitAnswerResponseFields]):
     """
@@ -830,9 +983,21 @@ class SubmitAnswerResponse(Message[_SubmitAnswerResponseFields]):
             ```proto
             optional vocab.v1.UserWord word = 3;
             ```
+        context_text_id:
+            Set after a terminal answer when the card came from an analyzed text.
+            The frontend uses these to fetch the source sentence for post-answer
+            review without exposing it before the answer is submitted.
+
+            ```proto
+            string context_text_id = 4;
+            ```
+        context_token_position:
+            ```proto
+            int32 context_token_position = 5;
+            ```
     """
 
-    __slots__ = ("result", "correct_answer", "word")
+    __slots__ = ("result", "correct_answer", "word", "context_text_id", "context_token_position")
 
     if TYPE_CHECKING:
 
@@ -842,12 +1007,16 @@ class SubmitAnswerResponse(Message[_SubmitAnswerResponseFields]):
             result: CheckResult | None = None,
             correct_answer: str = "",
             word: UserWord | None = None,
+            context_text_id: str = "",
+            context_token_position: int = 0,
         ) -> None:
             pass
 
         result: CheckResult
         correct_answer: str
         word: UserWord | None
+        context_text_id: str
+        context_token_position: int
 
 _ProbeItemFields: TypeAlias = Literal["item_type", "form"]
 
@@ -1239,7 +1408,7 @@ class WordSort(Enum):
 
 class ReviewMode(Enum):
     """
-    ReviewMode selects which skill a ReviewCard tests. Both modes feed the
+    ReviewMode selects which skill a ReviewCard tests. All modes feed the
     same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
     changes how the card is presented and graded, not which word/when it's
     next due.
@@ -1254,7 +1423,7 @@ class ReviewMode(Enum):
             REVIEW_MODE_UNSPECIFIED = 0
             ```
         RECALL:
-            fill the blank in a sentence (existing flow)
+            fill the blank in a sentence
 
             ```proto
             REVIEW_MODE_RECALL = 1
@@ -1265,11 +1434,18 @@ class ReviewMode(Enum):
             ```proto
             REVIEW_MODE_RECOGNITION = 2
             ```
+        TYPED_RECOGNITION:
+            type the saved lemma from its translation
+
+            ```proto
+            REVIEW_MODE_TYPED_RECOGNITION = 3
+            ```
     """
 
     UNSPECIFIED = 0
     RECALL = 1
     RECOGNITION = 2
+    TYPED_RECOGNITION = 3
 
 class CheckResult(Enum):
     """
@@ -1305,7 +1481,7 @@ class CheckResult(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\x82\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xda\x02\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"K\n\x15GetSavedLemmasRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x16\n\x06lemmas\x18\x02 \x03(\tR\x06lemmas"\xa1\x01\n\x16GetSavedLemmasResponse\x12J\n\x08statuses\x18\x01 \x03(\x0b2..vocab.v1.GetSavedLemmasResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xfc\x01\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id"q\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit"B\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards"\x81\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId"\x94\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"<\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"=\n\x11ProbeResponseItem\x12\x12\n\x04form\x18\x01 \x01(\tR\x04form\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"x\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*^\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\xd0\x06\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12U\n\x0eGetSavedLemmas\x12\x1f.vocab.v1.GetSavedLemmasRequest\x1a .vocab.v1.GetSavedLemmasResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
+    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\x82\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xda\x02\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"K\n\x15GetSavedLemmasRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x16\n\x06lemmas\x18\x02 \x03(\tR\x06lemmas"\xa1\x01\n\x16GetSavedLemmasResponse\x12J\n\x08statuses\x18\x01 \x03(\x0b2..vocab.v1.GetSavedLemmasResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xe6\x02\n\rReviewContext\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12%\n\x0etoken_position\x18\x03 \x01(\x05R\rtokenPosition\x12\x19\n\x08saved_at\x18\x04 \x01(\tR\x07savedAt\x12\x17\n\x07lead_in\x18\x05 \x01(\tR\x06leadIn\x12\x19\n\x08lead_out\x18\x06 \x01(\tR\x07leadOut\x12#\n\rpassage_start\x18\x07 \x01(\x05R\x0cpassageStart\x12\x1f\n\x0bpassage_end\x18\x08 \x01(\x05R\npassageEnd\x12\x10\n\x03pos\x18\t \x01(\tR\x03pos\x12\x14\n\x05tense\x18\n \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x0b \x01(\tR\x04mood\x12\x16\n\x06person\x18\x0c \x01(\tR\x06person\x12\x16\n\x06number\x18\r \x01(\tR\x06number"\xaf\x02\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id\x121\n\x07context\x18\x08 \x01(\x0b2\x17.vocab.v1.ReviewContextR\x07context"\x94\x01\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit\x12!\n\x0comit_context\x18\x04 \x01(\x08R\x0bomitContext"B\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards"\x81\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId"\xf2\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12&\n\x0fcontext_text_id\x18\x04 \x01(\tR\rcontextTextId\x124\n\x16context_token_position\x18\x05 \x01(\x05R\x14contextTokenPosition"<\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"=\n\x11ProbeResponseItem\x12\x12\n\x04form\x18\x01 \x01(\tR\x04form\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"x\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*\x81\x01\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02\x12!\n\x1dREVIEW_MODE_TYPED_RECOGNITION\x10\x03*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\xd0\x06\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12U\n\x0eGetSavedLemmas\x12\x1f.vocab.v1.GetSavedLemmasRequest\x1a .vocab.v1.GetSavedLemmasResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
     [],
     {
         "UserWord": UserWord,
@@ -1321,6 +1497,7 @@ _DESC = file_desc(
         "RemoveWordResponse": RemoveWordResponse,
         "GetSavedLemmasRequest": GetSavedLemmasRequest,
         "GetSavedLemmasResponse": GetSavedLemmasResponse,
+        "ReviewContext": ReviewContext,
         "ReviewCard": ReviewCard,
         "ListDueWordsRequest": ListDueWordsRequest,
         "ListDueWordsResponse": ListDueWordsResponse,

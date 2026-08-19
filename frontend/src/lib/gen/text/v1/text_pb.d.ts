@@ -2,7 +2,7 @@
 // @generated from file text/v1/text.proto (package text.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
@@ -124,6 +124,36 @@ export declare type Token = Message<"text.v1.Token"> & {
 export declare const TokenSchema: GenMessage<Token>;
 
 /**
+ * @generated from message text.v1.ProcessingStep
+ */
+export declare type ProcessingStep = Message<"text.v1.ProcessingStep"> & {
+  /**
+   * "download" | "format" | "analyze" | "translate"
+   *
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * @generated from field: text.v1.ProcessingStepStatus status = 2;
+   */
+  status: ProcessingStepStatus;
+
+  /**
+   * RFC3339; empty when not complete
+   *
+   * @generated from field: string completed_at = 3;
+   */
+  completedAt: string;
+};
+
+/**
+ * Describes the message text.v1.ProcessingStep.
+ * Use `create(ProcessingStepSchema)` to create a new message.
+ */
+export declare const ProcessingStepSchema: GenMessage<ProcessingStep>;
+
+/**
  * @generated from message text.v1.Text
  */
 export declare type Text = Message<"text.v1.Text"> & {
@@ -185,6 +215,11 @@ export declare type Text = Message<"text.v1.Text"> & {
    * @generated from field: string url = 9;
    */
   url: string;
+
+  /**
+   * @generated from field: repeated text.v1.ProcessingStep processing_steps = 10;
+   */
+  processingSteps: ProcessingStep[];
 };
 
 /**
@@ -376,6 +411,41 @@ export declare type ListTextsResponse = Message<"text.v1.ListTextsResponse"> & {
  * Use `create(ListTextsResponseSchema)` to create a new message.
  */
 export declare const ListTextsResponseSchema: GenMessage<ListTextsResponse>;
+
+/**
+ * @generated from enum text.v1.ProcessingStepStatus
+ */
+export enum ProcessingStepStatus {
+  /**
+   * @generated from enum value: PROCESSING_STEP_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PROCESSING_STEP_STATUS_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: PROCESSING_STEP_STATUS_IN_PROGRESS = 2;
+   */
+  IN_PROGRESS = 2,
+
+  /**
+   * @generated from enum value: PROCESSING_STEP_STATUS_COMPLETE = 3;
+   */
+  COMPLETE = 3,
+
+  /**
+   * @generated from enum value: PROCESSING_STEP_STATUS_SKIPPED = 4;
+   */
+  SKIPPED = 4,
+}
+
+/**
+ * Describes the enum text.v1.ProcessingStepStatus.
+ */
+export declare const ProcessingStepStatusSchema: GenEnum<ProcessingStepStatus>;
 
 /**
  * @generated from service text.v1.TextService

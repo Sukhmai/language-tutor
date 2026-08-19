@@ -298,3 +298,27 @@ WHERE id = $1 AND user_id = $2;
 -- user-facing lookup.
 SELECT * FROM user_words
 WHERE id = $1;
+
+-- name: GetReviewContextTokens :many
+-- The target token behind each of a page's word_contexts, for the practice
+-- screen's grammar line and for locating the target within its source text.
+-- Joined on (text_id, position) rather than on offsets because
+-- word_contexts' own start/end are relative to the extracted snippet while
+-- text_tokens' are relative to the text's content (same reason
+-- BackfillWordContextTranslations joins that way).
+SELECT wc.id AS word_context_id, sqlc.embed(tt)
+FROM word_contexts wc
+JOIN text_tokens tt
+  ON tt.text_id = wc.text_id AND tt.position = wc.token_position
+WHERE wc.id = ANY(@word_context_ids::uuid[]);
+
+-- name: GetPassageSourcesByIDs :many
+-- Content + display title for the texts a page of review cards was drawn
+-- from. Kept separate from GetReviewContextTokens so a text's content is
+-- transferred once per text rather than once per card -- content can be a
+-- whole video transcript. Title falls back to a preview of the content, the
+-- same fallback the thread sidebar makes.
+SELECT t.id, t.content, COALESCE(th.title, '')::text AS title
+FROM texts t
+JOIN threads th ON th.id = t.thread_id
+WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;

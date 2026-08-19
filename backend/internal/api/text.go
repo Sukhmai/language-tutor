@@ -237,12 +237,13 @@ func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1
 
 func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 	t := &textv1.Text{
-		Id:        row.ID.String(),
-		Content:   row.Content,
-		Language:  row.Language,
-		CreatedAt: row.CreatedAt.Time.Format(time.RFC3339),
-		Source:    row.Source,
-		Url:       row.Url.String,
+		Id:              row.ID.String(),
+		Content:         row.Content,
+		Language:        row.Language,
+		CreatedAt:       row.CreatedAt.Time.Format(time.RFC3339),
+		Source:          row.Source,
+		Url:             row.Url.String,
+		ProcessingSteps: processingSteps(row),
 	}
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)
@@ -270,4 +271,59 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 		}
 	}
 	return t
+}
+
+func processingSteps(row *db.Text) []*textv1.ProcessingStep {
+	// YouTube normally follows the audio pipeline. Only switch the checklist
+	// to the legacy caption flow after a real caption fallback was recorded.
+	if row.Source == "youtube" && row.TranscriptSource.String != "youtube_caption" {
+		audioDownloadedAt := row.AudioDownloadedAt
+		transcribedAt := row.TranscribedAt
+		// Audio records created before the separate stage timestamps were added
+		// already have the old completion timestamp. Preserve an accurate UI
+		// history without rewriting those rows.
+		if !audioDownloadedAt.Valid {
+			audioDownloadedAt = row.TranscriptDownloadedAt
+		}
+		if !transcribedAt.Valid {
+			transcribedAt = row.TranscriptDownloadedAt
+		}
+		return buildProcessingSteps(
+			[]string{"download_audio", "transcribe", "format", "analyze", "translate"},
+			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt},
+			nil,
+		)
+	}
+	keys := []string{"download", "format", "analyze", "translate"}
+	completed := []pgtype.Timestamptz{
+		row.TranscriptDownloadedAt,
+		row.TranscriptFormattedAt,
+		row.AnalyzedAt,
+		row.TranslatedAt,
+	}
+
+	return buildProcessingSteps(keys, completed, func(i int) bool { return row.Source != "youtube" && i < 2 })
+}
+
+func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz, skipped func(int) bool) []*textv1.ProcessingStep {
+	steps := make([]*textv1.ProcessingStep, len(keys))
+	active := false
+	for i, key := range keys {
+		if skipped != nil && skipped(i) {
+			steps[i] = &textv1.ProcessingStep{Key: key, Status: textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_SKIPPED}
+			continue
+		}
+
+		status := textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_PENDING
+		completedAt := ""
+		if completed[i].Valid {
+			status = textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_COMPLETE
+			completedAt = completed[i].Time.Format(time.RFC3339)
+		} else if !active {
+			status = textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_IN_PROGRESS
+			active = true
+		}
+		steps[i] = &textv1.ProcessingStep{Key: key, Status: status, CompletedAt: completedAt}
+	}
+	return steps
 }

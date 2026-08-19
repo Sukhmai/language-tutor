@@ -17,30 +17,32 @@ import (
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
-// Handlers holds the Asynq task handlers for the text pipeline: fetching a
-// YouTube transcript, running local spaCy analysis, and backfilling
-// contextual translations. Registered onto an asynq.ServeMux in
+// Handlers holds the Asynq task handlers for the text pipeline: fetching and
+// formatting a YouTube transcript, running local spaCy analysis, and
+// backfilling contextual translations. Registered onto an asynq.ServeMux in
 // cmd/worker/main.go -- Asynq's server owns retries/backoff/DLQ, so these
 // handlers just do the work and return an error (retry) or nil (done).
 type Handlers struct {
-	pool       *pgxpool.Pool
-	queries    *db.Queries
-	analyzer   AnalyzerClient
-	translator TranslatorClient
-	segmenter  TranscriptSegmenter
-	youtube    *youtube.Client
-	jobsClient *asynq.Client
+	pool        *pgxpool.Pool
+	queries     *db.Queries
+	analyzer    AnalyzerClient
+	translator  TranslatorClient
+	segmenter   TranscriptSegmenter
+	transcriber AudioTranscriber
+	youtube     *youtube.Client
+	jobsClient  *asynq.Client
 }
 
-func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, yt *youtube.Client, jobsClient *asynq.Client) *Handlers {
+func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, jobsClient *asynq.Client) *Handlers {
 	return &Handlers{
-		pool:       pool,
-		queries:    db.New(pool),
-		analyzer:   analyzer,
-		translator: translator,
-		segmenter:  segmenter,
-		youtube:    yt,
-		jobsClient: jobsClient,
+		pool:        pool,
+		queries:     db.New(pool),
+		analyzer:    analyzer,
+		translator:  translator,
+		segmenter:   segmenter,
+		transcriber: transcriber,
+		youtube:     yt,
+		jobsClient:  jobsClient,
 	}
 }
 
@@ -56,12 +58,10 @@ func unmarshalPayload(t *asynq.Task) (pgtype.UUID, error) {
 	return id, nil
 }
 
-// HandleFetchTranscript downloads a YouTube transcript and writes it as the
-// text's content, then hands off to HandleAnalyze via the analyze queue. On
-// failure it returns the error so Asynq retries with backoff; once
-// TypeFetchTranscript's MaxRetry is exhausted, Asynq archives the task and
-// the text row is left with empty content / analyzed_at unset -- visible in
-// the UI as "still processing" rather than erroring out silently.
+// HandleFetchTranscript prefers audio transcription when configured, because
+// diarization has access to the acoustic speaker-change evidence that caption
+// text lacks. Caption download remains the resilient fallback for local
+// development and provider/download failures.
 func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) error {
 	id, err := unmarshalPayload(t)
 	if err != nil {
@@ -79,35 +79,198 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 		// time, so this would indicate a bug, not transient flakiness.
 		return fmt.Errorf("extract video id from %q: %w", row.Url.String, err)
 	}
+	if h.transcriber != nil {
+		if err := h.fetchDiarizedTranscript(ctx, id, row, videoID); err == nil {
+			return nil
+		} else {
+			slog.Error("text worker: audio transcription failed; falling back to captions", "text_id", row.ID.String(), "video_id", videoID, "err", err)
+		}
+	}
 
 	transcript, err := h.youtube.FetchTranscript(ctx, videoID, row.Language)
 	if err != nil {
 		return fmt.Errorf("fetch transcript for %q: %w", id, err)
 	}
 
-	// Auto-captions arrive as one unpunctuated run of text; resegmenting via
-	// LLM is best-effort -- a failure here shouldn't burn another yt-dlp
-	// fetch on Asynq retry, so we fall back to the raw transcript and let
-	// analysis proceed on the (less readable) unsegmented text.
-	if segmented, err := h.segmenter.Segment(ctx, transcript, row.Language); err != nil {
-		slog.Error("text worker: transcript segmentation failed, continuing with raw transcript", "text_id", row.ID.String(), "err", err)
-	} else {
-		transcript = segmented
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transcript download tx: %w", err)
 	}
+	defer tx.Rollback(ctx)
 
-	if err := h.queries.UpdateTextContent(ctx, db.UpdateTextContentParams{
+	qtx := h.queries.WithTx(tx)
+	if err := qtx.UpdateTextContent(ctx, db.UpdateTextContentParams{
 		Content: transcript,
 		ID:      id,
 	}); err != nil {
-		return fmt.Errorf("update text content %q: %w", id, err)
+		return fmt.Errorf("update raw transcript %q: %w", id, err)
+	}
+	if err := qtx.MarkTextTranscriptDownloaded(ctx, id); err != nil {
+		return fmt.Errorf("mark transcript downloaded %q: %w", id, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transcript download %q: %w", id, err)
 	}
 
-	slog.Info("text worker: transcript fetched", "text_id", row.ID.String(), "video_id", videoID)
+	slog.Info("text worker: transcript downloaded", "text_id", row.ID.String(), "video_id", videoID)
 
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
+		return fmt.Errorf("enqueue format transcript for %q: %w", id, err)
+	}
+	return nil
+}
+
+func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, row *db.Text, videoID string) error {
+	audio, err := h.youtube.DownloadAudio(ctx, videoID)
+	if err != nil {
+		return err
+	}
+	defer audio.Cleanup()
+	if err := h.queries.MarkTextAudioDownloaded(ctx, id); err != nil {
+		return fmt.Errorf("mark audio downloaded: %w", err)
+	}
+	slog.Info("text worker: YouTube audio downloaded", "text_id", row.ID.String(), "video_id", videoID, "yt_dlp_path", audio.YtDlpPath, "yt_dlp_version", audio.YtDlpVersion, "player_client", audio.PlayerClient, "site_required_delay", audio.SiteRequiredDelay)
+
+	transcript, err := h.transcriber.Transcribe(ctx, audio.Path, row.Language)
+	if err != nil {
+		return err
+	}
+
+	// Keep the raw turns in content until the dedicated deterministic format
+	// stage runs. Speaker labels live only in text_transcript_turns so they
+	// are not presented to the linguistic analyzer as vocabulary.
+	var content strings.Builder
+	for i, turn := range transcript.Turns {
+		if i > 0 {
+			content.WriteString("\n\n")
+		}
+		content.WriteString(turn.Text)
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin diarized transcript tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := h.queries.WithTx(tx)
+	if err := qtx.StoreDiarizedTranscript(ctx, db.StoreDiarizedTranscriptParams{
+		Content:            content.String(),
+		TranscriptProvider: pgtype.Text{String: transcript.Provider, Valid: true},
+		TranscriptModel:    pgtype.Text{String: transcript.Model, Valid: true},
+		ID:                 id,
+	}); err != nil {
+		return fmt.Errorf("store diarized transcript: %w", err)
+	}
+	if err := qtx.DeleteTextTranscriptTurns(ctx, id); err != nil {
+		return fmt.Errorf("delete old transcript turns: %w", err)
+	}
+	for position, turn := range transcript.Turns {
+		if err := qtx.InsertTextTranscriptTurn(ctx, db.InsertTextTranscriptTurnParams{
+			TextID: id, Position: int32(position), Speaker: int32(turn.Speaker), StartMillis: int32(turn.StartMilli), EndMillis: int32(turn.EndMilli), Confidence: turn.Confidence, Content: turn.Text,
+		}); err != nil {
+			return fmt.Errorf("store transcript turn %d: %w", position, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit diarized transcript: %w", err)
+	}
+
+	slog.Info("text worker: diarized audio transcription complete", "text_id", row.ID.String(), "video_id", videoID, "provider", transcript.Provider, "turns", len(transcript.Turns))
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
+		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
+	}
+	return nil
+}
+
+// HandleFormatTranscript reformats the raw YouTube transcript and then hands
+// off to analysis. Formatting remains best-effort: if the LLM is unavailable,
+// the raw transcript is retained, the phase is marked complete, and analysis
+// still proceeds rather than forcing the user to wait for a prettier transcript.
+func (h *Handlers) HandleFormatTranscript(ctx context.Context, t *asynq.Task) error {
+	id, err := unmarshalPayload(t)
+	if err != nil {
+		return err
+	}
+
+	row, err := h.queries.GetTextByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get text %q: %w", id, err)
+	}
+
+	transcript := row.Content
+	if row.TranscriptSource.String == "audio_stt" {
+		turns, err := h.queries.GetTextTranscriptTurns(ctx, id)
+		if err != nil {
+			return fmt.Errorf("get diarized transcript turns: %w", err)
+		}
+		transcript = formatDiarizedTurns(turns)
+	} else if formatted, err := h.segmenter.Segment(ctx, row.Content, row.Language); err != nil {
+		slog.Error("text worker: transcript formatting failed, continuing with raw transcript", "text_id", row.ID.String(), "err", err)
+	} else {
+		transcript = formatted
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transcript formatting tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := h.queries.WithTx(tx)
+	if err := qtx.UpdateTextContent(ctx, db.UpdateTextContentParams{
+		Content: transcript,
+		ID:      id,
+	}); err != nil {
+		return fmt.Errorf("update formatted transcript %q: %w", id, err)
+	}
+	if err := qtx.MarkTextTranscriptFormatted(ctx, id); err != nil {
+		return fmt.Errorf("mark transcript formatted %q: %w", id, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transcript formatting %q: %w", id, err)
+	}
+
+	slog.Info("text worker: transcript formatting complete", "text_id", row.ID.String())
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue analyze for %q: %w", id, err)
 	}
 	return nil
+}
+
+const maxParagraphWords = 90
+const maxParagraphSentences = 4
+
+// formatDiarizedTurns adds only paragraph boundaries. It never changes words,
+// timestamps, or speaker assignments; speaker changes always start a block,
+// and long monologues split on sentence endings before becoming unwieldy.
+func formatDiarizedTurns(turns []*db.TextTranscriptTurn) string {
+	paragraphs := make([]string, 0, len(turns))
+	for _, turn := range turns {
+		paragraphs = append(paragraphs, splitTurnIntoParagraphs(turn.Content)...)
+	}
+	return strings.Join(paragraphs, "\n\n")
+}
+
+func splitTurnIntoParagraphs(text string) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+	paragraphs := make([]string, 0, len(words)/maxParagraphWords+1)
+	start, sentenceCount := 0, 0
+	for i, word := range words {
+		if strings.HasSuffix(word, ".") || strings.HasSuffix(word, "!") || strings.HasSuffix(word, "?") {
+			sentenceCount++
+		}
+		if i+1-start >= maxParagraphWords || sentenceCount >= maxParagraphSentences {
+			paragraphs = append(paragraphs, strings.Join(words[start:i+1], " "))
+			start, sentenceCount = i+1, 0
+		}
+	}
+	if start < len(words) {
+		paragraphs = append(paragraphs, strings.Join(words[start:], " "))
+	}
+	return paragraphs
 }
 
 // HandleAnalyze runs local spaCy analysis and lemma-frequency lookup --

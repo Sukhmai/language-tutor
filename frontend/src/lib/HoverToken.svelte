@@ -8,6 +8,7 @@
 		moodLabel,
 		personLabel,
 		numberLabel,
+		statusColorVar,
 		statusUnderlineOpacity,
 		statusLabel
 	} from '$lib/wordLabels';
@@ -34,15 +35,6 @@
 	// "familiar" | "strong" | "known"), or "new"/undefined when unsaved.
 	const status = $derived(savedLemmas[token.lemma]);
 	const isSaved = $derived(status !== undefined);
-	// Mirrors the vocab dashboard's STATUS_COLOR_VAR so a word's tier reads
-	// the same color wherever it's shown.
-	const STATUS_COLOR_VAR: Record<string, string> = {
-		new: '--sub-color',
-		learning: '--sub-color',
-		familiar: '--label-tense',
-		strong: '--label-number',
-		known: '--main-color'
-	};
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
 	const underlineOpacity = $derived(statusUnderlineOpacity(status));
@@ -170,7 +162,7 @@
 					{#if isSaved}
 						<span
 							class="status-pill"
-							style={`--pill-color: var(${STATUS_COLOR_VAR[status] ?? '--sub-color'})`}
+							style={`--pill-color: var(${statusColorVar(status)})`}
 						>
 							{statusLabel(status)}
 						</span>

@@ -333,6 +333,49 @@ func (q *Queries) GetLemmaFrequency(ctx context.Context, arg GetLemmaFrequencyPa
 	return &i, err
 }
 
+const getPassageSourcesByIDs = `-- name: GetPassageSourcesByIDs :many
+SELECT t.id, t.content, COALESCE(th.title, '')::text AS title
+FROM texts t
+JOIN threads th ON th.id = t.thread_id
+WHERE t.id = ANY($1::uuid[]) AND t.user_id = $2
+`
+
+type GetPassageSourcesByIDsParams struct {
+	TextIds []pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+type GetPassageSourcesByIDsRow struct {
+	ID      pgtype.UUID
+	Content string
+	Title   string
+}
+
+// Content + display title for the texts a page of review cards was drawn
+// from. Kept separate from GetReviewContextTokens so a text's content is
+// transferred once per text rather than once per card -- content can be a
+// whole video transcript. Title falls back to a preview of the content, the
+// same fallback the thread sidebar makes.
+func (q *Queries) GetPassageSourcesByIDs(ctx context.Context, arg GetPassageSourcesByIDsParams) ([]*GetPassageSourcesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getPassageSourcesByIDs, arg.TextIds, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetPassageSourcesByIDsRow
+	for rows.Next() {
+		var i GetPassageSourcesByIDsRow
+		if err := rows.Scan(&i.ID, &i.Content, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRandomWordContexts = `-- name: GetRandomWordContexts :many
 SELECT DISTINCT ON (user_word_id) id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
 FROM word_contexts
@@ -484,6 +527,63 @@ func (q *Queries) GetRelevantUnknownLemmas(ctx context.Context, arg GetRelevantU
 			return nil, err
 		}
 		items = append(items, lemma)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getReviewContextTokens = `-- name: GetReviewContextTokens :many
+SELECT wc.id AS word_context_id, tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.start_offset, tt.end_offset
+FROM word_contexts wc
+JOIN text_tokens tt
+  ON tt.text_id = wc.text_id AND tt.position = wc.token_position
+WHERE wc.id = ANY($1::uuid[])
+`
+
+type GetReviewContextTokensRow struct {
+	WordContextID pgtype.UUID
+	TextToken     TextToken
+}
+
+// The target token behind each of a page's word_contexts, for the practice
+// screen's grammar line and for locating the target within its source text.
+// Joined on (text_id, position) rather than on offsets because
+// word_contexts' own start/end are relative to the extracted snippet while
+// text_tokens' are relative to the text's content (same reason
+// BackfillWordContextTranslations joins that way).
+func (q *Queries) GetReviewContextTokens(ctx context.Context, wordContextIds []pgtype.UUID) ([]*GetReviewContextTokensRow, error) {
+	rows, err := q.db.Query(ctx, getReviewContextTokens, wordContextIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetReviewContextTokensRow
+	for rows.Next() {
+		var i GetReviewContextTokensRow
+		if err := rows.Scan(
+			&i.WordContextID,
+			&i.TextToken.ID,
+			&i.TextToken.TextID,
+			&i.TextToken.Position,
+			&i.TextToken.Surface,
+			&i.TextToken.Lemma,
+			&i.TextToken.Pos,
+			&i.TextToken.Tense,
+			&i.TextToken.Mood,
+			&i.TextToken.Person,
+			&i.TextToken.Number,
+			&i.TextToken.Frequency,
+			&i.TextToken.FrequencyRank,
+			&i.TextToken.Translation,
+			&i.TextToken.AltTranslations,
+			&i.TextToken.StartOffset,
+			&i.TextToken.EndOffset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -1,5 +1,5 @@
 // Package jobs is the shared Asynq plumbing for every background task in
-// the text pipeline (analyze, translate, fetch-transcript, and any future
+// the text pipeline (fetch, format, analyze, translate, and any future
 // job type). Centralizing task-type names and the payload shape here keeps
 // retry/backoff/DLQ behavior consistent instead of each stage growing its
 // own ad hoc "log and drop on failure" handling.
@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	TypeAnalyzeText     = "text:analyze"
-	TypeTranslateText   = "text:translate"
-	TypeFetchTranscript = "text:fetch_transcript"
-	TypeEmbedWord       = "vocab:embed"
+	TypeAnalyzeText      = "text:analyze"
+	TypeTranslateText    = "text:translate"
+	TypeFetchTranscript  = "text:fetch_transcript"
+	TypeFormatTranscript = "text:format_transcript"
+	TypeEmbedWord        = "vocab:embed"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each

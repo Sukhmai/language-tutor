@@ -32,7 +32,9 @@ import (
 var (
 	ErrNotYouTubeURL = errors.New("not a youtube url")
 
-	videoIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+	videoIDPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+	playerClientPattern = regexp.MustCompile(`Downloading ([[:alnum:]_ -]+) player API JSON`)
+	siteDelayPattern    = regexp.MustCompile(`Sleeping ([0-9.]+ seconds) as required by the site`)
 )
 
 // ExtractVideoID validates that rawURL points at youtube.com/youtu.be and
@@ -80,6 +82,20 @@ type Client struct {
 	Timeout time.Duration
 }
 
+// Audio is a downloaded YouTube audio stream. Call Cleanup once the caller
+// has uploaded it to its transcription provider.
+type Audio struct {
+	Path              string
+	YtDlpPath         string
+	YtDlpVersion      string
+	PlayerClient      string
+	SiteRequiredDelay string
+}
+
+func (a *Audio) Cleanup() error {
+	return os.RemoveAll(filepath.Dir(a.Path))
+}
+
 func NewClient() *Client {
 	return &Client{}
 }
@@ -98,6 +114,99 @@ func (c *Client) FetchTranscript(ctx context.Context, videoID, lang string) (str
 		text, err = c.fetchTranscript(ctx, videoID, "en")
 	}
 	return text, err
+}
+
+// DownloadAudio downloads the best available audio-only stream. Unlike
+// FetchTranscript this deliberately does not invoke ffmpeg: the original
+// m4a/webm stream is accepted by transcription providers and avoids adding a
+// media-transcoding dependency to the worker image.
+func (c *Client) DownloadAudio(ctx context.Context, videoID string) (*Audio, error) {
+	tmpDir, err := os.MkdirTemp("", "yt-audio-*")
+	if err != nil {
+		return nil, fmt.Errorf("create temp dir: %w", err)
+	}
+
+	timeout := c.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	outputTemplate := filepath.Join(tmpDir, "audio.%(ext)s")
+	videoURL := "https://www.youtube.com/watch?v=" + videoID
+	ytDlpPath, version := c.ytDlpInfo(ctx)
+	cmd := exec.CommandContext(ctx, ytDlpPath,
+		"--no-playlist",
+		// web_embedded is currently a YouTube client whose media streams do
+		// not require a GVS PO token. yt-dlp honors any server-required delay
+		// itself; do not add a fixed sleep around this invocation.
+		"--extractor-args", "youtube:player_client=web_embedded",
+		"--format", "bestaudio/best",
+		"--no-warnings",
+		"-o", outputTemplate,
+		videoURL,
+	)
+	// yt-dlp writes player-client selection to stdout and errors to stderr.
+	// Capture both to extract only safe operational metadata; never log the
+	// full output because it can contain signed Google Video URLs.
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cmd.Stderr = &output
+	if err := cmd.Run(); err != nil {
+		_ = os.RemoveAll(tmpDir)
+		return nil, fmt.Errorf("yt-dlp audio (path=%q version=%q client=%q site_required_delay=%q): %w: %s", ytDlpPath, version, playerClient(output.String()), siteRequiredDelay(output.String()), err, safeYtDlpError(output.String()))
+	}
+
+	matches, err := filepath.Glob(filepath.Join(tmpDir, "audio.*"))
+	if err != nil || len(matches) != 1 {
+		_ = os.RemoveAll(tmpDir)
+		if err != nil {
+			return nil, fmt.Errorf("glob downloaded audio: %w", err)
+		}
+		return nil, fmt.Errorf("no audio downloaded for video %q", videoID)
+	}
+	return &Audio{Path: matches[0], YtDlpPath: ytDlpPath, YtDlpVersion: version, PlayerClient: playerClient(output.String()), SiteRequiredDelay: siteRequiredDelay(output.String())}, nil
+}
+
+func (c *Client) ytDlpInfo(ctx context.Context) (path, version string) {
+	path = c.ytDlpPath()
+	if resolved, err := exec.LookPath(path); err == nil {
+		path = resolved
+	}
+	versionCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(versionCtx, path, "--version").Output()
+	if err != nil {
+		return path, "unknown"
+	}
+	return path, strings.TrimSpace(string(output))
+}
+
+func playerClient(output string) string {
+	matches := playerClientPattern.FindStringSubmatch(output)
+	if len(matches) != 2 {
+		return "unknown"
+	}
+	return strings.TrimSpace(matches[1])
+}
+
+func siteRequiredDelay(output string) string {
+	matches := siteDelayPattern.FindStringSubmatch(output)
+	if len(matches) != 2 {
+		return "none"
+	}
+	return matches[1]
+}
+
+func safeYtDlpError(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ERROR:") {
+			return line
+		}
+	}
+	return "yt-dlp failed without an error line"
 }
 
 func (c *Client) fetchTranscript(ctx context.Context, videoID, lang string) (string, error) {

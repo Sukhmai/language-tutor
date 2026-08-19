@@ -50,6 +50,8 @@ CREATE TABLE texts (
     target_language TEXT        NOT NULL DEFAULT 'en',
     analyzed_at     TIMESTAMPTZ,
     translated_at   TIMESTAMPTZ,
+    transcript_downloaded_at TIMESTAMPTZ,
+    transcript_formatted_at   TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -215,7 +217,7 @@ CREATE TABLE user_words (
     -- selected mode as a dashboard read-model cache. The card owns the
     -- authoritative value.
     next_review_mode  TEXT             NOT NULL DEFAULT 'recognition'
-                                      CHECK (next_review_mode IN ('recognition', 'recall')),
+                                      CHECK (next_review_mode IN ('recognition', 'typed_recognition', 'recall')),
     -- Embedding of the lemma (+ an example sentence, when one exists) used
     -- to retrieve topically-relevant target words for chat instead of just
     -- the most recently saved ones. Nullable/backfilled async by a
@@ -272,7 +274,7 @@ CREATE TABLE review_cards (
     scheduled_days    INT              NOT NULL DEFAULT 0,
     last_reviewed_at  TIMESTAMPTZ,
     next_review_mode  TEXT             NOT NULL DEFAULT 'recognition'
-                                      CHECK (next_review_mode IN ('recognition', 'recall')),
+                                      CHECK (next_review_mode IN ('recognition', 'typed_recognition', 'recall')),
     created_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
     updated_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
     UNIQUE (user_word_id, skill, target_form)
@@ -357,6 +359,15 @@ CREATE INDEX ON chat_messages (thread_id, created_at);
 -- transcript) rather than pasted/generated directly. NULL for
 -- source='paste'/'chat'.
 ALTER TABLE texts ADD COLUMN url TEXT;
+
+-- Existing YouTube rows already passed through the old combined fetch/
+-- formatting handler. Treat rows with content as having completed both
+-- transcript stages so the processing checklist does not regress historical
+-- texts when this baseline is used to initialize an existing data snapshot.
+UPDATE texts
+SET transcript_downloaded_at = COALESCE(transcript_downloaded_at, created_at),
+    transcript_formatted_at = COALESCE(transcript_formatted_at, created_at)
+WHERE source = 'youtube' AND content <> '';
 
 -- +goose Down
 ALTER TABLE texts DROP COLUMN IF EXISTS url;

@@ -5,24 +5,13 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { ReviewMode, WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { UserWord } from '$lib/gen/vocab/v1/vocab_pb';
-	import { statusLabel } from '$lib/wordLabels';
+	import { statusColorVar, statusLabel } from '$lib/wordLabels';
 	import WordCard from '$lib/WordCard.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	const STATUSES = ['new', 'learning', 'familiar', 'strong', 'known'] as const;
-	// Reuses existing theme-safe chip/accent vars rather than inventing new
-	// ones -- distinct from HoverToken's underline treatment (a fading
-	// opacity on one color), since a badge needs to stay legible at rest,
-	// not fade toward invisible as mastery grows.
-	const STATUS_COLOR_VAR: Record<string, string> = {
-		new: '--sub-color',
-		learning: '--sub-color',
-		familiar: '--label-tense',
-		strong: '--label-number',
-		known: '--main-color'
-	};
 
 	const stats = $derived(data.stats);
 	const markers = $derived(stats?.cefrMarkers ?? []);
@@ -39,6 +28,9 @@
 	let errorMessage = $state('');
 	let searchDebounce: ReturnType<typeof setTimeout> | undefined;
 	let sentinelEl: HTMLDivElement | undefined = $state();
+
+	const leftWords = $derived(words.filter((_, i) => i % 2 === 0));
+	const rightWords = $derived(words.filter((_, i) => i % 2 === 1));
 
 	$effect(() => {
 		if (!sentinelEl) return;
@@ -108,9 +100,9 @@
 	}
 
 	function reviewTypeLabel(mode: ReviewMode): string {
-		return mode === ReviewMode.RECOGNITION
-			? m.vocabReviewTypeRecognition()
-			: m.vocabReviewTypeRecall();
+		if (mode === ReviewMode.RECOGNITION) return m.vocabReviewTypeRecognition();
+		if (mode === ReviewMode.TYPED_RECOGNITION) return m.vocabReviewTypeTypedRecognition();
+		return m.vocabReviewTypeRecall();
 	}
 
 	async function loadMore() {
@@ -185,7 +177,7 @@
 					type="button"
 					class="status-filter"
 					class:active={selectedStatuses.includes(status)}
-					style={`--pill-color: var(${STATUS_COLOR_VAR[status]})`}
+					style={`--pill-color: var(${statusColorVar(status)})`}
 					onclick={() => toggleStatus(status)}
 				>
 					{statusLabel(status)}
@@ -204,50 +196,61 @@
 		<p class="error">{errorMessage}</p>
 	{/if}
 
+	{#snippet wordRow(word: UserWord)}
+		<li class="word-row">
+			<div class="word-row-main">
+				{#if word.translation}
+					<p class="word-lemma">{word.lemma}</p>
+				{/if}
+				<WordCard
+					lemma={word.lemma}
+					translation={word.translation}
+					altTranslations={word.altTranslations}
+					frequencyRank={word.frequencyRank}
+				/>
+			</div>
+			<div class="word-row-meta">
+				<span
+					class="status-pill"
+					style={`--pill-color: var(${statusColorVar(word.status)})`}
+				>
+					{statusLabel(word.status)}
+				</span>
+				<div class="review-state" aria-label={m.vocabReviewStateLabel()}>
+					<div class="review-schedule">
+						<svg class="review-schedule-icon" viewBox="0 0 16 16" aria-hidden="true">
+							<rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+							<path d="M5 2.5v2M11 2.5v2M2.5 6.5h11" />
+						</svg>
+						{#if word.nextReviewAt}
+							<time datetime={word.nextReviewAt}>
+								{dateFormatter.format(new Date(word.nextReviewAt))}
+							</time>
+						{:else}
+							<span>{m.vocabNotScheduledLabel()}</span>
+						{/if}
+					</div>
+					<span class="review-type">{reviewTypeLabel(word.nextReviewMode)}</span>
+				</div>
+			</div>
+		</li>
+	{/snippet}
+
 	{#if words.length === 0 && !loading}
 		<p class="empty-state">{m.vocabEmptyState()}</p>
 	{:else}
-		<ul class="word-list">
-			{#each words as word (word.id)}
-				<li class="word-row">
-					<div class="word-row-main">
-						{#if word.translation}
-							<p class="word-lemma">{word.lemma}</p>
-						{/if}
-						<WordCard
-							lemma={word.lemma}
-							translation={word.translation}
-							altTranslations={word.altTranslations}
-							frequencyRank={word.frequencyRank}
-						/>
-					</div>
-					<div class="word-row-meta">
-						<span
-							class="status-pill"
-							style={`--pill-color: var(${STATUS_COLOR_VAR[word.status] ?? '--sub-color'})`}
-						>
-							{statusLabel(word.status)}
-						</span>
-						<div class="review-state" aria-label={m.vocabReviewStateLabel()}>
-							<div class="review-schedule">
-								<svg class="review-schedule-icon" viewBox="0 0 16 16" aria-hidden="true">
-									<rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
-									<path d="M5 2.5v2M11 2.5v2M2.5 6.5h11" />
-								</svg>
-								{#if word.nextReviewAt}
-									<time datetime={word.nextReviewAt}>
-										{dateFormatter.format(new Date(word.nextReviewAt))}
-									</time>
-								{:else}
-									<span>{m.vocabNotScheduledLabel()}</span>
-								{/if}
-							</div>
-							<span class="review-type">{reviewTypeLabel(word.nextReviewMode)}</span>
-						</div>
-					</div>
-				</li>
-			{/each}
-		</ul>
+		<div class="word-list">
+			<ul class="word-column">
+				{#each leftWords as word (word.id)}
+					{@render wordRow(word)}
+				{/each}
+			</ul>
+			<ul class="word-column">
+				{#each rightWords as word (word.id)}
+					{@render wordRow(word)}
+				{/each}
+			</ul>
+		</div>
 
 		{#if hasNextPage}
 			<div bind:this={sentinelEl} class="load-sentinel"></div>
@@ -390,16 +393,24 @@
 	}
 
 	.word-list {
+		display: flex;
+		gap: 0.75rem;
+	}
+
+	.word-column {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		columns: 2;
-		column-gap: 0.75rem;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
 	}
 
 	@media (max-width: 40rem) {
 		.word-list {
-			columns: 1;
+			flex-direction: column;
 		}
 	}
 
@@ -407,8 +418,6 @@
 		display: flex;
 		justify-content: space-between;
 		gap: 1rem;
-		break-inside: avoid;
-		margin-bottom: 0.75rem;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
 		border-radius: 0.5rem;

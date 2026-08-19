@@ -85,7 +85,7 @@ func (q *Queries) GetLatestChatMessagesForThreads(ctx context.Context, threadIds
 }
 
 const getLatestTextsForThreads = `-- name: GetLatestTextsForThreads :many
-SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url
+SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at
 FROM texts
 WHERE thread_id = ANY($1::uuid[])
 ORDER BY thread_id, created_at DESC
@@ -112,9 +112,16 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 			&i.TargetLanguage,
 			&i.AnalyzedAt,
 			&i.TranslatedAt,
+			&i.TranscriptDownloadedAt,
+			&i.TranscriptFormattedAt,
 			&i.CreatedAt,
 			&i.Source,
 			&i.Url,
+			&i.TranscriptSource,
+			&i.TranscriptProvider,
+			&i.TranscriptModel,
+			&i.AudioDownloadedAt,
+			&i.TranscribedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -1,7 +1,10 @@
 import { fail } from '@sveltejs/kit';
+import { getTextClient } from '$lib/server/textClient';
 import { getVocabClient } from '$lib/server/vocabClient';
+import { saveWord, unsaveWord } from '$lib/server/wordActions';
 import { defaultInputLanguage } from '$lib/languages';
 import { m } from '$lib/paraglide/messages.js';
+import type { Text } from '$lib/gen/text/v1/text_pb';
 import { ReviewMode } from '$lib/gen/vocab/v1/vocab_pb';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -32,7 +35,9 @@ export const actions: Actions = {
 		const wordContextId = (form.get('wordContextId') ?? '').toString();
 		const mode = Number(form.get('mode')) as ReviewMode;
 
-		if (userWordId === '' || reviewCardId === '' || (mode !== ReviewMode.REVIEW_MODE_RECOGNITION && wordContextId === '')) {
+		const isContextFreeMode =
+			mode === ReviewMode.RECOGNITION || mode === ReviewMode.TYPED_RECOGNITION;
+		if (userWordId === '' || reviewCardId === '' || (!isContextFreeMode && wordContextId === '')) {
 			return fail(400, { message: m.practiceErrorGeneric() });
 		}
 
@@ -47,13 +52,51 @@ export const actions: Actions = {
 				wordContextId,
 				mode: Number.isFinite(mode) ? mode : ReviewMode.RECALL
 			});
+
+			let contextText: Text | undefined;
+			let savedWords: Record<string, string> = {};
+			if (response.contextTextId !== '') {
+				try {
+					const textResponse = await getTextClient(locals.userId).getText({
+						textId: response.contextTextId
+					});
+					contextText = textResponse.text;
+
+					if (contextText && contextText.tokens.length > 0) {
+						const lemmas = [
+							...new Set(
+								contextText.tokens
+									.filter((token) => token.pos !== 'PUNCT')
+									.map((token) => token.lemma)
+							)
+						];
+						if (lemmas.length > 0) {
+							const savedResponse = await client.getSavedLemmas({
+								language: contextText.language,
+								lemmas
+							});
+							savedWords = savedResponse.statuses;
+						}
+					}
+				} catch {
+					// The answer is already committed. Context review is best-effort
+					// and should not turn a successful grade into an error.
+				}
+			}
+
 			return {
 				result: response.result,
 				correctAnswer: response.correctAnswer,
-				word: response.word
+				word: response.word,
+				contextText,
+				contextTokenPosition: response.contextTokenPosition,
+				savedWords
 			};
 		} catch {
 			return fail(502, { message: m.practiceErrorGeneric() });
 		}
-	}
+	},
+
+	saveWord,
+	unsaveWord
 };

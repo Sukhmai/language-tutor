@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
+	import HoverToken from '$lib/HoverToken.svelte';
+	import SettingsMenu from '$lib/SettingsMenu.svelte';
+	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { buildSegments } from '$lib/segments';
+	import { personLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
 	import { CheckResult, ReviewMode, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
+	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	type Outcome = 'pending' | 'correct' | 'wrong';
-	type LevelUp = { lemma: string; from: string; to: string };
+	type TierMove = { lemma: string; from: string; to: string; nextReviewAt: string };
+	type PassageView = { content: string; tokens: Token[] };
 
 	// A card graded "Again" is rescheduled by FSRS a few minutes out, not
 	// dropped -- it should resurface in *this* session once it's due again,
@@ -16,18 +24,22 @@
 	// time the page happens to be reloaded.
 	const DUE_POLL_INTERVAL_MS = 30_000;
 
-	// The fixed roster for this session -- pips/recap are computed against
-	// this, never against `queue` (which shrinks as cards are answered).
-	// Re-seeded only when the due-set itself changes (a genuinely new
-	// session/load()), not when the poll below appends newly-redue cards.
+	// The streak meter is a shape, not a counter -- past a handful of bars it
+	// stops reading as a rising run and starts reading as a chart.
+	const STREAK_METER_MAX_BARS = 6;
+
+	// The fixed roster for this session -- the progress arc is computed
+	// against this, never against `queue` (which shrinks as cards are
+	// answered). Re-seeded only when the due-set itself changes (a genuinely
+	// new session/load()), not when the poll below appends newly-redue cards.
 	let lastLoadedIds = untrack(() => data.cards.map((c) => c.id).join(','));
 	let originalCards = $state<ReviewCard[]>(untrack(() => [...data.cards]));
 	let queue = $state<ReviewCard[]>(untrack(() => [...data.cards]));
 	let outcomes = $state<Outcome[]>(untrack(() => data.cards.map(() => 'pending')));
-	let leveledUp = $state<LevelUp[]>([]);
 	let combo = $state(0);
-	let bestCombo = $state(0);
 	let correctCount = $state(0);
+	let latencies = $state<number[]>([]);
+	let sourceTextIds = $state<string[]>([]);
 
 	$effect(() => {
 		const incomingIds = data.cards.map((c) => c.id).join(',');
@@ -37,10 +49,10 @@
 		originalCards = [...data.cards];
 		queue = [...data.cards];
 		outcomes = data.cards.map(() => 'pending');
-		leveledUp = [];
 		combo = 0;
-		bestCombo = 0;
 		correctCount = 0;
+		latencies = [];
+		sourceTextIds = [];
 	});
 
 	// Polls for cards that have become newly due (most notably a just-failed
@@ -48,13 +60,18 @@
 	// not already sitting in the queue. Cards already answered correctly, or
 	// still pending, aren't due again yet so the backend won't return them --
 	// the id filter below is just belt-and-suspenders against a double-add.
+	//
+	// This runs even once the queue has emptied: the session is open-ended,
+	// and the poll is what makes the footer's promise true.
 	async function pollDueWords() {
-		// Don't yank the user back into practice once they've reached the
-		// recap screen -- they've deliberately stopped for this session.
-		if (sessionFinished) return;
 		if (typeof document !== 'undefined' && document.hidden) return;
 		try {
-			const response = await fetch('?/refreshDue', { method: 'POST' });
+			const response = await fetch('?/refreshDue', {
+				method: 'POST',
+				// SvelteKit actions require a form-encoded request body, even when
+				// the action does not need any fields.
+				body: new URLSearchParams()
+			});
 			const result = deserialize(await response.text());
 			if (result.type !== 'success') return;
 			const fresh = ((result.data as { cards?: ReviewCard[] })?.cards ?? []) as ReviewCard[];
@@ -80,19 +97,131 @@
 	});
 
 	let answer = $state('');
+	let attempt = $state('');
 	let isRetry = $state(false);
 	let feedback = $state<'close' | 'wrong' | null>(null);
 	let correctAnswer = $state('');
+	let tierMove = $state<TierMove | null>(null);
 	let submitting = $state(false);
 	let errorMessage = $state('');
 	let shownAt = $state(Date.now());
 	let inputEl: HTMLInputElement | undefined = $state();
+	let reviewText = $state<Text | null>(null);
+	let reviewTokenPosition = $state<number | null>(null);
+	let savedLemmas = $state<Record<string, string>>({});
 
 	const total = $derived(originalCards.length);
 	const currentIndex = $derived(total - queue.length);
 	const card = $derived(queue[0] ?? null);
+	const context = $derived(card?.context ?? null);
 	const done = $derived(feedback === 'wrong' || (feedback === null && correctAnswer !== ''));
-	const sessionFinished = $derived(total > 0 && queue.length === 0);
+	const queueEmpty = $derived(total > 0 && queue.length === 0);
+	const answeredCount = $derived(outcomes.filter((outcome) => outcome !== 'pending').length);
+
+	const dateFormatter = $derived(new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }));
+	const relativeFormatter = $derived(
+		new Intl.RelativeTimeFormat(getLocale(), { numeric: 'always' })
+	);
+
+	// Largest unit first, so "in 4 days" beats "in 96 hours".
+	const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+		['year', 365 * 24 * 60 * 60 * 1000],
+		['month', 30 * 24 * 60 * 60 * 1000],
+		['day', 24 * 60 * 60 * 1000],
+		['hour', 60 * 60 * 1000],
+		['minute', 60 * 1000]
+	];
+
+	function formatRelative(rfc3339: string): string {
+		const target = new Date(rfc3339).getTime();
+		if (!Number.isFinite(target)) return '';
+		const delta = target - Date.now();
+		for (const [unit, ms] of RELATIVE_UNITS) {
+			if (Math.abs(delta) >= ms) return relativeFormatter.format(Math.round(delta / ms), unit);
+		}
+		return relativeFormatter.format(Math.round(delta / 60_000), 'minute');
+	}
+
+	function formatSavedOn(rfc3339: string): string {
+		const saved = new Date(rfc3339);
+		return Number.isFinite(saved.getTime()) ? dateFormatter.format(saved) : '';
+	}
+
+	// What form the blank wants, e.g. "past · first person". Tense and person
+	// are the two axes that actually disambiguate a conjugation to type;
+	// mood and number are on the hover card for anyone who wants them.
+	// Renders nothing when the analyzer had no morphology to give.
+	const grammarLine = $derived.by(() => {
+		if (!context) return '';
+		const parts = [
+			context.tense ? tenseLabel(context.tense) : '',
+			context.person ? personLabel(context.person) : ''
+		].filter((part) => part !== '');
+		return parts.map((part) => part.toLocaleLowerCase(getLocale())).join(' · ');
+	});
+
+	// The passage to render once the answer is in. Its bounds come from the
+	// card's context when there is one, so the post-answer render re-slices
+	// exactly the window that was on screen a moment ago and the brighten
+	// reads as one continuous element rather than a re-layout. Context-free
+	// modes have no such window, so their sentence is found here instead.
+	const passageView = $derived.by((): PassageView | null => {
+		if (!reviewText || reviewTokenPosition === null) return null;
+
+		let start = context?.passageStart ?? 0;
+		let end = context?.passageEnd ?? 0;
+		if (end <= start) {
+			const bounds = sentenceBounds(reviewText, reviewTokenPosition);
+			if (!bounds) return null;
+			[start, end] = bounds;
+		}
+
+		const tokens = reviewText.tokens
+			.filter((token) => token.start >= start && token.end <= end)
+			.map((token) => ({ ...token, start: token.start - start, end: token.end - start }));
+		if (tokens.length === 0) return null;
+
+		return { content: reviewText.content.slice(start, end), tokens };
+	});
+
+	// Mirrors internal/vocab/snippet.go's boundary rule.
+	function sentenceBounds(text: Text, position: number): [number, number] | null {
+		const target = text.tokens.find((token) => token.position === position);
+		if (!target) return null;
+
+		const boundaries = '.!?\n';
+		let start = target.start;
+		while (start > 0 && !boundaries.includes(text.content[start - 1])) start -= 1;
+
+		let end = target.end;
+		while (end < text.content.length && !boundaries.includes(text.content[end])) end += 1;
+		if (end < text.content.length) end += 1;
+
+		return [start, end];
+	}
+
+	const passageSegments = $derived(
+		passageView ? buildSegments(passageView.content, passageView.tokens) : []
+	);
+
+	const accuracy = $derived(
+		answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : null
+	);
+
+	// Median, not mean: one card left open while the learner walks away
+	// would otherwise define the whole session's pace.
+	const paceSeconds = $derived.by(() => {
+		if (latencies.length === 0) return null;
+		const sorted = [...latencies].sort((a, b) => a - b);
+		const middle = Math.floor(sorted.length / 2);
+		const median =
+			sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+		return Math.max(1, Math.round(median / 1000));
+	});
+
+	const streakBars = $derived(
+		Array.from({ length: Math.min(combo, STREAK_METER_MAX_BARS) }, (_, i) => 6 + i * 3)
+	);
 
 	$effect(() => {
 		if (card && !done) inputEl?.focus();
@@ -106,18 +235,86 @@
 		known: m.practiceStatusKnown
 	};
 
+	function statusText(status: string | undefined) {
+		return statusLabels[status ?? '']?.() ?? status ?? '';
+	}
+
 	function resetForNextCard() {
 		answer = '';
+		attempt = '';
 		isRetry = false;
 		feedback = null;
 		correctAnswer = '';
+		tierMove = null;
 		errorMessage = '';
+		reviewText = null;
+		reviewTokenPosition = null;
+		savedLemmas = {};
 		shownAt = Date.now();
 	}
 
 	function advance() {
 		queue = queue.slice(1);
 		resetForNextCard();
+	}
+
+	function isInteractiveTarget(target: EventTarget | null) {
+		const interactive =
+			target instanceof HTMLElement
+				? target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]')
+				: null;
+		return !!interactive && !(interactive instanceof HTMLButtonElement && interactive.disabled);
+	}
+
+	function isTextEntryTarget(target: EventTarget | null) {
+		return (
+			target instanceof HTMLElement &&
+			!!target.closest('input, textarea, [contenteditable="true"]')
+		);
+	}
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (submitting) return;
+
+		const isGiveUpShortcut =
+			event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey;
+		const isActionTarget =
+			event.target instanceof HTMLElement &&
+			!!event.target.closest('button, a, select, [role="button"]');
+		if (isGiveUpShortcut && card && !done && !isActionTarget) {
+			event.preventDefault();
+			submit(true);
+			return;
+		}
+
+		if (isTextEntryTarget(event.target)) return;
+
+		// The theme/language popovers live in this screen's own header, so a
+		// digit pressed while one is open must not double as a card answer.
+		if (event.target instanceof HTMLElement && event.target.closest('.header-controls')) return;
+
+		const optionIndex = Number(event.key) - 1;
+		if (
+			card?.mode === ReviewMode.RECOGNITION &&
+			!done &&
+			optionIndex >= 0 &&
+			optionIndex < card.options.length &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey
+		) {
+			const option = card.options[optionIndex];
+			if (option !== undefined) {
+				event.preventDefault();
+				selectOption(option);
+			}
+			return;
+		}
+
+		if (event.key === 'Enter' && done && !isInteractiveTarget(event.target)) {
+			event.preventDefault();
+			advance();
+		}
 	}
 
 	function selectOption(option: string) {
@@ -131,12 +328,13 @@
 		submitting = true;
 		errorMessage = '';
 
+		const latencyMs = Date.now() - shownAt;
 		const formData = new FormData();
 		formData.set('userWordId', card.word?.id ?? '');
 		formData.set('reviewCardId', card.id ?? '');
 		formData.set('answer', giveUp ? '' : answer);
 		formData.set('isRetry', String(giveUp ? true : isRetry));
-		formData.set('latencyMs', String(Date.now() - shownAt));
+		formData.set('latencyMs', String(latencyMs));
 		formData.set('wordContextId', card.wordContextId);
 		formData.set('mode', String(card.mode));
 
@@ -147,10 +345,20 @@
 				throw new Error('submit failed');
 			}
 
-			const { result: checkResult, correctAnswer: revealed, word: updatedWord } = result.data as {
+			const {
+				result: checkResult,
+				correctAnswer: revealed,
+				word: updatedWord,
+				contextText,
+				contextTokenPosition,
+				savedWords
+			} = result.data as {
 				result: CheckResult;
 				correctAnswer?: string;
-				word?: { status?: string };
+				word?: { status?: string; nextReviewAt?: string };
+				contextText?: Text;
+				contextTokenPosition?: number;
+				savedWords?: Record<string, string>;
 			};
 
 			if (checkResult === CheckResult.CLOSE && !isRetry && !giveUp) {
@@ -166,20 +374,33 @@
 				correctAnswer = answer; // non-empty sentinel so `done` flips true
 				outcomes[currentIndex] = 'correct';
 				combo += 1;
-				bestCombo = Math.max(bestCombo, combo);
 				correctCount += 1;
-
-				const before = card.word?.status ?? '';
-				const after = updatedWord?.status ?? before;
-				if (after !== before && card.word?.lemma) {
-					leveledUp.push({ lemma: card.word.lemma, from: before, to: after });
-				}
 			} else {
 				feedback = 'wrong';
+				attempt = giveUp ? '' : answer.trim();
 				correctAnswer = revealed ?? '';
 				outcomes[currentIndex] = 'wrong';
 				combo = 0;
 			}
+
+			latencies = [...latencies, latencyMs];
+			const textId = card.context?.textId ?? '';
+			if (textId !== '' && !sourceTextIds.includes(textId)) {
+				sourceTextIds = [...sourceTextIds, textId];
+			}
+
+			if (card.word?.lemma) {
+				tierMove = {
+					lemma: card.word.lemma,
+					from: card.word.status ?? '',
+					to: updatedWord?.status ?? card.word.status ?? '',
+					nextReviewAt: updatedWord?.nextReviewAt ?? ''
+				};
+			}
+
+			reviewText = contextText ?? null;
+			reviewTokenPosition = contextText ? (contextTokenPosition ?? null) : null;
+			savedLemmas = { ...(savedWords ?? {}) };
 		} catch {
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
@@ -188,77 +409,54 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <svelte:head>
 	<title>{m.practiceEyebrow()}</title>
 </svelte:head>
 
-<div class="stage">
-	{#if total === 0}
-		<div class="session-card">
-			<p class="empty">{m.practiceEmptyState()}</p>
-		</div>
-	{:else if sessionFinished}
-		<div class="session-card recap-card">
-			<p class="recap-title">{m.practiceRecapTitle()}</p>
-
-			<div class="recap-stats">
-				<div class="stat">
-					<span class="stat-value">{correctCount}/{total}</span>
-					<span class="stat-label">{m.practiceRecapReviewedLabel()}</span>
-				</div>
-				<div class="stat">
-					<span class="stat-value">{Math.round((correctCount / total) * 100)}%</span>
-					<span class="stat-label">{m.practiceRecapAccuracyLabel()}</span>
-				</div>
-				<div class="stat">
-					<span class="stat-value">{bestCombo}</span>
-					<span class="stat-label">{m.practiceRecapBestComboLabel()}</span>
-				</div>
+<div class="screen">
+	<header>
+		<span class="eyebrow">{m.practiceEyebrow()}</span>
+		{#if total > 0}
+			<div
+				class="arc"
+				role="progressbar"
+				aria-valuenow={Math.min(currentIndex + 1, total)}
+				aria-valuemax={total}
+				aria-label={m.practiceProgressLabel({
+					current: Math.min(currentIndex + 1, total),
+					total
+				})}
+			>
+				{#each outcomes as outcome, i (i)}
+					<span
+						class="segment"
+						class:correct={outcome === 'correct'}
+						class:wrong={outcome === 'wrong'}
+						class:current={i === currentIndex}
+					></span>
+				{/each}
 			</div>
-
-			{#if leveledUp.length > 0}
-				<div class="leveled-up">
-					<p class="leveled-up-title">{m.practiceRecapLeveledUpTitle()}</p>
-					<ul>
-						{#each leveledUp as w, i (i)}
-							<li>
-								<span class="lemma">{w.lemma}</span>
-								<span class="status-pill status-{w.from}">{statusLabels[w.from]?.() ?? w.from}</span>
-								<span class="arrow" aria-hidden="true">→</span>
-								<span class="status-pill status-{w.to}">{statusLabels[w.to]?.() ?? w.to}</span>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
-
-			<a href="/" class="action-button">{m.practiceRecapDoneButton()}</a>
+			<span class="counter">{Math.min(currentIndex + 1, total)} / {total}</span>
+		{:else}
+			<span class="arc-spacer"></span>
+		{/if}
+		<div class="header-controls">
+			<ThemeSwitcher />
+			<SettingsMenu />
+			<a href="/" class="exit">{m.exitPracticeLabel()}</a>
 		</div>
-	{:else if card}
-		<div class="pips" role="progressbar" aria-valuenow={currentIndex + 1} aria-valuemax={total}>
-			{#each outcomes as outcome, i (i)}
-				<span
-					class="pip"
-					class:correct={outcome === 'correct'}
-					class:wrong={outcome === 'wrong'}
-					class:current={i === currentIndex}
-				></span>
-			{/each}
-		</div>
+	</header>
 
-		<div class="session-card">
-			<div class="card-header">
-				<span class="status-pill status-{card.word?.status}">
-					{statusLabels[card.word?.status ?? '']?.() ?? card.word?.status}
-				</span>
-				{#if combo > 1}
-					{#key combo}
-						<span class="combo">{m.practiceComboLabel({ count: combo })}</span>
-					{/key}
-				{/if}
-			</div>
-
+	<div class="stage">
+		{#if total === 0}
+			<p class="quiet">{m.practiceEmptyState()}</p>
+		{:else if queueEmpty}
+			<p class="quiet">{m.practiceWaitingForDue()}</p>
+		{:else if card}
 			<form
+				class="column"
 				onsubmit={(e) => {
 					e.preventDefault();
 					if (done) {
@@ -268,209 +466,454 @@
 					}
 				}}
 			>
+				{#if context && card.mode === ReviewMode.RECALL}
+					<p class="source">
+						<span class="source-label">{m.practiceSourceLabel()}</span>
+						<a class="source-title" href={`/?id=${context.textId}`}>{context.title}</a>
+						{#if context.savedAt}
+							<span class="source-saved">
+								{m.practiceSavedOn({ date: formatSavedOn(context.savedAt) })}
+							</span>
+						{/if}
+					</p>
+				{/if}
+
 				{#if card.mode === ReviewMode.RECOGNITION}
 					<p class="prompt-lemma">{card.word?.lemma}</p>
 					<div class="options" role="group" aria-label={m.practiceRecognitionPrompt()}>
-						{#each card.options as option (option)}
+						{#each card.options as option, i (i)}
 							<button
 								type="button"
-								class="option-button"
+								class="option"
+								aria-keyshortcuts={String(i + 1)}
 								class:correct-option={done && option === correctAnswer}
 								class:wrong-option={done && feedback === 'wrong' && option === answer}
 								disabled={submitting || done}
 								onclick={() => selectOption(option)}
 							>
+								<span class="option-key" aria-hidden="true">{i + 1}</span>
 								{option}
 							</button>
 						{/each}
 					</div>
-				{:else}
-					<p class="sentence">
-						{card.snippetBefore}<span class="blank">
-							{#if done}
-								<span class="revealed" class:wrong={feedback === 'wrong'}>{correctAnswer}</span>
-							{:else}
-								<input
+				{:else if card.mode === ReviewMode.TYPED_RECOGNITION}
+					<p class="prompt-label">{m.practiceTypedRecognitionPrompt()}</p>
+					<p class="prompt-lemma">{card.word?.translation}</p>
+					<p class="passage centered" class:answered={done}>
+						<span class="blank" class:filled={done} class:wrong={feedback === 'wrong'}>
+							{#if done}{correctAnswer}{:else}<input
 									bind:this={inputEl}
 									bind:value={answer}
 									type="text"
+									aria-label={m.practiceTypedAnswerLabel()}
 									autocomplete="off"
 									autocapitalize="off"
 									spellcheck="false"
 									disabled={submitting}
-								/>
-							{/if}
-						</span>{card.snippetAfter}
+								/>{/if}
+						</span>
+					</p>
+				{:else}
+					<p class="passage" class:answered={done}>
+						{#if done && passageSegments.length > 0}
+							{#each passageSegments as segment, i (i)}{#if segment.type === 'token'}<span
+										class="review-token"
+										class:review-target={segment.token.position === reviewTokenPosition}
+										class:wrong-target={feedback === 'wrong' &&
+											segment.token.position === reviewTokenPosition}
+										><HoverToken
+											token={segment.token}
+											textId={reviewText?.id ?? ''}
+											{savedLemmas}
+										/></span
+									>{:else}{segment.text}{/if}{/each}{#if attempt !== ''}<span class="attempt"
+									>{attempt}</span
+								>{/if}
+						{:else}<span class="dim">{context?.leadIn ?? ''}</span><span class="focus"
+								>{card.snippetBefore}<span
+									class="blank"
+									class:filled={done}
+									class:wrong={feedback === 'wrong'}
+									>{#if done}{correctAnswer}{:else}<input
+											bind:this={inputEl}
+											bind:value={answer}
+											type="text"
+											aria-label={m.practiceBlankLabel()}
+											autocomplete="off"
+											autocapitalize="off"
+											spellcheck="false"
+											disabled={submitting}
+										/>{/if}</span
+								>{card.snippetAfter}</span
+							><span class="dim">{context?.leadOut ?? ''}</span>{#if done && attempt !== ''}<span
+									class="attempt">{attempt}</span
+								>{/if}
+						{/if}
+					</p>
+				{/if}
+
+				{#if card.word?.status}
+					<p class="grammar">
+						<span class="tier-pill" style={`--pill-color: var(${statusColorVar(card.word?.status)})`}>
+							{statusText(card.word?.status)}
+						</span>
+						{#if grammarLine !== '' && !done}
+							<span class="grammar-form">{grammarLine}</span>
+						{/if}
 					</p>
 				{/if}
 
 				{#if feedback === 'close'}
 					<p class="hint">{m.practiceCloseRetry()}</p>
-				{:else if feedback === 'wrong'}
-					<p class="hint wrong">{m.practiceCorrectAnswer({ answer: correctAnswer })}</p>
 				{/if}
 
 				{#if errorMessage}
-					<p class="error">{errorMessage}</p>
+					<p class="hint error">{errorMessage}</p>
 				{/if}
 
-				<div class="actions">
-					{#if !done}
-						<button
-							type="button"
-							class="action-button give-up"
-							disabled={submitting}
-							onclick={() => submit(true)}
-						>
+				{#if done}
+					<div class="outcome">
+						<span class="outcome-pill" class:missed={feedback === 'wrong'}>
+							{#if feedback === 'wrong'}
+								{m.practiceMissedPill()}
+							{:else if combo > 1}
+								{m.practiceCorrectPill({ count: combo })}
+							{:else}
+								{m.practiceCorrectPillFirst()}
+							{/if}
+						</span>
+						{#if tierMove && tierMove.nextReviewAt}
+							<span class="outcome-note">
+								{#if tierMove.to !== tierMove.from}
+									{m.practiceTierMove({
+										lemma: tierMove.lemma,
+										tier: statusText(tierMove.to),
+										when: formatRelative(tierMove.nextReviewAt)
+									})}
+								{:else}
+									{m.practiceTierSame({
+										lemma: tierMove.lemma,
+										when: formatRelative(tierMove.nextReviewAt)
+									})}
+								{/if}
+							</span>
+						{/if}
+						<button type="submit" class="button primary next">{m.practiceNextButton()}</button>
+					</div>
+				{:else}
+					<div class="actions">
+						{#if card.mode !== ReviewMode.RECOGNITION}
+							<button
+								type="submit"
+								class="button primary"
+								disabled={submitting || answer.trim() === ''}
+							>
+								{m.practiceCheckButton()}
+							</button>
+						{/if}
+						<button type="button" class="button ghost" disabled={submitting} onclick={() => submit(true)}>
 							{m.practiceGiveUpButton()}
 						</button>
-					{/if}
-					{#if done || card.mode !== ReviewMode.RECOGNITION}
-						<button
-							type="submit"
-							class="action-button"
-							disabled={submitting || (!done && answer.trim() === '')}
-						>
-							{done ? m.practiceNextButton() : m.practiceCheckButton()}
-						</button>
-					{/if}
-				</div>
+						<span class="key-hint">{m.practiceKeyHint()}</span>
+					</div>
+				{/if}
 			</form>
-		</div>
+		{/if}
+	</div>
+
+	{#if total > 0}
+		<footer>
+			<span class="stat streak">
+				<span class="stat-label">{m.practiceStreakLabel()}</span>
+				<span class="streak-count">{combo}</span>
+				<span class="meter" aria-hidden="true">
+					{#each streakBars as height, i (i)}
+						<span
+							class="bar"
+							class:newest={i === streakBars.length - 1}
+							style={`height: ${height}px`}
+						></span>
+					{/each}
+				</span>
+			</span>
+			<span class="stat">
+				{m.practiceAccuracyLabel()}
+				<span class="stat-value">{accuracy === null ? '—' : `${accuracy}%`}</span>
+			</span>
+			<span class="stat">
+				{m.practicePaceLabel()}
+				<span class="stat-value">
+					{paceSeconds === null ? '—' : m.practicePaceValue({ seconds: paceSeconds })}
+				</span>
+			</span>
+			<span class="stat">
+				{m.practicePassagesLabel()}
+				<span class="stat-value">{sourceTextIds.length}</span>
+			</span>
+			<span class="open-ended">{m.practiceOpenEndedNote()}</span>
+		</footer>
 	{/if}
 </div>
 
 <style>
-	.stage {
+	/* Every color here is a theme variable or a mix of two -- the design's
+	   hex values only existed because its HTML prototype couldn't read
+	   app.css. --dim is de-emphasised interface text; --rule is the hairline
+	   shared by the footer border and the empty arc. */
+	.screen {
+		--dim: color-mix(in srgb, var(--sub-color) 35%, var(--text-color));
+		--rule: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
+
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 1.25rem;
 		min-height: 100vh;
-		padding: 4rem 1.5rem;
+		background: var(--bg-color);
 	}
 
-	.pips {
+	header {
 		display: flex;
-		gap: 0.3rem;
-		width: 100%;
-		max-width: 39rem;
+		align-items: center;
+		gap: 20px;
+		padding: 20px 44px 16px;
 	}
 
-	.pip {
-		flex: 1 1 0;
-		height: 0.3rem;
-		border-radius: 999px;
-		background: var(--sub-alt-color);
-		border: 1px solid var(--sub-color);
-		opacity: 0.5;
+	.eyebrow {
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--sub-color);
 	}
 
-	.pip.current {
-		opacity: 1;
-		border-color: var(--main-color);
+	/* The arc is the session's shape: one segment per card on the roster,
+	   the current one widened and lit. It's the only glow in the design. */
+	.arc,
+	.arc-spacer {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 3px;
+		min-width: 0;
 	}
 
-	.pip.correct {
+	.segment {
+		flex: 1;
+		height: 2px;
+		background: var(--rule);
+		transition: flex-grow 220ms ease;
+	}
+
+	.segment.correct {
 		background: var(--main-color);
-		border-color: var(--main-color);
-		opacity: 1;
 	}
 
-	.pip.wrong {
+	.segment.wrong {
 		background: var(--error-color);
-		border-color: var(--error-color);
-		opacity: 1;
 	}
 
-	.session-card {
-		width: 100%;
-		max-width: 39rem;
+	.segment.current {
+		flex: 2.4;
+		background: var(--main-color);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent);
+	}
+
+	.counter {
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		color: var(--sub-color);
+	}
+
+	/* The layout's fixed top-right toolbar is hidden here (it would sit on
+	   Exit), so this screen carries theme and language itself. The header's
+	   20px gap is for its own three parts -- eyebrow, arc, counter -- so the
+	   controls cluster tighter, and the size override keeps everything in the
+	   bar on the same 10.5px as the eyebrow and counter. z-index lifts the
+	   open popovers above the stage below. */
+	.header-controls {
+		position: relative;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.header-controls :global(.theme-switcher),
+	.header-controls :global(.settings-menu) {
+		font-size: 10.5px;
+	}
+
+	.exit {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 4px;
+		padding: 4px 9px;
+		text-decoration: none;
+	}
+
+	.exit:hover {
+		color: var(--error-color);
+		border-color: var(--error-color);
+	}
+
+	.stage {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
-		background: var(--sub-alt-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 0.75rem;
-		padding: 2.25rem 2rem;
+		justify-content: center;
+		align-items: center;
+		padding: 0 44px;
+		min-height: 0;
 	}
 
-	.empty {
+	.column {
+		width: 100%;
+		max-width: 760px;
+		display: flex;
+		flex-direction: column;
+		gap: 26px;
+	}
+
+	.quiet {
 		margin: 0;
-		text-align: center;
 		font-family: var(--font-display);
 		font-style: italic;
 		color: var(--sub-color);
 	}
 
-	.card-header {
+	.source {
+		margin: 0;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		min-height: 1.4rem;
+		gap: 10px;
 	}
 
-	.status-pill {
+	.source-label {
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.06em;
+		font-size: 10px;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
+		color: var(--dim);
+	}
+
+	.source-title {
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: 15px;
 		color: var(--sub-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 999px;
-		padding: 0.2rem 0.6rem;
+		text-decoration: none;
 	}
 
-	.status-pill.status-known {
+	.source-title:hover {
 		color: var(--main-color);
-		border-color: var(--main-color);
 	}
 
-	.status-pill.status-learning {
-		color: var(--label-tense);
-		border-color: var(--label-tense);
-	}
-
-	.combo {
+	.source-saved {
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--main-color);
-		animation: combo-pop 0.35s ease;
+		font-size: 10px;
+		color: var(--dim);
 	}
 
-	@keyframes combo-pop {
-		from {
-			transform: scale(1.3);
-			opacity: 0;
-		}
-		to {
-			transform: scale(1);
-			opacity: 1;
-		}
-	}
-
-	form {
-		display: flex;
-		flex-direction: column;
-		gap: 1.1rem;
-	}
-
-	.sentence {
+	/* The passage the word was saved from. Context and target sentence stay at
+	   the same full contrast so the added context remains easy to read. */
+	.passage {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 1.3rem;
-		line-height: 1.9;
+		font-size: 24px;
+		line-height: 2.05;
+		color: var(--text-color);
+		text-wrap: pretty;
+	}
+
+	.passage.centered {
 		text-align: center;
+	}
+
+	.passage.answered {
+		color: var(--text-color);
+	}
+
+	.dim {
+		color: var(--text-color);
+	}
+
+	.focus {
+		color: var(--text-color);
+	}
+
+	/* min-width is what keeps the paragraph from reflowing as characters are
+	   typed -- the blank is already as wide as it will ever need to be. */
+	.blank {
+		display: inline-block;
+		min-width: 128px;
+		text-align: center;
+		color: var(--main-color);
+		border-bottom: 2px solid var(--main-color);
+	}
+
+	.blank.filled {
+		font-weight: 600;
+	}
+
+	.blank.wrong {
+		color: var(--error-color);
+		border-bottom-color: var(--error-color);
+	}
+
+	.blank input {
+		width: 100%;
+		font-family: inherit;
+		font-size: inherit;
+		line-height: inherit;
+		color: var(--main-color);
+		caret-color: var(--text-color);
+		background: none;
+		border: none;
+		padding: 0;
+		text-align: center;
+	}
+
+	.blank input:focus {
+		outline: none;
+	}
+
+	.attempt {
+		margin-left: 10px;
+		font-family: var(--font-mono);
+		font-size: 12px;
+		color: var(--error-color);
+		text-decoration: line-through;
+		text-decoration-color: color-mix(in srgb, var(--error-color) 60%, transparent);
+	}
+
+	.review-target :global(.token) {
+		font-weight: 600;
+		color: var(--main-color);
+	}
+
+	.review-target.wrong-target :global(.token) {
+		color: var(--error-color);
+		text-decoration-color: var(--error-color);
+	}
+
+	.prompt-label {
+		margin: 0;
+		text-align: center;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--dim);
 	}
 
 	.prompt-lemma {
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 1.6rem;
+		font-size: 26px;
 		text-align: center;
 		color: var(--text-color);
 	}
@@ -478,219 +921,255 @@
 	.options {
 		display: grid;
 		grid-template-columns: repeat(2, 1fr);
-		gap: 0.6rem;
+		gap: 10px;
 	}
 
-	.option-button {
+	.option {
+		position: relative;
+		display: block;
 		font-family: var(--font-body);
-		font-size: 1rem;
+		font-size: 16px;
 		color: var(--text-color);
-		background: var(--bg-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 0.5rem;
-		padding: 0.7rem 0.9rem;
+		background: none;
+		border: 1px solid var(--rule);
+		border-radius: 4px;
+		padding: 11px 40px;
 		cursor: pointer;
 		text-align: center;
 	}
 
-	.option-button:hover:not(:disabled) {
+	.option:hover:not(:disabled) {
 		border-color: var(--main-color);
 	}
 
-	.option-button:disabled {
+	.option:disabled {
 		cursor: default;
 	}
 
-	.option-button.correct-option {
+	.option.correct-option {
 		border-color: var(--main-color);
 		color: var(--main-color);
 	}
 
-	.option-button.wrong-option {
+	.option.wrong-option {
 		border-color: var(--error-color);
 		color: var(--error-color);
 	}
 
-	.blank {
-		display: inline-block;
-	}
-
-	.sentence input {
-		font-family: var(--font-body);
-		font-size: 1.3rem;
-		color: var(--text-color);
-		background: none;
-		border: none;
-		border-bottom: 2px solid var(--main-color);
-		padding: 0 0.3rem;
-		width: 10rem;
-		max-width: 40vw;
-		text-align: center;
-	}
-
-	.sentence input:focus {
-		outline: none;
-		border-bottom-color: var(--caret-color);
-	}
-
-	.revealed {
-		font-weight: 600;
-		color: var(--main-color);
-		border-bottom: 2px solid var(--main-color);
-		padding: 0 0.2rem;
-	}
-
-	.revealed.wrong {
-		color: var(--error-color);
-		border-bottom-color: var(--error-color);
-	}
-
-	.hint {
-		margin: 0;
-		text-align: center;
+	.option-key {
+		position: absolute;
+		left: 12px;
+		top: 50%;
+		transform: translateY(-50%);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 18px;
+		box-sizing: border-box;
+		border: 1px solid var(--sub-color);
+		border-radius: 4px;
 		font-family: var(--font-mono);
-		font-size: 0.8rem;
+		font-size: 11px;
 		color: var(--sub-color);
 	}
 
-	.hint.wrong {
-		color: var(--error-color);
-	}
-
-	.error {
+	.grammar {
 		margin: 0;
-		text-align: center;
-		font-family: var(--font-body);
-		font-size: 0.85rem;
-		color: var(--error-color);
-	}
-
-	.actions {
 		display: flex;
 		align-items: center;
-		justify-content: center;
-		gap: 0.75rem;
+		gap: 10px;
 	}
 
-	.action-button {
-		align-self: center;
+	.tier-pill {
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--pill-color);
+		border: 1px solid var(--pill-color);
+		border-radius: 999px;
+		padding: 3px 9px;
+	}
+
+	.grammar-form {
+		font-family: var(--font-mono);
+		font-size: 11px;
+		color: var(--dim);
+	}
+
+	.actions,
+	.outcome {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		flex-wrap: wrap;
+	}
+
+	.button {
+		font-family: var(--font-mono);
+		font-size: 12px;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
+		border-radius: 4px;
+		cursor: pointer;
+	}
+
+	.button.primary {
 		color: var(--bg-color);
 		background: var(--main-color);
 		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		padding: 0.55rem 1.5rem;
-		cursor: pointer;
-		text-decoration: none;
+		padding: 9px 26px;
 	}
 
-	.action-button:disabled {
-		background: none;
+	.button.primary:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
+	}
+
+	.button.primary:disabled {
 		color: var(--sub-color);
+		background: none;
 		border-color: var(--sub-color);
 		cursor: not-allowed;
 	}
 
-	.action-button.give-up {
-		background: none;
-		color: var(--error-color);
-		border-color: var(--error-color);
-	}
-
-	.action-button.give-up:hover:not(:disabled) {
-		background: var(--error-color);
-		color: var(--bg-color);
-	}
-
-	.action-button.give-up:disabled {
-		background: none;
+	.button.ghost {
 		color: var(--sub-color);
+		background: none;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
+		padding: 9px 20px;
+	}
+
+	.button.ghost:hover:not(:disabled) {
 		border-color: var(--sub-color);
 	}
 
-	.recap-card {
-		text-align: center;
-		align-items: center;
+	.button.next {
+		margin-left: auto;
 	}
 
-	.recap-title {
+	.key-hint {
+		margin-left: auto;
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		color: var(--dim);
+	}
+
+	.outcome-pill {
+		font-family: var(--font-mono);
+		font-size: 11px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--label-number);
+		background: color-mix(in srgb, var(--label-number) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--label-number) 45%, transparent);
+		border-radius: 999px;
+		padding: 4px 10px;
+	}
+
+	.outcome-pill.missed {
+		color: var(--error-color);
+		background: color-mix(in srgb, var(--error-color) 14%, transparent);
+		border-color: color-mix(in srgb, var(--error-color) 45%, transparent);
+	}
+
+	.outcome-note {
+		font-family: var(--font-mono);
+		font-size: 11px;
+		color: var(--sub-color);
+	}
+
+	.hint {
 		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.4rem;
-		color: var(--text-color);
+		font-family: var(--font-mono);
+		font-size: 11px;
+		color: var(--sub-color);
 	}
 
-	.recap-stats {
+	.hint.error {
+		color: var(--error-color);
+	}
+
+	footer {
 		display: flex;
-		gap: 1.75rem;
+		align-items: center;
+		gap: 26px;
+		flex-wrap: wrap;
+		padding: 14px 44px;
+		border-top: 1px solid var(--rule);
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		color: var(--dim);
 	}
 
 	.stat {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: 0.2rem;
+		gap: 7px;
 	}
 
 	.stat-value {
-		font-family: var(--font-display);
-		font-size: 1.5rem;
 		color: var(--main-color);
 	}
 
 	.stat-label {
-		font-family: var(--font-mono);
-		font-size: 0.6rem;
-		letter-spacing: 0.06em;
+		font-size: 10px;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: var(--sub-color);
 	}
 
-	.leveled-up {
-		width: 100%;
+	.streak-count {
+		font-family: var(--font-display);
+		font-size: 18px;
+		line-height: 1;
+		color: var(--main-color);
+	}
+
+	.meter {
 		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--sub-color);
+		align-items: flex-end;
+		gap: 2px;
 	}
 
-	.leveled-up-title {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--sub-color);
+	.bar {
+		width: 3px;
+		background: var(--main-color);
 	}
 
-	.leveled-up ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
+	.bar.newest {
+		animation: pulse 1.8s ease-in-out infinite;
 	}
 
-	.leveled-up li {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.4rem;
-		font-family: var(--font-body);
-		font-size: 0.9rem;
+	.open-ended {
+		margin-left: auto;
 	}
 
-	.lemma {
-		font-style: italic;
-		color: var(--text-color);
+	@keyframes pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.55;
+		}
 	}
 
-	.arrow {
-		color: var(--sub-color);
+	@media (max-width: 720px) {
+		header,
+		footer {
+			padding-inline: 20px;
+		}
+
+		.stage {
+			padding-inline: 20px;
+		}
+
+		.passage {
+			font-size: 20px;
+		}
+
+		.options {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

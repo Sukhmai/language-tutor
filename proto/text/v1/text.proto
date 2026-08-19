@@ -24,6 +24,20 @@ message Token {
   int32  position               = 14; // index within the text, matches text_tokens.position
 }
 
+enum ProcessingStepStatus {
+  PROCESSING_STEP_STATUS_UNSPECIFIED = 0;
+  PROCESSING_STEP_STATUS_PENDING      = 1;
+  PROCESSING_STEP_STATUS_IN_PROGRESS  = 2;
+  PROCESSING_STEP_STATUS_COMPLETE     = 3;
+  PROCESSING_STEP_STATUS_SKIPPED      = 4;
+}
+
+message ProcessingStep {
+  string               key          = 1; // "download" | "format" | "analyze" | "translate"
+  ProcessingStepStatus status       = 2;
+  string               completed_at = 3; // RFC3339; empty when not complete
+}
+
 message Text {
   string         id          = 1;
   string         content     = 2;
@@ -34,6 +48,7 @@ message Text {
   string         translated_at = 7; // RFC3339; empty string = not yet translated
   string         source        = 8; // "paste" | "chat" | "youtube"; defaults to "paste"
   string         url           = 9; // source URL for "youtube"; empty otherwise
+  repeated ProcessingStep processing_steps = 10;
 }
 
 message SubmitTextRequest {
@@ -53,7 +68,7 @@ message SubmitURLRequest {
 }
 
 message SubmitURLResponse {
-  Text text = 1; // content empty, analyzed_at empty until transcript fetched+analyzed
+  Text text = 1; // content and processing_steps update as background stages complete
 }
 
 message GetTextRequest {

@@ -79,14 +79,30 @@ const STATUS_LABELS: Record<string, MessageFn> = {
 
 export const statusLabel = (status: string): string => lookup(STATUS_LABELS, status);
 
+// Accent color for a saved word's tier, as a CSS custom-property name.
+// Reuses existing theme-safe vars rather than inventing new ones, so all
+// three themes keep working. Distinct from the underline treatment below (a
+// fading opacity on one color): a badge or pill needs to stay legible at
+// rest, not fade toward invisible as mastery grows.
+const STATUS_COLOR_VAR: Record<string, string> = {
+	new: '--sub-color',
+	learning: '--sub-color',
+	familiar: '--label-tense',
+	strong: '--label-number',
+	known: '--main-color'
+};
+
+export const statusColorVar = (status: string | undefined): string =>
+	(status !== undefined ? STATUS_COLOR_VAR[status] : undefined) ?? '--sub-color';
+
 // Underline opacity (0-1) for a saved word's persistent reading-view
 // mark, keyed on --sub-color -- fades out as mastery climbs rather than
 // switching hue, so no new per-theme color variables are needed. 'new'
 // and 'known' both render with no persistent mark: 'new' because nothing
 // has been reviewed yet, 'known' because it no longer needs flagging.
 const STATUS_UNDERLINE_OPACITY: Record<string, number> = {
-	new: 0,
-	learning: 1,
+	new: 1,
+	learning: 0.8,
 	familiar: 0.6,
 	strong: 0.25,
 	known: 0

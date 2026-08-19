@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal, TYPE_CHECKING, TypeAlias
 
-from protobuf import Message
+from protobuf import Enum, Message
 from protobuf._codegen import file_desc
 
 if TYPE_CHECKING:
@@ -153,7 +153,51 @@ class Token(Message[_TokenFields]):
         alt_translations: list[str]
         position: int
 
-_TextFields: TypeAlias = Literal["id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source", "url"]
+_ProcessingStepFields: TypeAlias = Literal["key", "status", "completed_at"]
+
+class ProcessingStep(Message[_ProcessingStepFields]):
+    """
+    ```proto
+    message text.v1.ProcessingStep
+    ```
+
+    Attributes:
+        key:
+            "download" | "format" | "analyze" | "translate"
+
+            ```proto
+            string key = 1;
+            ```
+        status:
+            ```proto
+            text.v1.ProcessingStepStatus status = 2;
+            ```
+        completed_at:
+            RFC3339; empty when not complete
+
+            ```proto
+            string completed_at = 3;
+            ```
+    """
+
+    __slots__ = ("key", "status", "completed_at")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            key: str = "",
+            status: ProcessingStepStatus | None = None,
+            completed_at: str = "",
+        ) -> None:
+            pass
+
+        key: str
+        status: ProcessingStepStatus
+        completed_at: str
+
+_TextFields: TypeAlias = Literal["id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source", "url", "processing_steps"]
 
 class Text(Message[_TextFields]):
     """
@@ -212,9 +256,13 @@ class Text(Message[_TextFields]):
             ```proto
             string url = 9;
             ```
+        processing_steps:
+            ```proto
+            repeated text.v1.ProcessingStep processing_steps = 10;
+            ```
     """
 
-    __slots__ = ("id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source", "url")
+    __slots__ = ("id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source", "url", "processing_steps")
 
     if TYPE_CHECKING:
 
@@ -230,6 +278,7 @@ class Text(Message[_TextFields]):
             translated_at: str = "",
             source: str = "",
             url: str = "",
+            processing_steps: list[ProcessingStep] | None = None,
         ) -> None:
             pass
 
@@ -242,6 +291,7 @@ class Text(Message[_TextFields]):
         translated_at: str
         source: str
         url: str
+        processing_steps: list[ProcessingStep]
 
 _SubmitTextRequestFields: TypeAlias = Literal["content", "language", "target_language"]
 
@@ -530,12 +580,48 @@ class ListTextsResponse(Message[_ListTextsResponseFields]):
         texts: list[Text]
         has_next_page: bool
 
+class ProcessingStepStatus(Enum):
+    """
+    ```proto
+    enum text.v1.ProcessingStepStatus
+    ```
+
+    Attributes:
+        UNSPECIFIED:
+            ```proto
+            PROCESSING_STEP_STATUS_UNSPECIFIED = 0
+            ```
+        PENDING:
+            ```proto
+            PROCESSING_STEP_STATUS_PENDING = 1
+            ```
+        IN_PROGRESS:
+            ```proto
+            PROCESSING_STEP_STATUS_IN_PROGRESS = 2
+            ```
+        COMPLETE:
+            ```proto
+            PROCESSING_STEP_STATUS_COMPLETE = 3
+            ```
+        SKIPPED:
+            ```proto
+            PROCESSING_STEP_STATUS_SKIPPED = 4
+            ```
+    """
+
+    UNSPECIFIED = 0
+    PENDING = 1
+    IN_PROGRESS = 2
+    COMPLETE = 3
+    SKIPPED = 4
+
 
 _DESC = file_desc(
-    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xf9\x02\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position"\x83\x02\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url"r\n\x11SubmitTextRequest\x12\x18\n\x07content\x18\x01 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"7\n\x12SubmitTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"6\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage2\xa2\x02\n\x0bTextService\x12G\n\nSubmitText\x12\x1a.text.v1.SubmitTextRequest\x1a\x1b.text.v1.SubmitTextResponse"\x00\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
+    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xf9\x02\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position"|\n\x0eProcessingStep\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x125\n\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt"\xc7\x02\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url\x12B\n\x10processing_steps\x18\n \x03(\x0b2\x17.text.v1.ProcessingStepR\x0fprocessingSteps"r\n\x11SubmitTextRequest\x12\x18\n\x07content\x18\x01 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"7\n\x12SubmitTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"6\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage*\xd3\x01\n\x14ProcessingStepStatus\x12&\n"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12"\n\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12"\n\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xa2\x02\n\x0bTextService\x12G\n\nSubmitText\x12\x1a.text.v1.SubmitTextRequest\x1a\x1b.text.v1.SubmitTextResponse"\x00\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
     [],
     {
         "Token": Token,
+        "ProcessingStep": ProcessingStep,
         "Text": Text,
         "SubmitTextRequest": SubmitTextRequest,
         "SubmitTextResponse": SubmitTextResponse,
@@ -545,6 +631,7 @@ _DESC = file_desc(
         "GetTextResponse": GetTextResponse,
         "ListTextsRequest": ListTextsRequest,
         "ListTextsResponse": ListTextsResponse,
+        "ProcessingStepStatus": ProcessingStepStatus,
     },
 )
 

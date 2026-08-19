@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sukhmai/language-tutor/internal/db"
@@ -24,6 +25,11 @@ func TestNextReviewModeForWord(t *testing.T) {
 			want:       vocabv1.ReviewMode_REVIEW_MODE_RECALL,
 		},
 		{
+			name:       "persisted typed recognition",
+			storedMode: "typed_recognition",
+			want:       vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION,
+		},
+		{
 			name:       "unknown stored value is safe",
 			storedMode: "",
 			want:       vocabv1.ReviewMode_REVIEW_MODE_RECALL,
@@ -40,11 +46,80 @@ func TestNextReviewModeForWord(t *testing.T) {
 	}
 }
 
-func TestRecognitionChanceStartsAtHalfAndFavorsRecallWithMastery(t *testing.T) {
-	if got := recognitionChance(0); got != 0.5 {
-		t.Fatalf("recognitionChance(0) = %v, want 0.5", got)
+func TestNextReviewModeForCardParsesTypedRecognition(t *testing.T) {
+	card := &db.ReviewCard{NextReviewMode: "typed_recognition"}
+	if got := nextReviewModeForCard(card); got != vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION {
+		t.Fatalf("nextReviewModeForCard() = %v, want typed recognition", got)
 	}
-	if got := recognitionChance(1); got != minRecognitionMastery {
-		t.Fatalf("recognitionChance(1) = %v, want %v", got, minRecognitionMastery)
+}
+
+func TestReviewModeProbabilitiesAtMasteryBoundaries(t *testing.T) {
+	tests := []struct {
+		name                                   string
+		mastery                                float64
+		wantRecognition, wantTyped, wantRecall float64
+	}{
+		{name: "no mastery", mastery: 0, wantRecognition: 0.5, wantTyped: 0.3, wantRecall: 0.2},
+		{name: "full mastery", mastery: 1, wantRecognition: 0.1, wantTyped: 0.3, wantRecall: 0.6},
+		{name: "clamped above one", mastery: 2, wantRecognition: 0.1, wantTyped: 0.3, wantRecall: 0.6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recognition, typed, recall := reviewModeProbabilities(tt.mastery)
+			if recognition != tt.wantRecognition || typed != tt.wantTyped || recall != tt.wantRecall {
+				t.Fatalf("reviewModeProbabilities(%v) = (%v, %v, %v), want (%v, %v, %v)",
+					tt.mastery, recognition, typed, recall,
+					tt.wantRecognition, tt.wantTyped, tt.wantRecall)
+			}
+		})
+	}
+}
+
+func TestPassageTitleFallsBackToContentPreview(t *testing.T) {
+	long := "La casa de mis abuelos olía a sal y a madera vieja, y nadie nos esperaba nunca con prisa."
+
+	tests := []struct {
+		name    string
+		row     *db.GetPassageSourcesByIDsRow
+		want    string
+		wantLen int
+	}{
+		{
+			name: "thread title wins",
+			row:  &db.GetPassageSourcesByIDsRow{Title: "Un verano en Cádiz", Content: long},
+			want: "Un verano en Cádiz",
+		},
+		{
+			name: "blank title falls back to content",
+			row:  &db.GetPassageSourcesByIDsRow{Title: "   ", Content: "Una frase corta."},
+			want: "Una frase corta.",
+		},
+		{
+			name: "whitespace in the preview is collapsed",
+			row:  &db.GetPassageSourcesByIDsRow{Content: "Una   frase\n\ncorta."},
+			want: "Una frase corta.",
+		},
+		{
+			name:    "long content is truncated with an ellipsis",
+			row:     &db.GetPassageSourcesByIDsRow{Content: long},
+			wantLen: passageTitlePreviewRunes + 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := passageTitle(tt.row)
+			if tt.want != "" && got != tt.want {
+				t.Fatalf("passageTitle() = %q, want %q", got, tt.want)
+			}
+			if tt.wantLen != 0 {
+				if n := len([]rune(got)); n != tt.wantLen {
+					t.Fatalf("passageTitle() length = %d, want %d", n, tt.wantLen)
+				}
+				if !strings.HasSuffix(got, "…") {
+					t.Fatalf("passageTitle() = %q, want a trailing ellipsis", got)
+				}
+			}
+		})
 	}
 }

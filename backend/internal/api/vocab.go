@@ -30,12 +30,14 @@ const (
 	defaultReviewLimit = 50
 	defaultNewLimit    = 10 // Refold's ~5-10 new words/day guidance
 
-	backfillContextLimit  = 5 // other-occurrence rows pulled at save time
-	distractorCount       = 3 // wrong options alongside the correct translation
-	recognitionPoolLimit  = 500
-	minRecognitionMastery = 0.1
-	baseRecognitionChance = 0.5
-	masteryWeight         = 0.4
+	backfillContextLimit   = 5 // other-occurrence rows pulled at save time
+	distractorCount        = 3 // wrong options alongside the correct translation
+	recognitionPoolLimit   = 500
+	minRecognitionChance   = 0.1
+	maxRecognitionChance   = 0.5
+	typedRecognitionChance = 0.3
+	minRecallChance        = 0.2
+	maxRecallChance        = 0.6
 
 	// vocabAbilityZScore is used to turn theta_se into the confidence
 	// range shown to the user (VocabAbility.estimated_rank_low/high) -- a
@@ -530,6 +532,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	}
 
 	cards := make([]*vocabv1.ReviewCard, 0, len(cardRows))
+	// Collected during the loop rather than re-derived after it: a card's
+	// mode can still fall back to recall partway through, so which cards
+	// need a passage isn't known until each one has settled.
+	recallContexts := make(map[*vocabv1.ReviewCard]*db.WordContext, len(cardRows))
 	for _, reviewCard := range cardRows {
 		row, ok := wordByID[reviewCard.UserWordID]
 		if !ok {
@@ -569,6 +575,16 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 				// this card queued rather than returning an unanswerable prompt.
 				continue
 			}
+		} else if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION {
+			if !usableTranslation(wt.Translation) {
+				if hasContext {
+					// A typed-recognition prompt without a translation cannot be
+					// answered. A sentence context still gives us a safe fallback.
+					card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECALL
+				} else {
+					continue
+				}
+			}
 		} else if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION {
 			if hasContext {
 				// A missing translation is not a valid recognition prompt. This
@@ -586,46 +602,172 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			before, after := splitSnippet(wc.Snippet, wc.StartOffset, wc.EndOffset)
 			card.SnippetBefore = before
 			card.SnippetAfter = after
+			recallContexts[card] = wc
 		}
 
 		cards = append(cards, card)
 	}
 
+	if !req.Msg.OmitContext && len(recallContexts) > 0 {
+		if err := h.attachReviewContexts(ctx, userID, recallContexts); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+	}
+
 	return connect.NewResponse(&vocabv1.ListDueWordsResponse{Cards: cards}), nil
 }
 
-// recognitionChance is the probability assigned to the next review after a
-// word has been exposed once. First exposure is handled separately by
-// nextReviewModeForWord: recognition is the gentler first step. Later cards
-// start near 50/50 and taper toward recall as mastery grows.
-func recognitionChance(masteryScore float64) float64 {
-	p := baseRecognitionChance - masteryWeight*masteryScore
-	if p < minRecognitionMastery {
-		return minRecognitionMastery
+// Widening the target sentence out to the passage the design shows: one
+// sentence of run-up, up to two of run-out, capped so a long transcript
+// sentence can't push the stage off-screen.
+const (
+	passageSentencesBefore = 1
+	passageSentencesAfter  = 2
+	passageMaxRunes        = 450
+)
+
+// attachReviewContexts fills in ReviewCard.context for recall cards, in two
+// batched queries regardless of page size. Everything it adds is derived
+// from text the learner has already read; the target's own surface form is
+// used only to keep it *out* of the passage (see vocab.ExtractPassage), and
+// is never returned -- the answer stays absent from the response, same as
+// snippet_before/snippet_after.
+//
+// A card whose context can't be assembled (unanalyzed text, a token row that
+// no longer matches) simply ships without one and the client falls back to
+// the sentence alone, so an enrichment miss never costs the learner a card.
+func (h *VocabHandler) attachReviewContexts(ctx context.Context, userID pgtype.UUID, byCard map[*vocabv1.ReviewCard]*db.WordContext) error {
+	contextIDs := make([]pgtype.UUID, 0, len(byCard))
+	textIDSet := make(map[pgtype.UUID]struct{}, len(byCard))
+	for _, wc := range byCard {
+		contextIDs = append(contextIDs, wc.ID)
+		textIDSet[wc.TextID] = struct{}{}
 	}
-	if p > baseRecognitionChance {
-		return baseRecognitionChance
+	textIDs := make([]pgtype.UUID, 0, len(textIDSet))
+	for id := range textIDSet {
+		textIDs = append(textIDs, id)
 	}
-	return p
+
+	tokenRows, err := h.db.GetReviewContextTokens(ctx, contextIDs)
+	if err != nil {
+		return err
+	}
+	tokenByContext := make(map[pgtype.UUID]*db.TextToken, len(tokenRows))
+	for _, row := range tokenRows {
+		token := row.TextToken
+		tokenByContext[row.WordContextID] = &token
+	}
+
+	sourceRows, err := h.db.GetPassageSourcesByIDs(ctx, db.GetPassageSourcesByIDsParams{TextIds: textIDs, UserID: userID})
+	if err != nil {
+		return err
+	}
+	sourceByText := make(map[pgtype.UUID]*db.GetPassageSourcesByIDsRow, len(sourceRows))
+	for _, row := range sourceRows {
+		sourceByText[row.ID] = row
+	}
+
+	for card, wc := range byCard {
+		token, ok := tokenByContext[wc.ID]
+		if !ok {
+			continue
+		}
+		source, ok := sourceByText[wc.TextID]
+		if !ok {
+			continue
+		}
+
+		sentStart, sentEnd := vocab.SentenceBounds(source.Content, token.StartOffset, token.EndOffset)
+		leadIn, leadOut, passageStart, passageEnd := vocab.ExtractPassage(source.Content, sentStart, sentEnd, vocab.PassageOptions{
+			SentencesBefore: passageSentencesBefore,
+			SentencesAfter:  passageSentencesAfter,
+			MaxRunes:        passageMaxRunes,
+			Answer:          token.Surface,
+		})
+
+		card.Context = &vocabv1.ReviewContext{
+			TextId:        wc.TextID.String(),
+			Title:         passageTitle(source),
+			TokenPosition: wc.TokenPosition,
+			SavedAt:       wc.CreatedAt.Time.Format(time.RFC3339Nano),
+			LeadIn:        leadIn,
+			LeadOut:       leadOut,
+			PassageStart:  passageStart,
+			PassageEnd:    passageEnd,
+			Pos:           token.Pos,
+			Tense:         token.Tense,
+			Mood:          token.Mood,
+			Person:        token.Person,
+			Number:        token.Number,
+		}
+	}
+
+	return nil
+}
+
+// passageTitle names the source text on the practice screen, falling back to
+// a one-line preview of the content the way the thread sidebar does.
+func passageTitle(source *db.GetPassageSourcesByIDsRow) string {
+	if title := strings.TrimSpace(source.Title); title != "" {
+		return title
+	}
+	preview := strings.Join(strings.Fields(source.Content), " ")
+	if runes := []rune(preview); len(runes) > passageTitlePreviewRunes {
+		return string(runes[:passageTitlePreviewRunes]) + "\u2026"
+	}
+	return preview
+}
+
+const passageTitlePreviewRunes = 60
+
+// reviewModeProbabilities linearly shifts the next-review mix from recognition
+// toward sentence recall as mastery grows. Typed recognition stays as a
+// consistent production bridge between the two. New words bypass this mix and
+// begin with MCQ recognition (the database default).
+func reviewModeProbabilities(masteryScore float64) (recognition, typedRecognition, recall float64) {
+	if masteryScore <= 0 {
+		return maxRecognitionChance, typedRecognitionChance, minRecallChance
+	}
+	if masteryScore >= 1 {
+		return minRecognitionChance, typedRecognitionChance, maxRecallChance
+	}
+	return maxRecognitionChance - (maxRecognitionChance-minRecognitionChance)*masteryScore,
+		typedRecognitionChance,
+		minRecallChance + (maxRecallChance-minRecallChance)*masteryScore
 }
 
 func nextReviewModeForWord(row *db.UserWord) vocabv1.ReviewMode {
-	if row.NextReviewMode == "recognition" {
+	switch row.NextReviewMode {
+	case "recognition":
 		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
+	case "typed_recognition":
+		return vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION
+	case "recall":
+		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
 	}
 	return vocabv1.ReviewMode_REVIEW_MODE_RECALL
 }
 
 func nextReviewModeForCard(card *db.ReviewCard) vocabv1.ReviewMode {
-	if card.NextReviewMode == "recognition" {
+	switch card.NextReviewMode {
+	case "recognition":
 		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
+	case "typed_recognition":
+		return vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION
+	case "recall":
+		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
 	}
 	return vocabv1.ReviewMode_REVIEW_MODE_RECALL
 }
 
 func chooseNextReviewMode(masteryScore float64) string {
-	if rand.Float64() < recognitionChance(masteryScore) {
+	recognition, typedRecognition, _ := reviewModeProbabilities(masteryScore)
+	roll := rand.Float64()
+	if roll < recognition {
 		return "recognition"
+	}
+	if roll < recognition+typedRecognition {
+		return "typed_recognition"
 	}
 	return "recall"
 }
@@ -717,6 +859,28 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 			grade = review.GradeAgain
 		}
 
+	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+		userWord, lookupErr := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: userWordID, UserID: userID})
+		if lookupErr != nil {
+			return nil, connect.NewError(connect.CodeNotFound, lookupErr)
+		}
+		correctAnswer = userWord.Lemma
+		result = review.Compare(req.Msg.Answer, correctAnswer)
+
+		// Typed recognition gets the same one-attempt retry as sentence recall:
+		// accent, case, and adjacent-transposition differences are close rather
+		// than silently accepted, while the first close attempt is non-terminal.
+		if result == review.Close && !req.Msg.IsRetry {
+			return connect.NewResponse(&vocabv1.SubmitAnswerResponse{
+				Result: checkResultToProto(result),
+			}), nil
+		}
+
+		grade = review.GradeAgain
+		if result == review.Exact {
+			grade = review.GradeGood
+		}
+
 	default: // REVIEW_MODE_RECALL
 		if wordContext == nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("word_context_id is required for recall"))
@@ -757,8 +921,11 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	}, grade, now)
 
 	skill := mastery.SkillCuedRecall
-	if req.Msg.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION {
+	switch req.Msg.Mode {
+	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
 		skill = mastery.SkillMeaningRecognition
+	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+		skill = mastery.SkillProduction
 	}
 	outcome := 0.0
 	if result == review.Exact {
@@ -894,6 +1061,10 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	resp := &vocabv1.SubmitAnswerResponse{
 		Result: checkResultToProto(result),
 		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID]),
+	}
+	if wordContext != nil {
+		resp.ContextTextId = wordContext.TextID.String()
+		resp.ContextTokenPosition = wordContext.TokenPosition
 	}
 	if result != review.Exact {
 		resp.CorrectAnswer = correctAnswer

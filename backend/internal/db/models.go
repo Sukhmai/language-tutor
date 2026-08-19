@@ -168,17 +168,24 @@ type ReviewCard struct {
 }
 
 type Text struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	ThreadID       pgtype.UUID
-	Content        string
-	Language       string
-	TargetLanguage string
-	AnalyzedAt     pgtype.Timestamptz
-	TranslatedAt   pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	Source         string
-	Url            pgtype.Text
+	ID                     pgtype.UUID
+	UserID                 pgtype.UUID
+	ThreadID               pgtype.UUID
+	Content                string
+	Language               string
+	TargetLanguage         string
+	AnalyzedAt             pgtype.Timestamptz
+	TranslatedAt           pgtype.Timestamptz
+	TranscriptDownloadedAt pgtype.Timestamptz
+	TranscriptFormattedAt  pgtype.Timestamptz
+	CreatedAt              pgtype.Timestamptz
+	Source                 string
+	Url                    pgtype.Text
+	TranscriptSource       pgtype.Text
+	TranscriptProvider     pgtype.Text
+	TranscriptModel        pgtype.Text
+	AudioDownloadedAt      pgtype.Timestamptz
+	TranscribedAt          pgtype.Timestamptz
 }
 
 type TextToken struct {
@@ -198,6 +205,16 @@ type TextToken struct {
 	AltTranslations []string
 	StartOffset     int32
 	EndOffset       int32
+}
+
+type TextTranscriptTurn struct {
+	TextID      pgtype.UUID
+	Position    int32
+	Speaker     int32
+	StartMillis int32
+	EndMillis   int32
+	Confidence  float64
+	Content     string
 }
 
 type Thread struct {

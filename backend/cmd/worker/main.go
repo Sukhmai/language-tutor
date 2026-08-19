@@ -62,16 +62,23 @@ func main() {
 	}
 	translator := text.NewAnthropicTranslatorClient(anthropicAPIKey, anthropicModel)
 	segmenter := text.NewAnthropicSegmenterClient(anthropicAPIKey, anthropicModel)
+	var transcriber text.AudioTranscriber
+	if assemblyAIAPIKey := os.Getenv("ASSEMBLYAI_API_KEY"); assemblyAIAPIKey != "" {
+		transcriber = text.NewAssemblyAITranscriber(assemblyAIAPIKey)
+	} else {
+		slog.Warn("ASSEMBLYAI_API_KEY is not set; YouTube submissions will use caption fallback")
+	}
 
 	youtubeClient := youtube.NewClient()
 
-	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, youtubeClient, jobsClient)
+	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, jobsClient)
 	vocabHandlers := vocab.NewHandlers(pool, analyzer)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
 	mux.HandleFunc(jobs.TypeTranslateText, handlers.HandleTranslate)
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
+	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
 	mux.HandleFunc(jobs.TypeEmbedWord, vocabHandlers.HandleEmbedWord)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())

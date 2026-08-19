@@ -54,7 +54,7 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   frequencyRank: number;
 
   /**
-   * 0-1, see review.go; drives the status transitions above
+   * 0-1 evidence-derived overall estimate; drives the status tiers above
    *
    * @generated from field: double mastery_score = 7;
    */
@@ -380,7 +380,7 @@ export declare const GetSavedLemmasRequestSchema: GenMessage<GetSavedLemmasReque
 export declare type GetSavedLemmasResponse = Message<"vocab.v1.GetSavedLemmasResponse"> & {
   /**
    * Only lemmas the user has saved are present; value is the word's status
-   * ("new" | "learning" | "known").
+   * ("new" | "learning" | "familiar" | "strong" | "known").
    *
    * @generated from field: map<string, string> statuses = 1;
    */
@@ -394,13 +394,119 @@ export declare type GetSavedLemmasResponse = Message<"vocab.v1.GetSavedLemmasRes
 export declare const GetSavedLemmasResponseSchema: GenMessage<GetSavedLemmasResponse>;
 
 /**
+ * ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
+ * from, so the learner can answer inside the text the word was saved from
+ * rather than a bare sentence. It upholds the same invariant as
+ * snippet_before/snippet_after below: the answer is never present. The
+ * target sentence still arrives split around the blank; lead_in/lead_out
+ * are only the *surrounding* sentences (rendered dimmed), and any of those
+ * that happen to repeat the answer's surface form are dropped rather than
+ * masked. Set only for REVIEW_MODE_RECALL -- the recognition modes are
+ * context-free before submission, and for typed recognition a passage would
+ * spell out the very lemma being asked for.
+ *
+ * @generated from message vocab.v1.ReviewContext
+ */
+export declare type ReviewContext = Message<"vocab.v1.ReviewContext"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+
+  /**
+   * source thread's title, else a content preview
+   *
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * matches text.v1.Token.position
+   *
+   * @generated from field: int32 token_position = 3;
+   */
+  tokenPosition: number;
+
+  /**
+   * RFC3339; when the word was saved from this text
+   *
+   * @generated from field: string saved_at = 4;
+   */
+  savedAt: string;
+
+  /**
+   * dimmed text before the target sentence
+   *
+   * @generated from field: string lead_in = 5;
+   */
+  leadIn: string;
+
+  /**
+   * dimmed text after it
+   *
+   * @generated from field: string lead_out = 6;
+   */
+  leadOut: string;
+
+  /**
+   * Codepoint offsets of [lead_in .. lead_out) within the source text's
+   * content. The post-answer view does have the full text (fetched after
+   * grading) and re-slices exactly this window, rather than recomputing the
+   * sentence-boundary rule client-side and drifting from what was shown.
+   *
+   * @generated from field: int32 passage_start = 7;
+   */
+  passageStart: number;
+
+  /**
+   * @generated from field: int32 passage_end = 8;
+   */
+  passageEnd: number;
+
+  /**
+   * Target token morphology, for the "what form is wanted" line. Safe to
+   * send pre-answer in any mode: these identify a form, not the word.
+   *
+   * @generated from field: string pos = 9;
+   */
+  pos: string;
+
+  /**
+   * @generated from field: string tense = 10;
+   */
+  tense: string;
+
+  /**
+   * @generated from field: string mood = 11;
+   */
+  mood: string;
+
+  /**
+   * @generated from field: string person = 12;
+   */
+  person: string;
+
+  /**
+   * @generated from field: string number = 13;
+   */
+  number: string;
+};
+
+/**
+ * Describes the message vocab.v1.ReviewContext.
+ * Use `create(ReviewContextSchema)` to create a new message.
+ */
+export declare const ReviewContextSchema: GenMessage<ReviewContext>;
+
+/**
  * ReviewCard is one word queued for practice. snippet_before/snippet_after
  * are the sentence split around the blanked target word -- never the full
  * snippet plus offsets, so the answer itself is never present in the
  * response (an offset-based blank would ship the answer to the client and
  * merely hide it with CSS/JS, visible in the network tab). Set only for
- * REVIEW_MODE_RECALL; empty for REVIEW_MODE_RECOGNITION, which shows the
- * lemma itself rather than a sentence.
+ * REVIEW_MODE_RECALL; empty for both recognition modes, which are context-free
+ * before submission. Typed recognition shows UserWord.translation and asks for
+ * UserWord.lemma; multiple-choice recognition shows the lemma and options.
  *
  * @generated from message vocab.v1.ReviewCard
  */
@@ -430,6 +536,7 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * SubmitAnswerRequest so grading re-checks the exact context shown,
    * rather than independently re-fetching one (which could now differ,
    * since contexts are drawn randomly from every place the word appeared).
+   * Empty for context-free recognition cards, such as probe-inferred words.
    *
    * @generated from field: string word_context_id = 5;
    */
@@ -437,7 +544,7 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
 
   /**
    * Shuffled translation options (correct + 3 distractors). Only set for
-   * REVIEW_MODE_RECOGNITION.
+   * REVIEW_MODE_RECOGNITION; typed recognition has no options.
    *
    * @generated from field: repeated string options = 6;
    */
@@ -450,6 +557,15 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * @generated from field: string id = 7;
    */
   id: string;
+
+  /**
+   * The passage this card's sentence sits inside. Only set for
+   * REVIEW_MODE_RECALL, and omitted when the caller passes
+   * ListDueWordsRequest.omit_context.
+   *
+   * @generated from field: vocab.v1.ReviewContext context = 8;
+   */
+  context?: ReviewContext | undefined;
 };
 
 /**
@@ -480,6 +596,15 @@ export declare type ListDueWordsRequest = Message<"vocab.v1.ListDueWordsRequest"
    * @generated from field: int32 new_limit = 3;
    */
   newLimit: number;
+
+  /**
+   * Skip assembling ReviewCard.context. Callers that only need the size of
+   * the due set (e.g. the layout's practice badge, refetched on every
+   * navigation) shouldn't pay for passage assembly they discard.
+   *
+   * @generated from field: bool omit_context = 4;
+   */
+  omitContext: boolean;
 };
 
 /**
@@ -514,15 +639,17 @@ export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"
   userWordId: string;
 
   /**
-   * For REVIEW_MODE_RECALL, the typed answer; for REVIEW_MODE_RECOGNITION,
-   * the selected option's text (one of ReviewCard.options verbatim).
+   * For REVIEW_MODE_RECALL, the typed answer from the sentence; for
+   * REVIEW_MODE_TYPED_RECOGNITION, the saved lemma typed from its translation;
+   * for REVIEW_MODE_RECOGNITION, the selected option's text (one of
+   * ReviewCard.options verbatim).
    *
    * @generated from field: string answer = 2;
    */
   answer: string;
 
   /**
-   * true if this is the retry after a prior CLOSE result; RECOGNITION never sets this
+   * true if this is the retry after a prior CLOSE result; MCQ recognition never sets this
    *
    * @generated from field: bool is_retry = 3;
    */
@@ -585,6 +712,20 @@ export declare type SubmitAnswerResponse = Message<"vocab.v1.SubmitAnswerRespons
    * @generated from field: vocab.v1.UserWord word = 3;
    */
   word?: UserWord | undefined;
+
+  /**
+   * Set after a terminal answer when the card came from an analyzed text.
+   * The frontend uses these to fetch the source sentence for post-answer
+   * review without exposing it before the answer is submitted.
+   *
+   * @generated from field: string context_text_id = 4;
+   */
+  contextTextId: string;
+
+  /**
+   * @generated from field: int32 context_token_position = 5;
+   */
+  contextTokenPosition: number;
 };
 
 /**
@@ -862,7 +1003,7 @@ export enum WordSort {
 export declare const WordSortSchema: GenEnum<WordSort>;
 
 /**
- * ReviewMode selects which skill a ReviewCard tests. Both modes feed the
+ * ReviewMode selects which skill a ReviewCard tests. All modes feed the
  * same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
  * changes how the card is presented and graded, not which word/when it's
  * next due.
@@ -876,7 +1017,7 @@ export enum ReviewMode {
   UNSPECIFIED = 0,
 
   /**
-   * fill the blank in a sentence (existing flow)
+   * fill the blank in a sentence
    *
    * @generated from enum value: REVIEW_MODE_RECALL = 1;
    */
@@ -888,6 +1029,13 @@ export enum ReviewMode {
    * @generated from enum value: REVIEW_MODE_RECOGNITION = 2;
    */
   RECOGNITION = 2,
+
+  /**
+   * type the saved lemma from its translation
+   *
+   * @generated from enum value: REVIEW_MODE_TYPED_RECOGNITION = 3;
+   */
+  TYPED_RECOGNITION = 3,
 }
 
 /**

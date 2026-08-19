@@ -1,22 +1,11 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import HoverToken from '$lib/HoverToken.svelte';
-	import { buildSegments } from '$lib/segments';
+	import TextProgress from '$lib/TextProgress.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { defaultInputLanguage } from '$lib/languages';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// Shared across every HoverToken instance so saving/unsaving one
-	// occurrence of a lemma updates every other occurrence in the passage
-	// immediately, instead of only after a reload re-fetches savedWords.
-	let savedLemmas: Record<string, string> = $state({});
-	$effect(() => {
-		savedLemmas = { ...data.savedWords };
-	});
-
-	const segments = $derived(data.text ? buildSegments(data.text.content, data.text.tokens) : []);
 	const youtubeVideoId = $derived(
 		data.text?.source === 'youtube' ? extractYoutubeVideoId(data.text.url) : null
 	);
@@ -31,31 +20,6 @@
 			return null;
 		}
 	}
-	const analyzing = $derived(data.text !== null && data.text.tokens.length === 0);
-	// analyzed_at is set well before translated_at (analysis is local/fast,
-	// translation is a network LLM call) -- tokens/morphology/frequency
-	// render immediately via `analyzing`, HoverToken falls back to the
-	// lemma until translations backfill.
-	const translating = $derived(data.text !== null && data.text.analyzedAt !== '' && data.text.translatedAt === '');
-
-	const MAX_POLL_ATTEMPTS = 30; // caps polling if a translate job is lost (e.g. enqueue failure) rather than merely slow
-	const POLL_INTERVAL_MS = 2000;
-
-	$effect(() => {
-		if (!analyzing && !translating) return;
-
-		let attempts = 0;
-		const id = setInterval(() => {
-			attempts += 1;
-			if (attempts > MAX_POLL_ATTEMPTS) {
-				clearInterval(id);
-				return;
-			}
-			invalidateAll();
-		}, POLL_INTERVAL_MS);
-
-		return () => clearInterval(id);
-	});
 </script>
 
 <svelte:head>
@@ -82,18 +46,14 @@
 
 	{#if data.text === null}
 		<p class="status">{m.noTextsYet()}</p>
-	{:else if analyzing}
-		<p class="status">{m.analyzingStatus()}</p>
 	{:else}
-		<p class="passage">
-			{#each segments as segment, i (i)}
-				{#if segment.type === 'token'}
-					<HoverToken token={segment.token} textId={data.text.id} {savedLemmas} />
-				{:else}
-					{segment.text}
-				{/if}
-			{/each}
-		</p>
+		{#key data.text.id}
+			<TextProgress
+				textId={data.text.id}
+				initialText={data.text}
+				initialSavedWords={data.savedWords}
+			/>
+		{/key}
 	{/if}
 </main>
 
@@ -146,11 +106,4 @@
 		color: var(--sub-color);
 	}
 
-	.passage {
-		font-family: var(--font-body);
-		font-size: 1rem;
-		line-height: 1.85;
-		color: var(--text-color);
-		white-space: pre-wrap;
-	}
 </style>

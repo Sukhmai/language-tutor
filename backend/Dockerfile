@@ -23,8 +23,8 @@ CMD ["./api"]
 
 
 FROM base AS worker
-# yt-dlp fetches YouTube transcripts for the "youtube" text source (see
-# internal/youtube). Installed via pip rather than Alpine's apk package,
+# yt-dlp fetches YouTube captions and audio for the "youtube" text source
+# (see internal/youtube). Installed via pip rather than Alpine's apk package,
 # which pins an old release -- YouTube's anti-bot/client-versioning churns
 # fast enough that a stale yt-dlp reliably breaks transcript fetching (this
 # is exactly what happened during development), so this stays on latest.

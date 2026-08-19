@@ -111,14 +111,47 @@ message GetSavedLemmasResponse {
   map<string, string> statuses = 1;
 }
 
-// ReviewMode selects which skill a ReviewCard tests. Both modes feed the
+// ReviewMode selects which skill a ReviewCard tests. All modes feed the
 // same per-lemma FSRS schedule (see SubmitAnswerRequest) -- this only
 // changes how the card is presented and graded, not which word/when it's
 // next due.
 enum ReviewMode {
-  REVIEW_MODE_UNSPECIFIED = 0;
-  REVIEW_MODE_RECALL      = 1; // fill the blank in a sentence (existing flow)
-  REVIEW_MODE_RECOGNITION = 2; // multiple-choice: pick the word's meaning
+  REVIEW_MODE_UNSPECIFIED          = 0;
+  REVIEW_MODE_RECALL               = 1; // fill the blank in a sentence
+  REVIEW_MODE_RECOGNITION          = 2; // multiple-choice: pick the word's meaning
+  REVIEW_MODE_TYPED_RECOGNITION    = 3; // type the saved lemma from its translation
+}
+
+// ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
+// from, so the learner can answer inside the text the word was saved from
+// rather than a bare sentence. It upholds the same invariant as
+// snippet_before/snippet_after below: the answer is never present. The
+// target sentence still arrives split around the blank; lead_in/lead_out
+// are only the *surrounding* sentences (rendered dimmed), and any of those
+// that happen to repeat the answer's surface form are dropped rather than
+// masked. Set only for REVIEW_MODE_RECALL -- the recognition modes are
+// context-free before submission, and for typed recognition a passage would
+// spell out the very lemma being asked for.
+message ReviewContext {
+  string text_id        = 1;
+  string title          = 2; // source thread's title, else a content preview
+  int32  token_position = 3; // matches text.v1.Token.position
+  string saved_at       = 4; // RFC3339; when the word was saved from this text
+  string lead_in        = 5; // dimmed text before the target sentence
+  string lead_out       = 6; // dimmed text after it
+  // Codepoint offsets of [lead_in .. lead_out) within the source text's
+  // content. The post-answer view does have the full text (fetched after
+  // grading) and re-slices exactly this window, rather than recomputing the
+  // sentence-boundary rule client-side and drifting from what was shown.
+  int32  passage_start  = 7;
+  int32  passage_end    = 8;
+  // Target token morphology, for the "what form is wanted" line. Safe to
+  // send pre-answer in any mode: these identify a form, not the word.
+  string pos    = 9;
+  string tense  = 10;
+  string mood   = 11;
+  string person = 12;
+  string number = 13;
 }
 
 // ReviewCard is one word queued for practice. snippet_before/snippet_after
@@ -126,8 +159,9 @@ enum ReviewMode {
 // snippet plus offsets, so the answer itself is never present in the
 // response (an offset-based blank would ship the answer to the client and
 // merely hide it with CSS/JS, visible in the network tab). Set only for
-// REVIEW_MODE_RECALL; empty for REVIEW_MODE_RECOGNITION, which shows the
-// lemma itself rather than a sentence.
+// REVIEW_MODE_RECALL; empty for both recognition modes, which are context-free
+// before submission. Recognition prompts use prompt_translation as the
+// lemma-level translation and ask for/select the saved lemma.
 message ReviewCard {
   UserWord   word            = 1;
   string     snippet_before  = 2;
@@ -140,17 +174,31 @@ message ReviewCard {
   // Empty for context-free recognition cards, such as probe-inferred words.
   string     word_context_id = 5;
   // Shuffled translation options (correct + 3 distractors). Only set for
-  // REVIEW_MODE_RECOGNITION.
+  // REVIEW_MODE_RECOGNITION; typed recognition has no options.
   repeated string options    = 6;
   // Opaque review-card id. This is distinct from the word id because a word
   // can eventually have separate schedules for recall, production, or forms.
   string id                  = 7;
+  // The passage this card's sentence sits inside. Only set for
+  // REVIEW_MODE_RECALL, and omitted when the caller passes
+  // ListDueWordsRequest.omit_context.
+  ReviewContext context      = 8;
+  // Canonical translation of the saved lemma used by both recognition modes.
+  // Unlike word.translation, this is not a sentence-specific/contextual gloss
+  // and therefore does not preserve inflection from the source occurrence
+  // (e.g. "book" rather than "books" for the lemma "libro"). Empty for
+  // recall cards.
+  string prompt_translation = 9;
 }
 
 message ListDueWordsRequest {
   string language     = 1;
   int32  review_limit = 2; // words already due for review; defaults to 50
   int32  new_limit     = 3; // never-reviewed words; defaults to 10 (Refold's ~5-10/day guidance)
+  // Skip assembling ReviewCard.context. Callers that only need the size of
+  // the due set (e.g. the layout's practice badge, refetched on every
+  // navigation) shouldn't pay for passage assembly they discard.
+  bool   omit_context = 4;
 }
 
 message ListDueWordsResponse {
@@ -166,10 +214,12 @@ enum CheckResult {
 
 message SubmitAnswerRequest {
   string user_word_id    = 1;
-  // For REVIEW_MODE_RECALL, the typed answer; for REVIEW_MODE_RECOGNITION,
-  // the selected option's text (one of ReviewCard.options verbatim).
+  // For REVIEW_MODE_RECALL, the typed answer from the sentence; for
+  // REVIEW_MODE_TYPED_RECOGNITION, the saved lemma typed from its translation;
+  // for REVIEW_MODE_RECOGNITION, the selected option's text (one of
+  // ReviewCard.options verbatim).
   string answer          = 2;
-  bool   is_retry         = 3; // true if this is the retry after a prior CLOSE result; RECOGNITION never sets this
+  bool   is_retry         = 3; // true if this is the retry after a prior CLOSE result; MCQ recognition never sets this
   int32  latency_ms       = 4;
   ReviewMode mode         = 5; // echoes ReviewCard.mode
   string word_context_id  = 6; // echoes ReviewCard.word_context_id
@@ -185,6 +235,11 @@ message SubmitAnswerResponse {
   CheckResult result         = 1;
   string      correct_answer = 2;
   UserWord    word           = 3;
+  // Set after a terminal answer when the card came from an analyzed text.
+  // The frontend uses these to fetch the source sentence for post-answer
+  // review without exposing it before the answer is submitted.
+  string      context_text_id       = 4;
+  int32       context_token_position = 5;
 }
 
 // ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a

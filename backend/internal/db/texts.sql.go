@@ -14,7 +14,7 @@ import (
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url
+RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at
 `
 
 type CreateTextParams struct {
@@ -47,9 +47,16 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.TargetLanguage,
 		&i.AnalyzedAt,
 		&i.TranslatedAt,
+		&i.TranscriptDownloadedAt,
+		&i.TranscriptFormattedAt,
 		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
+		&i.TranscriptSource,
+		&i.TranscriptProvider,
+		&i.TranscriptModel,
+		&i.AudioDownloadedAt,
+		&i.TranscribedAt,
 	)
 	return &i, err
 }
@@ -64,8 +71,18 @@ func (q *Queries) DeleteTextTokens(ctx context.Context, textID pgtype.UUID) erro
 	return err
 }
 
+const deleteTextTranscriptTurns = `-- name: DeleteTextTranscriptTurns :exec
+DELETE FROM text_transcript_turns
+WHERE text_id = $1
+`
+
+func (q *Queries) DeleteTextTranscriptTurns(ctx context.Context, textID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTextTranscriptTurns, textID)
+	return err
+}
+
 const getText = `-- name: GetText :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at FROM texts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -86,15 +103,22 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.TargetLanguage,
 		&i.AnalyzedAt,
 		&i.TranslatedAt,
+		&i.TranscriptDownloadedAt,
+		&i.TranscriptFormattedAt,
 		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
+		&i.TranscriptSource,
+		&i.TranscriptProvider,
+		&i.TranscriptModel,
+		&i.AudioDownloadedAt,
+		&i.TranscribedAt,
 	)
 	return &i, err
 }
 
 const getTextByID = `-- name: GetTextByID :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at FROM texts
 WHERE id = $1
 `
 
@@ -112,9 +136,16 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.TargetLanguage,
 		&i.AnalyzedAt,
 		&i.TranslatedAt,
+		&i.TranscriptDownloadedAt,
+		&i.TranscriptFormattedAt,
 		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
+		&i.TranscriptSource,
+		&i.TranscriptProvider,
+		&i.TranscriptModel,
+		&i.AudioDownloadedAt,
+		&i.TranscribedAt,
 	)
 	return &i, err
 }
@@ -207,6 +238,41 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 	return items, nil
 }
 
+const getTextTranscriptTurns = `-- name: GetTextTranscriptTurns :many
+SELECT text_id, position, speaker, start_millis, end_millis, confidence, content
+FROM text_transcript_turns
+WHERE text_id = $1
+ORDER BY position ASC
+`
+
+func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID) ([]*TextTranscriptTurn, error) {
+	rows, err := q.db.Query(ctx, getTextTranscriptTurns, textID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*TextTranscriptTurn
+	for rows.Next() {
+		var i TextTranscriptTurn
+		if err := rows.Scan(
+			&i.TextID,
+			&i.Position,
+			&i.Speaker,
+			&i.StartMillis,
+			&i.EndMillis,
+			&i.Confidence,
+			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
@@ -255,8 +321,37 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 	return err
 }
 
+const insertTextTranscriptTurn = `-- name: InsertTextTranscriptTurn :exec
+INSERT INTO text_transcript_turns (
+  text_id, position, speaker, start_millis, end_millis, confidence, content
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertTextTranscriptTurnParams struct {
+	TextID      pgtype.UUID
+	Position    int32
+	Speaker     int32
+	StartMillis int32
+	EndMillis   int32
+	Confidence  float64
+	Content     string
+}
+
+func (q *Queries) InsertTextTranscriptTurn(ctx context.Context, arg InsertTextTranscriptTurnParams) error {
+	_, err := q.db.Exec(ctx, insertTextTranscriptTurn,
+		arg.TextID,
+		arg.Position,
+		arg.Speaker,
+		arg.StartMillis,
+		arg.EndMillis,
+		arg.Confidence,
+		arg.Content,
+	)
+	return err
+}
+
 const listTexts = `-- name: ListTexts :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, created_at, source, url
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at
 FROM texts
 WHERE
   user_id = $1
@@ -298,9 +393,16 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.TargetLanguage,
 			&i.AnalyzedAt,
 			&i.TranslatedAt,
+			&i.TranscriptDownloadedAt,
+			&i.TranscriptFormattedAt,
 			&i.CreatedAt,
 			&i.Source,
 			&i.Url,
+			&i.TranscriptSource,
+			&i.TranscriptProvider,
+			&i.TranscriptModel,
+			&i.AudioDownloadedAt,
+			&i.TranscribedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -323,12 +425,76 @@ func (q *Queries) MarkTextAnalyzed(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const markTextAudioDownloaded = `-- name: MarkTextAudioDownloaded :exec
+UPDATE texts
+SET audio_downloaded_at = NOW(),
+    transcript_source = 'audio_stt'
+WHERE id = $1
+`
+
+func (q *Queries) MarkTextAudioDownloaded(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextAudioDownloaded, id)
+	return err
+}
+
+const markTextTranscriptDownloaded = `-- name: MarkTextTranscriptDownloaded :exec
+UPDATE texts
+SET transcript_downloaded_at = NOW(),
+    transcript_source = 'youtube_caption',
+    transcript_provider = NULL,
+    transcript_model = NULL
+WHERE id = $1
+`
+
+func (q *Queries) MarkTextTranscriptDownloaded(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextTranscriptDownloaded, id)
+	return err
+}
+
+const markTextTranscriptFormatted = `-- name: MarkTextTranscriptFormatted :exec
+UPDATE texts
+SET transcript_formatted_at = NOW()
+WHERE id = $1
+`
+
+func (q *Queries) MarkTextTranscriptFormatted(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextTranscriptFormatted, id)
+	return err
+}
+
 const markTextTranslated = `-- name: MarkTextTranslated :exec
 UPDATE texts SET translated_at = NOW() WHERE id = $1
 `
 
 func (q *Queries) MarkTextTranslated(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextTranslated, id)
+	return err
+}
+
+const storeDiarizedTranscript = `-- name: StoreDiarizedTranscript :exec
+UPDATE texts
+SET content = $1,
+    transcript_source = 'audio_stt',
+    transcript_provider = $2,
+    transcript_model = $3,
+    transcribed_at = NOW()
+WHERE id = $4
+`
+
+type StoreDiarizedTranscriptParams struct {
+	Content            string
+	TranscriptProvider pgtype.Text
+	TranscriptModel    pgtype.Text
+	ID                 pgtype.UUID
+}
+
+func (q *Queries) StoreDiarizedTranscript(ctx context.Context, arg StoreDiarizedTranscriptParams) error {
+	_, err := q.db.Exec(ctx, storeDiarizedTranscript,
+		arg.Content,
+		arg.TranscriptProvider,
+		arg.TranscriptModel,
+		arg.ID,
+	)
 	return err
 }
 

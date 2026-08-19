@@ -98,6 +98,14 @@ You have access to the buf cli for generating protos, which should be done at th
 
 ## Rules (always apply)
 
+### Database schema during development
+- Create one new, sequential Goose migration for every schema change, in
+  development and production. Once applied anywhere, migrations are
+  append-only: do not edit or delete them.
+- Before the first production release, migration history may be collapsed
+  into a fresh `00001_init.sql` only as an explicit reset of every database.
+  After that release, never collapse or rewrite migration history.
+
 ### Before writing any code
 - State what you're about to write and why this approach
 - Name at least one alternative and why we're not using it
