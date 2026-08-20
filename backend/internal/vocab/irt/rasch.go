@@ -27,6 +27,44 @@ const (
 	bisectionIterations = 60
 )
 
+// Posterior updates a normal ability prior with a batch of Rasch responses.
+// The Laplace approximation is deterministic, dependency-free, and keeps a
+// repeat probe from discarding the evidence accumulated by earlier sessions.
+func Posterior(priorMean, priorSE float64, responses []Response) (mean, se float64, ok bool) {
+	if len(responses) == 0 || priorSE <= 0 {
+		return 0, 0, false
+	}
+	priorVariance := priorSE * priorSE
+	theta := priorMean
+	for range 25 {
+		gradient := -(theta - priorMean) / priorVariance
+		hessian := -1 / priorVariance
+		for _, r := range responses {
+			p := ProbKnow(theta, r.Difficulty)
+			y := 0.0
+			if r.Known {
+				y = 1
+			}
+			gradient += y - p
+			hessian -= p * (1 - p)
+		}
+		step := gradient / hessian
+		theta -= step
+		if math.Abs(step) < 1e-8 {
+			break
+		}
+	}
+	information := 1 / priorVariance
+	for _, r := range responses {
+		p := ProbKnow(theta, r.Difficulty)
+		information += p * (1 - p)
+	}
+	if information <= 0 {
+		return 0, 0, false
+	}
+	return theta, 1 / math.Sqrt(information), true
+}
+
 // ProbKnow is the Rasch model: P(know) = sigmoid(theta - difficulty).
 func ProbKnow(theta, difficulty float64) float64 {
 	return 1 / (1 + math.Exp(-(theta - difficulty)))

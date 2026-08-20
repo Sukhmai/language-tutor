@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { GetDueCountRequest, GetDueCountResponse, GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -55,6 +55,15 @@ export const VocabService = {
       name: "ListDueWords",
       I: ListDueWordsRequest,
       O: ListDueWordsResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetDueCount
+     */
+    getDueCount: {
+      name: "GetDueCount",
+      I: GetDueCountRequest,
+      O: GetDueCountResponse,
       kind: MethodKind.Unary,
     },
     /**

@@ -22,6 +22,12 @@
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
 
+	/* Mastery-tier accents reuse existing theme vars where possible (see
+	   statusColorVar in wordLabels.ts). 'learning' gets its own accent so it
+	   remains distinct from saved 'new'; report-only 'unknown' uses the POS
+	   accent because it means no user-word record exists. */
+	--tier-learning: #d98a4a;
+
 	--font-display: 'Fraunces', ui-serif, serif;
 	--font-body: 'Source Serif 4', ui-serif, serif;
 	--font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -43,6 +49,7 @@
 	--label-mood: #a97fc9;
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
+	--tier-learning: #d98a4a;
 }
 
 :root[data-theme='eink'] {
@@ -61,6 +68,7 @@
 	--label-mood: #5f3f75;
 	--label-person: #7a3f52;
 	--label-number: #3f6b47;
+	--tier-learning: #a35d21;
 }
 
 * {

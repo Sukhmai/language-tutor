@@ -1,10 +1,6 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
-	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
-	import SettingsMenu from '$lib/SettingsMenu.svelte';
-	import PracticeTrigger from '$lib/PracticeTrigger.svelte';
-	import AssessmentTrigger from '$lib/AssessmentTrigger.svelte';
-	import VocabTrigger from '$lib/VocabTrigger.svelte';
+	import StudyPanel from '$lib/StudyPanel.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { page } from '$app/state';
@@ -52,31 +48,11 @@
 {#if isAuthRoute}
 	{@render children()}
 {:else}
-	<!-- Practice owns its whole viewport and carries its own header, so both
-	     floating corners step on it: the trigger stack is a second way out
-	     sitting on the passage, and the toolbar lands square on the header's
-	     Exit link. Practice renders theme and language inline in that header
-	     instead, where they can't collide. -->
-	{#if !onPracticeRoute}
-		<div class="top-left-triggers">
-			<PracticeTrigger dueCount={data.dueCount} />
-			<AssessmentTrigger />
-			<VocabTrigger />
-		</div>
-
-		<div class="toolbar">
-			<ThemeSwitcher />
-			<SettingsMenu />
-			{#if data.hasAccount}
-				<form method="POST" action="/auth/logout">
-					<button type="submit" class="sign-out">{m.signOut()}</button>
-				</form>
-			{:else}
-				<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
-			{/if}
-		</div>
-	{/if}
-
+	<!-- Practice, the vocabulary check and the vocabulary browser each own
+	     their whole viewport and carry their own controls, so they render
+	     bare -- no sidebar, no study panel. Everything else gets the three
+	     column layout, with the panel holding every control that isn't
+	     reading material. -->
 	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
 		{@render children()}
 	{:else}
@@ -114,32 +90,13 @@
 			</nav>
 
 			{@render children()}
+
+			<StudyPanel dueCount={data.dueCount} hasAccount={data.hasAccount} />
 		</div>
 	{/if}
 {/if}
 
 <style>
-	.toolbar {
-		position: fixed;
-		top: 1rem;
-		right: 1rem;
-		z-index: 20;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.top-left-triggers {
-		position: fixed;
-		top: 1rem;
-		left: 1rem;
-		z-index: 20;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.5rem;
-	}
-
 	.layout {
 		display: flex;
 		align-items: flex-start;
@@ -152,8 +109,9 @@
 		min-width: 250px;
 		position: sticky;
 		top: 0;
-		padding: 8rem 1rem 6rem 1.5rem;
+		padding: 2rem 1rem 6rem 1.5rem;
 		border-right: 1px solid var(--sub-color);
+		background: var(--sub-alt-color);
 		min-height: 100vh;
 	}
 
@@ -255,36 +213,5 @@
 		font-family: var(--font-display);
 		font-style: italic;
 		color: var(--sub-color);
-	}
-
-	.sign-out {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		color: var(--sub-color);
-		background: none;
-		border: 1px solid var(--sub-color);
-		border-radius: 0.25rem;
-		padding: 0.3rem 0.6rem;
-		cursor: pointer;
-	}
-
-	.sign-out:hover {
-		color: var(--main-color);
-		border-color: var(--main-color);
-	}
-
-	.sign-in {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-		border-radius: 0.25rem;
-		padding: 0.3rem 0.6rem;
-		text-decoration: none;
-	}
-
-	.sign-in:hover {
-		opacity: 0.85;
 	}
 </style>

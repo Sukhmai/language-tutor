@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAvailableReviewCards = `-- name: CountAvailableReviewCards :one
+SELECT COUNT(*)::int
+FROM review_cards rc
+JOIN user_words uw ON uw.id = rc.user_word_id
+WHERE uw.user_id = $1
+  AND uw.language = $2
+  AND (
+    rc.phase = 'new'
+    OR (rc.phase IN ('inferred', 'active') AND rc.next_review_at <= NOW())
+  )
+`
+
+type CountAvailableReviewCardsParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+// The practice badge and completion recap need only this aggregate. Keep it
+// separate from GetDueReviewCards/GetNewReviewCards so they never pay to load
+// word rows, contexts, translations, or distractor candidates just to count.
+func (q *Queries) CountAvailableReviewCards(ctx context.Context, arg CountAvailableReviewCardsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAvailableReviewCards, arg.UserID, arg.Language)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getDueReviewCards = `-- name: GetDueReviewCards :many
 SELECT rc.id, rc.user_word_id, rc.skill, rc.target_form, rc.phase, rc.next_review_at, rc.stability, rc.difficulty, rc.fsrs_state, rc.reps, rc.lapses, rc.scheduled_days, rc.last_reviewed_at, rc.next_review_mode, rc.created_at, rc.updated_at
 FROM review_cards rc

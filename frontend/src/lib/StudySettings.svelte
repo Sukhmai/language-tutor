@@ -1,0 +1,74 @@
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages.js';
+	import SettingsMenu from '$lib/SettingsMenu.svelte';
+	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
+
+	let { hasAccount = false }: { hasAccount?: boolean } = $props();
+</script>
+
+<!-- position: relative + z-index so the upward-opening menus paint over the
+     report region above rather than under it. -->
+<div class="footer">
+	<ThemeSwitcher variant="panel" />
+	<SettingsMenu variant="panel" />
+	{#if hasAccount}
+		<form method="POST" action="/auth/logout">
+			<button type="submit" class="sign-out">{m.signOut()}</button>
+		</form>
+	{:else}
+		<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
+	{/if}
+</div>
+
+<style>
+	.footer {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.75rem 1.125rem;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
+	}
+
+	form {
+		margin: 0;
+	}
+
+	.sign-out,
+	.sign-in {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--sub-color);
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		letter-spacing: 0.04em;
+		text-decoration: none;
+		cursor: pointer;
+		transition: color 150ms ease;
+	}
+
+	.sign-in {
+		color: var(--main-color);
+	}
+
+	.sign-out:hover,
+	.sign-in:hover {
+		color: var(--main-color);
+	}
+
+	@media (max-width: 1100px) {
+		.footer {
+			flex-direction: column;
+			gap: 0.625rem;
+			padding: 0.75rem 0.35rem;
+		}
+
+		.sign-out,
+		.sign-in {
+			text-align: center;
+		}
+	}
+</style>

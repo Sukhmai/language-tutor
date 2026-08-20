@@ -569,7 +569,7 @@ func (x *SubmitURLRequest) GetTargetLanguage() string {
 
 type SubmitURLResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          *Text                  `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // content empty, analyzed_at empty until transcript fetched+analyzed
+	Text          *Text                  `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // content and processing_steps update as background stages complete
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

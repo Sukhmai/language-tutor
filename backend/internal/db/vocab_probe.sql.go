@@ -15,9 +15,11 @@ const completeVocabProbeSession = `-- name: CompleteVocabProbeSession :one
 UPDATE vocab_probe_sessions
 SET theta = $2,
     theta_se = $3,
-    false_alarm_rate = $4
-WHERE id = $1 AND user_id = $5
-RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at
+    false_alarm_rate = $4,
+    completed_at = NOW(),
+    model_version = 'sequential-rash-v1'
+WHERE id = $1 AND user_id = $5 AND completed_at IS NULL
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at, completed_at
 `
 
 type CompleteVocabProbeSessionParams struct {
@@ -46,15 +48,24 @@ func (q *Queries) CompleteVocabProbeSession(ctx context.Context, arg CompleteVoc
 		&i.FalseAlarmRate,
 		&i.ModelVersion,
 		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return &i, err
+}
+
+type CreateVocabProbeItemsParams struct {
+	SessionID    pgtype.UUID
+	ItemType     string
+	LemmaOrForm  string
+	Difficulty   float64
+	DisplayOrder int32
 }
 
 const createVocabProbeSession = `-- name: CreateVocabProbeSession :one
 
 INSERT INTO vocab_probe_sessions (user_id, language)
 VALUES ($1, $2)
-RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, created_at, completed_at
 `
 
 type CreateVocabProbeSessionParams struct {
@@ -77,8 +88,151 @@ func (q *Queries) CreateVocabProbeSession(ctx context.Context, arg CreateVocabPr
 		&i.FalseAlarmRate,
 		&i.ModelVersion,
 		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return &i, err
+}
+
+const getMaxProbeLexemeRank = `-- name: GetMaxProbeLexemeRank :one
+SELECT COALESCE(MAX(rank), 0)::int AS rank
+FROM probe_lexemes
+WHERE language = $1
+`
+
+// The populated eligible pool defines the upper end of the probe's dense
+// rank scale. It may be smaller than the product-level ProbeMaxRank cap.
+func (q *Queries) GetMaxProbeLexemeRank(ctx context.Context, language string) (int32, error) {
+	row := q.db.QueryRow(ctx, getMaxProbeLexemeRank, language)
+	var rank int32
+	err := row.Scan(&rank)
+	return rank, err
+}
+
+const getPendingVocabProbeItemsForSubmit = `-- name: GetPendingVocabProbeItemsForSubmit :many
+SELECT pi.id, pi.item_type, pi.lemma_or_form, pi.difficulty, pi.display_order
+FROM vocab_probe_items pi
+JOIN vocab_probe_sessions ps ON ps.id = pi.session_id
+WHERE ps.id = $1 AND ps.user_id = $2 AND ps.language = $3 AND ps.completed_at IS NULL
+ORDER BY pi.display_order
+FOR UPDATE OF ps, pi
+`
+
+type GetPendingVocabProbeItemsForSubmitParams struct {
+	ID       pgtype.UUID
+	UserID   pgtype.UUID
+	Language string
+}
+
+type GetPendingVocabProbeItemsForSubmitRow struct {
+	ID           pgtype.UUID
+	ItemType     string
+	LemmaOrForm  string
+	Difficulty   float64
+	DisplayOrder int32
+}
+
+// Locks the owning session and its immutable item manifest so only one
+// complete, user-owned submission can be accepted.
+func (q *Queries) GetPendingVocabProbeItemsForSubmit(ctx context.Context, arg GetPendingVocabProbeItemsForSubmitParams) ([]*GetPendingVocabProbeItemsForSubmitRow, error) {
+	rows, err := q.db.Query(ctx, getPendingVocabProbeItemsForSubmit, arg.ID, arg.UserID, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetPendingVocabProbeItemsForSubmitRow
+	for rows.Next() {
+		var i GetPendingVocabProbeItemsForSubmitRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemType,
+			&i.LemmaOrForm,
+			&i.Difficulty,
+			&i.DisplayOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getProbeLexemes = `-- name: GetProbeLexemes :many
+SELECT lemma, rank FROM probe_lexemes
+WHERE language = $1 AND lemma = ANY($2::text[])
+`
+
+type GetProbeLexemesParams struct {
+	Language string
+	Lemmas   []string
+}
+
+type GetProbeLexemesRow struct {
+	Lemma string
+	Rank  int32
+}
+
+// Resolves client-returned real forms only against the server's eligible
+// probe population; arbitrary frequency-dictionary entries are not valid
+// probe responses.
+func (q *Queries) GetProbeLexemes(ctx context.Context, arg GetProbeLexemesParams) ([]*GetProbeLexemesRow, error) {
+	rows, err := q.db.Query(ctx, getProbeLexemes, arg.Language, arg.Lemmas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetProbeLexemesRow
+	for rows.Next() {
+		var i GetProbeLexemesRow
+		if err := rows.Scan(&i.Lemma, &i.Rank); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getProbeLexemesUpToRank = `-- name: GetProbeLexemesUpToRank :many
+SELECT lemma, rank FROM probe_lexemes
+WHERE language = $1 AND rank <= $2
+ORDER BY rank
+`
+
+type GetProbeLexemesUpToRankParams struct {
+	Language string
+	Rank     int32
+}
+
+type GetProbeLexemesUpToRankRow struct {
+	Lemma string
+	Rank  int32
+}
+
+// Every eligible lemma within a completed probe's provisional-confidence
+// zone. This same population is used for both sampling and bulk seeding.
+func (q *Queries) GetProbeLexemesUpToRank(ctx context.Context, arg GetProbeLexemesUpToRankParams) ([]*GetProbeLexemesUpToRankRow, error) {
+	rows, err := q.db.Query(ctx, getProbeLexemesUpToRank, arg.Language, arg.Rank)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetProbeLexemesUpToRankRow
+	for rows.Next() {
+		var i GetProbeLexemesUpToRankRow
+		if err := rows.Scan(&i.Lemma, &i.Rank); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPseudowordDifficulties = `-- name: GetPseudowordDifficulties :many
@@ -142,6 +296,31 @@ func (q *Queries) GetUserVocabAbility(ctx context.Context, arg GetUserVocabAbili
 	return &i, err
 }
 
+const getUserVocabAbilityForUpdate = `-- name: GetUserVocabAbilityForUpdate :one
+SELECT user_id, language, theta, theta_se, false_alarm_rate, updated_at FROM user_vocab_ability
+WHERE user_id = $1 AND language = $2
+FOR UPDATE
+`
+
+type GetUserVocabAbilityForUpdateParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+func (q *Queries) GetUserVocabAbilityForUpdate(ctx context.Context, arg GetUserVocabAbilityForUpdateParams) (*UserVocabAbility, error) {
+	row := q.db.QueryRow(ctx, getUserVocabAbilityForUpdate, arg.UserID, arg.Language)
+	var i UserVocabAbility
+	err := row.Scan(
+		&i.UserID,
+		&i.Language,
+		&i.Theta,
+		&i.ThetaSe,
+		&i.FalseAlarmRate,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 type InsertVocabProbeResponsesParams struct {
 	UserID      pgtype.UUID
 	Language    string
@@ -150,32 +329,75 @@ type InsertVocabProbeResponsesParams struct {
 	Difficulty  float64
 	Known       bool
 	SessionID   pgtype.UUID
+	ProbeItemID pgtype.UUID
 }
 
-const sampleLemmasInRankRange = `-- name: SampleLemmasInRankRange :many
-SELECT lemma, rank FROM lemma_frequencies
+const listVocabProbeItems = `-- name: ListVocabProbeItems :many
+SELECT id, item_type, lemma_or_form, difficulty, display_order
+FROM vocab_probe_items
+WHERE session_id = $1
+ORDER BY display_order
+`
+
+type ListVocabProbeItemsRow struct {
+	ID           pgtype.UUID
+	ItemType     string
+	LemmaOrForm  string
+	Difficulty   float64
+	DisplayOrder int32
+}
+
+func (q *Queries) ListVocabProbeItems(ctx context.Context, sessionID pgtype.UUID) ([]*ListVocabProbeItemsRow, error) {
+	rows, err := q.db.Query(ctx, listVocabProbeItems, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListVocabProbeItemsRow
+	for rows.Next() {
+		var i ListVocabProbeItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemType,
+			&i.LemmaOrForm,
+			&i.Difficulty,
+			&i.DisplayOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sampleProbeLexemesInRankRange = `-- name: SampleProbeLexemesInRankRange :many
+SELECT lemma, rank FROM probe_lexemes
 WHERE language = $1 AND rank >= $3::int AND rank < $4::int
 ORDER BY random()
 LIMIT $2
 `
 
-type SampleLemmasInRankRangeParams struct {
+type SampleProbeLexemesInRankRangeParams struct {
 	Language string
 	Limit    int32
 	MinRank  int32
 	MaxRank  int32
 }
 
-type SampleLemmasInRankRangeRow struct {
+type SampleProbeLexemesInRankRangeRow struct {
 	Lemma string
 	Rank  int32
 }
 
 // Stratified real-word items for one probe batch band: a random sample of
-// lemmas within [min_rank, max_rank), used as the "real word" half of a
-// Yes/No probe batch (see vocab.SampleProbeBatch).
-func (q *Queries) SampleLemmasInRankRange(ctx context.Context, arg SampleLemmasInRankRangeParams) ([]*SampleLemmasInRankRangeRow, error) {
-	rows, err := q.db.Query(ctx, sampleLemmasInRankRange,
+// probe-eligible lemmas within [min_rank, max_rank), used as the "real word"
+// half of a Yes/No probe batch. probe_lexemes has its own dense rank, so
+// names/subtitle noise cannot distort the shared IRT difficulty axis.
+func (q *Queries) SampleProbeLexemesInRankRange(ctx context.Context, arg SampleProbeLexemesInRankRangeParams) ([]*SampleProbeLexemesInRankRangeRow, error) {
+	rows, err := q.db.Query(ctx, sampleProbeLexemesInRankRange,
 		arg.Language,
 		arg.Limit,
 		arg.MinRank,
@@ -185,9 +407,9 @@ func (q *Queries) SampleLemmasInRankRange(ctx context.Context, arg SampleLemmasI
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*SampleLemmasInRankRangeRow
+	var items []*SampleProbeLexemesInRankRangeRow
 	for rows.Next() {
-		var i SampleLemmasInRankRangeRow
+		var i SampleProbeLexemesInRankRangeRow
 		if err := rows.Scan(&i.Lemma, &i.Rank); err != nil {
 			return nil, err
 		}

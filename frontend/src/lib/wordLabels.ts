@@ -74,22 +74,27 @@ const STATUS_LABELS: Record<string, MessageFn> = {
 	learning: m.wordStatusLearning,
 	familiar: m.wordStatusFamiliar,
 	strong: m.wordStatusStrong,
-	known: m.wordStatusKnown
+	known: m.wordStatusKnown,
+	// Report-only category: no user_words row exists for this lemma.
+	unknown: m.studyUnknownLabel
 };
 
 export const statusLabel = (status: string): string => lookup(STATUS_LABELS, status);
 
 // Accent color for a saved word's tier, as a CSS custom-property name.
-// Reuses existing theme-safe vars rather than inventing new ones, so all
-// three themes keep working. Distinct from the underline treatment below (a
-// fading opacity on one color): a badge or pill needs to stay legible at
-// rest, not fade toward invisible as mastery grows.
+// Mostly reuses existing theme-safe vars so all three themes keep working;
+// --tier-learning is the one purpose-built addition, because 'new' owns
+// --sub-color and the study panel's coverage bar puts the two side by side.
+// Distinct from the underline treatment below (a fading opacity on one
+// color): a badge or pill needs to stay legible at rest, not fade toward
+// invisible as mastery grows.
 const STATUS_COLOR_VAR: Record<string, string> = {
 	new: '--sub-color',
-	learning: '--sub-color',
+	learning: '--tier-learning',
 	familiar: '--label-tense',
 	strong: '--label-number',
-	known: '--main-color'
+	known: '--main-color',
+	unknown: '--label-pos'
 };
 
 export const statusColorVar = (status: string | undefined): string =>

@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { GetDueCountRequest, GetDueCountResponse, GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -55,6 +55,15 @@ export declare const VocabService: {
       readonly name: "ListDueWords",
       readonly I: typeof ListDueWordsRequest,
       readonly O: typeof ListDueWordsResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetDueCount
+     */
+    readonly getDueCount: {
+      readonly name: "GetDueCount",
+      readonly I: typeof GetDueCountRequest,
+      readonly O: typeof GetDueCountResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

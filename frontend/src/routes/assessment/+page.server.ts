@@ -17,10 +17,10 @@ export const actions: Actions = {
 	submitProbe: async ({ request, locals }) => {
 		const form = await request.formData();
 		const sessionId = (form.get('sessionId') ?? '').toString();
-		const forms = form.getAll('form').map((v) => v.toString());
+		const itemIds = form.getAll('itemId').map((v) => v.toString());
 		const knowns = form.getAll('known').map((v) => v === 'true');
 
-		if (sessionId === '' || forms.length === 0 || forms.length !== knowns.length) {
+		if (sessionId === '' || itemIds.length === 0 || itemIds.length !== knowns.length) {
 			return fail(400, { message: m.assessmentErrorGeneric() });
 		}
 
@@ -29,7 +29,7 @@ export const actions: Actions = {
 			const response = await client.submitVocabProbe({
 				language: defaultInputLanguage,
 				sessionId,
-				responses: forms.map((form, i) => ({ form, known: knowns[i] }))
+				responses: itemIds.map((itemId, i) => ({ itemId, known: knowns[i] }))
 			});
 			return {
 				ability: response.ability,

@@ -146,7 +146,64 @@ func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) 
 	return items, nil
 }
 
-const seedProvisionalKnownWords = `-- name: SeedProvisionalKnownWords :execrows
+const insertProbeWordSources = `-- name: InsertProbeWordSources :exec
+INSERT INTO user_word_sources (user_word_id, source, probe_session_id)
+SELECT id, 'probe', $1::uuid
+FROM unnest($2::uuid[]) AS ids(id)
+ON CONFLICT (user_word_id, source) DO NOTHING
+`
+
+type InsertProbeWordSourcesParams struct {
+	ProbeSessionID pgtype.UUID
+	UserWordIds    []pgtype.UUID
+}
+
+func (q *Queries) InsertProbeWordSources(ctx context.Context, arg InsertProbeWordSourcesParams) error {
+	_, err := q.db.Exec(ctx, insertProbeWordSources, arg.ProbeSessionID, arg.UserWordIds)
+	return err
+}
+
+const listProbeOwnedWordRanks = `-- name: ListProbeOwnedWordRanks :many
+SELECT uw.id AS user_word_id, uw.lemma, pl.rank
+FROM user_word_sources uws
+JOIN user_words uw ON uw.id = uws.user_word_id
+JOIN probe_lexemes pl ON pl.language = uw.language AND pl.lemma = uw.lemma
+WHERE uws.source = 'probe' AND uw.user_id = $1 AND uw.language = $2
+ORDER BY pl.rank
+`
+
+type ListProbeOwnedWordRanksParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+type ListProbeOwnedWordRanksRow struct {
+	UserWordID pgtype.UUID
+	Lemma      string
+	Rank       int32
+}
+
+func (q *Queries) ListProbeOwnedWordRanks(ctx context.Context, arg ListProbeOwnedWordRanksParams) ([]*ListProbeOwnedWordRanksRow, error) {
+	rows, err := q.db.Query(ctx, listProbeOwnedWordRanks, arg.UserID, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListProbeOwnedWordRanksRow
+	for rows.Next() {
+		var i ListProbeOwnedWordRanksRow
+		if err := rows.Scan(&i.UserWordID, &i.Lemma, &i.Rank); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seedProvisionalKnownWords = `-- name: SeedProvisionalKnownWords :many
 INSERT INTO user_words (user_id, language, lemma, status, mastery_score, next_review_at, next_review_mode)
 SELECT
     $1, $2, l.lemma, s.status, m.mastery_score, nr.next_review_at, 'recognition'
@@ -155,6 +212,7 @@ JOIN unnest($4::text[]) WITH ORDINALITY AS s(status, ord) USING (ord)
 JOIN unnest($5::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
 JOIN unnest($6::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
 ON CONFLICT (user_id, language, lemma) DO NOTHING
+RETURNING id, lemma
 `
 
 type SeedProvisionalKnownWordsParams struct {
@@ -166,11 +224,16 @@ type SeedProvisionalKnownWordsParams struct {
 	NextReviewAts []pgtype.Timestamptz
 }
 
+type SeedProvisionalKnownWordsRow struct {
+	ID    pgtype.UUID
+	Lemma string
+}
+
 // Materializes the probe's provisional confidence in user_words. FSRS state
 // is created separately in review_cards and evidence is not fabricated for
 // inferred words.
-func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisionalKnownWordsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, seedProvisionalKnownWords,
+func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisionalKnownWordsParams) ([]*SeedProvisionalKnownWordsRow, error) {
+	rows, err := q.db.Query(ctx, seedProvisionalKnownWords,
 		arg.UserID,
 		arg.Language,
 		arg.Lemmas,
@@ -179,9 +242,21 @@ func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisi
 		arg.NextReviewAts,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []*SeedProvisionalKnownWordsRow
+	for rows.Next() {
+		var i SeedProvisionalKnownWordsRow
+		if err := rows.Scan(&i.ID, &i.Lemma); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertLemmaFrequency = `-- name: UpsertLemmaFrequency :exec

@@ -4,17 +4,11 @@
 		type ProcessingStep
 	} from '$lib/gen/text/v1/text_pb';
 	import { m } from '$lib/paraglide/messages.js';
+	import { isPipelineComplete } from '$lib/textReport';
 
 	let { steps }: { steps: ProcessingStep[] } = $props();
 
-	const complete = $derived(
-		steps.length > 0 &&
-		steps.every(
-			(step) =>
-				step.status === ProcessingStepStatus.COMPLETE ||
-				step.status === ProcessingStepStatus.SKIPPED
-		)
-	);
+	const complete = $derived(isPipelineComplete(steps));
 	const visibleSteps = $derived(
 		steps.filter((step) => step.status !== ProcessingStepStatus.SKIPPED)
 	);
@@ -52,58 +46,38 @@
 	}
 </script>
 
-<aside
-	class="pipeline"
-	class:complete
+<ol
+	class="checklist"
+	aria-live="polite"
 	aria-label={complete ? m.processingComplete() : m.processingInProgress()}
 >
-	<ol class="checklist" aria-live="polite">
-		{#each visibleSteps as step, i (step.key)}
-			<li
-				class="checklist-row"
-				class:active={step.status === ProcessingStepStatus.IN_PROGRESS}
-				class:completed={step.status === ProcessingStepStatus.COMPLETE}
-				class:skipped={step.status === ProcessingStepStatus.SKIPPED}
-			>
-				<span class="step-number" aria-hidden="true">{i + 1}</span>
-				<span class="step-copy">
-					<span class="step-name">{label(step.key)}</span>
-					<span class="step-status">{statusLabel(step.status)}</span>
-				</span>
-			</li>
-		{/each}
-	</ol>
-</aside>
+	{#each visibleSteps as step, i (step.key)}
+		<li
+			class="checklist-row"
+			class:active={step.status === ProcessingStepStatus.IN_PROGRESS}
+			class:completed={step.status === ProcessingStepStatus.COMPLETE}
+			class:skipped={step.status === ProcessingStepStatus.SKIPPED}
+		>
+			<span class="step-number" aria-hidden="true">{i + 1}</span>
+			<span class="step-copy">
+				<span class="step-name">{label(step.key)}</span>
+				<span class="step-status">{statusLabel(step.status)}</span>
+			</span>
+		</li>
+	{/each}
+</ol>
 
 <style>
-	.pipeline {
-		position: fixed;
-		z-index: 15;
-		/* Match the main passage/video's 4rem top padding so the checklist
-		   starts alongside the content it describes. */
-		top: 4rem;
-		/* Keep the floating checklist in the content gutter, not over the
-		   history sidebar. The sidebar is 15vw wide with a 250px minimum. */
-		left: calc(max(250px, 15vw) + 5rem);
-		width: min(18rem, calc(100vw - 2rem));
-		padding: 0.85rem 0.9rem;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 72%, transparent);
-		border-radius: 0.35rem;
-		background: color-mix(in srgb, var(--sub-alt-color) 94%, var(--bg-color));
-		box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.22);
-		font-family: var(--font-mono);
-		color: var(--sub-color);
-	}
-
-	.pipeline.complete {
-		border-color: color-mix(in srgb, var(--main-color) 62%, transparent);
-	}
-
+	/* Presentational only -- the caller owns the container. This used to be a
+	   position: fixed card offset by calc(max(250px, 15vw) + 5rem) to dodge
+	   the sidebar; that coupling is exactly what the study panel removes. */
 	.checklist {
 		position: relative;
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		font-family: var(--font-mono);
+		color: var(--sub-color);
 	}
 
 	.checklist::before {
@@ -171,15 +145,5 @@
 		font-size: 0.58rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-	}
-
-	@media (max-width: 52rem) {
-		.pipeline {
-			top: auto;
-			bottom: 0.85rem;
-			left: 0.85rem;
-			width: min(18rem, calc(100vw - 1.7rem));
-			transform: none;
-		}
 	}
 </style>

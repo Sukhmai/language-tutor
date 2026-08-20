@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .vocab_pb import GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import GetDueCountRequest, GetDueCountResponse, GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -39,6 +39,9 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_due_count(self, request: GetDueCountRequest, ctx: RequestContext[GetDueCountRequest, GetDueCountResponse]) -> GetDueCountResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def submit_answer(self, request: SubmitAnswerRequest, ctx: RequestContext[SubmitAnswerRequest, SubmitAnswerResponse]) -> SubmitAnswerResponse:
@@ -119,6 +122,16 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.list_due_words,
+                ),
+                "/vocab.v1.VocabService/GetDueCount": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetDueCount",
+                        service_name="vocab.v1.VocabService",
+                        input=GetDueCountRequest,
+                        output=GetDueCountResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_due_count,
                 ),
                 "/vocab.v1.VocabService/SubmitAnswer": Endpoint.unary(
                     method=MethodInfo(
@@ -284,6 +297,26 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_due_count(
+        self,
+        request: GetDueCountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetDueCountResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetDueCount",
+                service_name="vocab.v1.VocabService",
+                input=GetDueCountRequest,
+                output=GetDueCountResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def submit_answer(
         self,
         request: SubmitAnswerRequest,
@@ -400,6 +433,9 @@ class VocabServiceSync(Protocol):
     def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def get_due_count(self, request: GetDueCountRequest, ctx: RequestContext[GetDueCountRequest, GetDueCountResponse]) -> GetDueCountResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def submit_answer(self, request: SubmitAnswerRequest, ctx: RequestContext[SubmitAnswerRequest, SubmitAnswerResponse]) -> SubmitAnswerResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -476,6 +512,16 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.list_due_words,
+                ),
+                "/vocab.v1.VocabService/GetDueCount": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetDueCount",
+                        service_name="vocab.v1.VocabService",
+                        input=GetDueCountRequest,
+                        output=GetDueCountResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_due_count,
                 ),
                 "/vocab.v1.VocabService/SubmitAnswer": EndpointSync.unary(
                     method=MethodInfo(
@@ -631,6 +677,25 @@ class VocabServiceClientSync(ConnectClientSync):
                 service_name="vocab.v1.VocabService",
                 input=ListDueWordsRequest,
                 output=ListDueWordsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_due_count(
+        self,
+        request: GetDueCountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetDueCountResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetDueCount",
+                service_name="vocab.v1.VocabService",
+                input=GetDueCountRequest,
+                output=GetDueCountResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

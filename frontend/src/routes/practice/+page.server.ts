@@ -15,11 +15,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	refreshDue: async ({ locals }) => {
+	getDueCount: async ({ locals }) => {
 		const client = getVocabClient(locals.userId);
 		try {
-			const response = await client.listDueWords({ language: defaultInputLanguage });
-			return { cards: response.cards };
+			const response = await client.getDueCount({ language: defaultInputLanguage });
+			return { dueCount: response.count };
 		} catch {
 			return fail(502, { message: m.practiceErrorGeneric() });
 		}

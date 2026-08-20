@@ -6,15 +6,16 @@ import (
 )
 
 func TestProbeBands_CoverFullRankRangeWithoutCenter(t *testing.T) {
-	bands := ProbeBands(nil)
+	const maxRank = 13949
+	bands := ProbeBands(nil, maxRank)
 	if len(bands) != probeNumBands {
 		t.Fatalf("len(bands) = %d, want %d", len(bands), probeNumBands)
 	}
 	if bands[0].MinRank != 1 {
 		t.Errorf("first band MinRank = %d, want 1", bands[0].MinRank)
 	}
-	if bands[len(bands)-1].MaxRank != ProbeMaxRank+1 {
-		t.Errorf("last band MaxRank = %d, want %d", bands[len(bands)-1].MaxRank, ProbeMaxRank+1)
+	if bands[len(bands)-1].MaxRank != maxRank+1 {
+		t.Errorf("last band MaxRank = %d, want %d", bands[len(bands)-1].MaxRank, maxRank+1)
 	}
 	for i := 1; i < len(bands); i++ {
 		if bands[i].MinRank != bands[i-1].MaxRank {
@@ -28,8 +29,8 @@ func TestProbeBands_CoverFullRankRangeWithoutCenter(t *testing.T) {
 
 func TestProbeBands_NarrowsAroundCenterTheta(t *testing.T) {
 	theta := math.Log(3000)
-	narrowed := ProbeBands(&theta)
-	full := ProbeBands(nil)
+	narrowed := ProbeBands(&theta, ProbeMaxRank)
+	full := ProbeBands(nil, ProbeMaxRank)
 
 	if len(narrowed) >= len(full) {
 		t.Errorf("narrowed bands (%d) should be fewer than full bands (%d)", len(narrowed), len(full))
@@ -45,9 +46,22 @@ func TestProbeBands_ExtremeCenterFallsBackToFullRange(t *testing.T) {
 	// A center far outside any real difficulty should fall back to the
 	// full band set rather than return nothing to sample from.
 	theta := 1000.0
-	bands := ProbeBands(&theta)
+	bands := ProbeBands(&theta, ProbeMaxRank)
 	if len(bands) != probeNumBands {
 		t.Errorf("len(bands) = %d, want fallback to full %d bands", len(bands), probeNumBands)
+	}
+}
+
+func TestProbeBands_UsesActualEligiblePoolBound(t *testing.T) {
+	const eligibleMaxRank = 13949
+	bands := ProbeBands(nil, eligibleMaxRank)
+	if got := bands[len(bands)-1].MaxRank; got != eligibleMaxRank+1 {
+		t.Fatalf("last band MaxRank = %d, want %d", got, eligibleMaxRank+1)
+	}
+
+	zone := ComputeSeedZone(math.Log(eligibleMaxRank*10), 0.1, eligibleMaxRank)
+	if zone.MidpointRank != eligibleMaxRank {
+		t.Errorf("MidpointRank = %d, want cap at populated rank %d", zone.MidpointRank, eligibleMaxRank)
 	}
 }
 
@@ -82,7 +96,7 @@ func TestComputeSeedZone(t *testing.T) {
 	// yield a lower-bound rank well below the point estimate (conservative),
 	// and a midpoint rank at (or very near) theta's own rank.
 	theta := math.Log(5000)
-	zone := ComputeSeedZone(theta, 0.1)
+	zone := ComputeSeedZone(theta, 0.1, ProbeMaxRank)
 	if zone.LowerBoundRank <= 0 {
 		t.Fatalf("LowerBoundRank = 0, want > 0 for a confident high-theta estimate")
 	}
@@ -99,8 +113,8 @@ func TestComputeSeedZone(t *testing.T) {
 	// A wide standard error should shrink (or zero out) the confident
 	// lower bound relative to a narrow one at the same theta, without
 	// changing the midpoint (which doesn't depend on thetaSE).
-	narrow := ComputeSeedZone(theta, 0.1)
-	wide := ComputeSeedZone(theta, 3.0)
+	narrow := ComputeSeedZone(theta, 0.1, ProbeMaxRank)
+	wide := ComputeSeedZone(theta, 3.0, ProbeMaxRank)
 	if wide.LowerBoundRank > narrow.LowerBoundRank {
 		t.Errorf("wide-SE LowerBoundRank (%d) should not exceed narrow-SE LowerBoundRank (%d)", wide.LowerBoundRank, narrow.LowerBoundRank)
 	}
@@ -112,7 +126,7 @@ func TestComputeSeedZone(t *testing.T) {
 func TestComputeSeedZone_LowAbilityYieldsZeroBounds(t *testing.T) {
 	// A user estimated to barely know the most frequent words at all
 	// shouldn't have any rank confidently or graduated-seeded.
-	zone := ComputeSeedZone(-5, 0.5)
+	zone := ComputeSeedZone(-5, 0.5, ProbeMaxRank)
 	if zone.LowerBoundRank != 0 {
 		t.Errorf("LowerBoundRank = %d, want 0 for a very low ability estimate", zone.LowerBoundRank)
 	}
@@ -123,7 +137,7 @@ func TestComputeSeedZone_LowAbilityYieldsZeroBounds(t *testing.T) {
 
 func TestMasteryScoreForRank(t *testing.T) {
 	theta := math.Log(5000)
-	zone := ComputeSeedZone(theta, 0.5)
+	zone := ComputeSeedZone(theta, 0.5, ProbeMaxRank)
 
 	if got := MasteryScoreForRank(1, zone, theta); got != 1.0 {
 		t.Errorf("MasteryScoreForRank(1, ...) = %v, want 1.0 (well below lower bound)", got)

@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	// ProbeMaxRank matches build_pseudoword_dict.py's MAX_RANK and the old
-	// assessmentInitialHighRank -- translation/frequency coverage and
-	// relevance both drop off past this.
+	// ProbeMaxRank is the product-level ceiling for a language's dense probe
+	// rank scale. A populated probe_lexemes pool can be smaller after lexical
+	// eligibility filtering; callers use the lesser of the two.
 	ProbeMaxRank = 20000
 
 	// probeNumBands matches NUM_BANDS in
@@ -48,10 +48,9 @@ const (
 	// estimate without re-covering the whole 1-20000 range every time.
 	probeCenterWindow = 2.0
 
-	// ProbePriorStrength keeps a probe from behaving like thousands of direct
-	// review observations. Its estimate remains useful, but actual answers
-	// can move mastery away from it.
-	ProbePriorStrength = 4.0
+	// ProbePriorStrength makes inferred coverage useful for bootstrap without
+	// letting it outweigh more than two direct review observations.
+	ProbePriorStrength = 2.0
 
 	probeVerificationMinDays = 2
 	probeVerificationMaxDays = 180
@@ -76,18 +75,35 @@ type ProbeBand struct {
 	MaxDifficulty float64
 }
 
-// ProbeBands returns the bands to sample a probe batch from. When
-// centerTheta is non-nil (a repeat probe with a persisted ability
-// estimate -- see StartVocabProbe), the bands are narrowed to those
-// overlapping a window around it, so a repeat session spends its budget
-// refining the estimate instead of re-covering the whole range.
-func ProbeBands(centerTheta *float64) []ProbeBand {
-	bands := logSpacedBands(ProbeMaxRank, probeNumBands)
+// ProbeBands returns the bands to sample a probe batch from over maxRank,
+// the actual populated dense rank scale. When centerTheta is non-nil (a
+// repeat probe with a persisted ability estimate -- see StartVocabProbe),
+// the bands are narrowed to those overlapping a window around it, so a
+// repeat session spends its budget refining the estimate instead of
+// re-covering the whole range.
+func ProbeBands(centerTheta *float64, maxRank int32) []ProbeBand {
+	return ProbeBandsWithUncertainty(centerTheta, probeCenterWindow/2, maxRank)
+}
+
+// ProbeBandsWithUncertainty narrows repeat probes in proportion to the
+// posterior standard error. As repeated sessions add evidence, the window
+// contracts around the ability estimate while retaining a floor for genuine
+// learning or an initially imperfect estimate.
+func ProbeBandsWithUncertainty(centerTheta *float64, thetaSE float64, maxRank int32) []ProbeBand {
+	if maxRank <= 0 {
+		return nil
+	}
+	if maxRank > ProbeMaxRank {
+		maxRank = ProbeMaxRank
+	}
+	numBands := min(probeNumBands, int(maxRank))
+	bands := logSpacedBands(maxRank, numBands)
 	if centerTheta == nil {
 		return bands
 	}
 
-	lo, hi := *centerTheta-probeCenterWindow, *centerTheta+probeCenterWindow
+	window := max(0.75, min(probeCenterWindow, 2*thetaSE))
+	lo, hi := *centerTheta-window, *centerTheta+window
 	narrowed := make([]ProbeBand, 0, len(bands))
 	for _, b := range bands {
 		if b.MaxDifficulty >= lo && b.MinDifficulty <= hi {
@@ -151,23 +167,23 @@ type SeedZone struct {
 	MidpointRank   int32 // 0 if theta is at or below rank 1's difficulty
 }
 
-// ComputeSeedZone derives the seeding range from a fitted ability
-// estimate (theta, thetaSE).
-func ComputeSeedZone(theta, thetaSE float64) SeedZone {
+// ComputeSeedZone derives the seeding range from a fitted ability estimate
+// (theta, thetaSE), capped to the populated dense probe rank scale.
+func ComputeSeedZone(theta, thetaSE float64, maxRank int32) SeedZone {
 	lowerBoundDifficulty := irt.DifficultyAtProbability(theta-seedZoneZScore*thetaSE, SeedZoneCertaintyThreshold)
 	return SeedZone{
-		LowerBoundRank: rankAtDifficulty(lowerBoundDifficulty),
-		MidpointRank:   rankAtDifficulty(theta),
+		LowerBoundRank: rankAtDifficulty(lowerBoundDifficulty, maxRank),
+		MidpointRank:   rankAtDifficulty(theta, maxRank),
 	}
 }
 
-func rankAtDifficulty(difficulty float64) int32 {
-	if difficulty <= 0 {
+func rankAtDifficulty(difficulty float64, maxRank int32) int32 {
+	if difficulty <= 0 || maxRank <= 0 {
 		return 0
 	}
 	rank := math.Exp(difficulty)
-	if rank > ProbeMaxRank {
-		rank = ProbeMaxRank
+	if rank > float64(maxRank) {
+		rank = float64(maxRank)
 	}
 	return int32(rank)
 }
@@ -191,6 +207,17 @@ func ProbeConfidenceForRank(rank int32, theta float64) float64 {
 		return 0
 	}
 	return irt.ProbKnow(theta, math.Log(float64(rank)))
+}
+
+// ProbePosteriorConfidenceForRank integrates over ability uncertainty rather
+// than treating theta as exact. The logistic-normal approximation naturally
+// softens borderline inferred statuses until repeat probes tighten thetaSE.
+func ProbePosteriorConfidenceForRank(rank int32, theta, thetaSE float64) float64 {
+	if rank <= 0 {
+		return 0
+	}
+	denominator := math.Sqrt(1 + math.Pi*thetaSE*thetaSE/8)
+	return irt.ProbKnow((theta-math.Log(float64(rank)))/denominator, 0)
 }
 
 // ProbeVerificationIntervalDays maps provisional confidence to a nonlinear

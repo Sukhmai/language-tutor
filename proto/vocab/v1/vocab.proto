@@ -195,14 +195,24 @@ message ListDueWordsRequest {
   string language     = 1;
   int32  review_limit = 2; // words already due for review; defaults to 50
   int32  new_limit     = 3; // never-reviewed words; defaults to 10 (Refold's ~5-10/day guidance)
-  // Skip assembling ReviewCard.context. Callers that only need the size of
-  // the due set (e.g. the layout's practice badge, refetched on every
-  // navigation) shouldn't pay for passage assembly they discard.
+  // Skip assembling ReviewCard.context when a caller needs cards but not
+  // source passages. Callers that need only a count should use GetDueCount.
   bool   omit_context = 4;
 }
 
 message ListDueWordsResponse {
   repeated ReviewCard cards = 1;
+}
+
+// Returns the total number of review cards currently available to the
+// learner: all new cards plus cards whose scheduled review time has arrived.
+// Unlike ListDueWords, this never assembles prompts, contexts, or distractors.
+message GetDueCountRequest {
+  string language = 1;
+}
+
+message GetDueCountResponse {
+  int32 count = 1;
 }
 
 enum CheckResult {
@@ -250,6 +260,7 @@ message SubmitAnswerResponse {
 message ProbeItem {
   string item_type = 1; // "word" | "pseudoword"
   string form       = 2; // the lemma or pseudoword surface form to show
+  string item_id    = 3; // opaque, session-bound id required at submission
 }
 
 message StartVocabProbeRequest {
@@ -263,8 +274,8 @@ message StartVocabProbeResponse {
 }
 
 message ProbeResponseItem {
-  string form  = 1; // echoes ProbeItem.form
-  bool   known = 2; // the user's self-report
+  string item_id = 1; // echoes ProbeItem.item_id
+  bool   known   = 2; // the user's self-report
 }
 
 // VocabAbility is the fitted Rasch ability estimate (see
@@ -304,6 +315,7 @@ service VocabService {
   rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
   rpc GetSavedLemmas(GetSavedLemmasRequest) returns (GetSavedLemmasResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
+  rpc GetDueCount(GetDueCountRequest) returns (GetDueCountResponse) {}
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
   rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}

@@ -1,11 +1,21 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
+	import { readReturnTo } from '$lib/returnTo';
 	import type { ProbeItem, VocabAbility } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// Exit goes back to whatever the study panel recorded on the way in, so a
+	// session launched from /?id=<text> returns to that text rather than the
+	// default one. SSR has no sessionStorage, so this starts at '/' and is
+	// corrected on hydration.
+	let returnHref = $state('/');
+	onMount(() => {
+		returnHref = readReturnTo();
+	});
 
 	let items = $state<ProbeItem[]>(untrack(() => data.items));
 	let sessionId = $state(untrack(() => data.sessionId));
@@ -14,7 +24,7 @@
 	// batch -- one request at the end, not a round trip per item, so the
 	// tap feels instant.
 	let index = $state(0);
-	let responses = $state<{ form: string; known: boolean }[]>([]);
+	let responses = $state<{ itemId: string; known: boolean }[]>([]);
 
 	let submitting = $state(false);
 	let errorMessage = $state('');
@@ -27,7 +37,7 @@
 
 	async function respond(known: boolean) {
 		if (submitting || !currentItem) return;
-		responses = [...responses, { form: currentItem.form, known }];
+		responses = [...responses, { itemId: currentItem.itemId, known }];
 
 		if (index + 1 < items.length) {
 			index += 1;
@@ -40,7 +50,7 @@
 		const formData = new FormData();
 		formData.set('sessionId', sessionId);
 		for (const r of responses) {
-			formData.append('form', r.form);
+			formData.append('itemId', r.itemId);
 			formData.append('known', String(r.known));
 		}
 
@@ -63,6 +73,28 @@
 		}
 	}
 
+	function isTextEntryTarget(target: EventTarget | null) {
+		return (
+			target instanceof HTMLInputElement ||
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLElement && target.isContentEditable)
+		);
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (sessionDone || submitting || !currentItem || event.defaultPrevented || isTextEntryTarget(event.target)) {
+			return;
+		}
+
+		if (event.key === '1') {
+			event.preventDefault();
+			void respond(false);
+		} else if (event.key === '2') {
+			event.preventDefault();
+			void respond(true);
+		}
+	}
+
 	function playAgain() {
 		window.location.reload();
 	}
@@ -72,7 +104,13 @@
 	<title>{m.assessmentEyebrow()}</title>
 </svelte:head>
 
+<svelte:window onkeydown={onKeydown} />
+
 <div class="stage">
+	<!-- This route used to have no way out at all: the layout's floating
+	     trigger stack doubled as its Exit. The study panel replaced that, so
+	     the exit has to live here. -->
+	<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
 	{#if items.length === 0}
 		<div class="session-card recap-card">
 			<p class="error">{m.assessmentErrorNoItems()}</p>
@@ -101,7 +139,7 @@
 				<p class="recap-note">{m.assessmentRecapNote()}</p>
 			{/if}
 			<div class="actions">
-				<a href="/" class="action-button">{m.assessmentRecapDoneButton()}</a>
+				<a href={returnHref} class="action-button">{m.assessmentRecapDoneButton()}</a>
 				<button type="button" class="action-button secondary" onclick={playAgain}>
 					{m.assessmentRecapAgainButton()}
 				</button>
@@ -119,17 +157,21 @@
 					type="button"
 					class="tap-button dont-know"
 					disabled={submitting}
+					aria-keyshortcuts="1"
 					onclick={() => respond(false)}
 				>
-					{m.assessmentDontKnowButton()}
+					<span>{m.assessmentDontKnowButton()}</span>
+					<kbd>1</kbd>
 				</button>
 				<button
 					type="button"
 					class="tap-button know"
 					disabled={submitting}
+					aria-keyshortcuts="2"
 					onclick={() => respond(true)}
 				>
-					{m.assessmentKnowButton()}
+					<span>{m.assessmentKnowButton()}</span>
+					<kbd>2</kbd>
 				</button>
 			</div>
 
@@ -142,6 +184,7 @@
 
 <style>
 	.stage {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -197,6 +240,10 @@
 	}
 
 	.tap-button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
 		font-family: var(--font-body);
 		font-size: 1rem;
 		border-radius: 0.5rem;
@@ -206,6 +253,16 @@
 		border: 1px solid var(--sub-color);
 		background: var(--bg-color);
 		color: var(--text-color);
+	}
+
+	.tap-button kbd {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		line-height: 1;
+		color: var(--sub-color);
+		border: 1px solid currentColor;
+		border-radius: 3px;
+		padding: 0.15rem 0.3rem;
 	}
 
 	.tap-button:disabled {
@@ -308,5 +365,27 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--sub-color);
+	}
+
+	/* Exit returns to wherever the study panel was when this session was
+	   launched, not a hardcoded '/'. */
+	.exit {
+		position: absolute;
+		top: 1.25rem;
+		right: 1.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 4px;
+		padding: 4px 9px;
+		text-decoration: none;
+	}
+
+	.exit:hover {
+		color: var(--error-color);
+		border-color: var(--error-color);
 	}
 </style>

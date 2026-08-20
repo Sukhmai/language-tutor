@@ -46,6 +46,9 @@ const (
 	// VocabServiceListDueWordsProcedure is the fully-qualified name of the VocabService's ListDueWords
 	// RPC.
 	VocabServiceListDueWordsProcedure = "/vocab.v1.VocabService/ListDueWords"
+	// VocabServiceGetDueCountProcedure is the fully-qualified name of the VocabService's GetDueCount
+	// RPC.
+	VocabServiceGetDueCountProcedure = "/vocab.v1.VocabService/GetDueCount"
 	// VocabServiceSubmitAnswerProcedure is the fully-qualified name of the VocabService's SubmitAnswer
 	// RPC.
 	VocabServiceSubmitAnswerProcedure = "/vocab.v1.VocabService/SubmitAnswer"
@@ -70,6 +73,7 @@ type VocabServiceClient interface {
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
 	GetSavedLemmas(context.Context, *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
+	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
@@ -118,6 +122,12 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("ListDueWords")),
 			connect.WithClientOptions(opts...),
 		),
+		getDueCount: connect.NewClient[v1.GetDueCountRequest, v1.GetDueCountResponse](
+			httpClient,
+			baseURL+VocabServiceGetDueCountProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetDueCount")),
+			connect.WithClientOptions(opts...),
+		),
 		submitAnswer: connect.NewClient[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse](
 			httpClient,
 			baseURL+VocabServiceSubmitAnswerProcedure,
@@ -158,6 +168,7 @@ type vocabServiceClient struct {
 	listUserWords    *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
 	getSavedLemmas   *connect.Client[v1.GetSavedLemmasRequest, v1.GetSavedLemmasResponse]
 	listDueWords     *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
+	getDueCount      *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
 	submitAnswer     *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
 	startVocabProbe  *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
 	submitVocabProbe *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
@@ -188,6 +199,11 @@ func (c *vocabServiceClient) GetSavedLemmas(ctx context.Context, req *connect.Re
 // ListDueWords calls vocab.v1.VocabService.ListDueWords.
 func (c *vocabServiceClient) ListDueWords(ctx context.Context, req *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error) {
 	return c.listDueWords.CallUnary(ctx, req)
+}
+
+// GetDueCount calls vocab.v1.VocabService.GetDueCount.
+func (c *vocabServiceClient) GetDueCount(ctx context.Context, req *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error) {
+	return c.getDueCount.CallUnary(ctx, req)
 }
 
 // SubmitAnswer calls vocab.v1.VocabService.SubmitAnswer.
@@ -222,6 +238,7 @@ type VocabServiceHandler interface {
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
 	GetSavedLemmas(context.Context, *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
+	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
@@ -266,6 +283,12 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("ListDueWords")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceGetDueCountHandler := connect.NewUnaryHandler(
+		VocabServiceGetDueCountProcedure,
+		svc.GetDueCount,
+		connect.WithSchema(vocabServiceMethods.ByName("GetDueCount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	vocabServiceSubmitAnswerHandler := connect.NewUnaryHandler(
 		VocabServiceSubmitAnswerProcedure,
 		svc.SubmitAnswer,
@@ -308,6 +331,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetSavedLemmasHandler.ServeHTTP(w, r)
 		case VocabServiceListDueWordsProcedure:
 			vocabServiceListDueWordsHandler.ServeHTTP(w, r)
+		case VocabServiceGetDueCountProcedure:
+			vocabServiceGetDueCountHandler.ServeHTTP(w, r)
 		case VocabServiceSubmitAnswerProcedure:
 			vocabServiceSubmitAnswerHandler.ServeHTTP(w, r)
 		case VocabServiceStartVocabProbeProcedure:
@@ -345,6 +370,10 @@ func (UnimplementedVocabServiceHandler) GetSavedLemmas(context.Context, *connect
 
 func (UnimplementedVocabServiceHandler) ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.ListDueWords is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetDueCount is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error) {

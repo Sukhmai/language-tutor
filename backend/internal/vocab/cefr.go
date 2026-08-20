@@ -3,8 +3,8 @@ package vocab
 // CEFRMarker is one proficiency-level milestone plotted on the vocabulary
 // progress dashboard, expressed as a vocabulary-size threshold (standard
 // reference figures for functional-to-fluent Spanish reading vocabulary,
-// capped by ProbeMaxRank -- the same 20000-word ceiling the probe and its
-// frequency dictionary already share).
+// capped by ProbeMaxRank -- the product-level ceiling shared by every
+// language's eligible probe lexicon).
 type CEFRMarker struct {
 	Level     string
 	WordCount int32

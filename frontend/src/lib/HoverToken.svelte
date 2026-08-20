@@ -13,6 +13,8 @@
 		statusLabel
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
+	import { studyReport } from '$lib/studyReport.svelte';
+	import { lemmaKey } from '$lib/textReport';
 	import WordCard from '$lib/WordCard.svelte';
 
 	let {
@@ -27,32 +29,41 @@
 	let shift = $state(0);
 	let saving = $state(false);
 	let iconPop = $state(false);
+	let confirmOpen = $state(false);
+	let confirmButtonEl: HTMLButtonElement | undefined = $state();
+	// Keep the closed modal block adjacent to the token span below. A newline
+	// between them becomes a rendered space, which would duplicate the gap
+	// already preserved by buildSegments.
 
 	// Read from the passage-wide savedLemmas map (shared across every
 	// HoverToken instance) rather than local state, so saving/unsaving one
 	// occurrence of a lemma is reflected on every occurrence immediately.
 	// Status is one of internal/review.MasteryTiers' names ("learning" |
 	// "familiar" | "strong" | "known"), or "new"/undefined when unsaved.
-	const status = $derived(savedLemmas[token.lemma]);
+	const status = $derived(savedLemmas[lemmaKey(token.lemma)]);
 	const isSaved = $derived(status !== undefined);
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
 	const underlineOpacity = $derived(statusUnderlineOpacity(status));
 
-	async function toggleSave(event: Event) {
-		// The hover card lives inside this same wrapper (so its position
-		// tracks the word), so a click anywhere in the read-only card would
-		// otherwise bubble up as a click on the word itself.
-		if (event.target !== wrapperEl) return;
-		if (token.pos === 'PUNCT' || saving) return;
+	// Applied alongside the local mutation on every save/unsave. The local
+	// write is what /practice relies on (it renders HoverToken against its own
+	// map, with no TextProgress and so no registered slot, where this is a
+	// no-op); the registry write is what updates the study panel and any other
+	// chat reply containing the same lemma.
+	function mirror(next: string | undefined) {
+		studyReport.applyLemmaStatus(token.lemma, next);
+	}
 
-		const wasSaved = isSaved;
+	async function persistToggle(wasSaved: boolean) {
 		const previousStatus = status;
+		const key = lemmaKey(token.lemma);
 		if (wasSaved) {
-			delete savedLemmas[token.lemma];
+			delete savedLemmas[key];
 		} else {
-			savedLemmas[token.lemma] = 'new';
+			savedLemmas[key] = 'new';
 		}
+		mirror(wasSaved ? undefined : 'new');
 		saving = true;
 		iconPop = true;
 		setTimeout(() => (iconPop = false), 220);
@@ -73,14 +84,53 @@
 			await invalidate('app:dueCount');
 		} catch {
 			if (previousStatus === undefined) {
-				delete savedLemmas[token.lemma];
+				delete savedLemmas[key];
 			} else {
-				savedLemmas[token.lemma] = previousStatus;
+				savedLemmas[key] = previousStatus;
 			}
+			mirror(previousStatus);
 		} finally {
 			saving = false;
 		}
 	}
+
+	async function toggleSave(event: Event) {
+		// The hover card lives inside this same wrapper (so its position
+		// tracks the word), so a click anywhere in the read-only card would
+		// otherwise bubble up as a click on the word itself.
+		if (event.target !== wrapperEl) return;
+		if (token.pos === 'PUNCT' || saving) return;
+
+		if (isSaved) {
+			confirmOpen = true;
+			return;
+		}
+
+		await persistToggle(false);
+	}
+
+	function cancelUnsave() {
+		confirmOpen = false;
+		wrapperEl?.focus();
+	}
+
+	async function confirmUnsave() {
+		if (!confirmOpen || saving) return;
+		confirmOpen = false;
+		wrapperEl?.focus();
+		await persistToggle(true);
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (confirmOpen && event.key === 'Escape') {
+			event.preventDefault();
+			cancelUnsave();
+		}
+	}
+
+	$effect(() => {
+		if (confirmOpen) confirmButtonEl?.focus();
+	});
 
 	type GlossPart = { category: 'pos' | 'tense' | 'mood' | 'person' | 'number'; label: string };
 
@@ -109,11 +159,18 @@
 		const cardLeft = center - cardRect.width / 2;
 		const cardRight = center + cardRect.width / 2;
 		const margin = 8;
+		// The study panel occupies the right edge on reading routes, so the
+		// window edge is no longer the boundary -- a card clamped to it would
+		// slide underneath. Measuring the panel keeps this correct per route
+		// and per breakpoint for free: /practice has no panel and falls back
+		// to innerWidth, and the narrow rail reports its own left edge.
+		const panelEl = document.querySelector('[data-study-panel]');
+		const rightLimit = (panelEl?.getBoundingClientRect().left ?? window.innerWidth) - margin;
 
 		if (cardLeft < margin) {
 			shift = margin - cardLeft;
-		} else if (cardRight > window.innerWidth - margin) {
-			shift = window.innerWidth - margin - cardRight;
+		} else if (cardRight > rightLimit) {
+			shift = rightLimit - cardRight;
 		} else {
 			shift = 0;
 		}
@@ -126,6 +183,8 @@
 		active = false;
 	}
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <span
 	bind:this={wrapperEl}
@@ -202,7 +261,30 @@
 			</WordCard>
 		</div>
 	{/if}
-</span>
+	</span>{#if confirmOpen}
+	<div class="confirm-backdrop">
+		<div
+			class="confirm-dialog"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby={`unsave-title-${token.position}`}
+		>
+			<div class="confirm-heading">
+				<span class="confirm-mark" aria-hidden="true">!</span>
+				<div>
+					<p class="confirm-eyebrow">{m.unsaveWordLabel()}</p>
+					<h2 id={`unsave-title-${token.position}`}>{m.unsaveWordConfirmation()}</h2>
+				</div>
+			</div>
+			<div class="confirm-actions">
+				<button type="button" class="confirm-cancel" onclick={cancelUnsave}>{m.cancelButton()}</button>
+				<button bind:this={confirmButtonEl} type="button" class="confirm-remove" onclick={confirmUnsave}>
+					{m.removeButton()}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
 
 <style>
 	.token {
@@ -313,6 +395,100 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem;
+	}
+
+	.confirm-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		display: grid;
+		place-items: center;
+		padding: 1rem;
+		background: color-mix(in srgb, var(--bg-color) 78%, transparent);
+	}
+
+	.confirm-dialog {
+		width: min(25rem, calc(100vw - 2rem));
+		padding: 1.25rem;
+		background: var(--sub-alt-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 4px;
+		box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+	}
+
+	.confirm-heading {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
+	}
+
+	.confirm-mark {
+		display: grid;
+		flex: 0 0 1.6rem;
+		place-items: center;
+		width: 1.6rem;
+		height: 1.6rem;
+		border: 1px solid var(--sub-color);
+		border-radius: 50%;
+		color: var(--sub-color);
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	.confirm-eyebrow {
+		margin: 0 0 0.3rem;
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	.confirm-dialog h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 1.25rem;
+		font-weight: 500;
+		line-height: 1.2;
+		color: var(--text-color);
+	}
+
+	.confirm-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		margin-top: 1.25rem;
+	}
+
+	.confirm-actions button {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.04em;
+		border-radius: 4px;
+		padding: 0.45rem 0.7rem;
+		cursor: pointer;
+	}
+
+	.confirm-cancel {
+		color: var(--text-color);
+		background: var(--bg-color);
+		border: 1px solid var(--sub-color);
+	}
+
+	.confirm-remove {
+		color: var(--bg-color);
+		background: var(--main-color);
+		border: 1px solid var(--main-color);
+	}
+
+	.confirm-actions button:hover {
+		border-color: var(--main-color);
+	}
+
+	.confirm-actions button:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 2px;
 	}
 
 	.chip {

@@ -34,6 +34,20 @@ WHERE uw.user_id = $1
 ORDER BY rc.created_at ASC, rc.id ASC
 LIMIT $3;
 
+-- name: CountAvailableReviewCards :one
+-- The practice badge and completion recap need only this aggregate. Keep it
+-- separate from GetDueReviewCards/GetNewReviewCards so they never pay to load
+-- word rows, contexts, translations, or distractor candidates just to count.
+SELECT COUNT(*)::int
+FROM review_cards rc
+JOIN user_words uw ON uw.id = rc.user_word_id
+WHERE uw.user_id = $1
+  AND uw.language = $2
+  AND (
+    rc.phase = 'new'
+    OR (rc.phase IN ('inferred', 'active') AND rc.next_review_at <= NOW())
+  );
+
 -- name: SeedProvisionalReviewCards :execrows
 INSERT INTO review_cards (
     user_word_id, skill, target_form, phase, next_review_at, next_review_mode

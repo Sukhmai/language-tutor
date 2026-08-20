@@ -311,7 +311,7 @@ export declare const SubmitURLRequestSchema: GenMessage<SubmitURLRequest>;
  */
 export declare type SubmitURLResponse = Message<"text.v1.SubmitURLResponse"> & {
   /**
-   * content empty, analyzed_at empty until transcript fetched+analyzed
+   * content and processing_steps update as background stages complete
    *
    * @generated from field: text.v1.Text text = 1;
    */

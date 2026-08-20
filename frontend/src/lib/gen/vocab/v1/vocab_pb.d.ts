@@ -505,8 +505,8 @@ export declare const ReviewContextSchema: GenMessage<ReviewContext>;
  * response (an offset-based blank would ship the answer to the client and
  * merely hide it with CSS/JS, visible in the network tab). Set only for
  * REVIEW_MODE_RECALL; empty for both recognition modes, which are context-free
- * before submission. Typed recognition shows UserWord.translation and asks for
- * UserWord.lemma; multiple-choice recognition shows the lemma and options.
+ * before submission. Recognition prompts use prompt_translation as the
+ * lemma-level translation and ask for/select the saved lemma.
  *
  * @generated from message vocab.v1.ReviewCard
  */
@@ -566,6 +566,17 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * @generated from field: vocab.v1.ReviewContext context = 8;
    */
   context?: ReviewContext | undefined;
+
+  /**
+   * Canonical translation of the saved lemma used by both recognition modes.
+   * Unlike word.translation, this is not a sentence-specific/contextual gloss
+   * and therefore does not preserve inflection from the source occurrence
+   * (e.g. "book" rather than "books" for the lemma "libro"). Empty for
+   * recall cards.
+   *
+   * @generated from field: string prompt_translation = 9;
+   */
+  promptTranslation: string;
 };
 
 /**
@@ -598,9 +609,8 @@ export declare type ListDueWordsRequest = Message<"vocab.v1.ListDueWordsRequest"
   newLimit: number;
 
   /**
-   * Skip assembling ReviewCard.context. Callers that only need the size of
-   * the due set (e.g. the layout's practice badge, refetched on every
-   * navigation) shouldn't pay for passage assembly they discard.
+   * Skip assembling ReviewCard.context when a caller needs cards but not
+   * source passages. Callers that need only a count should use GetDueCount.
    *
    * @generated from field: bool omit_context = 4;
    */
@@ -628,6 +638,42 @@ export declare type ListDueWordsResponse = Message<"vocab.v1.ListDueWordsRespons
  * Use `create(ListDueWordsResponseSchema)` to create a new message.
  */
 export declare const ListDueWordsResponseSchema: GenMessage<ListDueWordsResponse>;
+
+/**
+ * Returns the total number of review cards currently available to the
+ * learner: all new cards plus cards whose scheduled review time has arrived.
+ * Unlike ListDueWords, this never assembles prompts, contexts, or distractors.
+ *
+ * @generated from message vocab.v1.GetDueCountRequest
+ */
+export declare type GetDueCountRequest = Message<"vocab.v1.GetDueCountRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetDueCountRequest.
+ * Use `create(GetDueCountRequestSchema)` to create a new message.
+ */
+export declare const GetDueCountRequestSchema: GenMessage<GetDueCountRequest>;
+
+/**
+ * @generated from message vocab.v1.GetDueCountResponse
+ */
+export declare type GetDueCountResponse = Message<"vocab.v1.GetDueCountResponse"> & {
+  /**
+   * @generated from field: int32 count = 1;
+   */
+  count: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetDueCountResponse.
+ * Use `create(GetDueCountResponseSchema)` to create a new message.
+ */
+export declare const GetDueCountResponseSchema: GenMessage<GetDueCountResponse>;
 
 /**
  * @generated from message vocab.v1.SubmitAnswerRequest
@@ -757,6 +803,13 @@ export declare type ProbeItem = Message<"vocab.v1.ProbeItem"> & {
    * @generated from field: string form = 2;
    */
   form: string;
+
+  /**
+   * opaque, session-bound id required at submission
+   *
+   * @generated from field: string item_id = 3;
+   */
+  itemId: string;
 };
 
 /**
@@ -814,11 +867,11 @@ export declare const StartVocabProbeResponseSchema: GenMessage<StartVocabProbeRe
  */
 export declare type ProbeResponseItem = Message<"vocab.v1.ProbeResponseItem"> & {
   /**
-   * echoes ProbeItem.form
+   * echoes ProbeItem.item_id
    *
-   * @generated from field: string form = 1;
+   * @generated from field: string item_id = 1;
    */
-  form: string;
+  itemId: string;
 
   /**
    * the user's self-report
@@ -1118,6 +1171,14 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof ListDueWordsRequestSchema;
     output: typeof ListDueWordsResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetDueCount
+   */
+  getDueCount: {
+    methodKind: "unary";
+    input: typeof GetDueCountRequestSchema;
+    output: typeof GetDueCountResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.SubmitAnswer

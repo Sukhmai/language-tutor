@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import HoverToken from '$lib/HoverToken.svelte';
 	import { buildSegments } from '$lib/segments';
 	import TextProcessingChecklist from '$lib/TextProcessingChecklist.svelte';
-	import { ProcessingStepStatus, type Text } from '$lib/gen/text/v1/text_pb';
+	import { studyReport } from '$lib/studyReport.svelte';
+	import { isPipelineComplete } from '$lib/textReport';
+	import { type Text } from '$lib/gen/text/v1/text_pb';
 
 	type Props = {
 		textId: string;
@@ -11,6 +14,11 @@
 		initialContent?: string;
 		initialSavedWords?: Record<string, string>;
 		compact?: boolean;
+		/** Render the pipeline checklist here instead of leaving it to the
+		 *  study panel. Off by default: the panel covers every route that
+		 *  mounts this component, and two checklists for one text is worse
+		 *  than none. Kept as a prop so a chat bubble can opt back in. */
+		inlineChecklist?: boolean;
 	};
 
 	let {
@@ -18,8 +26,11 @@
 		initialText = null,
 		initialContent = '',
 		initialSavedWords = {},
-		compact = false
+		compact = false,
+		inlineChecklist = false
 	}: Props = $props();
+
+	const slotId = $props.id();
 
 	let text = $state<Text | null>(null);
 	let savedLemmas = $state<Record<string, string>>({});
@@ -30,14 +41,7 @@
 	const currentText = $derived(text ?? initialText);
 	const renderSavedLemmas = $derived(initialized ? savedLemmas : initialSavedWords);
 	const steps = $derived(currentText?.processingSteps ?? []);
-	const pipelineComplete = $derived(
-		steps.length > 0 &&
-		steps.every(
-			(step) =>
-				step.status === ProcessingStepStatus.COMPLETE ||
-				step.status === ProcessingStepStatus.SKIPPED
-		)
-	);
+	const pipelineComplete = $derived(isPipelineComplete(steps));
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
 	const content = $derived(currentText?.content || initialContent);
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
@@ -49,6 +53,26 @@
 		previousContent = initialText?.content ?? initialContent;
 		initialized = true;
 	});
+
+	// Hand this text to the study panel, which aggregates across every
+	// TextProgress currently mounted. savedLemmas is published as the LIVE
+	// object, never a copy -- HoverToken mutates it by reference and the
+	// panel's coverage derives from reading its keys. (Before the init
+	// effect below runs, it is briefly the raw initialSavedWords prop rather
+	// than a proxy; that resolves within the same first flush.)
+	$effect(() => {
+		studyReport.publish(slotId, {
+			textId,
+			tokens: currentText?.tokens ?? [],
+			savedLemmas: renderSavedLemmas,
+			steps,
+			analyzed
+		});
+	});
+
+	// onDestroy rather than an effect cleanup: cleanup fires on every re-run,
+	// so polling would churn a release/publish pair every two seconds.
+	onDestroy(() => studyReport.release(slotId));
 
 	async function poll() {
 		if (pollInFlight) return;
@@ -90,7 +114,7 @@
 	});
 </script>
 
-{#if currentText}
+{#if inlineChecklist && currentText}
 	<TextProcessingChecklist steps={currentText.processingSteps} />
 {/if}
 

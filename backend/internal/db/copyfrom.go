@@ -9,6 +9,42 @@ import (
 	"context"
 )
 
+// iteratorForCreateVocabProbeItems implements pgx.CopyFromSource.
+type iteratorForCreateVocabProbeItems struct {
+	rows                 []CreateVocabProbeItemsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCreateVocabProbeItems) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCreateVocabProbeItems) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].SessionID,
+		r.rows[0].ItemType,
+		r.rows[0].LemmaOrForm,
+		r.rows[0].Difficulty,
+		r.rows[0].DisplayOrder,
+	}, nil
+}
+
+func (r iteratorForCreateVocabProbeItems) Err() error {
+	return nil
+}
+
+func (q *Queries) CreateVocabProbeItems(ctx context.Context, arg []CreateVocabProbeItemsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"vocab_probe_items"}, []string{"session_id", "item_type", "lemma_or_form", "difficulty", "display_order"}, &iteratorForCreateVocabProbeItems{rows: arg})
+}
+
 // iteratorForInsertVocabProbeResponses implements pgx.CopyFromSource.
 type iteratorForInsertVocabProbeResponses struct {
 	rows                 []InsertVocabProbeResponsesParams
@@ -36,6 +72,7 @@ func (r iteratorForInsertVocabProbeResponses) Values() ([]interface{}, error) {
 		r.rows[0].Difficulty,
 		r.rows[0].Known,
 		r.rows[0].SessionID,
+		r.rows[0].ProbeItemID,
 	}, nil
 }
 
@@ -44,5 +81,5 @@ func (r iteratorForInsertVocabProbeResponses) Err() error {
 }
 
 func (q *Queries) InsertVocabProbeResponses(ctx context.Context, arg []InsertVocabProbeResponsesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"vocab_probe_responses"}, []string{"user_id", "language", "item_type", "lemma_or_form", "difficulty", "known", "session_id"}, &iteratorForInsertVocabProbeResponses{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"vocab_probe_responses"}, []string{"user_id", "language", "item_type", "lemma_or_form", "difficulty", "known", "session_id", "probe_item_id"}, &iteratorForInsertVocabProbeResponses{rows: arg})
 }

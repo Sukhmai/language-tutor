@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
+	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { ReviewMode, WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { UserWord } from '$lib/gen/vocab/v1/vocab_pb';
@@ -10,6 +11,15 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// Exit goes back to whatever the study panel recorded on the way in, so a
+	// session launched from /?id=<text> returns to that text rather than the
+	// default one. SSR has no sessionStorage, so this starts at '/' and is
+	// corrected on hydration.
+	let returnHref = $state('/');
+	onMount(() => {
+		returnHref = readReturnTo();
+	});
 
 	const STATUSES = ['new', 'learning', 'familiar', 'strong', 'known'] as const;
 
@@ -137,6 +147,9 @@
 </svelte:head>
 
 <div class="stage">
+	<!-- Same story as /assessment: the floating trigger stack was this page's
+	     only exit before the study panel replaced it. -->
+	<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
 	<p class="eyebrow">{m.vocabEyebrow()}</p>
 
 	<section class="progress">
@@ -260,6 +273,7 @@
 
 <style>
 	.stage {
+		position: relative;
 		max-width: 52rem;
 		margin: 0 auto;
 		padding: 5.5rem 1.5rem 4rem;
@@ -513,5 +527,27 @@
 
 	.load-sentinel {
 		height: 1px;
+	}
+
+	/* Exit returns to wherever the study panel was when this session was
+	   launched, not a hardcoded '/'. */
+	.exit {
+		position: absolute;
+		top: 1.25rem;
+		right: 1.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 4px;
+		padding: 4px 9px;
+		text-decoration: none;
+	}
+
+	.exit:hover {
+		color: var(--error-color);
+		border-color: var(--error-color);
 	}
 </style>

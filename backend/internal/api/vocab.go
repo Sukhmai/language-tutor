@@ -422,7 +422,11 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 		CefrMarkers:         cefrMarkers,
 	}
 	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
-		stats.Ability = vocabAbilityToProto(ability.Theta, ability.ThetaSe)
+		maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
+		if err != nil {
+			return nil, err
+		}
+		stats.Ability = vocabAbilityToProto(ability.Theta, ability.ThetaSe, maxProbeRank)
 		stats.HasAbility = true
 	}
 
@@ -488,6 +492,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	promptTranslations, err := h.resolvePromptTranslations(ctx, req.Msg.Language, wordRows, contextByWord)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	dictionaryCandidates, err := h.db.GetRecognitionCandidates(ctx, db.GetRecognitionCandidatesParams{
 		Language: req.Msg.Language,
@@ -519,14 +527,14 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			rank = freq.Rank
 		}
 		frequencyRanks[row.ID] = rank
-		wt := translations[row.ID]
-		if usableTranslation(wt.Translation) {
+		promptTranslation := promptTranslations[row.ID]
+		if usableTranslation(promptTranslation) {
 			pos := ""
 			if wc, ok := contextByWord[row.ID]; ok {
 				pos = wc.Pos
 			}
 			pool = append(pool, vocab.DistractorCandidate{
-				Lemma: row.Lemma, Translation: wt.Translation, FrequencyRank: rank, Pos: pos,
+				Lemma: row.Lemma, Translation: promptTranslation, FrequencyRank: rank, Pos: pos,
 			})
 		}
 	}
@@ -546,6 +554,7 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		if hasContext && usableTranslation(wc.Translation) {
 			wt = wordTranslation{Translation: wc.Translation, AltTranslations: wc.AltTranslations}
 		}
+		promptTranslation := promptTranslations[row.ID]
 
 		card := &vocabv1.ReviewCard{
 			Id:   reviewCard.ID.String(),
@@ -556,17 +565,18 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			card.WordContextId = wc.ID.String()
 		}
 
-		if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION && usableTranslation(wt.Translation) {
+		if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION && usableTranslation(promptTranslation) {
 			pos := ""
 			if hasContext {
 				pos = wc.Pos
 			}
 			target := vocab.DistractorCandidate{
-				Lemma: row.Lemma, Translation: wt.Translation, FrequencyRank: frequencyRanks[row.ID], Pos: pos,
+				Lemma: row.Lemma, Translation: promptTranslation, FrequencyRank: frequencyRanks[row.ID], Pos: pos,
 			}
 			if options, ok := vocab.BuildOptions(pool, target, distractorCount); ok {
 				card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
 				card.Options = options
+				card.PromptTranslation = promptTranslation
 			} else if hasContext {
 				card.Mode = vocabv1.ReviewMode_REVIEW_MODE_RECALL
 			} else {
@@ -576,7 +586,9 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 				continue
 			}
 		} else if card.Mode == vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION {
-			if !usableTranslation(wt.Translation) {
+			if usableTranslation(promptTranslation) {
+				card.PromptTranslation = promptTranslation
+			} else {
 				if hasContext {
 					// A typed-recognition prompt without a translation cannot be
 					// answered. A sentence context still gives us a safe fallback.
@@ -615,6 +627,31 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	}
 
 	return connect.NewResponse(&vocabv1.ListDueWordsResponse{Cards: cards}), nil
+}
+
+// GetDueCount returns the complete available-practice count without building
+// review prompts. It intentionally is not capped by ListDueWords' per-session
+// review/new limits: the badge and session recap describe the learner's whole
+// outstanding queue, not just the next page of cards.
+func (h *VocabHandler) GetDueCount(ctx context.Context, req *connect.Request[vocabv1.GetDueCountRequest]) (*connect.Response[vocabv1.GetDueCountResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+
+	count, err := h.db.CountAvailableReviewCards(ctx, db.CountAvailableReviewCardsParams{
+		UserID:   userID,
+		Language: req.Msg.Language,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	return connect.NewResponse(&vocabv1.GetDueCountResponse{Count: count}), nil
 }
 
 // Widening the target sentence out to the passage the design shows: one
@@ -829,29 +866,24 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 	switch req.Msg.Mode {
 	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
-		var translation string
-		var altTranslations []string
-		if wordContext != nil && usableTranslation(wordContext.Translation) {
-			translation = wordContext.Translation
-			altTranslations = wordContext.AltTranslations
-		} else {
-			userWord, lookupErr := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: userWordID, UserID: userID})
-			if lookupErr != nil {
-				return nil, connect.NewError(connect.CodeNotFound, lookupErr)
-			}
-			translations, lookupErr := h.resolveWordTranslations(ctx, userWord.Language, []*db.UserWord{userWord})
-			if lookupErr != nil {
-				return nil, connect.NewError(connect.CodeInternal, lookupErr)
-			}
-			fallback := translations[userWord.ID]
-			translation = fallback.Translation
-			altTranslations = fallback.AltTranslations
+		userWord, lookupErr := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: userWordID, UserID: userID})
+		if lookupErr != nil {
+			return nil, connect.NewError(connect.CodeNotFound, lookupErr)
 		}
+		contexts := map[pgtype.UUID]*db.WordContext{}
+		if wordContext != nil {
+			contexts[userWord.ID] = wordContext
+		}
+		promptTranslations, lookupErr := h.resolvePromptTranslations(ctx, userWord.Language, []*db.UserWord{userWord}, contexts)
+		if lookupErr != nil {
+			return nil, connect.NewError(connect.CodeInternal, lookupErr)
+		}
+		translation := promptTranslations[userWord.ID]
 		if !usableTranslation(translation) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("recognition card has no translation"))
 		}
 		correctAnswer = translation
-		if review.MatchesTranslation(req.Msg.Answer, translation, altTranslations) {
+		if review.MatchesTranslation(req.Msg.Answer, translation, nil) {
 			result = review.Exact
 			grade = review.GradeHard // weaker evidence than recall -- smaller stability gain
 		} else {
@@ -1094,23 +1126,34 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	}
 
 	var centerTheta *float64
+	centerSE := 0.0
 	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
 		centerTheta = &ability.Theta
+		centerSE = ability.ThetaSe
 	}
 
-	bands := vocab.ProbeBands(centerTheta)
+	maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
+	bands := vocab.ProbeBandsWithUncertainty(centerTheta, centerSE, maxProbeRank)
 	realPerBand, pseudoPerBand := vocab.BandItemCounts(len(bands), batchSize)
 
-	items := make([]*vocabv1.ProbeItem, 0, batchSize)
+	type issuedItem struct {
+		itemType   string
+		form       string
+		difficulty float64
+	}
+	issued := make([]issuedItem, 0, batchSize)
 	for _, band := range bands {
-		realRows, err := h.db.SampleLemmasInRankRange(ctx, db.SampleLemmasInRankRangeParams{
+		realRows, err := h.db.SampleProbeLexemesInRankRange(ctx, db.SampleProbeLexemesInRankRangeParams{
 			Language: req.Msg.Language, Limit: realPerBand, MinRank: band.MinRank, MaxRank: band.MaxRank,
 		})
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		for _, row := range realRows {
-			items = append(items, &vocabv1.ProbeItem{ItemType: vocab.ProbeItemWord, Form: row.Lemma})
+			issued = append(issued, issuedItem{itemType: vocab.ProbeItemWord, form: row.Lemma, difficulty: math.Log(float64(row.Rank))})
 		}
 
 		pseudoRows, err := h.db.SamplePseudowordsByDifficulty(ctx, db.SamplePseudowordsByDifficultyParams{
@@ -1120,13 +1163,13 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		for _, row := range pseudoRows {
-			items = append(items, &vocabv1.ProbeItem{ItemType: vocab.ProbeItemPseudoword, Form: row.Form})
+			issued = append(issued, issuedItem{itemType: vocab.ProbeItemPseudoword, form: row.Form, difficulty: row.Difficulty})
 		}
 	}
-	if len(items) == 0 {
+	if len(issued) == 0 {
 		return nil, connect.NewError(connect.CodeInternal, errors.New("no probe items available for this language"))
 	}
-	rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
+	rand.Shuffle(len(issued), func(i, j int) { issued[i], issued[j] = issued[j], issued[i] })
 
 	session, err := h.db.CreateVocabProbeSession(ctx, db.CreateVocabProbeSessionParams{
 		UserID:   userID,
@@ -1134,6 +1177,21 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	manifest := make([]db.CreateVocabProbeItemsParams, len(issued))
+	for i, item := range issued {
+		manifest[i] = db.CreateVocabProbeItemsParams{SessionID: session.ID, ItemType: item.itemType, LemmaOrForm: item.form, Difficulty: item.difficulty, DisplayOrder: int32(i)}
+	}
+	if _, err := h.db.CreateVocabProbeItems(ctx, manifest); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	storedItems, err := h.db.ListVocabProbeItems(ctx, session.ID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	items := make([]*vocabv1.ProbeItem, len(storedItems))
+	for i, item := range storedItems {
+		items[i] = &vocabv1.ProbeItem{ItemType: item.ItemType, Form: item.LemmaOrForm, ItemId: item.ID.String()}
 	}
 
 	return connect.NewResponse(&vocabv1.StartVocabProbeResponse{
@@ -1163,71 +1221,77 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session_id"))
 	}
 
-	knownByForm := make(map[string]bool, len(req.Msg.Responses))
-	forms := make([]string, 0, len(req.Msg.Responses))
+	knownByItemID := make(map[pgtype.UUID]bool, len(req.Msg.Responses))
 	for _, r := range req.Msg.Responses {
-		knownByForm[r.Form] = r.Known
-		forms = append(forms, r.Form)
+		itemID, err := apiutil.ParseUUID(r.ItemId)
+		if err != nil || !itemID.Valid {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid probe item_id"))
+		}
+		if _, duplicate := knownByItemID[itemID]; duplicate {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("duplicate probe item response"))
+		}
+		knownByItemID[itemID] = r.Known
 	}
 
-	// A real lemma and a generated pseudoword form can never collide (see
-	// build_pseudoword_dict.py's real-lemma exclusion filter), so each
-	// form matches at most one of these two lookups.
-	realRows, err := h.db.GetLemmaFrequencies(ctx, db.GetLemmaFrequenciesParams{Language: req.Msg.Language, Lemmas: forms})
+	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	pseudoRows, err := h.db.GetPseudowordDifficulties(ctx, db.GetPseudowordDifficultiesParams{Language: req.Msg.Language, Forms: forms})
+	defer tx.Rollback(ctx) //nolint:errcheck
+	qtx := h.db.WithTx(tx)
+	issued, err := qtx.GetPendingVocabProbeItemsForSubmit(ctx, db.GetPendingVocabProbeItemsForSubmitParams{ID: sessionID, UserID: userID, Language: req.Msg.Language})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if len(issued) == 0 || len(issued) != len(knownByItemID) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("responses must exactly match an active probe session"))
 	}
 
 	var realResponses []irt.Response
 	var pseudoKnown []bool
-	responseRows := make([]db.InsertVocabProbeResponsesParams, 0, len(req.Msg.Responses))
-
-	for _, row := range realRows {
-		known, ok := knownByForm[row.Lemma]
+	responseRows := make([]db.InsertVocabProbeResponsesParams, 0, len(issued))
+	for _, row := range issued {
+		known, ok := knownByItemID[row.ID]
 		if !ok {
-			continue
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("response item was not issued for this session"))
 		}
-		difficulty := math.Log(float64(row.Rank))
-		realResponses = append(realResponses, irt.Response{Difficulty: difficulty, Known: known})
-		responseRows = append(responseRows, db.InsertVocabProbeResponsesParams{
-			UserID: userID, Language: req.Msg.Language, ItemType: vocab.ProbeItemWord,
-			LemmaOrForm: row.Lemma, Difficulty: difficulty, Known: known, SessionID: sessionID,
-		})
-	}
-	for _, row := range pseudoRows {
-		known, ok := knownByForm[row.Form]
-		if !ok {
-			continue
+		if row.ItemType == vocab.ProbeItemWord {
+			realResponses = append(realResponses, irt.Response{Difficulty: row.Difficulty, Known: known})
+		} else {
+			pseudoKnown = append(pseudoKnown, known)
 		}
-		pseudoKnown = append(pseudoKnown, known)
 		responseRows = append(responseRows, db.InsertVocabProbeResponsesParams{
-			UserID: userID, Language: req.Msg.Language, ItemType: vocab.ProbeItemPseudoword,
-			LemmaOrForm: row.Form, Difficulty: row.Difficulty, Known: known, SessionID: sessionID,
+			UserID: userID, Language: req.Msg.Language, ItemType: row.ItemType,
+			LemmaOrForm: row.LemmaOrForm, Difficulty: row.Difficulty, Known: known, SessionID: sessionID, ProbeItemID: row.ID,
 		})
 	}
 	if len(realResponses) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no recognized real-word responses"))
 	}
 
-	theta, thetaSE, ok := irt.FitTheta(realResponses)
+	priorTheta, priorSE := math.Log(1000), 3.0
+	if ability, err := qtx.GetUserVocabAbilityForUpdate(ctx, db.GetUserVocabAbilityForUpdateParams{UserID: userID, Language: req.Msg.Language}); err == nil {
+		priorTheta, priorSE = ability.Theta, ability.ThetaSe
+		elapsedDays := max(time.Since(ability.UpdatedAt.Time).Hours()/24, 0)
+		priorSE = math.Sqrt(priorSE*priorSE + 0.0004*elapsedDays)
+	}
+	theta, thetaSE, ok := irt.Posterior(priorTheta, priorSE, realResponses)
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("could not fit an ability estimate from these responses -- try a batch spanning a wider range of known/unknown words"))
 	}
 	falseAlarmRate := irt.FalseAlarmRate(pseudoKnown)
 
-	if _, err := h.db.InsertVocabProbeResponses(ctx, responseRows); err != nil {
+	if _, err := qtx.InsertVocabProbeResponses(ctx, responseRows); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if err := h.db.UpsertUserVocabAbility(ctx, db.UpsertUserVocabAbilityParams{
+	if falseAlarmRate > vocab.MaxAcceptableFalseAlarmRate {
+		theta, thetaSE = priorTheta, priorSE
+	} else if err := qtx.UpsertUserVocabAbility(ctx, db.UpsertUserVocabAbilityParams{
 		UserID: userID, Language: req.Msg.Language, Theta: theta, ThetaSe: thetaSE, FalseAlarmRate: falseAlarmRate,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if _, err := h.db.CompleteVocabProbeSession(ctx, db.CompleteVocabProbeSessionParams{
+	if _, err := qtx.CompleteVocabProbeSession(ctx, db.CompleteVocabProbeSessionParams{
 		ID:             sessionID,
 		Theta:          pgtype.Float8{Float64: theta, Valid: true},
 		ThetaSe:        pgtype.Float8{Float64: thetaSE, Valid: true},
@@ -1237,11 +1301,16 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	maxProbeRank, err := qtx.GetMaxProbeLexemeRank(ctx, req.Msg.Language)
+	if err != nil || maxProbeRank <= 0 {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("probe lexicon unavailable"))
+	}
+
 	var newlyKnown int32
 	if falseAlarmRate <= vocab.MaxAcceptableFalseAlarmRate {
-		zone := vocab.ComputeSeedZone(theta, thetaSE)
+		zone := vocab.ComputeSeedZone(theta, thetaSE, maxProbeRank)
 		if zone.MidpointRank > 0 {
-			lemmaRows, err := h.db.GetLemmaFrequenciesUpToRank(ctx, db.GetLemmaFrequenciesUpToRankParams{
+			lemmaRows, err := qtx.GetProbeLexemesUpToRank(ctx, db.GetProbeLexemesUpToRankParams{
 				Language: req.Msg.Language, Rank: zone.MidpointRank,
 			})
 			if err != nil {
@@ -1258,7 +1327,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				nextReviewModes := make([]string, len(lemmaRows))
 
 				for i, row := range lemmaRows {
-					confidence := vocab.ProbeConfidenceForRank(row.Rank, theta)
+					confidence := vocab.ProbePosteriorConfidenceForRank(row.Rank, theta, thetaSE)
 					days := vocab.ProbeVerificationIntervalDays(confidence)
 
 					lemmas[i] = row.Lemma
@@ -1269,7 +1338,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 					nextReviewModes[i] = "recognition"
 				}
 
-				count, err := h.db.SeedProvisionalKnownWords(ctx, db.SeedProvisionalKnownWordsParams{
+				created, err := qtx.SeedProvisionalKnownWords(ctx, db.SeedProvisionalKnownWordsParams{
 					UserID:        userID,
 					Language:      req.Msg.Language,
 					Lemmas:        lemmas,
@@ -1280,7 +1349,30 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				if err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
 				}
-				if _, err := h.db.SeedWordMasteryPriors(ctx, db.SeedWordMasteryPriorsParams{
+				if len(created) > 0 {
+					ids := make([]pgtype.UUID, len(created))
+					for i, row := range created {
+						ids[i] = row.ID
+					}
+					if err := qtx.InsertProbeWordSources(ctx, db.InsertProbeWordSourcesParams{ProbeSessionID: sessionID, UserWordIds: ids}); err != nil {
+						return nil, connect.NewError(connect.CodeInternal, err)
+					}
+					newlyKnown = int32(len(created))
+				}
+				cardLemmas, cardReviewAts, cardModes := lemmas, nextReviewAts, nextReviewModes
+				owned, err := qtx.ListProbeOwnedWordRanks(ctx, db.ListProbeOwnedWordRanksParams{UserID: userID, Language: req.Msg.Language})
+				if err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				lemmas = make([]string, len(owned))
+				statuses = make([]string, len(owned))
+				masteryScores = make([]float64, len(owned))
+				priorStrengths = make([]float64, len(owned))
+				for i, row := range owned {
+					confidence := vocab.ProbePosteriorConfidenceForRank(row.Rank, theta, thetaSE)
+					lemmas[i], statuses[i], masteryScores[i], priorStrengths[i] = row.Lemma, review.StatusFor(confidence, false), confidence, vocab.ProbePriorStrength
+				}
+				if _, err := qtx.SeedWordMasteryPriors(ctx, db.SeedWordMasteryPriorsParams{
 					UserID:        userID,
 					Language:      req.Msg.Language,
 					Lemmas:        lemmas,
@@ -1289,29 +1381,31 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				}); err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
 				}
-				if _, err := h.db.RefreshUserWordCachesFromMastery(ctx, db.RefreshUserWordCachesFromMasteryParams{
+				if _, err := qtx.RefreshUserWordCachesFromMastery(ctx, db.RefreshUserWordCachesFromMasteryParams{
 					UserID:   userID,
 					Language: req.Msg.Language,
 					Lemmas:   lemmas,
 				}); err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
 				}
-				if _, err := h.db.SeedProvisionalReviewCards(ctx, db.SeedProvisionalReviewCardsParams{
-					Lemmas:          lemmas,
-					NextReviewAts:   nextReviewAts,
-					NextReviewModes: nextReviewModes,
+				if _, err := qtx.SeedProvisionalReviewCards(ctx, db.SeedProvisionalReviewCardsParams{
+					Lemmas:          cardLemmas,
+					NextReviewAts:   cardReviewAts,
+					NextReviewModes: cardModes,
 					UserID:          userID,
 					Language:        req.Msg.Language,
 				}); err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
 				}
-				newlyKnown = int32(count)
 			}
 		}
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{
-		Ability:         vocabAbilityToProto(theta, thetaSE),
+		Ability:         vocabAbilityToProto(theta, thetaSE, maxProbeRank),
 		NewlyKnownWords: newlyKnown,
 	}), nil
 }
@@ -1329,21 +1423,25 @@ func (h *VocabHandler) GetVocabAbility(ctx context.Context, req *connect.Request
 	if err != nil {
 		return connect.NewResponse(&vocabv1.GetVocabAbilityResponse{HasEstimate: false}), nil
 	}
+	maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
 
 	return connect.NewResponse(&vocabv1.GetVocabAbilityResponse{
-		Ability:     vocabAbilityToProto(ability.Theta, ability.ThetaSe),
+		Ability:     vocabAbilityToProto(ability.Theta, ability.ThetaSe, maxProbeRank),
 		HasEstimate: true,
 	}), nil
 }
 
-func vocabAbilityToProto(theta, thetaSE float64) *vocabv1.VocabAbility {
+func vocabAbilityToProto(theta, thetaSE float64, maxRank int32) *vocabv1.VocabAbility {
 	toRank := func(t float64) int32 {
 		rank := math.Exp(t)
 		if rank < 1 {
 			return 1
 		}
-		if rank > vocab.ProbeMaxRank {
-			return vocab.ProbeMaxRank
+		if rank > float64(maxRank) {
+			return maxRank
 		}
 		return int32(rank)
 	}
@@ -1354,6 +1452,23 @@ func vocabAbilityToProto(theta, thetaSE float64) *vocabv1.VocabAbility {
 		EstimatedRankLow:  toRank(theta - vocabAbilityZScore*thetaSE),
 		EstimatedRankHigh: toRank(theta + vocabAbilityZScore*thetaSE),
 	}
+}
+
+// probeMaxRank returns the populated upper bound of a language's dense
+// probe scale. The static ceiling keeps probe calibration/pseudoword data in
+// the supported product range even if a future source artifact is larger.
+func (h *VocabHandler) probeMaxRank(ctx context.Context, language string) (int32, error) {
+	maxRank, err := h.db.GetMaxProbeLexemeRank(ctx, language)
+	if err != nil {
+		return 0, connect.NewError(connect.CodeInternal, err)
+	}
+	if maxRank <= 0 {
+		return 0, connect.NewError(connect.CodeFailedPrecondition, errors.New("no probe lexemes available for this language"))
+	}
+	if maxRank > vocab.ProbeMaxRank {
+		return vocab.ProbeMaxRank, nil
+	}
+	return maxRank, nil
 }
 
 func splitSnippet(snippet string, start, end int32) (before, after string) {
@@ -1490,4 +1605,78 @@ func (h *VocabHandler) resolveWordTranslations(ctx context.Context, language str
 		}
 	}
 	return result, nil
+}
+
+// resolvePromptTranslations returns lemma-level translations for recognition
+// cards. Unlike resolveWordTranslations, it deliberately ignores
+// word_contexts' sentence-specific translations so an inflected occurrence
+// such as "libros" cannot produce a prompt like "books" for the lemma
+// "libro". When a context is available, its POS selects the matching lemma
+// sense group; context-free words use the first group in the deterministic
+// lemma_senses ordering.
+func (h *VocabHandler) resolvePromptTranslations(ctx context.Context, language string, words []*db.UserWord, contexts map[pgtype.UUID]*db.WordContext) (map[pgtype.UUID]string, error) {
+	result := make(map[pgtype.UUID]string, len(words))
+	if len(words) == 0 {
+		return result, nil
+	}
+
+	lemmaSet := make(map[string]struct{}, len(words))
+	for _, word := range words {
+		if word.Lemma != "" {
+			lemmaSet[strings.ToLower(word.Lemma)] = struct{}{}
+		}
+	}
+	lemmas := make([]string, 0, len(lemmaSet))
+	for lemma := range lemmaSet {
+		lemmas = append(lemmas, lemma)
+	}
+	if len(lemmas) == 0 {
+		return result, nil
+	}
+
+	senseRows, err := h.db.GetLemmaSenses(ctx, db.GetLemmaSensesParams{Language: language, Lemmas: lemmas})
+	if err != nil {
+		return nil, err
+	}
+
+	groupsByLemma := make(map[string][]lemmaPromptSenseGroup, len(lemmas))
+	for _, row := range senseRows {
+		lemma := strings.ToLower(row.Lemma)
+		groups := groupsByLemma[lemma]
+		if len(groups) == 0 || groups[len(groups)-1].Pos != row.Pos {
+			groups = append(groups, lemmaPromptSenseGroup{Pos: row.Pos})
+		}
+		groups[len(groups)-1].Translations = append(groups[len(groups)-1].Translations, row.Translation)
+		groupsByLemma[lemma] = groups
+	}
+
+	for _, word := range words {
+		pos := ""
+		if context := contexts[word.ID]; context != nil {
+			pos = context.Pos
+		}
+		if translation := selectPromptTranslation(groupsByLemma[strings.ToLower(word.Lemma)], pos); translation != "" {
+			result[word.ID] = translation
+		}
+	}
+	return result, nil
+}
+
+type lemmaPromptSenseGroup struct {
+	Pos          string
+	Translations []string
+}
+
+func selectPromptTranslation(groups []lemmaPromptSenseGroup, pos string) string {
+	for _, group := range groups {
+		if group.Pos == pos || (pos == "AUX" && group.Pos == "VERB") {
+			if len(group.Translations) > 0 {
+				return group.Translations[0]
+			}
+		}
+	}
+	if len(groups) > 0 && len(groups[0].Translations) > 0 {
+		return groups[0].Translations[0]
+	}
+	return ""
 }

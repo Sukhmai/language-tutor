@@ -15,10 +15,10 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	const vocabClient = getVocabClient(locals.userId);
 	const [list, due] = await Promise.all([
 		threadClient.listThreads({ pageSize: 50 }),
-		// Only the count is used (the practice badge), and this runs on
-		// every navigation -- skip assembling passages that get discarded.
-		vocabClient.listDueWords({ language: defaultInputLanguage, omitContext: true })
+		// This runs on every navigation, so use the aggregate-only RPC rather
+		// than constructing review cards whose prompts will be discarded.
+		vocabClient.getDueCount({ language: defaultInputLanguage })
 	]);
 
-	return { threads: list.threads, hasAccount: locals.hasAccount, dueCount: due.cards.length };
+	return { threads: list.threads, hasAccount: locals.hasAccount, dueCount: due.count };
 };

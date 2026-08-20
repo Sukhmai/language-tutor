@@ -123,3 +123,29 @@ func TestPassageTitleFallsBackToContentPreview(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectPromptTranslationUsesLemmaSenseForContextPOS(t *testing.T) {
+	groups := []lemmaPromptSenseGroup{
+		{Pos: "ADJ", Translations: []string{"bookish"}},
+		{Pos: "NOUN", Translations: []string{"book", "volume"}},
+		{Pos: "VERB", Translations: []string{"book"}},
+	}
+
+	tests := []struct {
+		name string
+		pos  string
+		want string
+	}{
+		{name: "matching noun sense", pos: "NOUN", want: "book"},
+		{name: "AUX falls back to verb", pos: "AUX", want: "book"},
+		{name: "unknown POS uses deterministic first group", pos: "PROPN", want: "bookish"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := selectPromptTranslation(groups, tt.pos); got != tt.want {
+				t.Fatalf("selectPromptTranslation(%q) = %q, want %q", tt.pos, got, tt.want)
+			}
+		})
+	}
+}

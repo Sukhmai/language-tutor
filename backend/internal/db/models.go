@@ -148,6 +148,12 @@ type LemmaSense struct {
 	Translation string
 }
 
+type ProbeLexeme struct {
+	Language string
+	Lemma    string
+	Rank     int32
+}
+
 type ReviewCard struct {
 	ID             pgtype.UUID
 	UserWordID     pgtype.UUID
@@ -256,6 +262,22 @@ type UserWord struct {
 	Embedding      NullVector
 }
 
+type UserWordSource struct {
+	UserWordID     pgtype.UUID
+	Source         string
+	ProbeSessionID pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
+type VocabProbeItem struct {
+	ID           pgtype.UUID
+	SessionID    pgtype.UUID
+	ItemType     string
+	LemmaOrForm  string
+	Difficulty   float64
+	DisplayOrder int32
+}
+
 type VocabProbeResponse struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
@@ -266,6 +288,7 @@ type VocabProbeResponse struct {
 	Known       bool
 	SessionID   pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
+	ProbeItemID pgtype.UUID
 }
 
 type VocabProbeSession struct {
@@ -277,6 +300,7 @@ type VocabProbeSession struct {
 	FalseAlarmRate pgtype.Float8
 	ModelVersion   string
 	CreatedAt      pgtype.Timestamptz
+	CompletedAt    pgtype.Timestamptz
 }
 
 type WordContext struct {

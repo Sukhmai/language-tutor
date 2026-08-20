@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import HoverToken from '$lib/HoverToken.svelte';
-	import SettingsMenu from '$lib/SettingsMenu.svelte';
-	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
+	import StudySettings from '$lib/StudySettings.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
 	import { personLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
@@ -14,15 +14,18 @@
 
 	let { data }: { data: PageData } = $props();
 
+	// Exit goes back to whatever the study panel recorded on the way in, so a
+	// session launched from /?id=<text> returns to that text rather than the
+	// default one. SSR has no sessionStorage, so this starts at '/' and is
+	// corrected on hydration.
+	let returnHref = $state('/');
+	onMount(() => {
+		returnHref = readReturnTo();
+	});
+
 	type Outcome = 'pending' | 'correct' | 'wrong';
 	type TierMove = { lemma: string; from: string; to: string; nextReviewAt: string };
 	type PassageView = { content: string; tokens: Token[] };
-
-	// A card graded "Again" is rescheduled by FSRS a few minutes out, not
-	// dropped -- it should resurface in *this* session once it's due again,
-	// the way Anki's learning steps do, rather than only reappearing next
-	// time the page happens to be reloaded.
-	const DUE_POLL_INTERVAL_MS = 30_000;
 
 	// The streak meter is a shape, not a counter -- past a handful of bars it
 	// stops reading as a rising run and starts reading as a chart.
@@ -31,7 +34,7 @@
 	// The fixed roster for this session -- the progress arc is computed
 	// against this, never against `queue` (which shrinks as cards are
 	// answered). Re-seeded only when the due-set itself changes (a genuinely
-	// new session/load()), not when the poll below appends newly-redue cards.
+	// new session/load()).
 	let lastLoadedIds = untrack(() => data.cards.map((c) => c.id).join(','));
 	let originalCards = $state<ReviewCard[]>(untrack(() => [...data.cards]));
 	let queue = $state<ReviewCard[]>(untrack(() => [...data.cards]));
@@ -40,6 +43,8 @@
 	let correctCount = $state(0);
 	let latencies = $state<number[]>([]);
 	let sourceTextIds = $state<string[]>([]);
+	let dueCount = $state<number | null>(null);
+	let dueCountStatus = $state<'idle' | 'loading' | 'loaded' | 'error'>('idle');
 
 	$effect(() => {
 		const incomingIds = data.cards.map((c) => c.id).join(',');
@@ -53,47 +58,8 @@
 		correctCount = 0;
 		latencies = [];
 		sourceTextIds = [];
-	});
-
-	// Polls for cards that have become newly due (most notably a just-failed
-	// card coming back off its short FSRS relearning step) and appends any
-	// not already sitting in the queue. Cards already answered correctly, or
-	// still pending, aren't due again yet so the backend won't return them --
-	// the id filter below is just belt-and-suspenders against a double-add.
-	//
-	// This runs even once the queue has emptied: the session is open-ended,
-	// and the poll is what makes the footer's promise true.
-	async function pollDueWords() {
-		if (typeof document !== 'undefined' && document.hidden) return;
-		try {
-			const response = await fetch('?/refreshDue', {
-				method: 'POST',
-				// SvelteKit actions require a form-encoded request body, even when
-				// the action does not need any fields.
-				body: new URLSearchParams()
-			});
-			const result = deserialize(await response.text());
-			if (result.type !== 'success') return;
-			const fresh = ((result.data as { cards?: ReviewCard[] })?.cards ?? []) as ReviewCard[];
-			const queuedIds = new Set(queue.map((c) => c.id));
-			const newCards = fresh.filter((c) => c.id && !queuedIds.has(c.id));
-			if (newCards.length === 0) return;
-
-			queue = [...queue, ...newCards];
-			originalCards = [...originalCards, ...newCards];
-			outcomes = [...outcomes, ...newCards.map(() => 'pending' as const)];
-		} catch {
-			// Best-effort -- a missed poll just means the card resurfaces on
-			// the next one instead.
-		}
-	}
-
-	let refreshTimer: ReturnType<typeof setInterval> | undefined;
-	onMount(() => {
-		refreshTimer = setInterval(pollDueWords, DUE_POLL_INTERVAL_MS);
-	});
-	onDestroy(() => {
-		if (refreshTimer) clearInterval(refreshTimer);
+		dueCount = null;
+		dueCountStatus = 'idle';
 	});
 
 	let answer = $state('');
@@ -115,7 +81,7 @@
 	const card = $derived(queue[0] ?? null);
 	const context = $derived(card?.context ?? null);
 	const done = $derived(feedback === 'wrong' || (feedback === null && correctAnswer !== ''));
-	const queueEmpty = $derived(total > 0 && queue.length === 0);
+	const sessionFinished = $derived(total > 0 && queue.length === 0);
 	const answeredCount = $derived(outcomes.filter((outcome) => outcome !== 'pending').length);
 
 	const dateFormatter = $derived(new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }));
@@ -253,9 +219,35 @@
 		shownAt = Date.now();
 	}
 
+	async function loadDueCount() {
+		if (dueCountStatus === 'loading' || dueCountStatus === 'loaded') return;
+		dueCountStatus = 'loading';
+		try {
+			const response = await fetch('?/getDueCount', {
+				method: 'POST',
+				body: new URLSearchParams()
+			});
+			const result = deserialize(await response.text());
+			if (result.type !== 'success') throw new Error('due count failed');
+
+			const count = (result.data as { dueCount?: number }).dueCount;
+			if (typeof count !== 'number') throw new Error('due count missing');
+			dueCount = count;
+			dueCountStatus = 'loaded';
+		} catch {
+			dueCountStatus = 'error';
+		}
+	}
+
 	function advance() {
+		const endingSession = queue.length === 1;
 		queue = queue.slice(1);
 		resetForNextCard();
+		if (endingSession) void loadDueCount();
+	}
+
+	function startAnotherSession() {
+		window.location.reload();
 	}
 
 	function isInteractiveTarget(target: EventTarget | null) {
@@ -289,9 +281,9 @@
 
 		if (isTextEntryTarget(event.target)) return;
 
-		// The theme/language popovers live in this screen's own header, so a
+		// The theme/language popovers live in this screen's bottom panel, so a
 		// digit pressed while one is open must not double as a card answer.
-		if (event.target instanceof HTMLElement && event.target.closest('.header-controls')) return;
+		if (event.target instanceof HTMLElement && event.target.closest('.footer')) return;
 
 		const optionIndex = Number(event.key) - 1;
 		if (
@@ -443,17 +435,56 @@
 			<span class="arc-spacer"></span>
 		{/if}
 		<div class="header-controls">
-			<ThemeSwitcher />
-			<SettingsMenu />
-			<a href="/" class="exit">{m.exitPracticeLabel()}</a>
+			<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
 		</div>
 	</header>
 
 	<div class="stage">
 		{#if total === 0}
 			<p class="quiet">{m.practiceEmptyState()}</p>
-		{:else if queueEmpty}
-			<p class="quiet">{m.practiceWaitingForDue()}</p>
+		{:else if sessionFinished}
+			<section class="recap" aria-labelledby="practice-recap-title">
+				<p class="recap-kicker">{m.practiceRecapEyebrow()}</p>
+				<h1 id="practice-recap-title" class="recap-title">{m.practiceRecapTitle()}</h1>
+				<p class="recap-summary">{m.practiceRecapSummary()}</p>
+
+				<div class="recap-stats">
+					<div class="recap-stat">
+						<span class="recap-stat-value">{correctCount}/{total}</span>
+						<span class="recap-stat-label">{m.practiceRecapReviewedLabel()}</span>
+					</div>
+					<div class="recap-stat">
+						<span class="recap-stat-value">{accuracy === null ? '—' : `${accuracy}%`}</span>
+						<span class="recap-stat-label">{m.practiceRecapAccuracyLabel()}</span>
+					</div>
+					<div class="recap-stat">
+						<span class="recap-stat-value">{paceSeconds === null ? '—' : `${paceSeconds}s`}</span>
+						<span class="recap-stat-label">{m.practiceRecapPaceLabel()}</span>
+					</div>
+					<div class="recap-stat">
+						<span class="recap-stat-value">{sourceTextIds.length}</span>
+						<span class="recap-stat-label">{m.practicePassagesLabel()}</span>
+					</div>
+				</div>
+
+				{#if dueCountStatus === 'loading'}
+					<p class="recap-due pending" aria-live="polite">{m.practiceRecapDueCountLoading()}</p>
+				{:else if dueCountStatus === 'error'}
+					<p class="recap-due error" aria-live="polite">{m.practiceRecapDueCountUnavailable()}</p>
+				{:else if dueCount !== null}
+					<p class="recap-due" aria-live="polite">{m.practiceRecapDueCount({ count: dueCount })}</p>
+					<p class="recap-prompt">
+						{dueCount > 0 ? m.practiceRecapContinuePrompt() : m.practiceRecapAllCaughtUp()}
+					</p>
+				{/if}
+
+				<div class="recap-actions">
+					<button type="button" class="button primary" onclick={startAnotherSession}>
+						{m.practiceRecapAgainButton()}
+					</button>
+					<a href={returnHref} class="button ghost recap-exit">{m.practiceRecapQuitButton()}</a>
+				</div>
+			</section>
 		{:else if card}
 			<form
 				class="column"
@@ -498,7 +529,7 @@
 					</div>
 				{:else if card.mode === ReviewMode.TYPED_RECOGNITION}
 					<p class="prompt-label">{m.practiceTypedRecognitionPrompt()}</p>
-					<p class="prompt-lemma">{card.word?.translation}</p>
+					<p class="prompt-lemma">{card.promptTranslation}</p>
 					<p class="passage centered" class:answered={done}>
 						<span class="blank" class:filled={done} class:wrong={feedback === 'wrong'}>
 							{#if done}{correctAnswer}{:else}<input
@@ -621,36 +652,38 @@
 		{/if}
 	</div>
 
-	{#if total > 0}
-		<footer>
-			<span class="stat streak">
-				<span class="stat-label">{m.practiceStreakLabel()}</span>
-				<span class="streak-count">{combo}</span>
-				<span class="meter" aria-hidden="true">
-					{#each streakBars as height, i (i)}
-						<span
-							class="bar"
-							class:newest={i === streakBars.length - 1}
-							style={`height: ${height}px`}
-						></span>
-					{/each}
+	{#if total > 0 && !sessionFinished}
+		<footer class="session-footer">
+			<div class="session-stats">
+				<span class="stat streak">
+					<span class="stat-label">{m.practiceStreakLabel()}</span>
+					<span class="streak-count">{combo}</span>
+					<span class="meter" aria-hidden="true">
+						{#each streakBars as height, i (i)}
+							<span
+								class="bar"
+								class:newest={i === streakBars.length - 1}
+								style={`height: ${height}px`}
+							></span>
+						{/each}
+					</span>
 				</span>
-			</span>
-			<span class="stat">
-				{m.practiceAccuracyLabel()}
-				<span class="stat-value">{accuracy === null ? '—' : `${accuracy}%`}</span>
-			</span>
-			<span class="stat">
-				{m.practicePaceLabel()}
-				<span class="stat-value">
-					{paceSeconds === null ? '—' : m.practicePaceValue({ seconds: paceSeconds })}
+				<span class="stat">
+					{m.practiceAccuracyLabel()}
+					<span class="stat-value">{accuracy === null ? '—' : `${accuracy}%`}</span>
 				</span>
-			</span>
-			<span class="stat">
-				{m.practicePassagesLabel()}
-				<span class="stat-value">{sourceTextIds.length}</span>
-			</span>
-			<span class="open-ended">{m.practiceOpenEndedNote()}</span>
+				<span class="stat">
+					{m.practicePaceLabel()}
+					<span class="stat-value">
+						{paceSeconds === null ? '—' : m.practicePaceValue({ seconds: paceSeconds })}
+					</span>
+				</span>
+				<span class="stat">
+					{m.practicePassagesLabel()}
+					<span class="stat-value">{sourceTextIds.length}</span>
+				</span>
+			</div>
+			<div class="practice-settings"><StudySettings hasAccount={data.hasAccount} /></div>
 		</footer>
 	{/if}
 </div>
@@ -723,23 +756,11 @@
 		color: var(--sub-color);
 	}
 
-	/* The layout's fixed top-right toolbar is hidden here (it would sit on
-	   Exit), so this screen carries theme and language itself. The header's
-	   20px gap is for its own three parts -- eyebrow, arc, counter -- so the
-	   controls cluster tighter, and the size override keeps everything in the
-	   bar on the same 10.5px as the eyebrow and counter. z-index lifts the
-	   open popovers above the stage below. */
+	/* The study settings footer owns theme and language on this full-screen
+	   route. The header keeps a single, unambiguous way out of practice. */
 	.header-controls {
-		position: relative;
-		z-index: 30;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-	}
-
-	.header-controls :global(.theme-switcher),
-	.header-controls :global(.settings-menu) {
-		font-size: 10.5px;
 	}
 
 	.exit {
@@ -782,6 +803,109 @@
 		font-family: var(--font-display);
 		font-style: italic;
 		color: var(--sub-color);
+	}
+
+	.recap {
+		width: 100%;
+		max-width: 680px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 18px;
+		padding: 44px 48px;
+		border: 1px solid var(--rule);
+		background: color-mix(in srgb, var(--sub-alt-color) 42%, var(--bg-color));
+		text-align: center;
+	}
+
+	.recap-kicker {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--main-color);
+	}
+
+	.recap-title {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: clamp(30px, 5vw, 46px);
+		font-weight: 400;
+		letter-spacing: -0.025em;
+		color: var(--text-color);
+	}
+
+	.recap-summary,
+	.recap-prompt,
+	.recap-due {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 15px;
+		line-height: 1.5;
+		color: var(--sub-color);
+	}
+
+	.recap-stats {
+		width: 100%;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 1px;
+		margin: 10px 0 4px;
+		border-block: 1px solid var(--rule);
+	}
+
+	.recap-stat {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 7px;
+		padding: 16px 8px;
+	}
+
+	.recap-stat-value {
+		font-family: var(--font-display);
+		font-size: 25px;
+		line-height: 1;
+		color: var(--main-color);
+	}
+
+	.recap-stat-label {
+		font-family: var(--font-mono);
+		font-size: 9px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--dim);
+	}
+
+	.recap-due {
+		font-family: var(--font-mono);
+		font-size: 12px;
+		color: var(--text-color);
+	}
+
+	.recap-due.pending,
+	.recap-due.error {
+		color: var(--sub-color);
+	}
+
+	.recap-prompt {
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: 18px;
+		color: var(--text-color);
+	}
+
+	.recap-actions {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		margin-top: 6px;
+	}
+
+	.recap-exit {
+		text-decoration: none;
 	}
 
 	.source {
@@ -1007,6 +1131,9 @@
 	}
 
 	.button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		font-family: var(--font-mono);
 		font-size: 12px;
 		letter-spacing: 0.04em;
@@ -1090,22 +1217,50 @@
 		color: var(--error-color);
 	}
 
-	footer {
+	.session-footer {
+		display: flex;
+		align-items: stretch;
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		color: var(--dim);
+	}
+
+	.session-stats {
+		flex: 1 1 0;
 		display: flex;
 		align-items: center;
 		gap: 26px;
 		flex-wrap: wrap;
-		padding: 14px 44px;
+		/* The settings footer determines the row height, exactly as it does in
+		   the text panel. These stats only need horizontal breathing room. */
+		padding: 0 44px;
 		border-top: 1px solid var(--rule);
-		font-family: var(--font-mono);
-		font-size: 10.5px;
-		color: var(--dim);
 	}
 
 	.stat {
 		display: flex;
 		align-items: center;
 		gap: 7px;
+	}
+
+	/* This is the study panel's exact right-hand footprint. Its background,
+	   divider, and inner StudySettings footer make the route transition read
+	   like the panel has simply continued along the bottom edge. */
+	.practice-settings {
+		flex: 0 0 19.75rem;
+		/* Settings in the text panel inherit the document font size. Keeping
+		   that same inherited line box matters for the sign-out form's button
+		   baseline; the other two controls set their own font size. */
+		font-size: 1rem;
+		background: var(--sub-alt-color);
+		border-left: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
+	}
+
+	/* Match the study panel's compact rail at the same breakpoint. */
+	@media (max-width: 1100px) {
+		.practice-settings {
+			flex-basis: 68px;
+		}
 	}
 
 	.stat-value {
@@ -1140,10 +1295,6 @@
 		animation: pulse 1.8s ease-in-out infinite;
 	}
 
-	.open-ended {
-		margin-left: auto;
-	}
-
 	@keyframes pulse {
 		0%,
 		100% {
@@ -1156,7 +1307,7 @@
 
 	@media (max-width: 720px) {
 		header,
-		footer {
+		.session-stats {
 			padding-inline: 20px;
 		}
 
@@ -1170,6 +1321,24 @@
 
 		.options {
 			grid-template-columns: 1fr;
+		}
+
+		.recap {
+			padding: 36px 22px;
+		}
+
+		.recap-stats {
+			grid-template-columns: repeat(2, 1fr);
+		}
+
+		.recap-actions {
+			width: 100%;
+			flex-direction: column;
+		}
+
+		.recap-actions .button {
+			width: 100%;
+			justify-content: center;
 		}
 	}
 </style>

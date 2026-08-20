@@ -14,17 +14,17 @@ could be a real word at the frequency band it's standing in for -- an
 obviously-fake string is trivially rejected and tests nothing. So this
 script:
 
-  1. Reads data/es_lemma_freq.csv (already rank-ordered by
-     build_frequency_dict.py) and splits it into NUM_BANDS log-spaced rank
-     bands (log-spaced because difficulty is modeled on a log(rank) scale
-     everywhere else -- see internal/vocab/irt).
+  1. Reads data/es_probe_lexemes.csv (the dictionary-validated, non-name
+     probe population built by build_probe_lexicon.py) and splits its dense
+     ranks into NUM_BANDS. Log-spaced bands match the log(rank) difficulty
+     model used everywhere in internal/vocab/irt.
   2. For each band, trains an order-3 character-level Markov model on the
      real lemmas in that band (falling back to the whole list if a band is
      too small to fit a model), and samples candidate forms with lengths
      drawn from that band's real-lemma length distribution.
   3. Rejects any candidate that collides with a real lemma anywhere in the
-     full frequency list (case-insensitive) -- guarantees genuine non-words
-     regardless of which band produced it.
+     full frequency list (case-insensitive), not just the eligible pool --
+     guarantees genuine non-words regardless of which band produced it.
   4. Also rejects any candidate that happens to be a common English word
      (hermitdave/FrequencyWords' en_50k.txt, same MIT-licensed source
      family as build_frequency_dict.py's es_50k.txt). The training corpus
@@ -45,9 +45,9 @@ does need network access to fetch the English exclusion list:
 
     python scripts/build_pseudoword_dict.py
 
-Only needs to be re-run if data/es_lemma_freq.csv changes or the generation
-parameters below change. The output CSV is checked into git; nothing at
-runtime depends on this script.
+Only needs to be re-run if the frequency or probe-lexicon artifact changes,
+or the generation parameters below change. The output CSV is checked into
+git; nothing at runtime depends on this script.
 """
 
 import csv
@@ -58,6 +58,7 @@ from collections import defaultdict
 from pathlib import Path
 
 FREQ_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
+PROBE_LEXICON_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_probe_lexemes.csv"
 OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_pseudowords.csv"
 
 ENGLISH_WORDS_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
@@ -72,12 +73,26 @@ RNG_SEED = 42
 START = "\0"  # sentinel for "start of word" in the n-gram model
 
 
-def load_ranked_lemmas() -> list[str]:
+def load_ranked_probe_lemmas() -> list[str]:
+    with PROBE_LEXICON_CSV_PATH.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        required = {"lemma", "rank"}
+        if not required.issubset(reader.fieldnames or set()):
+            raise ValueError(f"{PROBE_LEXICON_CSV_PATH} must contain {sorted(required)}")
+        rows = [(row["lemma"], int(row["rank"])) for row in reader if row.get("lemma")]
+    rows.sort(key=lambda row: row[1])
+    for expected_rank, (_, rank) in enumerate(rows, start=1):
+        if rank != expected_rank:
+            raise ValueError(f"{PROBE_LEXICON_CSV_PATH} has non-contiguous rank {rank}, want {expected_rank}")
+    return [lemma for lemma, _ in rows[:MAX_RANK]]
+
+
+def load_all_frequency_lemmas() -> set[str]:
     with FREQ_CSV_PATH.open(newline="", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        next(reader)  # header
-        lemmas = [row[0] for row in reader if row]
-    return lemmas[:MAX_RANK]
+        reader = csv.DictReader(f)
+        if "lemma" not in (reader.fieldnames or []):
+            raise ValueError(f"{FREQ_CSV_PATH} must contain a lemma column")
+        return {row["lemma"].lower() for row in reader if row.get("lemma")}
 
 
 def load_english_words() -> set[str]:
@@ -141,10 +156,12 @@ def sample_word(model: dict[str, list[str]], length: int, rng: random.Random) ->
 
 
 def main() -> None:
-    lemmas = load_ranked_lemmas()
-    print(f"Loaded {len(lemmas)} ranked lemmas (capped at {MAX_RANK})")
+    lemmas = load_ranked_probe_lemmas()
+    if not lemmas:
+        raise ValueError("probe lexicon is empty")
+    print(f"Loaded {len(lemmas)} ranked probe lexemes (capped at {MAX_RANK})")
 
-    real_lemma_set = {w.lower() for w in lemmas}
+    real_lemma_set = load_all_frequency_lemmas()
     english_word_set = load_english_words()
     print(f"Loaded {len(english_word_set)} English words to exclude")
     rng = random.Random(RNG_SEED)
