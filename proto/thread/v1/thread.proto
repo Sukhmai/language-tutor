@@ -35,4 +35,13 @@ message ListThreadsResponse {
 
 service ThreadService {
   rpc ListThreads(ListThreadsRequest) returns (ListThreadsResponse) {}
+  rpc GetThread(GetThreadRequest) returns (GetThreadResponse) {}
+}
+
+message GetThreadRequest {
+  string thread_id = 1;
+}
+
+message GetThreadResponse {
+  Thread thread = 1;
 }

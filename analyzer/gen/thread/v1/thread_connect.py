@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .thread_pb import ListThreadsRequest, ListThreadsResponse
+from .thread_pb import GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 
 class ThreadService(Protocol):
     async def list_threads(self, request: ListThreadsRequest, ctx: RequestContext[ListThreadsRequest, ListThreadsResponse]) -> ListThreadsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_thread(self, request: GetThreadRequest, ctx: RequestContext[GetThreadRequest, GetThreadResponse]) -> GetThreadResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -52,6 +55,16 @@ class ThreadServiceASGIApplication(ConnectASGIApplication[ThreadService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.list_threads,
+                ),
+                "/thread.v1.ThreadService/GetThread": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetThread",
+                        service_name="thread.v1.ThreadService",
+                        input=GetThreadRequest,
+                        output=GetThreadResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_thread,
                 ),
             },
             interceptors=interceptors,
@@ -87,8 +100,31 @@ class ThreadServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_thread(
+        self,
+        request: GetThreadRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetThreadResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetThread",
+                service_name="thread.v1.ThreadService",
+                input=GetThreadRequest,
+                output=GetThreadResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class ThreadServiceSync(Protocol):
     def list_threads(self, request: ListThreadsRequest, ctx: RequestContext[ListThreadsRequest, ListThreadsResponse]) -> ListThreadsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_thread(self, request: GetThreadRequest, ctx: RequestContext[GetThreadRequest, GetThreadResponse]) -> GetThreadResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -112,6 +148,16 @@ class ThreadServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.list_threads,
+                ),
+                "/thread.v1.ThreadService/GetThread": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetThread",
+                        service_name="thread.v1.ThreadService",
+                        input=GetThreadRequest,
+                        output=GetThreadResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_thread,
                 ),
             },
             interceptors=interceptors,
@@ -141,6 +187,25 @@ class ThreadServiceClientSync(ConnectClientSync):
                 service_name="thread.v1.ThreadService",
                 input=ListThreadsRequest,
                 output=ListThreadsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_thread(
+        self,
+        request: GetThreadRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetThreadResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetThread",
+                service_name="thread.v1.ThreadService",
+                input=GetThreadRequest,
+                output=GetThreadResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

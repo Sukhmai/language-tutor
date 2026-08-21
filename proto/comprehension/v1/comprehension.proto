@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package comprehension.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/comprehension/v1;comprehensionv1";
+
+message Question {
+  string id = 1;
+  int32 position = 2;
+  string prompt = 3;
+}
+
+message Answer {
+  string question_id = 1;
+  string answer = 2;
+}
+
+message Grade {
+  string question_id = 1;
+  int32 score = 2;
+  string feedback = 3;
+  string correction = 4;
+  string evidence = 5;
+}
+
+message Attempt {
+  string id = 1;
+  string status = 2;
+  repeated Answer answers = 3;
+  repeated Grade grades = 4;
+  string overall_feedback = 5;
+  string failure_message = 6;
+}
+
+message Session {
+  string id = 1;
+  string thread_id = 2;
+  string generation_status = 3;
+  string failure_message = 4;
+  repeated Question questions = 5;
+  Attempt attempt = 6;
+}
+
+message CreateSessionRequest {
+  string thread_id = 1;
+  int32 question_count = 2;
+}
+message CreateSessionResponse { Session session = 1; }
+
+message GetSessionRequest { string thread_id = 1; }
+message GetSessionResponse { Session session = 1; }
+
+message SaveDraftAnswersRequest {
+  string attempt_id = 1;
+  repeated Answer answers = 2;
+}
+message SaveDraftAnswersResponse { Attempt attempt = 1; }
+
+message SubmitAttemptRequest { string attempt_id = 1; }
+message SubmitAttemptResponse { Attempt attempt = 1; }
+
+message CreateRetryAttemptRequest { string thread_id = 1; }
+message CreateRetryAttemptResponse { Attempt attempt = 1; }
+
+message RetryGenerationRequest { string thread_id = 1; }
+message RetryGenerationResponse { Session session = 1; }
+
+service ComprehensionService {
+  rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse) {}
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {}
+  rpc SaveDraftAnswers(SaveDraftAnswersRequest) returns (SaveDraftAnswersResponse) {}
+  rpc SubmitAttempt(SubmitAttemptRequest) returns (SubmitAttemptResponse) {}
+  rpc CreateRetryAttempt(CreateRetryAttemptRequest) returns (CreateRetryAttemptResponse) {}
+  rpc RetryGeneration(RetryGenerationRequest) returns (RetryGenerationResponse) {}
+}

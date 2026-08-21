@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -63,6 +64,9 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	if err := h.db.SetThreadTitle(ctx, db.SetThreadTitleParams{ID: thread.ID, Title: pgtype.Text{String: sourceTitle(req.Msg.Content), Valid: true}}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	// Enqueue failure doesn't fail text submission -- the text row still
 	// exists and can be re-analyzed later.
@@ -79,7 +83,7 @@ func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv
 	}
 
 	return connect.NewResponse(&textv1.SubmitTextResponse{
-		Text: textRowToProto(row, nil),
+		Text: textRowToProto(row, nil), ThreadId: thread.ID.String(),
 	}), nil
 }
 
@@ -116,6 +120,9 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	if err := h.db.SetThreadTitle(ctx, db.SetThreadTitleParams{ID: thread.ID, Title: pgtype.Text{String: "YouTube lesson", Valid: true}}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	// Content starts empty -- the fetch-transcript job fills it in before
 	// handing off to the same analyze/translate stages a pasted text goes
@@ -134,8 +141,20 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	}
 
 	return connect.NewResponse(&textv1.SubmitURLResponse{
-		Text: textRowToProto(row, nil),
+		Text: textRowToProto(row, nil), ThreadId: thread.ID.String(),
 	}), nil
+}
+
+func sourceTitle(content string) string {
+	firstLine := strings.TrimSpace(strings.SplitN(content, "\n", 2)[0])
+	runes := []rune(firstLine)
+	if len(runes) > 72 {
+		return string(runes[:72]) + "…"
+	}
+	if firstLine == "" {
+		return "Untitled lesson"
+	}
+	return firstLine
 }
 
 func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.GetTextRequest]) (*connect.Response[textv1.GetTextResponse], error) {

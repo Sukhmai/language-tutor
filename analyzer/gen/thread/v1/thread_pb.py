@@ -198,14 +198,72 @@ class ListThreadsResponse(Message[_ListThreadsResponseFields]):
         threads: list[Thread]
         has_next_page: bool
 
+_GetThreadRequestFields: TypeAlias = Literal["thread_id"]
+
+class GetThreadRequest(Message[_GetThreadRequestFields]):
+    """
+    ```proto
+    message thread.v1.GetThreadRequest
+    ```
+
+    Attributes:
+        thread_id:
+            ```proto
+            string thread_id = 1;
+            ```
+    """
+
+    __slots__ = ("thread_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            thread_id: str = "",
+        ) -> None:
+            pass
+
+        thread_id: str
+
+_GetThreadResponseFields: TypeAlias = Literal["thread"]
+
+class GetThreadResponse(Message[_GetThreadResponseFields]):
+    """
+    ```proto
+    message thread.v1.GetThreadResponse
+    ```
+
+    Attributes:
+        thread:
+            ```proto
+            optional thread.v1.Thread thread = 1;
+            ```
+    """
+
+    __slots__ = ("thread",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            thread: Thread | None = None,
+        ) -> None:
+            pass
+
+        thread: Thread | None
+
 
 _DESC = file_desc(
-    b'\n\x16thread/v1/thread.proto\x12\tthread.v1"\xad\x02\n\x06Thread\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n\x07preview\x18\x04 \x01(\tR\x07preview\x12\x1a\n\x08language\x18\x05 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x06 \x01(\tR\x0etargetLanguage\x12(\n\x10parent_thread_id\x18\x07 \x01(\tR\x0eparentThreadId\x12\x1d\n\ncreated_at\x18\x08 \x01(\tR\tcreatedAt\x12(\n\x10last_activity_at\x18\t \x01(\tR\x0elastActivityAt\x12\x17\n\x07text_id\x18\n \x01(\tR\x06textId"o\n\x12ListThreadsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"f\n\x13ListThreadsResponse\x12+\n\x07threads\x18\x01 \x03(\x0b2\x11.thread.v1.ThreadR\x07threads\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage2_\n\rThreadService\x12N\n\x0bListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3',
+    b'\n\x16thread/v1/thread.proto\x12\tthread.v1"\xad\x02\n\x06Thread\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n\x07preview\x18\x04 \x01(\tR\x07preview\x12\x1a\n\x08language\x18\x05 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x06 \x01(\tR\x0etargetLanguage\x12(\n\x10parent_thread_id\x18\x07 \x01(\tR\x0eparentThreadId\x12\x1d\n\ncreated_at\x18\x08 \x01(\tR\tcreatedAt\x12(\n\x10last_activity_at\x18\t \x01(\tR\x0elastActivityAt\x12\x17\n\x07text_id\x18\n \x01(\tR\x06textId"o\n\x12ListThreadsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"f\n\x13ListThreadsResponse\x12+\n\x07threads\x18\x01 \x03(\x0b2\x11.thread.v1.ThreadR\x07threads\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"/\n\x10GetThreadRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId">\n\x11GetThreadResponse\x12)\n\x06thread\x18\x01 \x01(\x0b2\x11.thread.v1.ThreadR\x06thread2\xa9\x01\n\rThreadService\x12N\n\x0bListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse"\x00\x12H\n\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3',
     [],
     {
         "Thread": Thread,
         "ListThreadsRequest": ListThreadsRequest,
         "ListThreadsResponse": ListThreadsResponse,
+        "GetThreadRequest": GetThreadRequest,
+        "GetThreadResponse": GetThreadResponse,
     },
 )
 

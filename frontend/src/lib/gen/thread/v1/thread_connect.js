@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
+import { GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -19,6 +19,15 @@ export const ThreadService = {
       name: "ListThreads",
       I: ListThreadsRequest,
       O: ListThreadsResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.GetThread
+     */
+    getThread: {
+      name: "GetThread",
+      I: GetThreadRequest,
+      O: GetThreadResponse,
       kind: MethodKind.Unary,
     },
   }

@@ -14,11 +14,13 @@ import (
 )
 
 const (
-	TypeAnalyzeText      = "text:analyze"
-	TypeTranslateText    = "text:translate"
-	TypeFetchTranscript  = "text:fetch_transcript"
-	TypeFormatTranscript = "text:format_transcript"
-	TypeEmbedWord        = "vocab:embed"
+	TypeAnalyzeText           = "text:analyze"
+	TypeTranslateText         = "text:translate"
+	TypeFetchTranscript       = "text:fetch_transcript"
+	TypeFormatTranscript      = "text:format_transcript"
+	TypeEmbedWord             = "vocab:embed"
+	TypeGenerateComprehension = "comprehension:generate"
+	TypeGradeComprehension    = "comprehension:grade"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -32,6 +34,13 @@ type TextPayload struct {
 // rationale as TextPayload, just against user_words instead of texts.
 type WordPayload struct {
 	UserWordID string `json:"user_word_id"`
+}
+
+// ComprehensionPayload uses exactly one identifier depending on task type.
+// The worker re-loads all source, question, and answer content from Postgres.
+type ComprehensionPayload struct {
+	SessionID string `json:"session_id,omitempty"`
+	AttemptID string `json:"attempt_id,omitempty"`
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -63,6 +72,17 @@ func EnqueueEmbedWord(ctx context.Context, client *asynq.Client, userWordID stri
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeEmbedWord, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", TypeEmbedWord, err)
+	}
+	return nil
+}
+
+func EnqueueComprehension(ctx context.Context, client *asynq.Client, taskType, sessionID, attemptID string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(ComprehensionPayload{SessionID: sessionID, AttemptID: attemptID})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal comprehension payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)
 	}
 	return nil
 }

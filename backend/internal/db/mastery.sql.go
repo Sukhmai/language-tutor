@@ -84,10 +84,10 @@ func (q *Queries) GetWordMasteryForWord(ctx context.Context, userWordID pgtype.U
 const insertEvidenceEvent = `-- name: InsertEvidenceEvent :one
 INSERT INTO evidence_events (
     user_word_id, review_card_id, skill, source, target_form,
-    outcome, weight, latency_ms, source_id, metadata
+    outcome, weight, latency_ms, source_id, metadata, mastery_after
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, created_at, mastery_after
 `
 
 type InsertEvidenceEventParams struct {
@@ -101,8 +101,12 @@ type InsertEvidenceEventParams struct {
 	LatencyMs    pgtype.Int4
 	SourceID     pgtype.UUID
 	Metadata     []byte
+	MasteryAfter pgtype.Float8
 }
 
+// mastery_after snapshots the composite score as of this event (see
+// migration 00007). Nullable in the schema for pre-00007 rows, but every
+// write from here on sets it -- SubmitAnswer already has the value in hand.
 func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEventParams) (*EvidenceEvent, error) {
 	row := q.db.QueryRow(ctx, insertEvidenceEvent,
 		arg.UserWordID,
@@ -115,6 +119,7 @@ func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEve
 		arg.LatencyMs,
 		arg.SourceID,
 		arg.Metadata,
+		arg.MasteryAfter,
 	)
 	var i EvidenceEvent
 	err := row.Scan(
@@ -130,6 +135,7 @@ func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEve
 		&i.SourceID,
 		&i.Metadata,
 		&i.CreatedAt,
+		&i.MasteryAfter,
 	)
 	return &i, err
 }

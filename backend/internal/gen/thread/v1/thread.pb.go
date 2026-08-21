@@ -254,6 +254,94 @@ func (x *ListThreadsResponse) GetHasNextPage() bool {
 	return false
 }
 
+type GetThreadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetThreadRequest) Reset() {
+	*x = GetThreadRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetThreadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetThreadRequest) ProtoMessage() {}
+
+func (x *GetThreadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetThreadRequest.ProtoReflect.Descriptor instead.
+func (*GetThreadRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetThreadRequest) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+type GetThreadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Thread        *Thread                `protobuf:"bytes,1,opt,name=thread,proto3" json:"thread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetThreadResponse) Reset() {
+	*x = GetThreadResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetThreadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetThreadResponse) ProtoMessage() {}
+
+func (x *GetThreadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetThreadResponse.ProtoReflect.Descriptor instead.
+func (*GetThreadResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetThreadResponse) GetThread() *Thread {
+	if x != nil {
+		return x.Thread
+	}
+	return nil
+}
+
 var File_thread_v1_thread_proto protoreflect.FileDescriptor
 
 const file_thread_v1_thread_proto_rawDesc = "" +
@@ -279,9 +367,14 @@ const file_thread_v1_thread_proto_rawDesc = "" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\"f\n" +
 	"\x13ListThreadsResponse\x12+\n" +
 	"\athreads\x18\x01 \x03(\v2\x11.thread.v1.ThreadR\athreads\x12\"\n" +
-	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage2_\n" +
+	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\"/\n" +
+	"\x10GetThreadRequest\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\">\n" +
+	"\x11GetThreadResponse\x12)\n" +
+	"\x06thread\x18\x01 \x01(\v2\x11.thread.v1.ThreadR\x06thread2\xa9\x01\n" +
 	"\rThreadService\x12N\n" +
-	"\vListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3"
+	"\vListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse\"\x00\x12H\n" +
+	"\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3"
 
 var (
 	file_thread_v1_thread_proto_rawDescOnce sync.Once
@@ -295,21 +388,26 @@ func file_thread_v1_thread_proto_rawDescGZIP() []byte {
 	return file_thread_v1_thread_proto_rawDescData
 }
 
-var file_thread_v1_thread_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_thread_v1_thread_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_thread_v1_thread_proto_goTypes = []any{
 	(*Thread)(nil),              // 0: thread.v1.Thread
 	(*ListThreadsRequest)(nil),  // 1: thread.v1.ListThreadsRequest
 	(*ListThreadsResponse)(nil), // 2: thread.v1.ListThreadsResponse
+	(*GetThreadRequest)(nil),    // 3: thread.v1.GetThreadRequest
+	(*GetThreadResponse)(nil),   // 4: thread.v1.GetThreadResponse
 }
 var file_thread_v1_thread_proto_depIdxs = []int32{
 	0, // 0: thread.v1.ListThreadsResponse.threads:type_name -> thread.v1.Thread
-	1, // 1: thread.v1.ThreadService.ListThreads:input_type -> thread.v1.ListThreadsRequest
-	2, // 2: thread.v1.ThreadService.ListThreads:output_type -> thread.v1.ListThreadsResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	0, // 1: thread.v1.GetThreadResponse.thread:type_name -> thread.v1.Thread
+	1, // 2: thread.v1.ThreadService.ListThreads:input_type -> thread.v1.ListThreadsRequest
+	3, // 3: thread.v1.ThreadService.GetThread:input_type -> thread.v1.GetThreadRequest
+	2, // 4: thread.v1.ThreadService.ListThreads:output_type -> thread.v1.ListThreadsResponse
+	4, // 5: thread.v1.ThreadService.GetThread:output_type -> thread.v1.GetThreadResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_thread_v1_thread_proto_init() }
@@ -323,7 +421,7 @@ func file_thread_v1_thread_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_thread_v1_thread_proto_rawDesc), len(file_thread_v1_thread_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

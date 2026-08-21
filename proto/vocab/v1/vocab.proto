@@ -309,6 +309,73 @@ message GetVocabAbilityResponse {
   bool         has_estimate = 2;
 }
 
+// WordContextRef is one place a saved word was met, for the word page's
+// contexts block. Carries the sentence plus offsets rather than a
+// pre-marked string so the frontend can style the occurrence itself.
+message WordContextRef {
+  string id           = 1;
+  string text_id      = 2;
+  string text_title   = 3; // source thread's title, else a content preview
+  // The thread the source text belongs to. The reading view is routed on the
+  // thread (/thread/<thread_id>), not the text, so this -- not text_id -- is
+  // what the contexts' "open" link is built from.
+  string thread_id    = 9;
+  string sentence     = 4; // word_contexts.snippet
+  // Offsets of the occurrence within `sentence`, in RUNES, not UTF-16 code
+  // units and not bytes -- these are word_contexts.start_offset/end_offset
+  // verbatim, and are relative to `sentence` itself rather than to the source
+  // text's content. A JS consumer must index Array.from(sentence), since
+  // String.prototype.slice would silently drift on any non-BMP character.
+  int32  occurrence_start = 5;
+  int32  occurrence_end   = 6;
+  int32  token_position   = 7; // matches text.v1.Token.position; deep-link target
+  string seen_at          = 8; // RFC3339, from word_contexts.created_at
+}
+
+// ReviewEvent is one graded review, projected from evidence_events. Only
+// scheduled reviews appear: probe and passive-text evidence carries a
+// fractional outcome and no review the learner would recognise.
+message ReviewEvent {
+  string     reviewed_at = 1; // RFC3339
+  ReviewMode mode        = 2; // derived from evidence_events.skill
+  bool       correct     = 3; // outcome >= 1.0
+  double     mastery_after = 4;
+  // False for events written before mastery_after was recorded (migration
+  // 00007). Consumers must skip those points rather than plot mastery_after's
+  // zero value as a real score.
+  bool       has_mastery_after = 5;
+}
+
+// MasteryTier mirrors internal/review.MasteryTiers. Sent to the client so the
+// chart's threshold guide line and "next tier" label read from the one source
+// of truth -- the cutoffs are already duplicated in SQL
+// (RefreshUserWordCachesFromMastery), and a hardcoded frontend copy would be
+// a third place to drift.
+message MasteryTier {
+  string name = 1; // "learning" | "familiar" | "strong" | "known"
+  double min  = 2; // inclusive lower bound of the band
+}
+
+message GetWordDetailRequest {
+  string language = 1;
+  // Exactly one of these identifies the word: lemma for the /vocab/[lemma]
+  // route, user_word_id when the caller already holds a row.
+  string lemma        = 2;
+  string user_word_id = 3;
+}
+
+message GetWordDetailResponse {
+  UserWord word = 1;
+  repeated WordContextRef contexts = 2; // newest first, capped server-side
+  repeated ReviewEvent    history  = 3; // newest first, capped server-side
+  // Totals over the full sets, not the capped arrays above, so the counts
+  // strip stays correct once a word has more history than the page shows.
+  int32 context_count = 4;
+  int32 review_count  = 5;
+  int32 correct_count = 6;
+  repeated MasteryTier tiers = 7;
+}
+
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
@@ -321,4 +388,5 @@ service VocabService {
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
+  rpc GetWordDetail(GetWordDetailRequest) returns (GetWordDetailResponse) {}
 }

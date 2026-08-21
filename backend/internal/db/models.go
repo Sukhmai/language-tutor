@@ -53,6 +53,94 @@ func (ns NullChatMessageRole) Value() (driver.Value, error) {
 	return string(ns.ChatMessageRole), nil
 }
 
+type ComprehensionAttemptStatus string
+
+const (
+	ComprehensionAttemptStatusDraft   ComprehensionAttemptStatus = "draft"
+	ComprehensionAttemptStatusGrading ComprehensionAttemptStatus = "grading"
+	ComprehensionAttemptStatusGraded  ComprehensionAttemptStatus = "graded"
+	ComprehensionAttemptStatusFailed  ComprehensionAttemptStatus = "failed"
+)
+
+func (e *ComprehensionAttemptStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ComprehensionAttemptStatus(s)
+	case string:
+		*e = ComprehensionAttemptStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ComprehensionAttemptStatus: %T", src)
+	}
+	return nil
+}
+
+type NullComprehensionAttemptStatus struct {
+	ComprehensionAttemptStatus ComprehensionAttemptStatus
+	Valid                      bool // Valid is true if ComprehensionAttemptStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullComprehensionAttemptStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ComprehensionAttemptStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ComprehensionAttemptStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullComprehensionAttemptStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ComprehensionAttemptStatus), nil
+}
+
+type ComprehensionGenerationStatus string
+
+const (
+	ComprehensionGenerationStatusQueued     ComprehensionGenerationStatus = "queued"
+	ComprehensionGenerationStatusGenerating ComprehensionGenerationStatus = "generating"
+	ComprehensionGenerationStatusReady      ComprehensionGenerationStatus = "ready"
+	ComprehensionGenerationStatusFailed     ComprehensionGenerationStatus = "failed"
+)
+
+func (e *ComprehensionGenerationStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ComprehensionGenerationStatus(s)
+	case string:
+		*e = ComprehensionGenerationStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ComprehensionGenerationStatus: %T", src)
+	}
+	return nil
+}
+
+type NullComprehensionGenerationStatus struct {
+	ComprehensionGenerationStatus ComprehensionGenerationStatus
+	Valid                         bool // Valid is true if ComprehensionGenerationStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullComprehensionGenerationStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ComprehensionGenerationStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ComprehensionGenerationStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullComprehensionGenerationStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ComprehensionGenerationStatus), nil
+}
+
 type CredentialType string
 
 const (
@@ -103,6 +191,60 @@ type ChatMessage struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ComprehensionAnswer struct {
+	ID         pgtype.UUID
+	AttemptID  pgtype.UUID
+	QuestionID pgtype.UUID
+	Answer     string
+	UpdatedAt  pgtype.Timestamptz
+}
+
+type ComprehensionAnswerGrade struct {
+	AnswerID   pgtype.UUID
+	Score      int16
+	Feedback   string
+	Correction string
+	Evidence   string
+	CreatedAt  pgtype.Timestamptz
+}
+
+type ComprehensionAttempt struct {
+	ID              pgtype.UUID
+	SessionID       pgtype.UUID
+	UserID          pgtype.UUID
+	Status          ComprehensionAttemptStatus
+	OverallFeedback string
+	FailureMessage  pgtype.Text
+	Model           string
+	PromptVersion   string
+	CreatedAt       pgtype.Timestamptz
+	SubmittedAt     pgtype.Timestamptz
+	GradedAt        pgtype.Timestamptz
+}
+
+type ComprehensionQuestion struct {
+	ID              pgtype.UUID
+	SessionID       pgtype.UUID
+	Position        int32
+	Prompt          string
+	ReferenceAnswer string
+	Rubric          string
+	Evidence        string
+}
+
+type ComprehensionSession struct {
+	ID               pgtype.UUID
+	ThreadID         pgtype.UUID
+	SourceTextID     pgtype.UUID
+	QuestionCount    int32
+	GenerationStatus ComprehensionGenerationStatus
+	FailureMessage   pgtype.Text
+	Model            string
+	PromptVersion    string
+	CreatedAt        pgtype.Timestamptz
+	GeneratedAt      pgtype.Timestamptz
+}
+
 type Credential struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
@@ -124,6 +266,7 @@ type EvidenceEvent struct {
 	SourceID     pgtype.UUID
 	Metadata     []byte
 	CreatedAt    pgtype.Timestamptz
+	MasteryAfter pgtype.Float8
 }
 
 type LemmaFrequency struct {

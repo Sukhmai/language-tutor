@@ -87,6 +87,26 @@ body {
 	font-family: var(--font-body);
 }
 
+/* Marks the token a /vocab context deep-linked to (#token-<position>).
+   Global rather than component-scoped because TextProgress applies it
+   imperatively to a span HoverToken owns, so Svelte's scoped-CSS pass cannot
+   see the class and would tree-shake it. The reduced-motion block below
+   collapses the duration; the animationend listener still fires, so the class
+   is always cleaned up. */
+.token.deep-linked {
+	animation: deep-link-flash 1.4s ease-out;
+	border-radius: 2px;
+}
+
+@keyframes deep-link-flash {
+	from {
+		background: color-mix(in srgb, var(--main-color) 45%, transparent);
+	}
+	to {
+		background: transparent;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

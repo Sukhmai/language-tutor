@@ -7,6 +7,19 @@ RETURNING *;
 SELECT * FROM threads
 WHERE id = $1 AND user_id = $2 AND kind = $3;
 
+-- name: GetThreadByID :one
+SELECT * FROM threads
+WHERE id = $1 AND user_id = $2;
+
+-- name: SetThreadTitle :exec
+UPDATE threads SET title = $2 WHERE id = $1;
+
+-- name: GetSourceTextForThread :one
+SELECT * FROM texts
+WHERE thread_id = $1 AND user_id = $2 AND source IN ('paste', 'youtube')
+ORDER BY created_at ASC, id ASC
+LIMIT 1;
+
 -- name: TouchThread :exec
 UPDATE threads
 SET last_activity_at = NOW()

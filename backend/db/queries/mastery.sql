@@ -64,11 +64,14 @@ WHERE user_word_id = $1 AND skill = $2 AND target_form = $3
 RETURNING *;
 
 -- name: InsertEvidenceEvent :one
+-- mastery_after snapshots the composite score as of this event (see
+-- migration 00007). Nullable in the schema for pre-00007 rows, but every
+-- write from here on sets it -- SubmitAnswer already has the value in hand.
 INSERT INTO evidence_events (
     user_word_id, review_card_id, skill, source, target_form,
-    outcome, weight, latency_ms, source_id, metadata
+    outcome, weight, latency_ms, source_id, metadata, mastery_after
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: UpdateUserWordMasteryCache :one

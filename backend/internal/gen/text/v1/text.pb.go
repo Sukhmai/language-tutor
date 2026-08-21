@@ -466,6 +466,7 @@ func (x *SubmitTextRequest) GetTargetLanguage() string {
 type SubmitTextResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          *Text                  `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // analyzed_at will be empty; tokens will be empty
+	ThreadId      string                 `protobuf:"bytes,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -505,6 +506,13 @@ func (x *SubmitTextResponse) GetText() *Text {
 		return x.Text
 	}
 	return nil
+}
+
+func (x *SubmitTextResponse) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
 }
 
 type SubmitURLRequest struct {
@@ -570,6 +578,7 @@ func (x *SubmitURLRequest) GetTargetLanguage() string {
 type SubmitURLResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          *Text                  `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // content and processing_steps update as background stages complete
+	ThreadId      string                 `protobuf:"bytes,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -609,6 +618,13 @@ func (x *SubmitURLResponse) GetText() *Text {
 		return x.Text
 	}
 	return nil
+}
+
+func (x *SubmitURLResponse) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
 }
 
 type GetTextRequest struct {
@@ -855,15 +871,17 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x11SubmitTextRequest\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"7\n" +
+	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"T\n" +
 	"\x12SubmitTextResponse\x12!\n" +
-	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\"i\n" +
+	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\tR\bthreadId\"i\n" +
 	"\x10SubmitURLRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"6\n" +
+	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"S\n" +
 	"\x11SubmitURLResponse\x12!\n" +
-	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\")\n" +
+	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\tR\bthreadId\")\n" +
 	"\x0eGetTextRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\"4\n" +
 	"\x0fGetTextResponse\x12!\n" +

@@ -28,16 +28,16 @@ export const actions: Actions = {
 			: defaultTargetLanguage;
 
 		const client = getTextClient(locals.userId);
-		let id: string;
+		let threadId: string;
 		try {
 			const response = await client.submitText({ content, language, targetLanguage });
 			if (!response.text) throw new Error('SubmitText returned no text');
-			id = response.text.id;
+			threadId = response.threadId;
 		} catch {
 			return fail(502, { message: m.submitErrorGeneric() });
 		}
 
-		throw redirect(303, `/?id=${id}`);
+		throw redirect(303, `/thread/${threadId}`);
 	},
 
 	submitUrl: async ({ request, locals }) => {
@@ -57,16 +57,16 @@ export const actions: Actions = {
 			: defaultTargetLanguage;
 
 		const client = getTextClient(locals.userId);
-		let id: string;
+		let threadId: string;
 		try {
 			const response = await client.submitURL({ url, language, targetLanguage });
 			if (!response.text) throw new Error('SubmitURL returned no text');
-			id = response.text.id;
+			threadId = response.threadId;
 		} catch {
 			return fail(502, { message: m.submitErrorGeneric() });
 		}
 
-		throw redirect(303, `/?id=${id}`);
+		throw redirect(303, `/thread/${threadId}`);
 	},
 
 	saveWord,

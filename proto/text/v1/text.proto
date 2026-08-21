@@ -59,6 +59,7 @@ message SubmitTextRequest {
 
 message SubmitTextResponse {
   Text text = 1; // analyzed_at will be empty; tokens will be empty
+  string thread_id = 2;
 }
 
 message SubmitURLRequest {
@@ -69,6 +70,7 @@ message SubmitURLRequest {
 
 message SubmitURLResponse {
   Text text = 1; // content and processing_steps update as background stages complete
+  string thread_id = 2;
 }
 
 message GetTextRequest {

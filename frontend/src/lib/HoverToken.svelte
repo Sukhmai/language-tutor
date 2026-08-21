@@ -188,6 +188,7 @@
 
 <span
 	bind:this={wrapperEl}
+	id={`token-${token.position}`}
 	class="token"
 	class:active
 	style={`--underline-opacity: ${underlineOpacity}`}

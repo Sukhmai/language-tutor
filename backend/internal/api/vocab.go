@@ -433,6 +433,185 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 	return connect.NewResponse(&vocabv1.GetVocabStatsResponse{Stats: stats}), nil
 }
 
+// wordDetailContextLimit and wordDetailHistoryLimit cap what one word page
+// carries. The page shows three contexts behind a "show more" and a short
+// review log, so these are generous rather than tight -- but a word met in
+// fifty places should not ship fifty sentences to render a meta line.
+const (
+	wordDetailContextLimit = 10
+	wordDetailHistoryLimit = 20
+)
+
+// GetWordDetail backs /vocab/[lemma]: the word itself, where it was met, and
+// how its mastery has moved. Everything here was already stored -- contexts in
+// word_contexts, reviews in evidence_events -- but nothing read it back, so a
+// saved word could only ever be seen as its current tier.
+func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[vocabv1.GetWordDetailRequest]) (*connect.Response[vocabv1.GetWordDetailResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+	// Exactly one identifier, not "prefer lemma if both": a request carrying a
+	// lemma and an id that disagree is a caller bug, and silently honouring one
+	// of them would render a different word than the caller asked for.
+	if (req.Msg.Lemma == "") == (req.Msg.UserWordId == "") {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("exactly one of lemma or user_word_id is required"))
+	}
+
+	var row *db.UserWord
+	if req.Msg.Lemma != "" {
+		row, err = h.db.GetUserWordByLemma(ctx, db.GetUserWordByLemmaParams{
+			UserID: userID, Language: req.Msg.Language, Lemma: req.Msg.Lemma,
+		})
+	} else {
+		var wordID pgtype.UUID
+		if scanErr := wordID.Scan(req.Msg.UserWordId); scanErr != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid user_word_id"))
+		}
+		row, err = h.db.GetUserWord(ctx, db.GetUserWordParams{ID: wordID, UserID: userID})
+	}
+	if err != nil {
+		// Both queries are ownership-scoped, so "not yours" and "doesn't
+		// exist" are the same no-rows error -- and must stay indistinguishable
+		// from the outside, or this becomes a probe for other users' vocabulary.
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("word not found"))
+	}
+
+	contextRows, err := h.db.ListWordContextsForWord(ctx, db.ListWordContextsForWordParams{
+		UserWordID: row.ID, RowLimit: wordDetailContextLimit,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	contextCount, err := h.db.CountWordContexts(ctx, row.ID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// One batched title lookup for the distinct texts behind this page of
+	// contexts, rather than a query per context.
+	titles := map[pgtype.UUID]string{}
+	threadIDs := map[pgtype.UUID]string{}
+	if len(contextRows) > 0 {
+		seen := make(map[pgtype.UUID]struct{}, len(contextRows))
+		textIDs := make([]pgtype.UUID, 0, len(contextRows))
+		for _, c := range contextRows {
+			if _, ok := seen[c.TextID]; ok {
+				continue
+			}
+			seen[c.TextID] = struct{}{}
+			textIDs = append(textIDs, c.TextID)
+		}
+		sources, err := h.db.GetTextTitlesByIDs(ctx, db.GetTextTitlesByIDsParams{TextIds: textIDs, UserID: userID})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		for _, src := range sources {
+			title := src.Title
+			if title == "" {
+				title = src.Preview
+			}
+			titles[src.ID] = title
+			threadIDs[src.ID] = src.ThreadID.String()
+		}
+	}
+
+	contexts := make([]*vocabv1.WordContextRef, len(contextRows))
+	for i, c := range contextRows {
+		contexts[i] = &vocabv1.WordContextRef{
+			Id:              c.ID.String(),
+			TextId:          c.TextID.String(),
+			TextTitle:       titles[c.TextID],
+			ThreadId:        threadIDs[c.TextID],
+			Sentence:        c.Snippet,
+			OccurrenceStart: c.StartOffset,
+			OccurrenceEnd:   c.EndOffset,
+			TokenPosition:   c.TokenPosition,
+			SeenAt:          c.CreatedAt.Time.Format(time.RFC3339Nano),
+		}
+	}
+
+	eventRows, err := h.db.ListReviewEventsForWord(ctx, db.ListReviewEventsForWordParams{
+		UserWordID: row.ID, RowLimit: wordDetailHistoryLimit,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	counts, err := h.db.CountReviewEventsForWord(ctx, row.ID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	history := make([]*vocabv1.ReviewEvent, len(eventRows))
+	for i, e := range eventRows {
+		history[i] = &vocabv1.ReviewEvent{
+			ReviewedAt:      e.CreatedAt.Time.Format(time.RFC3339Nano),
+			Mode:            reviewModeForSkill(e.Skill),
+			Correct:         e.Outcome >= 1.0,
+			MasteryAfter:    e.MasteryAfter.Float64,
+			HasMasteryAfter: e.MasteryAfter.Valid,
+		}
+	}
+
+	var frequencyRank int32
+	if freq, err := h.db.GetLemmaFrequency(ctx, db.GetLemmaFrequencyParams{Language: row.Language, Lemma: row.Lemma}); err == nil {
+		frequencyRank = freq.Rank
+	}
+	translations, err := h.resolveWordTranslations(ctx, req.Msg.Language, []*db.UserWord{row})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	tiers := make([]*vocabv1.MasteryTier, len(review.MasteryTiers))
+	for i, t := range review.MasteryTiers {
+		tiers[i] = &vocabv1.MasteryTier{Name: t.Name, Min: t.Min}
+	}
+
+	return connect.NewResponse(&vocabv1.GetWordDetailResponse{
+		Word:         userWordToProto(row, frequencyRank, translations[row.ID]),
+		Contexts:     contexts,
+		History:      history,
+		ContextCount: contextCount,
+		ReviewCount:  counts.ReviewCount,
+		CorrectCount: counts.CorrectCount,
+		Tiers:        tiers,
+	}), nil
+}
+
+// skillForReviewMode and reviewModeForSkill are deliberately adjacent: the
+// mapping is written on the way in (SubmitAnswer, which records the skill on
+// the evidence_events row) and read on the way out (GetWordDetail, which has
+// only the skill and must label the review log). Splitting them across the
+// file is how the two halves drift.
+//
+// The relation is not a bijection -- cued_recall is what any unrecognised
+// skill collapses to, which is also SubmitAnswer's default -- so a mode that
+// round-trips is a property of the three modes we actually schedule, not of
+// the mapping in general.
+func skillForReviewMode(mode vocabv1.ReviewMode) string {
+	switch mode {
+	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
+		return mastery.SkillMeaningRecognition
+	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+		return mastery.SkillProduction
+	default:
+		return mastery.SkillCuedRecall
+	}
+}
+
+func reviewModeForSkill(skill string) vocabv1.ReviewMode {
+	switch skill {
+	case mastery.SkillMeaningRecognition:
+		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
+	case mastery.SkillProduction:
+		return vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION
+	default:
+		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
+	}
+}
+
 func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vocabv1.ListDueWordsRequest]) (*connect.Response[vocabv1.ListDueWordsResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -952,13 +1131,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		LastReview:    reviewCard.LastReviewedAt.Time,
 	}, grade, now)
 
-	skill := mastery.SkillCuedRecall
-	switch req.Msg.Mode {
-	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
-		skill = mastery.SkillMeaningRecognition
-	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
-		skill = mastery.SkillProduction
-	}
+	skill := skillForReviewMode(req.Msg.Mode)
 	outcome := 0.0
 	if result == review.Exact {
 		outcome = 1.0
@@ -1040,6 +1213,10 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		LatencyMs:    latencyMs,
 		SourceID:     reviewCard.ID,
 		Metadata:     []byte("{}"),
+		// The same composite computed just above and cached onto
+		// user_words.mastery_score, snapshotted so the word page can plot how
+		// mastery moved rather than only where it currently stands.
+		MasteryAfter: pgtype.Float8{Float64: masteryScore, Valid: true},
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

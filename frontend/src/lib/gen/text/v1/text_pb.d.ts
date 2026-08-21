@@ -268,6 +268,11 @@ export declare type SubmitTextResponse = Message<"text.v1.SubmitTextResponse"> &
    * @generated from field: text.v1.Text text = 1;
    */
   text?: Text | undefined;
+
+  /**
+   * @generated from field: string thread_id = 2;
+   */
+  threadId: string;
 };
 
 /**
@@ -316,6 +321,11 @@ export declare type SubmitURLResponse = Message<"text.v1.SubmitURLResponse"> & {
    * @generated from field: text.v1.Text text = 1;
    */
   text?: Text | undefined;
+
+  /**
+   * @generated from field: string thread_id = 2;
+   */
+  threadId: string;
 };
 
 /**

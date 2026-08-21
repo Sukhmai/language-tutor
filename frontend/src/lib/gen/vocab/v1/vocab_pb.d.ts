@@ -1014,6 +1014,247 @@ export declare type GetVocabAbilityResponse = Message<"vocab.v1.GetVocabAbilityR
 export declare const GetVocabAbilityResponseSchema: GenMessage<GetVocabAbilityResponse>;
 
 /**
+ * WordContextRef is one place a saved word was met, for the word page's
+ * contexts block. Carries the sentence plus offsets rather than a
+ * pre-marked string so the frontend can style the occurrence itself.
+ *
+ * @generated from message vocab.v1.WordContextRef
+ */
+export declare type WordContextRef = Message<"vocab.v1.WordContextRef"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string text_id = 2;
+   */
+  textId: string;
+
+  /**
+   * source thread's title, else a content preview
+   *
+   * @generated from field: string text_title = 3;
+   */
+  textTitle: string;
+
+  /**
+   * The thread the source text belongs to. The reading view is routed on the
+   * thread (/thread/<thread_id>), not the text, so this -- not text_id -- is
+   * what the contexts' "open" link is built from.
+   *
+   * @generated from field: string thread_id = 9;
+   */
+  threadId: string;
+
+  /**
+   * word_contexts.snippet
+   *
+   * @generated from field: string sentence = 4;
+   */
+  sentence: string;
+
+  /**
+   * Offsets of the occurrence within `sentence`, in RUNES, not UTF-16 code
+   * units and not bytes -- these are word_contexts.start_offset/end_offset
+   * verbatim, and are relative to `sentence` itself rather than to the source
+   * text's content. A JS consumer must index Array.from(sentence), since
+   * String.prototype.slice would silently drift on any non-BMP character.
+   *
+   * @generated from field: int32 occurrence_start = 5;
+   */
+  occurrenceStart: number;
+
+  /**
+   * @generated from field: int32 occurrence_end = 6;
+   */
+  occurrenceEnd: number;
+
+  /**
+   * matches text.v1.Token.position; deep-link target
+   *
+   * @generated from field: int32 token_position = 7;
+   */
+  tokenPosition: number;
+
+  /**
+   * RFC3339, from word_contexts.created_at
+   *
+   * @generated from field: string seen_at = 8;
+   */
+  seenAt: string;
+};
+
+/**
+ * Describes the message vocab.v1.WordContextRef.
+ * Use `create(WordContextRefSchema)` to create a new message.
+ */
+export declare const WordContextRefSchema: GenMessage<WordContextRef>;
+
+/**
+ * ReviewEvent is one graded review, projected from evidence_events. Only
+ * scheduled reviews appear: probe and passive-text evidence carries a
+ * fractional outcome and no review the learner would recognise.
+ *
+ * @generated from message vocab.v1.ReviewEvent
+ */
+export declare type ReviewEvent = Message<"vocab.v1.ReviewEvent"> & {
+  /**
+   * RFC3339
+   *
+   * @generated from field: string reviewed_at = 1;
+   */
+  reviewedAt: string;
+
+  /**
+   * derived from evidence_events.skill
+   *
+   * @generated from field: vocab.v1.ReviewMode mode = 2;
+   */
+  mode: ReviewMode;
+
+  /**
+   * outcome >= 1.0
+   *
+   * @generated from field: bool correct = 3;
+   */
+  correct: boolean;
+
+  /**
+   * @generated from field: double mastery_after = 4;
+   */
+  masteryAfter: number;
+
+  /**
+   * False for events written before mastery_after was recorded (migration
+   * 00007). Consumers must skip those points rather than plot mastery_after's
+   * zero value as a real score.
+   *
+   * @generated from field: bool has_mastery_after = 5;
+   */
+  hasMasteryAfter: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.ReviewEvent.
+ * Use `create(ReviewEventSchema)` to create a new message.
+ */
+export declare const ReviewEventSchema: GenMessage<ReviewEvent>;
+
+/**
+ * MasteryTier mirrors internal/review.MasteryTiers. Sent to the client so the
+ * chart's threshold guide line and "next tier" label read from the one source
+ * of truth -- the cutoffs are already duplicated in SQL
+ * (RefreshUserWordCachesFromMastery), and a hardcoded frontend copy would be
+ * a third place to drift.
+ *
+ * @generated from message vocab.v1.MasteryTier
+ */
+export declare type MasteryTier = Message<"vocab.v1.MasteryTier"> & {
+  /**
+   * "learning" | "familiar" | "strong" | "known"
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * inclusive lower bound of the band
+   *
+   * @generated from field: double min = 2;
+   */
+  min: number;
+};
+
+/**
+ * Describes the message vocab.v1.MasteryTier.
+ * Use `create(MasteryTierSchema)` to create a new message.
+ */
+export declare const MasteryTierSchema: GenMessage<MasteryTier>;
+
+/**
+ * @generated from message vocab.v1.GetWordDetailRequest
+ */
+export declare type GetWordDetailRequest = Message<"vocab.v1.GetWordDetailRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * Exactly one of these identifies the word: lemma for the /vocab/[lemma]
+   * route, user_word_id when the caller already holds a row.
+   *
+   * @generated from field: string lemma = 2;
+   */
+  lemma: string;
+
+  /**
+   * @generated from field: string user_word_id = 3;
+   */
+  userWordId: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetWordDetailRequest.
+ * Use `create(GetWordDetailRequestSchema)` to create a new message.
+ */
+export declare const GetWordDetailRequestSchema: GenMessage<GetWordDetailRequest>;
+
+/**
+ * @generated from message vocab.v1.GetWordDetailResponse
+ */
+export declare type GetWordDetailResponse = Message<"vocab.v1.GetWordDetailResponse"> & {
+  /**
+   * @generated from field: vocab.v1.UserWord word = 1;
+   */
+  word?: UserWord | undefined;
+
+  /**
+   * newest first, capped server-side
+   *
+   * @generated from field: repeated vocab.v1.WordContextRef contexts = 2;
+   */
+  contexts: WordContextRef[];
+
+  /**
+   * newest first, capped server-side
+   *
+   * @generated from field: repeated vocab.v1.ReviewEvent history = 3;
+   */
+  history: ReviewEvent[];
+
+  /**
+   * Totals over the full sets, not the capped arrays above, so the counts
+   * strip stays correct once a word has more history than the page shows.
+   *
+   * @generated from field: int32 context_count = 4;
+   */
+  contextCount: number;
+
+  /**
+   * @generated from field: int32 review_count = 5;
+   */
+  reviewCount: number;
+
+  /**
+   * @generated from field: int32 correct_count = 6;
+   */
+  correctCount: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.MasteryTier tiers = 7;
+   */
+  tiers: MasteryTier[];
+};
+
+/**
+ * Describes the message vocab.v1.GetWordDetailResponse.
+ * Use `create(GetWordDetailResponseSchema)` to create a new message.
+ */
+export declare const GetWordDetailResponseSchema: GenMessage<GetWordDetailResponse>;
+
+/**
  * WordSort selects which ListUserWordsByX query backs ListUserWords (see
  * internal/api/vocab.go) -- each sort needs its own keyset predicate over
  * a different column, so this isn't just a display hint.
@@ -1219,6 +1460,14 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof GetVocabStatsRequestSchema;
     output: typeof GetVocabStatsResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetWordDetail
+   */
+  getWordDetail: {
+    methodKind: "unary";
+    input: typeof GetWordDetailRequestSchema;
+    output: typeof GetWordDetailResponseSchema;
   },
 }>;
 

@@ -34,6 +34,29 @@ func (q *Queries) BackfillWordContextTranslations(ctx context.Context, textID pg
 	return err
 }
 
+const countReviewEventsForWord = `-- name: CountReviewEventsForWord :one
+SELECT
+  count(*)::int AS review_count,
+  count(*) FILTER (WHERE outcome >= 1.0)::int AS correct_count
+FROM evidence_events
+WHERE user_word_id = $1 AND source = 'scheduled_review'
+`
+
+type CountReviewEventsForWordRow struct {
+	ReviewCount  int32
+	CorrectCount int32
+}
+
+// Totals for the counts strip, so it stays correct when the log above is
+// capped. Same source filter as ListReviewEventsForWord, or the percentage
+// would be computed over a different population than the rows shown.
+func (q *Queries) CountReviewEventsForWord(ctx context.Context, userWordID pgtype.UUID) (*CountReviewEventsForWordRow, error) {
+	row := q.db.QueryRow(ctx, countReviewEventsForWord, userWordID)
+	var i CountReviewEventsForWordRow
+	err := row.Scan(&i.ReviewCount, &i.CorrectCount)
+	return &i, err
+}
+
 const countUserWordsByStatus = `-- name: CountUserWordsByStatus :many
 SELECT status, count(*)::int AS count
 FROM user_words
@@ -70,6 +93,21 @@ func (q *Queries) CountUserWordsByStatus(ctx context.Context, arg CountUserWords
 		return nil, err
 	}
 	return items, nil
+}
+
+const countWordContexts = `-- name: CountWordContexts :one
+SELECT count(*)::int AS count
+FROM word_contexts
+WHERE user_word_id = $1
+`
+
+// The "Seen in · N" headline, which counts every context rather than only the
+// capped page returned above.
+func (q *Queries) CountWordContexts(ctx context.Context, userWordID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countWordContexts, userWordID)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteUserWord = `-- name: DeleteUserWord :execrows
@@ -591,6 +629,58 @@ func (q *Queries) GetReviewContextTokens(ctx context.Context, wordContextIds []p
 	return items, nil
 }
 
+const getTextTitlesByIDs = `-- name: GetTextTitlesByIDs :many
+SELECT
+  t.id,
+  th.id AS thread_id,
+  COALESCE(th.title, '')::text AS title,
+  left(regexp_replace(t.content, '\s+', ' ', 'g'), 80)::text AS preview
+FROM texts t
+JOIN threads th ON th.id = t.thread_id
+WHERE t.id = ANY($1::uuid[]) AND t.user_id = $2
+`
+
+type GetTextTitlesByIDsParams struct {
+	TextIds []pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+type GetTextTitlesByIDsRow struct {
+	ID       pgtype.UUID
+	ThreadID pgtype.UUID
+	Title    string
+	Preview  string
+}
+
+// Display titles for the texts a word's contexts point at. A lean sibling of
+// GetPassageSourcesByIDs: same title-falls-back-to-content-preview rule as the
+// thread sidebar, but the preview is computed in SQL rather than transferring
+// t.content, which can be a whole video transcript, to render one meta line.
+func (q *Queries) GetTextTitlesByIDs(ctx context.Context, arg GetTextTitlesByIDsParams) ([]*GetTextTitlesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getTextTitlesByIDs, arg.TextIds, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetTextTitlesByIDsRow
+	for rows.Next() {
+		var i GetTextTitlesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.Title,
+			&i.Preview,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTextToken = `-- name: GetTextToken :one
 SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset FROM text_tokens
 WHERE text_id = $1 AND position = $2
@@ -664,6 +754,43 @@ WHERE id = $1
 // user-facing lookup.
 func (q *Queries) GetUserWordByID(ctx context.Context, id pgtype.UUID) (*UserWord, error) {
 	row := q.db.QueryRow(ctx, getUserWordByID, id)
+	var i UserWord
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Language,
+		&i.Lemma,
+		&i.Status,
+		&i.CreatedAt,
+		&i.NextReviewAt,
+		&i.MasteryScore,
+		&i.NextReviewMode,
+		&i.Embedding,
+	)
+	return &i, err
+}
+
+const getUserWordByLemma = `-- name: GetUserWordByLemma :one
+
+SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+WHERE user_id = $1 AND language = $2 AND lemma = $3
+`
+
+type GetUserWordByLemmaParams struct {
+	UserID   pgtype.UUID
+	Language string
+	Lemma    string
+}
+
+// The word page (/vocab/[lemma], see GetWordDetail in internal/api/vocab.go).
+// Everything below serves one word at a time, in contrast to the batched
+// dashboard queries above -- a page renders exactly one word, so there is no
+// N+1 to amortize here.
+// Resolves the /vocab/[lemma] route parameter. Hits the
+// UNIQUE (user_id, language, lemma) index, and is ownership-scoped by the
+// same predicate.
+func (q *Queries) GetUserWordByLemma(ctx context.Context, arg GetUserWordByLemmaParams) (*UserWord, error) {
+	row := q.db.QueryRow(ctx, getUserWordByLemma, arg.UserID, arg.Language, arg.Lemma)
 	var i UserWord
 	err := row.Scan(
 		&i.ID,
@@ -850,6 +977,57 @@ func (q *Queries) ListLemmaFrequenciesWithoutEmbedding(ctx context.Context) ([]*
 	for rows.Next() {
 		var i ListLemmaFrequenciesWithoutEmbeddingRow
 		if err := rows.Scan(&i.Language, &i.Lemma); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReviewEventsForWord = `-- name: ListReviewEventsForWord :many
+SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, created_at, mastery_after FROM evidence_events
+WHERE user_word_id = $1 AND source = 'scheduled_review'
+ORDER BY created_at DESC
+LIMIT $2
+`
+
+type ListReviewEventsForWordParams struct {
+	UserWordID pgtype.UUID
+	RowLimit   int32
+}
+
+// The word page's review log and mastery-over-time chart. Newest first to
+// match the log's reading order; the chart reverses it. Restricted to
+// scheduled reviews: probe and passive-text evidence has no review to show,
+// and its fractional outcome would render as a misleading "miss" against the
+// log's correct/incorrect square.
+func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEventsForWordParams) ([]*EvidenceEvent, error) {
+	rows, err := q.db.Query(ctx, listReviewEventsForWord, arg.UserWordID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*EvidenceEvent
+	for rows.Next() {
+		var i EvidenceEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserWordID,
+			&i.ReviewCardID,
+			&i.Skill,
+			&i.Source,
+			&i.TargetForm,
+			&i.Outcome,
+			&i.Weight,
+			&i.LatencyMs,
+			&i.SourceID,
+			&i.Metadata,
+			&i.CreatedAt,
+			&i.MasteryAfter,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -1132,6 +1310,54 @@ func (q *Queries) ListUserWordsByRecency(ctx context.Context, arg ListUserWordsB
 			&i.MasteryScore,
 			&i.NextReviewMode,
 			&i.Embedding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWordContextsForWord = `-- name: ListWordContextsForWord :many
+SELECT id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at FROM word_contexts
+WHERE user_word_id = $1
+ORDER BY created_at DESC
+LIMIT $2
+`
+
+type ListWordContextsForWordParams struct {
+	UserWordID pgtype.UUID
+	RowLimit   int32
+}
+
+// Every place this word was met, newest first, for the word page's contexts
+// block. start_offset/end_offset are rune offsets into `snippet` itself (see
+// the table comment), which is what lets the frontend mark the occurrence
+// without re-tokenizing.
+func (q *Queries) ListWordContextsForWord(ctx context.Context, arg ListWordContextsForWordParams) ([]*WordContext, error) {
+	rows, err := q.db.Query(ctx, listWordContextsForWord, arg.UserWordID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WordContext
+	for rows.Next() {
+		var i WordContext
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserWordID,
+			&i.TextID,
+			&i.StartOffset,
+			&i.EndOffset,
+			&i.TokenPosition,
+			&i.Snippet,
+			&i.Pos,
+			&i.Translation,
+			&i.AltTranslations,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

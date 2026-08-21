@@ -3,7 +3,10 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { rememberReturnTo } from '$lib/returnTo';
 
-	let { dueCount = 0 }: { dueCount?: number } = $props();
+	let {
+		dueCount = 0,
+		showReturnToTexts = false
+	}: { dueCount?: number; showReturnToTexts?: boolean } = $props();
 
 	// Record where we're leaving from so each destination's Exit can come
 	// back here rather than dropping the reader on the default text. Written
@@ -56,23 +59,29 @@
 
 	<!-- title as well as aria-label: these are icon-only, so sighted users
 	     need the hover affordance too. -->
-	<a
-		href="/vocab"
-		class="icon-action"
-		onclick={remember}
-		title={m.vocabLabel()}
-		aria-label={m.vocabLabel()}
-	>
-		<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-			<path
-				d="M2.5 3.5 H13.5 M2.5 8 H13.5 M2.5 12.5 H9"
-				stroke="currentColor"
-				stroke-width="1.3"
-				stroke-linecap="round"
-				fill="none"
-			/>
-		</svg>
-	</a>
+	{#if showReturnToTexts}
+		<a href="/" class="icon-action return-to-texts" title={m.returnToTexts()} aria-label={m.returnToTexts()}>
+			<span aria-hidden="true">×</span>
+		</a>
+	{:else}
+		<a
+			href="/vocab"
+			class="icon-action"
+			onclick={remember}
+			title={m.vocabLabel()}
+			aria-label={m.vocabLabel()}
+		>
+			<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+				<path
+					d="M2.5 3.5 H13.5 M2.5 8 H13.5 M2.5 12.5 H9"
+					stroke="currentColor"
+					stroke-width="1.3"
+					stroke-linecap="round"
+					fill="none"
+				/>
+			</svg>
+		</a>
+	{/if}
 
 	<a
 		href="/assessment"
@@ -160,6 +169,13 @@
 	.icon-action:hover {
 		border-color: var(--main-color);
 		color: var(--main-color);
+	}
+
+	.return-to-texts {
+		font-family: var(--font-body);
+		font-size: 1.5rem;
+		font-weight: 300;
+		line-height: 1;
 	}
 
 	.icon {

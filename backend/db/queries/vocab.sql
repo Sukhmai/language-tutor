@@ -322,3 +322,67 @@ SELECT t.id, t.content, COALESCE(th.title, '')::text AS title
 FROM texts t
 JOIN threads th ON th.id = t.thread_id
 WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;
+
+-- The word page (/vocab/[lemma], see GetWordDetail in internal/api/vocab.go).
+-- Everything below serves one word at a time, in contrast to the batched
+-- dashboard queries above -- a page renders exactly one word, so there is no
+-- N+1 to amortize here.
+
+-- name: GetUserWordByLemma :one
+-- Resolves the /vocab/[lemma] route parameter. Hits the
+-- UNIQUE (user_id, language, lemma) index, and is ownership-scoped by the
+-- same predicate.
+SELECT * FROM user_words
+WHERE user_id = @user_id AND language = @language AND lemma = @lemma;
+
+-- name: ListWordContextsForWord :many
+-- Every place this word was met, newest first, for the word page's contexts
+-- block. start_offset/end_offset are rune offsets into `snippet` itself (see
+-- the table comment), which is what lets the frontend mark the occurrence
+-- without re-tokenizing.
+SELECT * FROM word_contexts
+WHERE user_word_id = @user_word_id
+ORDER BY created_at DESC
+LIMIT @row_limit;
+
+-- name: CountWordContexts :one
+-- The "Seen in · N" headline, which counts every context rather than only the
+-- capped page returned above.
+SELECT count(*)::int AS count
+FROM word_contexts
+WHERE user_word_id = @user_word_id;
+
+-- name: ListReviewEventsForWord :many
+-- The word page's review log and mastery-over-time chart. Newest first to
+-- match the log's reading order; the chart reverses it. Restricted to
+-- scheduled reviews: probe and passive-text evidence has no review to show,
+-- and its fractional outcome would render as a misleading "miss" against the
+-- log's correct/incorrect square.
+SELECT * FROM evidence_events
+WHERE user_word_id = @user_word_id AND source = 'scheduled_review'
+ORDER BY created_at DESC
+LIMIT @row_limit;
+
+-- name: CountReviewEventsForWord :one
+-- Totals for the counts strip, so it stays correct when the log above is
+-- capped. Same source filter as ListReviewEventsForWord, or the percentage
+-- would be computed over a different population than the rows shown.
+SELECT
+  count(*)::int AS review_count,
+  count(*) FILTER (WHERE outcome >= 1.0)::int AS correct_count
+FROM evidence_events
+WHERE user_word_id = @user_word_id AND source = 'scheduled_review';
+
+-- name: GetTextTitlesByIDs :many
+-- Display titles for the texts a word's contexts point at. A lean sibling of
+-- GetPassageSourcesByIDs: same title-falls-back-to-content-preview rule as the
+-- thread sidebar, but the preview is computed in SQL rather than transferring
+-- t.content, which can be a whole video transcript, to render one meta line.
+SELECT
+  t.id,
+  th.id AS thread_id,
+  COALESCE(th.title, '')::text AS title,
+  left(regexp_replace(t.content, '\s+', ' ', 'g'), 80)::text AS preview
+FROM texts t
+JOIN threads th ON th.id = t.thread_id
+WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;

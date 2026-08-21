@@ -22,6 +22,29 @@ type ThreadHandler struct {
 
 var _ threadv1connect.ThreadServiceHandler = (*ThreadHandler)(nil)
 
+func (h *ThreadHandler) GetThread(ctx context.Context, req *connect.Request[threadv1.GetThreadRequest]) (*connect.Response[threadv1.GetThreadResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := apiutil.ParseUUID(req.Msg.ThreadId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid thread_id"))
+	}
+	row, err := h.db.GetThreadByID(ctx, db.GetThreadByIDParams{ID: id, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	var source *db.Text
+	if row.Kind == "text" {
+		source, err = h.db.GetSourceTextForThread(ctx, db.GetSourceTextForThreadParams{ThreadID: id, UserID: userID})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeNotFound, err)
+		}
+	}
+	return connect.NewResponse(&threadv1.GetThreadResponse{Thread: threadRowToProto(row, source, nil)}), nil
+}
+
 func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[threadv1.ListThreadsRequest]) (*connect.Response[threadv1.ListThreadsResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {

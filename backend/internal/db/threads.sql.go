@@ -133,6 +133,44 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 	return items, nil
 }
 
+const getSourceTextForThread = `-- name: GetSourceTextForThread :one
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at FROM texts
+WHERE thread_id = $1 AND user_id = $2 AND source IN ('paste', 'youtube')
+ORDER BY created_at ASC, id ASC
+LIMIT 1
+`
+
+type GetSourceTextForThreadParams struct {
+	ThreadID pgtype.UUID
+	UserID   pgtype.UUID
+}
+
+func (q *Queries) GetSourceTextForThread(ctx context.Context, arg GetSourceTextForThreadParams) (*Text, error) {
+	row := q.db.QueryRow(ctx, getSourceTextForThread, arg.ThreadID, arg.UserID)
+	var i Text
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ThreadID,
+		&i.Content,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.AnalyzedAt,
+		&i.TranslatedAt,
+		&i.TranscriptDownloadedAt,
+		&i.TranscriptFormattedAt,
+		&i.CreatedAt,
+		&i.Source,
+		&i.Url,
+		&i.TranscriptSource,
+		&i.TranscriptProvider,
+		&i.TranscriptModel,
+		&i.AudioDownloadedAt,
+		&i.TranscribedAt,
+	)
+	return &i, err
+}
+
 const getThread = `-- name: GetThread :one
 SELECT id, user_id, kind, parent_thread_id, title, language, target_language, created_at, last_activity_at FROM threads
 WHERE id = $1 AND user_id = $2 AND kind = $3
@@ -146,6 +184,33 @@ type GetThreadParams struct {
 
 func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (*Thread, error) {
 	row := q.db.QueryRow(ctx, getThread, arg.ID, arg.UserID, arg.Kind)
+	var i Thread
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Kind,
+		&i.ParentThreadID,
+		&i.Title,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.CreatedAt,
+		&i.LastActivityAt,
+	)
+	return &i, err
+}
+
+const getThreadByID = `-- name: GetThreadByID :one
+SELECT id, user_id, kind, parent_thread_id, title, language, target_language, created_at, last_activity_at FROM threads
+WHERE id = $1 AND user_id = $2
+`
+
+type GetThreadByIDParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) GetThreadByID(ctx context.Context, arg GetThreadByIDParams) (*Thread, error) {
+	row := q.db.QueryRow(ctx, getThreadByID, arg.ID, arg.UserID)
 	var i Thread
 	err := row.Scan(
 		&i.ID,
@@ -214,6 +279,20 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]*Th
 		return nil, err
 	}
 	return items, nil
+}
+
+const setThreadTitle = `-- name: SetThreadTitle :exec
+UPDATE threads SET title = $2 WHERE id = $1
+`
+
+type SetThreadTitleParams struct {
+	ID    pgtype.UUID
+	Title pgtype.Text
+}
+
+func (q *Queries) SetThreadTitle(ctx context.Context, arg SetThreadTitleParams) error {
+	_, err := q.db.Exec(ctx, setThreadTitle, arg.ID, arg.Title)
+	return err
 }
 
 const touchThread = `-- name: TouchThread :exec

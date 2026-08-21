@@ -1,6 +1,7 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
 	import StudyPanel from '$lib/StudyPanel.svelte';
+	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { page } from '$app/state';
@@ -8,11 +9,13 @@
 
 	let { data, children } = $props();
 
-	const selectedId = $derived(page.url.searchParams.get('id'));
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
 	const onPracticeRoute = $derived(page.url.pathname === '/practice');
 	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
-	const onVocabRoute = $derived(page.url.pathname === '/vocab');
+	// startsWith, not equality: /vocab/[lemma] carries its own rail and panel
+	// too, and would otherwise inherit the global sidebar and StudyPanel
+	// alongside them.
+	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
 	const isAuthRoute = $derived(
 		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
 	);
@@ -30,14 +33,13 @@
 		return singleLine.length > 60 ? `${singleLine.slice(0, 60)}…` : singleLine;
 	}
 
-	function threadHref(t: { kind: string; id: string; textId: string }) {
-		return t.kind === 'chat' ? `/chat/${t.id}` : `/?id=${t.textId}`;
+	function threadHref(t: { id: string }) {
+		return `/thread/${t.id}`;
 	}
 
-	function threadActive(t: { kind: string; id: string; textId: string }) {
+	function threadActive(t: { id: string }) {
 		if (onSubmitRoute) return false;
-		if (t.kind === 'chat') return page.url.pathname === `/chat/${t.id}`;
-		return selectedId === t.textId;
+		return page.url.pathname === `/thread/${t.id}` || page.url.pathname === `/chat/${t.id}`;
 	}
 </script>
 
@@ -56,8 +58,9 @@
 	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
 		{@render children()}
 	{:else}
-		<div class="layout">
-			<nav class="sidebar">
+		<ThreeColumnLayout>
+			{#snippet left()}
+				<nav class="sidebar">
 				<p class="eyebrow">{m.sidebarTitle()}</p>
 				<hr />
 				<ul>
@@ -79,7 +82,7 @@
 						<li>
 							<a href={threadHref(t)} class:active={threadActive(t)}>
 								<span class="timestamp">{formatTimestamp(t.lastActivityAt)}</span>
-								<span class="preview">{preview(t.preview)}</span>
+								<span class="preview">{preview(t.title || t.preview)}</span>
 							</a>
 						</li>
 					{/each}
@@ -87,26 +90,22 @@
 				{#if data.threads.length === 0}
 					<p class="status">{m.noTextsYet()}</p>
 				{/if}
-			</nav>
+				</nav>
+			{/snippet}
 
 			{@render children()}
 
-			<StudyPanel dueCount={data.dueCount} hasAccount={data.hasAccount} />
-		</div>
+			{#snippet right()}
+				<StudyPanel dueCount={data.dueCount} hasAccount={data.hasAccount} />
+			{/snippet}
+		</ThreeColumnLayout>
 	{/if}
 {/if}
 
 <style>
-	.layout {
-		display: flex;
-		align-items: flex-start;
-		width: 100%;
-		margin: 0 auto;
-	}
-
 	.sidebar {
-		flex: 0 0 15%;
-		min-width: 250px;
+		flex: 0 0 var(--left-rail-width);
+		min-width: 0;
 		position: sticky;
 		top: 0;
 		padding: 2rem 1rem 6rem 1.5rem;

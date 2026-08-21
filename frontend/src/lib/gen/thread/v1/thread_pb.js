@@ -8,7 +8,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
  * Describes the file thread/v1/thread.proto.
  */
 export const file_thread_v1_thread = /*@__PURE__*/
-  fileDesc("ChZ0aHJlYWQvdjEvdGhyZWFkLnByb3RvEgl0aHJlYWQudjEixgEKBlRocmVhZBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEg8KB3ByZXZpZXcYBCABKAkSEAoIbGFuZ3VhZ2UYBSABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAYgASgJEhgKEHBhcmVudF90aHJlYWRfaWQYByABKAkSEgoKY3JlYXRlZF9hdBgIIAEoCRIYChBsYXN0X2FjdGl2aXR5X2F0GAkgASgJEg8KB3RleHRfaWQYCiABKAkiTwoSTGlzdFRocmVhZHNSZXF1ZXN0EhMKC2N1cnNvcl90aW1lGAEgASgJEhEKCWN1cnNvcl9pZBgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiUAoTTGlzdFRocmVhZHNSZXNwb25zZRIiCgd0aHJlYWRzGAEgAygLMhEudGhyZWFkLnYxLlRocmVhZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIMl8KDVRocmVhZFNlcnZpY2USTgoLTGlzdFRocmVhZHMSHS50aHJlYWQudjEuTGlzdFRocmVhZHNSZXF1ZXN0Gh4udGhyZWFkLnYxLkxpc3RUaHJlYWRzUmVzcG9uc2UiAEJDWkFnaXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL3RocmVhZC92MTt0aHJlYWR2MWIGcHJvdG8z");
+  fileDesc("ChZ0aHJlYWQvdjEvdGhyZWFkLnByb3RvEgl0aHJlYWQudjEixgEKBlRocmVhZBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEg8KB3ByZXZpZXcYBCABKAkSEAoIbGFuZ3VhZ2UYBSABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAYgASgJEhgKEHBhcmVudF90aHJlYWRfaWQYByABKAkSEgoKY3JlYXRlZF9hdBgIIAEoCRIYChBsYXN0X2FjdGl2aXR5X2F0GAkgASgJEg8KB3RleHRfaWQYCiABKAkiTwoSTGlzdFRocmVhZHNSZXF1ZXN0EhMKC2N1cnNvcl90aW1lGAEgASgJEhEKCWN1cnNvcl9pZBgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiUAoTTGlzdFRocmVhZHNSZXNwb25zZRIiCgd0aHJlYWRzGAEgAygLMhEudGhyZWFkLnYxLlRocmVhZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIIiUKEEdldFRocmVhZFJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIjYKEUdldFRocmVhZFJlc3BvbnNlEiEKBnRocmVhZBgBIAEoCzIRLnRocmVhZC52MS5UaHJlYWQyqQEKDVRocmVhZFNlcnZpY2USTgoLTGlzdFRocmVhZHMSHS50aHJlYWQudjEuTGlzdFRocmVhZHNSZXF1ZXN0Gh4udGhyZWFkLnYxLkxpc3RUaHJlYWRzUmVzcG9uc2UiABJICglHZXRUaHJlYWQSGy50aHJlYWQudjEuR2V0VGhyZWFkUmVxdWVzdBocLnRocmVhZC52MS5HZXRUaHJlYWRSZXNwb25zZSIAQkNaQWdpdGh1Yi5jb20vc3VraG1haS9sYW5ndWFnZS10dXRvci9pbnRlcm5hbC9nZW4vdGhyZWFkL3YxO3RocmVhZHYxYgZwcm90bzM");
 
 /**
  * Describes the message thread.v1.Thread.
@@ -30,6 +30,20 @@ export const ListThreadsRequestSchema = /*@__PURE__*/
  */
 export const ListThreadsResponseSchema = /*@__PURE__*/
   messageDesc(file_thread_v1_thread, 2);
+
+/**
+ * Describes the message thread.v1.GetThreadRequest.
+ * Use `create(GetThreadRequestSchema)` to create a new message.
+ */
+export const GetThreadRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 3);
+
+/**
+ * Describes the message thread.v1.GetThreadResponse.
+ * Use `create(GetThreadResponseSchema)` to create a new message.
+ */
+export const GetThreadResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 4);
 
 /**
  * @generated from service thread.v1.ThreadService

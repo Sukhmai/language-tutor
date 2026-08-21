@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import HoverToken from '$lib/HoverToken.svelte';
 	import { buildSegments } from '$lib/segments';
 	import TextProcessingChecklist from '$lib/TextProcessingChecklist.svelte';
@@ -45,6 +46,32 @@
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
 	const content = $derived(currentText?.content || initialContent);
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
+
+	// /vocab/[lemma]'s contexts deep-link to a specific occurrence as
+	// `/?id=<textId>#token-<position>`. The browser cannot honour that hash on
+	// its own: the token spans do not exist at navigation time, since a text
+	// may still be analyzing when the route loads. Keyed on segments.length so
+	// it fires once the passage has actually rendered.
+	let scrolledToHash = $state('');
+	$effect(() => {
+		const hash = page.url.hash;
+		if (segments.length === 0 || hash === '' || hash === scrolledToHash) return;
+		if (!/^#token-\d+$/.test(hash)) return;
+		scrolledToHash = hash;
+		tick().then(() => {
+			const target = document.getElementById(hash.slice(1));
+			if (!target) return;
+			target.scrollIntoView({ block: 'center', behavior: 'auto' });
+			// A brief mark so the eye lands on the right word in a wall of
+			// text. Removed on animation end rather than a timer, so the
+			// global prefers-reduced-motion block (which collapses the
+			// duration) still cleans up.
+			target.classList.add('deep-linked');
+			target.addEventListener('animationend', () => target.classList.remove('deep-linked'), {
+				once: true
+			});
+		});
+	});
 
 	$effect(() => {
 		if (initialized) return;

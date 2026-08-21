@@ -2152,6 +2152,420 @@ func (x *GetVocabAbilityResponse) GetHasEstimate() bool {
 	return false
 }
 
+// WordContextRef is one place a saved word was met, for the word page's
+// contexts block. Carries the sentence plus offsets rather than a
+// pre-marked string so the frontend can style the occurrence itself.
+type WordContextRef struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TextId    string                 `protobuf:"bytes,2,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`
+	TextTitle string                 `protobuf:"bytes,3,opt,name=text_title,json=textTitle,proto3" json:"text_title,omitempty"` // source thread's title, else a content preview
+	// The thread the source text belongs to. The reading view is routed on the
+	// thread (/thread/<thread_id>), not the text, so this -- not text_id -- is
+	// what the contexts' "open" link is built from.
+	ThreadId string `protobuf:"bytes,9,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	Sentence string `protobuf:"bytes,4,opt,name=sentence,proto3" json:"sentence,omitempty"` // word_contexts.snippet
+	// Offsets of the occurrence within `sentence`, in RUNES, not UTF-16 code
+	// units and not bytes -- these are word_contexts.start_offset/end_offset
+	// verbatim, and are relative to `sentence` itself rather than to the source
+	// text's content. A JS consumer must index Array.from(sentence), since
+	// String.prototype.slice would silently drift on any non-BMP character.
+	OccurrenceStart int32  `protobuf:"varint,5,opt,name=occurrence_start,json=occurrenceStart,proto3" json:"occurrence_start,omitempty"`
+	OccurrenceEnd   int32  `protobuf:"varint,6,opt,name=occurrence_end,json=occurrenceEnd,proto3" json:"occurrence_end,omitempty"`
+	TokenPosition   int32  `protobuf:"varint,7,opt,name=token_position,json=tokenPosition,proto3" json:"token_position,omitempty"` // matches text.v1.Token.position; deep-link target
+	SeenAt          string `protobuf:"bytes,8,opt,name=seen_at,json=seenAt,proto3" json:"seen_at,omitempty"`                       // RFC3339, from word_contexts.created_at
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *WordContextRef) Reset() {
+	*x = WordContextRef{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WordContextRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WordContextRef) ProtoMessage() {}
+
+func (x *WordContextRef) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WordContextRef.ProtoReflect.Descriptor instead.
+func (*WordContextRef) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *WordContextRef) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *WordContextRef) GetTextId() string {
+	if x != nil {
+		return x.TextId
+	}
+	return ""
+}
+
+func (x *WordContextRef) GetTextTitle() string {
+	if x != nil {
+		return x.TextTitle
+	}
+	return ""
+}
+
+func (x *WordContextRef) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+func (x *WordContextRef) GetSentence() string {
+	if x != nil {
+		return x.Sentence
+	}
+	return ""
+}
+
+func (x *WordContextRef) GetOccurrenceStart() int32 {
+	if x != nil {
+		return x.OccurrenceStart
+	}
+	return 0
+}
+
+func (x *WordContextRef) GetOccurrenceEnd() int32 {
+	if x != nil {
+		return x.OccurrenceEnd
+	}
+	return 0
+}
+
+func (x *WordContextRef) GetTokenPosition() int32 {
+	if x != nil {
+		return x.TokenPosition
+	}
+	return 0
+}
+
+func (x *WordContextRef) GetSeenAt() string {
+	if x != nil {
+		return x.SeenAt
+	}
+	return ""
+}
+
+// ReviewEvent is one graded review, projected from evidence_events. Only
+// scheduled reviews appear: probe and passive-text evidence carries a
+// fractional outcome and no review the learner would recognise.
+type ReviewEvent struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ReviewedAt   string                 `protobuf:"bytes,1,opt,name=reviewed_at,json=reviewedAt,proto3" json:"reviewed_at,omitempty"` // RFC3339
+	Mode         ReviewMode             `protobuf:"varint,2,opt,name=mode,proto3,enum=vocab.v1.ReviewMode" json:"mode,omitempty"`     // derived from evidence_events.skill
+	Correct      bool                   `protobuf:"varint,3,opt,name=correct,proto3" json:"correct,omitempty"`                        // outcome >= 1.0
+	MasteryAfter float64                `protobuf:"fixed64,4,opt,name=mastery_after,json=masteryAfter,proto3" json:"mastery_after,omitempty"`
+	// False for events written before mastery_after was recorded (migration
+	// 00007). Consumers must skip those points rather than plot mastery_after's
+	// zero value as a real score.
+	HasMasteryAfter bool `protobuf:"varint,5,opt,name=has_mastery_after,json=hasMasteryAfter,proto3" json:"has_mastery_after,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ReviewEvent) Reset() {
+	*x = ReviewEvent{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewEvent) ProtoMessage() {}
+
+func (x *ReviewEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewEvent.ProtoReflect.Descriptor instead.
+func (*ReviewEvent) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ReviewEvent) GetReviewedAt() string {
+	if x != nil {
+		return x.ReviewedAt
+	}
+	return ""
+}
+
+func (x *ReviewEvent) GetMode() ReviewMode {
+	if x != nil {
+		return x.Mode
+	}
+	return ReviewMode_REVIEW_MODE_UNSPECIFIED
+}
+
+func (x *ReviewEvent) GetCorrect() bool {
+	if x != nil {
+		return x.Correct
+	}
+	return false
+}
+
+func (x *ReviewEvent) GetMasteryAfter() float64 {
+	if x != nil {
+		return x.MasteryAfter
+	}
+	return 0
+}
+
+func (x *ReviewEvent) GetHasMasteryAfter() bool {
+	if x != nil {
+		return x.HasMasteryAfter
+	}
+	return false
+}
+
+// MasteryTier mirrors internal/review.MasteryTiers. Sent to the client so the
+// chart's threshold guide line and "next tier" label read from the one source
+// of truth -- the cutoffs are already duplicated in SQL
+// (RefreshUserWordCachesFromMastery), and a hardcoded frontend copy would be
+// a third place to drift.
+type MasteryTier struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // "learning" | "familiar" | "strong" | "known"
+	Min           float64                `protobuf:"fixed64,2,opt,name=min,proto3" json:"min,omitempty"` // inclusive lower bound of the band
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MasteryTier) Reset() {
+	*x = MasteryTier{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MasteryTier) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MasteryTier) ProtoMessage() {}
+
+func (x *MasteryTier) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MasteryTier.ProtoReflect.Descriptor instead.
+func (*MasteryTier) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *MasteryTier) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MasteryTier) GetMin() float64 {
+	if x != nil {
+		return x.Min
+	}
+	return 0
+}
+
+type GetWordDetailRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Language string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	// Exactly one of these identifies the word: lemma for the /vocab/[lemma]
+	// route, user_word_id when the caller already holds a row.
+	Lemma         string `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	UserWordId    string `protobuf:"bytes,3,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWordDetailRequest) Reset() {
+	*x = GetWordDetailRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWordDetailRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWordDetailRequest) ProtoMessage() {}
+
+func (x *GetWordDetailRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWordDetailRequest.ProtoReflect.Descriptor instead.
+func (*GetWordDetailRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *GetWordDetailRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetWordDetailRequest) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *GetWordDetailRequest) GetUserWordId() string {
+	if x != nil {
+		return x.UserWordId
+	}
+	return ""
+}
+
+type GetWordDetailResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Word     *UserWord              `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
+	Contexts []*WordContextRef      `protobuf:"bytes,2,rep,name=contexts,proto3" json:"contexts,omitempty"` // newest first, capped server-side
+	History  []*ReviewEvent         `protobuf:"bytes,3,rep,name=history,proto3" json:"history,omitempty"`   // newest first, capped server-side
+	// Totals over the full sets, not the capped arrays above, so the counts
+	// strip stays correct once a word has more history than the page shows.
+	ContextCount  int32          `protobuf:"varint,4,opt,name=context_count,json=contextCount,proto3" json:"context_count,omitempty"`
+	ReviewCount   int32          `protobuf:"varint,5,opt,name=review_count,json=reviewCount,proto3" json:"review_count,omitempty"`
+	CorrectCount  int32          `protobuf:"varint,6,opt,name=correct_count,json=correctCount,proto3" json:"correct_count,omitempty"`
+	Tiers         []*MasteryTier `protobuf:"bytes,7,rep,name=tiers,proto3" json:"tiers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWordDetailResponse) Reset() {
+	*x = GetWordDetailResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWordDetailResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWordDetailResponse) ProtoMessage() {}
+
+func (x *GetWordDetailResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWordDetailResponse.ProtoReflect.Descriptor instead.
+func (*GetWordDetailResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetWordDetailResponse) GetWord() *UserWord {
+	if x != nil {
+		return x.Word
+	}
+	return nil
+}
+
+func (x *GetWordDetailResponse) GetContexts() []*WordContextRef {
+	if x != nil {
+		return x.Contexts
+	}
+	return nil
+}
+
+func (x *GetWordDetailResponse) GetHistory() []*ReviewEvent {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *GetWordDetailResponse) GetContextCount() int32 {
+	if x != nil {
+		return x.ContextCount
+	}
+	return 0
+}
+
+func (x *GetWordDetailResponse) GetReviewCount() int32 {
+	if x != nil {
+		return x.ReviewCount
+	}
+	return 0
+}
+
+func (x *GetWordDetailResponse) GetCorrectCount() int32 {
+	if x != nil {
+		return x.CorrectCount
+	}
+	return 0
+}
+
+func (x *GetWordDetailResponse) GetTiers() []*MasteryTier {
+	if x != nil {
+		return x.Tiers
+	}
+	return nil
+}
+
 var File_vocab_v1_vocab_proto protoreflect.FileDescriptor
 
 const file_vocab_v1_vocab_proto_rawDesc = "" +
@@ -2306,7 +2720,41 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\"n\n" +
 	"\x17GetVocabAbilityResponse\x120\n" +
 	"\aability\x18\x01 \x01(\v2\x16.vocab.v1.VocabAbilityR\aability\x12!\n" +
-	"\fhas_estimate\x18\x02 \x01(\bR\vhasEstimate*w\n" +
+	"\fhas_estimate\x18\x02 \x01(\bR\vhasEstimate\"\xa3\x02\n" +
+	"\x0eWordContextRef\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\atext_id\x18\x02 \x01(\tR\x06textId\x12\x1d\n" +
+	"\n" +
+	"text_title\x18\x03 \x01(\tR\ttextTitle\x12\x1b\n" +
+	"\tthread_id\x18\t \x01(\tR\bthreadId\x12\x1a\n" +
+	"\bsentence\x18\x04 \x01(\tR\bsentence\x12)\n" +
+	"\x10occurrence_start\x18\x05 \x01(\x05R\x0foccurrenceStart\x12%\n" +
+	"\x0eoccurrence_end\x18\x06 \x01(\x05R\roccurrenceEnd\x12%\n" +
+	"\x0etoken_position\x18\a \x01(\x05R\rtokenPosition\x12\x17\n" +
+	"\aseen_at\x18\b \x01(\tR\x06seenAt\"\xc3\x01\n" +
+	"\vReviewEvent\x12\x1f\n" +
+	"\vreviewed_at\x18\x01 \x01(\tR\n" +
+	"reviewedAt\x12(\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n" +
+	"\acorrect\x18\x03 \x01(\bR\acorrect\x12#\n" +
+	"\rmastery_after\x18\x04 \x01(\x01R\fmasteryAfter\x12*\n" +
+	"\x11has_mastery_after\x18\x05 \x01(\bR\x0fhasMasteryAfter\"3\n" +
+	"\vMasteryTier\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03min\x18\x02 \x01(\x01R\x03min\"j\n" +
+	"\x14GetWordDetailRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x14\n" +
+	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12 \n" +
+	"\fuser_word_id\x18\x03 \x01(\tR\n" +
+	"userWordId\"\xc0\x02\n" +
+	"\x15GetWordDetailResponse\x12&\n" +
+	"\x04word\x18\x01 \x01(\v2\x12.vocab.v1.UserWordR\x04word\x124\n" +
+	"\bcontexts\x18\x02 \x03(\v2\x18.vocab.v1.WordContextRefR\bcontexts\x12/\n" +
+	"\ahistory\x18\x03 \x03(\v2\x15.vocab.v1.ReviewEventR\ahistory\x12#\n" +
+	"\rcontext_count\x18\x04 \x01(\x05R\fcontextCount\x12!\n" +
+	"\freview_count\x18\x05 \x01(\x05R\vreviewCount\x12#\n" +
+	"\rcorrect_count\x18\x06 \x01(\x05R\fcorrectCount\x12+\n" +
+	"\x05tiers\x18\a \x03(\v2\x15.vocab.v1.MasteryTierR\x05tiers*w\n" +
 	"\bWordSort\x12\x19\n" +
 	"\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n" +
@@ -2322,7 +2770,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n" +
 	"\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n" +
-	"\x16CHECK_RESULT_INCORRECT\x10\x032\x9e\a\n" +
+	"\x16CHECK_RESULT_INCORRECT\x10\x032\xf2\a\n" +
 	"\fVocabService\x12C\n" +
 	"\bSaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse\"\x00\x12I\n" +
 	"\n" +
@@ -2335,7 +2783,8 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse\"\x00\x12[\n" +
 	"\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a\".vocab.v1.SubmitVocabProbeResponse\"\x00\x12X\n" +
 	"\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse\"\x00\x12R\n" +
-	"\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
+	"\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse\"\x00\x12R\n" +
+	"\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
 
 var (
 	file_vocab_v1_vocab_proto_rawDescOnce sync.Once
@@ -2350,7 +2799,7 @@ func file_vocab_v1_vocab_proto_rawDescGZIP() []byte {
 }
 
 var file_vocab_v1_vocab_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_vocab_v1_vocab_proto_goTypes = []any{
 	(WordSort)(0),                    // 0: vocab.v1.WordSort
 	(ReviewMode)(0),                  // 1: vocab.v1.ReviewMode
@@ -2385,19 +2834,24 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	(*SubmitVocabProbeResponse)(nil), // 30: vocab.v1.SubmitVocabProbeResponse
 	(*GetVocabAbilityRequest)(nil),   // 31: vocab.v1.GetVocabAbilityRequest
 	(*GetVocabAbilityResponse)(nil),  // 32: vocab.v1.GetVocabAbilityResponse
-	nil,                              // 33: vocab.v1.VocabStats.StatusCountsEntry
-	nil,                              // 34: vocab.v1.GetSavedLemmasResponse.StatusesEntry
+	(*WordContextRef)(nil),           // 33: vocab.v1.WordContextRef
+	(*ReviewEvent)(nil),              // 34: vocab.v1.ReviewEvent
+	(*MasteryTier)(nil),              // 35: vocab.v1.MasteryTier
+	(*GetWordDetailRequest)(nil),     // 36: vocab.v1.GetWordDetailRequest
+	(*GetWordDetailResponse)(nil),    // 37: vocab.v1.GetWordDetailResponse
+	nil,                              // 38: vocab.v1.VocabStats.StatusCountsEntry
+	nil,                              // 39: vocab.v1.GetSavedLemmasResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
 	3,  // 1: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
 	0,  // 2: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
 	3,  // 3: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
-	33, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
+	38, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
 	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
 	28, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
 	9,  // 7: vocab.v1.GetVocabStatsResponse.stats:type_name -> vocab.v1.VocabStats
-	34, // 8: vocab.v1.GetSavedLemmasResponse.statuses:type_name -> vocab.v1.GetSavedLemmasResponse.StatusesEntry
+	39, // 8: vocab.v1.GetSavedLemmasResponse.statuses:type_name -> vocab.v1.GetSavedLemmasResponse.StatusesEntry
 	3,  // 9: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
 	1,  // 10: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
 	16, // 11: vocab.v1.ReviewCard.context:type_name -> vocab.v1.ReviewContext
@@ -2409,33 +2863,40 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	27, // 17: vocab.v1.SubmitVocabProbeRequest.responses:type_name -> vocab.v1.ProbeResponseItem
 	28, // 18: vocab.v1.SubmitVocabProbeResponse.ability:type_name -> vocab.v1.VocabAbility
 	28, // 19: vocab.v1.GetVocabAbilityResponse.ability:type_name -> vocab.v1.VocabAbility
-	4,  // 20: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	12, // 21: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 22: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	14, // 23: vocab.v1.VocabService.GetSavedLemmas:input_type -> vocab.v1.GetSavedLemmasRequest
-	18, // 24: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	20, // 25: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	22, // 26: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	25, // 27: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	29, // 28: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	31, // 29: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	10, // 30: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	5,  // 31: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	13, // 32: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 33: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	15, // 34: vocab.v1.VocabService.GetSavedLemmas:output_type -> vocab.v1.GetSavedLemmasResponse
-	19, // 35: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	21, // 36: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	23, // 37: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	26, // 38: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	30, // 39: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	32, // 40: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	11, // 41: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	31, // [31:42] is the sub-list for method output_type
-	20, // [20:31] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	1,  // 20: vocab.v1.ReviewEvent.mode:type_name -> vocab.v1.ReviewMode
+	3,  // 21: vocab.v1.GetWordDetailResponse.word:type_name -> vocab.v1.UserWord
+	33, // 22: vocab.v1.GetWordDetailResponse.contexts:type_name -> vocab.v1.WordContextRef
+	34, // 23: vocab.v1.GetWordDetailResponse.history:type_name -> vocab.v1.ReviewEvent
+	35, // 24: vocab.v1.GetWordDetailResponse.tiers:type_name -> vocab.v1.MasteryTier
+	4,  // 25: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	12, // 26: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 27: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	14, // 28: vocab.v1.VocabService.GetSavedLemmas:input_type -> vocab.v1.GetSavedLemmasRequest
+	18, // 29: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	20, // 30: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	22, // 31: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	25, // 32: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	29, // 33: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	31, // 34: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	10, // 35: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	36, // 36: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	5,  // 37: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	13, // 38: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 39: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	15, // 40: vocab.v1.VocabService.GetSavedLemmas:output_type -> vocab.v1.GetSavedLemmasResponse
+	19, // 41: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	21, // 42: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	23, // 43: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	26, // 44: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	30, // 45: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	32, // 46: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	11, // 47: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	37, // 48: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	37, // [37:49] is the sub-list for method output_type
+	25, // [25:37] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }
@@ -2449,7 +2910,7 @@ func file_vocab_v1_vocab_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vocab_v1_vocab_proto_rawDesc), len(file_vocab_v1_vocab_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   32,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

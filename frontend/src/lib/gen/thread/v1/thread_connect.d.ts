@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
+import { GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -19,6 +19,15 @@ export declare const ThreadService: {
       readonly name: "ListThreads",
       readonly I: typeof ListThreadsRequest,
       readonly O: typeof ListThreadsResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.GetThread
+     */
+    readonly getThread: {
+      readonly name: "GetThread",
+      readonly I: typeof GetThreadRequest,
+      readonly O: typeof GetThreadResponse,
       readonly kind: MethodKind.Unary,
     },
   }

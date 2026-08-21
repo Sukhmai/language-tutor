@@ -36,11 +36,14 @@ const (
 	// ThreadServiceListThreadsProcedure is the fully-qualified name of the ThreadService's ListThreads
 	// RPC.
 	ThreadServiceListThreadsProcedure = "/thread.v1.ThreadService/ListThreads"
+	// ThreadServiceGetThreadProcedure is the fully-qualified name of the ThreadService's GetThread RPC.
+	ThreadServiceGetThreadProcedure = "/thread.v1.ThreadService/GetThread"
 )
 
 // ThreadServiceClient is a client for the thread.v1.ThreadService service.
 type ThreadServiceClient interface {
 	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
+	GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error)
 }
 
 // NewThreadServiceClient constructs a client for the thread.v1.ThreadService service. By default,
@@ -60,12 +63,19 @@ func NewThreadServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(threadServiceMethods.ByName("ListThreads")),
 			connect.WithClientOptions(opts...),
 		),
+		getThread: connect.NewClient[v1.GetThreadRequest, v1.GetThreadResponse](
+			httpClient,
+			baseURL+ThreadServiceGetThreadProcedure,
+			connect.WithSchema(threadServiceMethods.ByName("GetThread")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // threadServiceClient implements ThreadServiceClient.
 type threadServiceClient struct {
 	listThreads *connect.Client[v1.ListThreadsRequest, v1.ListThreadsResponse]
+	getThread   *connect.Client[v1.GetThreadRequest, v1.GetThreadResponse]
 }
 
 // ListThreads calls thread.v1.ThreadService.ListThreads.
@@ -73,9 +83,15 @@ func (c *threadServiceClient) ListThreads(ctx context.Context, req *connect.Requ
 	return c.listThreads.CallUnary(ctx, req)
 }
 
+// GetThread calls thread.v1.ThreadService.GetThread.
+func (c *threadServiceClient) GetThread(ctx context.Context, req *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error) {
+	return c.getThread.CallUnary(ctx, req)
+}
+
 // ThreadServiceHandler is an implementation of the thread.v1.ThreadService service.
 type ThreadServiceHandler interface {
 	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
+	GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error)
 }
 
 // NewThreadServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -91,10 +107,18 @@ func NewThreadServiceHandler(svc ThreadServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(threadServiceMethods.ByName("ListThreads")),
 		connect.WithHandlerOptions(opts...),
 	)
+	threadServiceGetThreadHandler := connect.NewUnaryHandler(
+		ThreadServiceGetThreadProcedure,
+		svc.GetThread,
+		connect.WithSchema(threadServiceMethods.ByName("GetThread")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/thread.v1.ThreadService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ThreadServiceListThreadsProcedure:
 			threadServiceListThreadsHandler.ServeHTTP(w, r)
+		case ThreadServiceGetThreadProcedure:
+			threadServiceGetThreadHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -106,4 +130,8 @@ type UnimplementedThreadServiceHandler struct{}
 
 func (UnimplementedThreadServiceHandler) ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.ListThreads is not implemented"))
+}
+
+func (UnimplementedThreadServiceHandler) GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.GetThread is not implemented"))
 }

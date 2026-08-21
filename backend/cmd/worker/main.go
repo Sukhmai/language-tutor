@@ -10,6 +10,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
+	"github.com/sukhmai/language-tutor/internal/comprehension"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
@@ -62,6 +63,7 @@ func main() {
 	}
 	translator := text.NewAnthropicTranslatorClient(anthropicAPIKey, anthropicModel)
 	segmenter := text.NewAnthropicSegmenterClient(anthropicAPIKey, anthropicModel)
+	comprehensionClient := comprehension.NewAnthropicClient(anthropicAPIKey, anthropicModel)
 	var transcriber text.AudioTranscriber
 	if assemblyAIAPIKey := os.Getenv("ASSEMBLYAI_API_KEY"); assemblyAIAPIKey != "" {
 		transcriber = text.NewAssemblyAITranscriber(assemblyAIAPIKey)
@@ -73,6 +75,7 @@ func main() {
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, jobsClient)
 	vocabHandlers := vocab.NewHandlers(pool, analyzer)
+	comprehensionHandlers := comprehension.NewHandlers(pool, comprehensionClient, anthropicModel)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
@@ -80,6 +83,8 @@ func main() {
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
 	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
 	mux.HandleFunc(jobs.TypeEmbedWord, vocabHandlers.HandleEmbedWord)
+	mux.HandleFunc(jobs.TypeGenerateComprehension, comprehensionHandlers.HandleGenerate)
+	mux.HandleFunc(jobs.TypeGradeComprehension, comprehensionHandlers.HandleGrade)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

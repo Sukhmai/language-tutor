@@ -146,6 +146,38 @@ export declare type ListThreadsResponse = Message<"thread.v1.ListThreadsResponse
 export declare const ListThreadsResponseSchema: GenMessage<ListThreadsResponse>;
 
 /**
+ * @generated from message thread.v1.GetThreadRequest
+ */
+export declare type GetThreadRequest = Message<"thread.v1.GetThreadRequest"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+};
+
+/**
+ * Describes the message thread.v1.GetThreadRequest.
+ * Use `create(GetThreadRequestSchema)` to create a new message.
+ */
+export declare const GetThreadRequestSchema: GenMessage<GetThreadRequest>;
+
+/**
+ * @generated from message thread.v1.GetThreadResponse
+ */
+export declare type GetThreadResponse = Message<"thread.v1.GetThreadResponse"> & {
+  /**
+   * @generated from field: thread.v1.Thread thread = 1;
+   */
+  thread?: Thread | undefined;
+};
+
+/**
+ * Describes the message thread.v1.GetThreadResponse.
+ * Use `create(GetThreadResponseSchema)` to create a new message.
+ */
+export declare const GetThreadResponseSchema: GenMessage<GetThreadResponse>;
+
+/**
  * @generated from service thread.v1.ThreadService
  */
 export declare const ThreadService: GenService<{
@@ -156,6 +188,14 @@ export declare const ThreadService: GenService<{
     methodKind: "unary";
     input: typeof ListThreadsRequestSchema;
     output: typeof ListThreadsResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.ThreadService.GetThread
+   */
+  getThread: {
+    methodKind: "unary";
+    input: typeof GetThreadRequestSchema;
+    output: typeof GetThreadResponseSchema;
   },
 }>;
 
