@@ -95,8 +95,12 @@ type Token struct {
 	Translation     string                 `protobuf:"bytes,12,opt,name=translation,proto3" json:"translation,omitempty"`                                // contextual gloss in the target language; empty if unavailable
 	AltTranslations []string               `protobuf:"bytes,13,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"` // optional alternate senses; empty if none
 	Position        int32                  `protobuf:"varint,14,opt,name=position,proto3" json:"position,omitempty"`                                     // index within the text, matches text_tokens.position
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Canonical dictionary sense chosen for this occurrence. Empty while a
+	// contextual translation is still unresolved; such a token cannot yet be
+	// saved as vocabulary.
+	LexemeSenseId string `protobuf:"bytes,15,opt,name=lexeme_sense_id,json=lexemeSenseId,proto3" json:"lexeme_sense_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Token) Reset() {
@@ -225,6 +229,13 @@ func (x *Token) GetPosition() int32 {
 		return x.Position
 	}
 	return 0
+}
+
+func (x *Token) GetLexemeSenseId() string {
+	if x != nil {
+		return x.LexemeSenseId
+	}
+	return ""
 }
 
 type ProcessingStep struct {
@@ -833,7 +844,7 @@ var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
-	"\x12text/v1/text.proto\x12\atext.v1\"\xf9\x02\n" +
+	"\x12text/v1/text.proto\x12\atext.v1\"\xa1\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x14\n" +
 	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n" +
@@ -849,7 +860,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x0efrequency_rank\x18\v \x01(\x05R\rfrequencyRank\x12 \n" +
 	"\vtranslation\x18\f \x01(\tR\vtranslation\x12)\n" +
 	"\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n" +
-	"\bposition\x18\x0e \x01(\x05R\bposition\"|\n" +
+	"\bposition\x18\x0e \x01(\x05R\bposition\x12&\n" +
+	"\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\"|\n" +
 	"\x0eProcessingStep\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n" +

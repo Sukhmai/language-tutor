@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	try {
 		const detail = await client.getWordDetail({
 			language: defaultInputLanguage,
-			lemma: params.lemma
+			userWordId: params.id
 		});
 		return { detail };
 	} catch (err) {

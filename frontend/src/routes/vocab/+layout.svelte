@@ -9,11 +9,11 @@
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-	// /vocab/[lemma] returns `detail`; /vocab does not. Read it off the merged
+	// /vocab/[id] returns `detail`; /vocab does not. Read it off the merged
 	// page data rather than threading it through a prop, so the layout does not
 	// need to know which child route is mounted.
 	const detail = $derived(page.data.detail as GetWordDetailResponse | undefined);
-	const selectedLemma = $derived((page.params.lemma ?? '') as string);
+	const selectedWordId = $derived((page.params.id ?? '') as string);
 </script>
 
 <svelte:head>
@@ -27,7 +27,7 @@
 			words={data.words}
 			hasNextPage={data.hasNextPage}
 			filters={data.filters}
-			selectedLemma={decodeURIComponent(selectedLemma)}
+			selectedWordId={decodeURIComponent(selectedWordId)}
 			selectedWord={detail?.word}
 		/>
 	{/snippet}

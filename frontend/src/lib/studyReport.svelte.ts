@@ -12,10 +12,10 @@
 // THREE INVARIANTS. Each of these looks like cruft and silently breaks
 // something when "cleaned up":
 //
-//  1. #slots is $state.raw. It must hand back the *exact* savedLemmas proxy
+//  1. #slots is $state.raw. It must hand back the *exact* savedSenses proxy
 //     TextProgress created, because HoverToken mutates that object by
 //     reference and TextReport's $derived subscribes by reading its keys.
-//     Copying or spreading savedLemmas anywhere in here kills live coverage
+//     Copying or spreading savedSenses anywhere in here kills live coverage
 //     updates. $state.raw also avoids deep-proxying `tokens`, which in a long
 //     chat thread is thousands of proto messages re-proxied on every publish.
 //
@@ -31,7 +31,7 @@
 //     singleton safe to reason about.
 
 import { browser } from '$app/environment';
-import { lemmaKey, type StudySlot } from './textReport';
+import { type StudySlot } from './textReport';
 
 type SlotData = Omit<StudySlot, 'slotId' | 'seq'>;
 
@@ -70,16 +70,15 @@ class StudyReportStore {
 
 	/**
 	 * Mirror a save/unsave into every registered text's live map, so the same
-	 * lemma updates in every chat reply it appears in, not just the one that
+	 * exact sense updates in every chat reply it appears in, not just the one that
 	 * was clicked. A no-op when nothing is registered, which is what keeps
 	 * /practice (HoverToken with its own local map, no TextProgress) working.
 	 */
-	applyLemmaStatus(lemma: string, status: string | undefined): void {
+	applySenseStatus(senseID: string, status: string | undefined): void {
 		if (!browser) return;
-		const key = lemmaKey(lemma);
 		for (const slot of Object.values(this.#raw)) {
-			if (status === undefined) delete slot.savedLemmas[key];
-			else slot.savedLemmas[key] = status;
+			if (status === undefined) delete slot.savedSenses[senseID];
+			else slot.savedSenses[senseID] = status;
 		}
 	}
 }

@@ -4,7 +4,7 @@ import type { Text } from '$lib/gen/text/v1/text_pb';
 
 export type TextProgress = {
 	text: Text;
-	savedWords: Record<string, string>;
+	savedSenses: Record<string, string>;
 };
 
 /** Fetches one text and the saved-word state needed by its token hovers. */
@@ -13,20 +13,21 @@ export async function loadTextProgress(userId: string, textId: string): Promise<
 		const response = await getTextClient(userId).getText({ textId });
 		if (!response.text) return null;
 
-		let savedWords: Record<string, string> = {};
-		const lemmas = [
+		let savedSenses: Record<string, string> = {};
+		const senseIDs = [
 			...new Set(
-				response.text.tokens.filter((token) => token.pos !== 'PUNCT').map((token) => token.lemma)
+				response.text.tokens
+					.filter((token) => token.pos !== 'PUNCT' && token.lexemeSenseId !== '')
+					.map((token) => token.lexemeSenseId)
 			)
 		];
-		if (lemmas.length > 0) {
-			savedWords = (await getVocabClient(userId).getSavedLemmas({
-				language: response.text.language,
-				lemmas
+		if (senseIDs.length > 0) {
+			savedSenses = (await getVocabClient(userId).getSavedSenses({
+				lexemeSenseIds: senseIDs
 			})).statuses;
 		}
 
-		return { text: response.text, savedWords };
+		return { text: response.text, savedSenses };
 	} catch {
 		return null;
 	}

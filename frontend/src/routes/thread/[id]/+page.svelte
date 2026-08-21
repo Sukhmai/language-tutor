@@ -14,7 +14,7 @@
 	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>
 	<h1>{data.thread.title || data.thread.preview}</h1>
 	<hr />
-	<TextProgress textId={data.text.id} initialText={data.text} initialSavedWords={data.savedWords} />
+	<TextProgress textId={data.text.id} initialText={data.text} initialSavedSenses={data.savedSenses} />
 	<ComprehensionPanel threadId={data.thread.id} initialSession={data.session} />
 </main>
 

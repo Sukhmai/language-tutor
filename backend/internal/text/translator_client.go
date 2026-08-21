@@ -21,6 +21,15 @@ type TranslateToken struct {
 	Surface  string
 	Lemma    string
 	Pos      string
+	Senses   []DictionarySense
+}
+
+// DictionarySense is one canonical sense offered to the contextual resolver.
+// Rank is scoped to the token's (lemma, POS) group and is stable in the
+// seeded dictionary; the database id never needs to leave the worker.
+type DictionarySense struct {
+	Rank        int32  `json:"rank"`
+	Translation string `json:"translation"`
 }
 
 // TranslatorClient produces a contextual translation for each token given,
@@ -34,8 +43,9 @@ type TranslatorClient interface {
 // TokenTranslation is a single token's contextual gloss plus any short
 // alternate senses worth surfacing to the learner.
 type TokenTranslation struct {
-	Primary string
-	Alts    []string
+	Primary   string
+	Alts      []string
+	SenseRank int32 // 0 means the occurrence could not be safely grounded
 }
 
 type anthropicTranslatorClient struct {
@@ -55,10 +65,11 @@ func NewAnthropicTranslatorClient(apiKey, model string) TranslatorClient {
 
 // translateTokenRequest is the compact per-token payload sent to the model.
 type translateTokenRequest struct {
-	I       int32  `json:"i"`
-	Surface string `json:"surface"`
-	Lemma   string `json:"lemma"`
-	Pos     string `json:"pos"`
+	I       int32             `json:"i"`
+	Surface string            `json:"surface"`
+	Lemma   string            `json:"lemma"`
+	Pos     string            `json:"pos"`
+	Senses  []DictionarySense `json:"senses,omitempty"`
 }
 
 // translateTokenResponse is one entry of the JSON array the model is asked
@@ -67,13 +78,14 @@ type translateTokenResponse struct {
 	I           int32    `json:"i"`
 	Translation string   `json:"translation"`
 	Alts        []string `json:"alts"`
+	SenseRank   int32    `json:"sense_rank"`
 }
 
 const translateSystemPrompt = `You are translating individual words from a %s sentence into %s, using the full sentence for context to pick the correct sense.
 
-For each token given (identified by its index i), return its contextual translation as it functions in this specific sentence -- not a generic dictionary entry. If the word has other common senses in different contexts, include up to 2 short alternates in "alts"; omit "alts" or leave it empty if there are none.
+For each token given (identified by its index i), return its contextual translation as it functions in this specific sentence -- not a generic dictionary entry. When "senses" is present, choose the one dictionary sense rank that matches this occurrence; use 0 only when none is a safe match. If the word has other common senses in different contexts, include up to 2 short alternates in "alts"; omit "alts" or leave it empty if there are none.
 
-Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "alts": [<string>, ...]}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "sense_rank": <int>, "alts": [<string>, ...]}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
 // translateChunkSize caps how many tokens go into a single Translate call.
 // HandleTranslate only ever sends already-ambiguous tokens here, so this is
@@ -121,6 +133,7 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 			Surface: tok.Surface,
 			Lemma:   tok.Lemma,
 			Pos:     tok.Pos,
+			Senses:  tok.Senses,
 		}
 	}
 
@@ -155,7 +168,7 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 
 	result := make(map[int32]TokenTranslation, len(entries))
 	for _, e := range entries {
-		result[e.I] = TokenTranslation{Primary: e.Translation, Alts: e.Alts}
+		result[e.I] = TokenTranslation{Primary: e.Translation, Alts: e.Alts, SenseRank: e.SenseRank}
 	}
 	return result, nil
 }

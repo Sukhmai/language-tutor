@@ -245,6 +245,11 @@ def main() -> None:
     # every matching kaikki entry (a lemma can have more than one kaikki
     # entry for the same pos, e.g. separate etymology sections).
     senses_by_key: dict[tuple[str, str], list[str]] = {}
+    # Kaikki preserves Wiktionary's entry order. Capture the first usable POS
+    # before the output is sorted for deterministic diffs: context-free probe
+    # onboarding needs an explicit source-derived primary lexeme, never the
+    # alphabetical ordering of UD POS labels.
+    primary_pos_by_lemma: dict[str, str] = {}
 
     print(f"Streaming {DUMP_URL} ...")
     seen_lines = 0
@@ -272,6 +277,7 @@ def main() -> None:
                 continue
 
             key = (lemma, pos)
+            primary_pos_by_lemma.setdefault(lemma, pos)
             existing = senses_by_key.setdefault(key, [])
             for gloss in glosses:
                 if gloss.lower() not in {g.lower() for g in existing}:
@@ -292,10 +298,10 @@ def main() -> None:
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["lemma", "pos", "sense_rank", "translation"])
+        writer.writerow(["lemma", "pos", "sense_rank", "translation", "is_primary_lemma"])
         for (lemma, pos), glosses in sorted(senses_by_key.items()):
             for rank, gloss in enumerate(glosses, start=1):
-                writer.writerow([lemma, pos, rank, gloss])
+                writer.writerow([lemma, pos, rank, gloss, int(rank == 1 and primary_pos_by_lemma.get(lemma) == pos)])
 
     print(f"Wrote {OUTPUT_PATH}")
 

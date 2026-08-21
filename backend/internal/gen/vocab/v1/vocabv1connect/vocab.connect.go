@@ -40,9 +40,9 @@ const (
 	// VocabServiceListUserWordsProcedure is the fully-qualified name of the VocabService's
 	// ListUserWords RPC.
 	VocabServiceListUserWordsProcedure = "/vocab.v1.VocabService/ListUserWords"
-	// VocabServiceGetSavedLemmasProcedure is the fully-qualified name of the VocabService's
-	// GetSavedLemmas RPC.
-	VocabServiceGetSavedLemmasProcedure = "/vocab.v1.VocabService/GetSavedLemmas"
+	// VocabServiceGetSavedSensesProcedure is the fully-qualified name of the VocabService's
+	// GetSavedSenses RPC.
+	VocabServiceGetSavedSensesProcedure = "/vocab.v1.VocabService/GetSavedSenses"
 	// VocabServiceListDueWordsProcedure is the fully-qualified name of the VocabService's ListDueWords
 	// RPC.
 	VocabServiceListDueWordsProcedure = "/vocab.v1.VocabService/ListDueWords"
@@ -74,7 +74,7 @@ type VocabServiceClient interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
-	GetSavedLemmas(context.Context, *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error)
+	GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
@@ -114,10 +114,10 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("ListUserWords")),
 			connect.WithClientOptions(opts...),
 		),
-		getSavedLemmas: connect.NewClient[v1.GetSavedLemmasRequest, v1.GetSavedLemmasResponse](
+		getSavedSenses: connect.NewClient[v1.GetSavedSensesRequest, v1.GetSavedSensesResponse](
 			httpClient,
-			baseURL+VocabServiceGetSavedLemmasProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("GetSavedLemmas")),
+			baseURL+VocabServiceGetSavedSensesProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetSavedSenses")),
 			connect.WithClientOptions(opts...),
 		),
 		listDueWords: connect.NewClient[v1.ListDueWordsRequest, v1.ListDueWordsResponse](
@@ -176,7 +176,7 @@ type vocabServiceClient struct {
 	saveWord         *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
 	removeWord       *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
 	listUserWords    *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
-	getSavedLemmas   *connect.Client[v1.GetSavedLemmasRequest, v1.GetSavedLemmasResponse]
+	getSavedSenses   *connect.Client[v1.GetSavedSensesRequest, v1.GetSavedSensesResponse]
 	listDueWords     *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
 	getDueCount      *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
 	submitAnswer     *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
@@ -202,9 +202,9 @@ func (c *vocabServiceClient) ListUserWords(ctx context.Context, req *connect.Req
 	return c.listUserWords.CallUnary(ctx, req)
 }
 
-// GetSavedLemmas calls vocab.v1.VocabService.GetSavedLemmas.
-func (c *vocabServiceClient) GetSavedLemmas(ctx context.Context, req *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error) {
-	return c.getSavedLemmas.CallUnary(ctx, req)
+// GetSavedSenses calls vocab.v1.VocabService.GetSavedSenses.
+func (c *vocabServiceClient) GetSavedSenses(ctx context.Context, req *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error) {
+	return c.getSavedSenses.CallUnary(ctx, req)
 }
 
 // ListDueWords calls vocab.v1.VocabService.ListDueWords.
@@ -252,7 +252,7 @@ type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
-	GetSavedLemmas(context.Context, *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error)
+	GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
@@ -288,10 +288,10 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("ListUserWords")),
 		connect.WithHandlerOptions(opts...),
 	)
-	vocabServiceGetSavedLemmasHandler := connect.NewUnaryHandler(
-		VocabServiceGetSavedLemmasProcedure,
-		svc.GetSavedLemmas,
-		connect.WithSchema(vocabServiceMethods.ByName("GetSavedLemmas")),
+	vocabServiceGetSavedSensesHandler := connect.NewUnaryHandler(
+		VocabServiceGetSavedSensesProcedure,
+		svc.GetSavedSenses,
+		connect.WithSchema(vocabServiceMethods.ByName("GetSavedSenses")),
 		connect.WithHandlerOptions(opts...),
 	)
 	vocabServiceListDueWordsHandler := connect.NewUnaryHandler(
@@ -350,8 +350,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceRemoveWordHandler.ServeHTTP(w, r)
 		case VocabServiceListUserWordsProcedure:
 			vocabServiceListUserWordsHandler.ServeHTTP(w, r)
-		case VocabServiceGetSavedLemmasProcedure:
-			vocabServiceGetSavedLemmasHandler.ServeHTTP(w, r)
+		case VocabServiceGetSavedSensesProcedure:
+			vocabServiceGetSavedSensesHandler.ServeHTTP(w, r)
 		case VocabServiceListDueWordsProcedure:
 			vocabServiceListDueWordsHandler.ServeHTTP(w, r)
 		case VocabServiceGetDueCountProcedure:
@@ -389,8 +389,8 @@ func (UnimplementedVocabServiceHandler) ListUserWords(context.Context, *connect.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.ListUserWords is not implemented"))
 }
 
-func (UnimplementedVocabServiceHandler) GetSavedLemmas(context.Context, *connect.Request[v1.GetSavedLemmasRequest]) (*connect.Response[v1.GetSavedLemmasResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetSavedLemmas is not implemented"))
+func (UnimplementedVocabServiceHandler) GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetSavedSenses is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error) {

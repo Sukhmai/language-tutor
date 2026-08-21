@@ -82,11 +82,14 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 
 	lemma := strings.ToLower(token.Lemma)
 	snippet, snippetStart, snippetEnd := vocab.ExtractSnippetWithOffsets(text.Content, token.StartOffset, token.EndOffset)
+	senseID := token.LexemeSenseID
+	if !senseID.Valid {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this occurrence's meaning is still resolving; try again shortly"))
+	}
 
 	userWord, err := h.db.UpsertUserWord(ctx, db.UpsertUserWordParams{
-		UserID:   userID,
-		Language: text.Language,
-		Lemma:    lemma,
+		UserID: userID,
+		ID:     senseID,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -111,7 +114,7 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	}
 
 	if err := h.db.InsertWordContext(ctx, db.InsertWordContextParams{
-		UserWordID:      userWord.ID,
+		ID:              userWord.ID,
 		TextID:          textID,
 		StartOffset:     snippetStart,
 		EndOffset:       snippetEnd,
@@ -129,7 +132,7 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	// sentence to draw from immediately rather than waiting for the lemma
 	// to happen to reappear in a future text. One-shot cost at save time,
 	// never blocks the save itself.
-	h.backfillContexts(ctx, userWord.ID, userID, text.Language, lemma, textID)
+	h.backfillContexts(ctx, userWord.ID, userID, text.Language, senseID, textID)
 
 	// Fire-and-forget: embeds the word (lemma + an example sentence) so
 	// chat can later retrieve it by topical relevance instead of only
@@ -148,7 +151,7 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	}
 
 	return connect.NewResponse(&vocabv1.SaveWordResponse{
-		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID]),
+		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID], false),
 	}), nil
 }
 
@@ -157,16 +160,16 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 // whose context was already inserted by the caller) so recall has more
 // than one sentence to draw from right away. Best-effort: logs and
 // returns on any error rather than failing the save that triggered it.
-func (h *VocabHandler) backfillContexts(ctx context.Context, userWordID, userID pgtype.UUID, language, lemma string, savedFromTextID pgtype.UUID) {
-	tokens, err := h.db.FindOtherLemmaOccurrences(ctx, db.FindOtherLemmaOccurrencesParams{
-		UserID:   userID,
-		Language: language,
-		Lower:    lemma,
-		TextID:   savedFromTextID,
-		Limit:    backfillContextLimit,
+func (h *VocabHandler) backfillContexts(ctx context.Context, userWordID, userID pgtype.UUID, language string, senseID, savedFromTextID pgtype.UUID) {
+	tokens, err := h.db.FindOtherSenseOccurrences(ctx, db.FindOtherSenseOccurrencesParams{
+		UserID:        userID,
+		Language:      language,
+		LexemeSenseID: senseID,
+		TextID:        savedFromTextID,
+		Limit:         backfillContextLimit,
 	})
 	if err != nil {
-		slog.Error("vocab: backfill lookup failed", "lemma", lemma, "err", err)
+		slog.Error("vocab: sense backfill lookup failed", "sense_id", senseID.String(), "err", err)
 		return
 	}
 
@@ -177,7 +180,7 @@ func (h *VocabHandler) backfillContexts(ctx context.Context, userWordID, userID 
 		}
 		snippet, start, end := vocab.ExtractSnippetWithOffsets(srcText.Content, tok.StartOffset, tok.EndOffset)
 		if err := h.db.InsertWordContext(ctx, db.InsertWordContextParams{
-			UserWordID:      userWordID,
+			ID:              userWordID,
 			TextID:          tok.TextID,
 			StartOffset:     start,
 			EndOffset:       end,
@@ -187,12 +190,12 @@ func (h *VocabHandler) backfillContexts(ctx context.Context, userWordID, userID 
 			Translation:     tok.Translation,
 			AltTranslations: tok.AltTranslations,
 		}); err != nil {
-			slog.Error("vocab: backfill insert failed", "lemma", lemma, "err", err)
+			slog.Error("vocab: sense backfill insert failed", "sense_id", senseID.String(), "err", err)
 		}
 	}
 
 	if err := h.db.TrimWordContexts(ctx, db.TrimWordContextsParams{UserWordID: userWordID, Limit: vocab.MaxContextsPerWord}); err != nil {
-		slog.Error("vocab: backfill trim failed", "lemma", lemma, "err", err)
+		slog.Error("vocab: sense backfill trim failed", "sense_id", senseID.String(), "err", err)
 	}
 }
 
@@ -212,7 +215,7 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	}
 
 	// Ownership check: a user can only unsave words from their own texts.
-	text, err := h.db.GetText(ctx, db.GetTextParams{ID: textID, UserID: userID})
+	_, err = h.db.GetText(ctx, db.GetTextParams{ID: textID, UserID: userID})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
@@ -222,11 +225,12 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("token not found for text_id/token_position"))
 	}
 
-	lemma := strings.ToLower(token.Lemma)
-	if _, err := h.db.DeleteUserWord(ctx, db.DeleteUserWordParams{
-		UserID:   userID,
-		Language: text.Language,
-		Lemma:    lemma,
+	if !token.LexemeSenseID.Valid {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this occurrence's meaning is still resolving; try again shortly"))
+	}
+	if _, err := h.db.DeleteUserWordByLexemeSense(ctx, db.DeleteUserWordByLexemeSenseParams{
+		UserID:        userID,
+		LexemeSenseID: token.LexemeSenseID,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -234,25 +238,28 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	return connect.NewResponse(&vocabv1.RemoveWordResponse{}), nil
 }
 
-func (h *VocabHandler) GetSavedLemmas(ctx context.Context, req *connect.Request[vocabv1.GetSavedLemmasRequest]) (*connect.Response[vocabv1.GetSavedLemmasResponse], error) {
+func (h *VocabHandler) GetSavedSenses(ctx context.Context, req *connect.Request[vocabv1.GetSavedSensesRequest]) (*connect.Response[vocabv1.GetSavedSensesResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	if req.Msg.Language == "" || len(req.Msg.Lemmas) == 0 {
-		return connect.NewResponse(&vocabv1.GetSavedLemmasResponse{Statuses: map[string]string{}}), nil
+	if len(req.Msg.LexemeSenseIds) == 0 {
+		return connect.NewResponse(&vocabv1.GetSavedSensesResponse{Statuses: map[string]string{}}), nil
 	}
 
-	lemmas := make([]string, len(req.Msg.Lemmas))
-	for i, lemma := range req.Msg.Lemmas {
-		lemmas[i] = strings.ToLower(lemma)
+	senseIDs := make([]pgtype.UUID, 0, len(req.Msg.LexemeSenseIds))
+	for _, rawID := range req.Msg.LexemeSenseIds {
+		id, parseErr := apiutil.ParseUUID(rawID)
+		if parseErr != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid lexeme_sense_id"))
+		}
+		senseIDs = append(senseIDs, id)
 	}
 
-	rows, err := h.db.GetUserWordsByLemmas(ctx, db.GetUserWordsByLemmasParams{
-		UserID:   userID,
-		Language: req.Msg.Language,
-		Lemmas:   lemmas,
+	rows, err := h.db.GetUserWordsByLexemeSenseIDs(ctx, db.GetUserWordsByLexemeSenseIDsParams{
+		UserID:         userID,
+		LexemeSenseIds: senseIDs,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -260,10 +267,10 @@ func (h *VocabHandler) GetSavedLemmas(ctx context.Context, req *connect.Request[
 
 	statuses := make(map[string]string, len(rows))
 	for _, row := range rows {
-		statuses[row.Lemma] = row.Status
+		statuses[row.LexemeSenseID.String()] = row.Status
 	}
 
-	return connect.NewResponse(&vocabv1.GetSavedLemmasResponse{Statuses: statuses}), nil
+	return connect.NewResponse(&vocabv1.GetSavedSensesResponse{Statuses: statuses}), nil
 }
 
 // ListUserWords backs the vocab dashboard's word list: search/status
@@ -369,6 +376,10 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	assessmentEstimateIDs, err := h.assessmentEstimateWordIDs(ctx, userID, req.Msg.Language, userWordIDs(rows))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	words := make([]*vocabv1.UserWord, len(rows))
 	for i, row := range rows {
@@ -376,7 +387,7 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 		if freq, err := h.db.GetLemmaFrequency(ctx, db.GetLemmaFrequencyParams{Language: row.Language, Lemma: row.Lemma}); err == nil {
 			frequencyRank = freq.Rank
 		}
-		words[i] = userWordToProto(row, frequencyRank, translations[row.ID])
+		words[i] = userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID])
 	}
 
 	return connect.NewResponse(&vocabv1.ListUserWordsResponse{
@@ -442,7 +453,7 @@ const (
 	wordDetailHistoryLimit = 20
 )
 
-// GetWordDetail backs /vocab/[lemma]: the word itself, where it was met, and
+// GetWordDetail backs /vocab/[id]: the word itself, where it was met, and
 // how its mastery has moved. Everything here was already stored -- contexts in
 // word_contexts, reviews in evidence_events -- but nothing read it back, so a
 // saved word could only ever be seen as its current tier.
@@ -454,29 +465,22 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
-	// Exactly one identifier, not "prefer lemma if both": a request carrying a
-	// lemma and an id that disagree is a caller bug, and silently honouring one
-	// of them would render a different word than the caller asked for.
-	if (req.Msg.Lemma == "") == (req.Msg.UserWordId == "") {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("exactly one of lemma or user_word_id is required"))
+	if req.Msg.UserWordId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("user_word_id is required"))
 	}
 
-	var row *db.UserWord
-	if req.Msg.Lemma != "" {
-		row, err = h.db.GetUserWordByLemma(ctx, db.GetUserWordByLemmaParams{
-			UserID: userID, Language: req.Msg.Language, Lemma: req.Msg.Lemma,
-		})
-	} else {
-		var wordID pgtype.UUID
-		if scanErr := wordID.Scan(req.Msg.UserWordId); scanErr != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid user_word_id"))
-		}
-		row, err = h.db.GetUserWord(ctx, db.GetUserWordParams{ID: wordID, UserID: userID})
+	var wordID pgtype.UUID
+	if scanErr := wordID.Scan(req.Msg.UserWordId); scanErr != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid user_word_id"))
 	}
+	row, err := h.db.GetUserWord(ctx, db.GetUserWordParams{ID: wordID, UserID: userID})
 	if err != nil {
 		// Both queries are ownership-scoped, so "not yours" and "doesn't
 		// exist" are the same no-rows error -- and must stay indistinguishable
 		// from the outside, or this becomes a probe for other users' vocabulary.
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("word not found"))
+	}
+	if row.Language != req.Msg.Language {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("word not found"))
 	}
 
@@ -563,6 +567,10 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	assessmentEstimateIDs, err := h.assessmentEstimateWordIDs(ctx, userID, req.Msg.Language, []pgtype.UUID{row.ID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	tiers := make([]*vocabv1.MasteryTier, len(review.MasteryTiers))
 	for i, t := range review.MasteryTiers {
@@ -570,7 +578,7 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	}
 
 	return connect.NewResponse(&vocabv1.GetWordDetailResponse{
-		Word:         userWordToProto(row, frequencyRank, translations[row.ID]),
+		Word:         userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID]),
 		Contexts:     contexts,
 		History:      history,
 		ContextCount: contextCount,
@@ -657,6 +665,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	for _, row := range wordRows {
 		wordByID[row.ID] = row
 	}
+	assessmentEstimateIDs, err := h.assessmentEstimateWordIDs(ctx, userID, req.Msg.Language, wordIDs)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	// Random, not latest -- recall should draw from every place the word
 	// has appeared, not always the same sentence.
 	contexts, err := h.db.GetRandomWordContexts(ctx, wordIDs)
@@ -737,7 +749,7 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 
 		card := &vocabv1.ReviewCard{
 			Id:   reviewCard.ID.String(),
-			Word: userWordToProto(row, frequencyRanks[row.ID], wt),
+			Word: userWordToProto(row, frequencyRanks[row.ID], wt, assessmentEstimateIDs[row.ID]),
 			Mode: nextReviewModeForCard(reviewCard),
 		}
 		if hasContext {
@@ -1269,7 +1281,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 	resp := &vocabv1.SubmitAnswerResponse{
 		Result: checkResultToProto(result),
-		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID]),
+		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID], false),
 	}
 	if wordContext != nil {
 		resp.ContextTextId = wordContext.TextID.String()
@@ -1514,6 +1526,16 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 					nextReviewAts[i] = pgtype.Timestamptz{Time: now.AddDate(0, 0, int(days)), Valid: true}
 					nextReviewModes[i] = "recognition"
 				}
+				if _, err := qtx.UpsertLemmaProbeEvidence(ctx, db.UpsertLemmaProbeEvidenceParams{
+					UserID:        userID,
+					Language:      req.Msg.Language,
+					SessionID:     sessionID,
+					Lemmas:        lemmas,
+					Probabilities: masteryScores,
+					Strengths:     priorStrengths,
+				}); err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
 
 				created, err := qtx.SeedProvisionalKnownWords(ctx, db.SeedProvisionalKnownWordsParams{
 					UserID:        userID,
@@ -1674,23 +1696,55 @@ func checkResultToProto(r review.CheckResult) vocabv1.CheckResult {
 	}
 }
 
-func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation) *vocabv1.UserWord {
+func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation, isAssessmentEstimate bool) *vocabv1.UserWord {
 	word := &vocabv1.UserWord{
-		Id:              row.ID.String(),
-		Language:        row.Language,
-		Lemma:           row.Lemma,
-		Status:          row.Status,
-		CreatedAt:       row.CreatedAt.Time.Format(time.RFC3339Nano),
-		FrequencyRank:   frequencyRank,
-		MasteryScore:    row.MasteryScore,
-		Translation:     wt.Translation,
-		AltTranslations: wt.AltTranslations,
-		NextReviewMode:  nextReviewModeForWord(row),
+		Id:                   row.ID.String(),
+		Language:             row.Language,
+		Lemma:                row.Lemma,
+		Status:               row.Status,
+		CreatedAt:            row.CreatedAt.Time.Format(time.RFC3339Nano),
+		FrequencyRank:        frequencyRank,
+		MasteryScore:         row.MasteryScore,
+		Translation:          wt.Translation,
+		AltTranslations:      wt.AltTranslations,
+		NextReviewMode:       nextReviewModeForWord(row),
+		Pos:                  row.Pos,
+		LexemeSenseId:        row.LexemeSenseID.String(),
+		IsAssessmentEstimate: isAssessmentEstimate,
 	}
 	if row.NextReviewAt.Valid {
 		word.NextReviewAt = row.NextReviewAt.Time.Format(time.RFC3339Nano)
 	}
 	return word
+}
+
+func userWordIDs(words []*db.UserWord) []pgtype.UUID {
+	ids := make([]pgtype.UUID, len(words))
+	for i, word := range words {
+		ids[i] = word.ID
+	}
+	return ids
+}
+
+// assessmentEstimateWordIDs returns words whose current mastery tier is
+// still based only on a vocabulary assessment. The provenance is deliberately
+// separate from the tier: an inferred "Learning" word and a review-backed
+// "Learning" word use the same label but should not imply the same evidence.
+func (h *VocabHandler) assessmentEstimateWordIDs(ctx context.Context, userID pgtype.UUID, language string, ids []pgtype.UUID) (map[pgtype.UUID]bool, error) {
+	result := make(map[pgtype.UUID]bool)
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := h.db.ListAssessmentEstimateWordIDs(ctx, db.ListAssessmentEstimateWordIDsParams{
+		UserID: userID, Language: language, Ids: ids,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range rows {
+		result[id] = true
+	}
+	return result, nil
 }
 
 // wordTranslation is a default, sentence-free translation for a saved
@@ -1700,160 +1754,32 @@ type wordTranslation struct {
 	AltTranslations []string
 }
 
-// resolveWordTranslations batches a display translation for each word,
-// preferring its most recent word_contexts row (real, previously
-// sentence-resolved translation/alt_translations) and falling back to a
-// bare-lemma lookup against lemma_senses for words with none at all --
-// the common case for probe-seeded words, since SeedProvisionalKnownWords
-// only writes user_words rows, never word_contexts (see probe.go).
-//
-// The fallback picks one (lemma, pos) sense group per lemma -- the first
-// alphabetically by pos, per GetLemmaSenses' ORDER BY -- since there's no
-// sentence to disambiguate which POS is intended; translation is that
-// group's sense_rank=1 entry, alt_translations its remaining senses. This
-// mirrors internal/text's lookupSenses grouping, but without any
-// occurrence context: a deterministic best-effort default, not a claim
-// about which sense is actually most common for the lemma overall.
+// resolveWordTranslations returns the canonical gloss of the exact saved
+// sense. Contextual glosses are deliberately not promoted here: an occurrence
+// of "libros" may translate as "books", while the sense card must still say
+// "book". A user_words row is unique by lexeme_sense_id, so this cannot fall
+// back across POS or meanings as the former lemma-only model did.
 func (h *VocabHandler) resolveWordTranslations(ctx context.Context, language string, words []*db.UserWord) (map[pgtype.UUID]wordTranslation, error) {
 	result := make(map[pgtype.UUID]wordTranslation, len(words))
-	if len(words) == 0 {
-		return result, nil
-	}
-
-	ids := make([]pgtype.UUID, len(words))
-	for i, w := range words {
-		ids[i] = w.ID
-	}
-	contexts, err := h.db.GetLatestWordContexts(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range contexts {
-		if c.Translation != "" {
-			result[c.UserWordID] = wordTranslation{Translation: c.Translation, AltTranslations: c.AltTranslations}
-		}
-	}
-
-	lemmaToWordIDs := make(map[string][]pgtype.UUID)
 	for _, w := range words {
-		if _, ok := result[w.ID]; ok {
+		if !usableTranslation(w.Translation) {
 			continue
 		}
-		lemmaToWordIDs[w.Lemma] = append(lemmaToWordIDs[w.Lemma], w.ID)
-	}
-	if len(lemmaToWordIDs) == 0 {
-		return result, nil
-	}
-	missingLemmas := make([]string, 0, len(lemmaToWordIDs))
-	for lemma := range lemmaToWordIDs {
-		missingLemmas = append(missingLemmas, lemma)
-	}
-
-	senseRows, err := h.db.GetLemmaSenses(ctx, db.GetLemmaSensesParams{Language: language, Lemmas: missingLemmas})
-	if err != nil {
-		return nil, err
-	}
-	type senseGroup struct {
-		pos    string
-		senses []string
-	}
-	groups := make(map[string]*senseGroup, len(missingLemmas))
-	for _, r := range senseRows {
-		g, ok := groups[r.Lemma]
-		if !ok {
-			g = &senseGroup{pos: r.Pos}
-			groups[r.Lemma] = g
-		}
-		if g.pos != r.Pos {
-			continue // a later (lemma, pos) group -- keep only the first
-		}
-		g.senses = append(g.senses, r.Translation)
-	}
-	for lemma, g := range groups {
-		if len(g.senses) == 0 {
-			continue
-		}
-		wt := wordTranslation{Translation: g.senses[0]}
-		if len(g.senses) > 1 {
-			wt.AltTranslations = g.senses[1:]
-		}
-		for _, id := range lemmaToWordIDs[lemma] {
-			result[id] = wt
-		}
+		result[w.ID] = wordTranslation{Translation: w.Translation}
 	}
 	return result, nil
 }
 
-// resolvePromptTranslations returns lemma-level translations for recognition
-// cards. Unlike resolveWordTranslations, it deliberately ignores
-// word_contexts' sentence-specific translations so an inflected occurrence
-// such as "libros" cannot produce a prompt like "books" for the lemma
-// "libro". When a context is available, its POS selects the matching lemma
-// sense group; context-free words use the first group in the deterministic
-// lemma_senses ordering.
+// resolvePromptTranslations returns the saved sense's canonical gloss. The
+// context parameter remains in the signature for the card builder's batched
+// flow, but no longer selects a different dictionary sense: selecting a
+// random context must never change what a card tests.
 func (h *VocabHandler) resolvePromptTranslations(ctx context.Context, language string, words []*db.UserWord, contexts map[pgtype.UUID]*db.WordContext) (map[pgtype.UUID]string, error) {
 	result := make(map[pgtype.UUID]string, len(words))
-	if len(words) == 0 {
-		return result, nil
-	}
-
-	lemmaSet := make(map[string]struct{}, len(words))
 	for _, word := range words {
-		if word.Lemma != "" {
-			lemmaSet[strings.ToLower(word.Lemma)] = struct{}{}
-		}
-	}
-	lemmas := make([]string, 0, len(lemmaSet))
-	for lemma := range lemmaSet {
-		lemmas = append(lemmas, lemma)
-	}
-	if len(lemmas) == 0 {
-		return result, nil
-	}
-
-	senseRows, err := h.db.GetLemmaSenses(ctx, db.GetLemmaSensesParams{Language: language, Lemmas: lemmas})
-	if err != nil {
-		return nil, err
-	}
-
-	groupsByLemma := make(map[string][]lemmaPromptSenseGroup, len(lemmas))
-	for _, row := range senseRows {
-		lemma := strings.ToLower(row.Lemma)
-		groups := groupsByLemma[lemma]
-		if len(groups) == 0 || groups[len(groups)-1].Pos != row.Pos {
-			groups = append(groups, lemmaPromptSenseGroup{Pos: row.Pos})
-		}
-		groups[len(groups)-1].Translations = append(groups[len(groups)-1].Translations, row.Translation)
-		groupsByLemma[lemma] = groups
-	}
-
-	for _, word := range words {
-		pos := ""
-		if context := contexts[word.ID]; context != nil {
-			pos = context.Pos
-		}
-		if translation := selectPromptTranslation(groupsByLemma[strings.ToLower(word.Lemma)], pos); translation != "" {
-			result[word.ID] = translation
+		if usableTranslation(word.Translation) {
+			result[word.ID] = word.Translation
 		}
 	}
 	return result, nil
-}
-
-type lemmaPromptSenseGroup struct {
-	Pos          string
-	Translations []string
-}
-
-func selectPromptTranslation(groups []lemmaPromptSenseGroup, pos string) string {
-	for _, group := range groups {
-		if group.Pos == pos || (pos == "AUX" && group.Pos == "VERB") {
-			if len(group.Translations) > 0 {
-				return group.Translations[0]
-			}
-		}
-	}
-	if len(groups) > 0 && len(groups[0].Translations) > 0 {
-		return groups[0].Translations[0]
-	}
-	return ""
 }

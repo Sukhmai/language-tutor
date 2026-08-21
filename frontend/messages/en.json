@@ -184,6 +184,8 @@
 	"vocabSeenInLabel": "Seen in · {count}",
 	"vocabThisWordLabel": "This word",
 	"vocabMasteryLabel": "mastery",
+	"vocabAssessmentEstimateLabel": "Assessment estimate",
+	"vocabAssessmentEstimateHint": "Estimated from your vocabulary check. It will be verified as you practice.",
 	"vocabReviewLogLabel": "Review log",
 	"vocabReviewsLabel": "Reviews",
 	"vocabCorrectLabel": "Correct",

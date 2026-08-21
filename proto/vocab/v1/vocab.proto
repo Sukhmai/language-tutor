@@ -4,8 +4,9 @@ package vocab.v1;
 
 option go_package = "github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1";
 
-// UserWord is a word a user has saved. Keyed on (user, language, lemma);
-// frequency_rank is read live from lemma_frequencies, not cached here.
+// UserWord is a learner-facing vocabulary entry. Its durable identity is one
+// canonical lexeme sense, not a bare lemma; lemma/POS remain display and
+// search fields. frequency_rank is read live from lemma_frequencies.
 message UserWord {
   string id             = 1;
   string language       = 2;
@@ -15,16 +16,21 @@ message UserWord {
   int32  frequency_rank = 6; // 1 = most frequent lemma for the language; 0 when unranked
   double mastery_score  = 7; // 0-1 evidence-derived overall estimate; drives the status tiers above
   string next_review_at = 8; // RFC3339; empty if never scheduled (no review yet)
-  // Default translation for display outside any specific sentence (e.g.
-  // the vocab dashboard) -- from the word's most recent word_contexts
-  // row when one exists, else a best-effort lemma_senses lookup (see
-  // GetLemmaSenses in frequencies.sql). Empty if neither source has one.
+  // Canonical translation for display outside any specific sentence (e.g.
+  // the vocab dashboard). This is the exact saved dictionary sense's gloss,
+  // never a potentially inflected or alternate contextual translation.
   string          translation      = 9;
   repeated string alt_translations = 10;
   // The exercise type already chosen for this word's next review. New words
   // start with recognition; later reviews are assigned when the prior answer
   // is graded so the dashboard and practice card agree.
   ReviewMode next_review_mode = 11;
+  string pos = 12; // canonical lexeme POS for this saved sense
+  string lexeme_sense_id = 13; // canonical dictionary sense identity
+  // True when this word was created by the vocabulary assessment and has not
+  // yet received a direct scheduled-review response. Its status still uses
+  // the same shared mastery tiers as every other word.
+  bool is_assessment_estimate = 14;
 }
 
 message SaveWordRequest {
@@ -100,13 +106,14 @@ message RemoveWordRequest {
 
 message RemoveWordResponse {}
 
-message GetSavedLemmasRequest {
-  string          language = 1;
-  repeated string lemmas   = 2;
+message GetSavedSensesRequest {
+  // Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
+  // verb sense therefore never marks a noun homograph as saved.
+  repeated string lexeme_sense_ids = 1;
 }
 
-message GetSavedLemmasResponse {
-  // Only lemmas the user has saved are present; value is the word's status
+message GetSavedSensesResponse {
+  // Only saved sense IDs are present; value is the learner word's status
   // ("new" | "learning" | "familiar" | "strong" | "known").
   map<string, string> statuses = 1;
 }
@@ -183,7 +190,7 @@ message ReviewCard {
   // REVIEW_MODE_RECALL, and omitted when the caller passes
   // ListDueWordsRequest.omit_context.
   ReviewContext context      = 8;
-  // Canonical translation of the saved lemma used by both recognition modes.
+  // Canonical translation of the saved sense used by both recognition modes.
   // Unlike word.translation, this is not a sentence-specific/contextual gloss
   // and therefore does not preserve inflection from the source occurrence
   // (e.g. "book" rather than "books" for the lemma "libro"). Empty for
@@ -223,7 +230,7 @@ enum CheckResult {
 }
 
 message SubmitAnswerRequest {
-  string user_word_id    = 1;
+  string user_word_id    = 1; // learner sense target id (legacy field name)
   // For REVIEW_MODE_RECALL, the typed answer from the sentence; for
   // REVIEW_MODE_TYPED_RECOGNITION, the saved lemma typed from its translation;
   // for REVIEW_MODE_RECOGNITION, the selected option's text (one of
@@ -358,10 +365,8 @@ message MasteryTier {
 
 message GetWordDetailRequest {
   string language = 1;
-  // Exactly one of these identifies the word: lemma for the /vocab/[lemma]
-  // route, user_word_id when the caller already holds a row.
-  string lemma        = 2;
-  string user_word_id = 3;
+  // The learner's exact saved-sense row, used by the /vocab/[id] route.
+  string user_word_id = 2;
 }
 
 message GetWordDetailResponse {
@@ -380,7 +385,7 @@ service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
   rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
-  rpc GetSavedLemmas(GetSavedLemmasRequest) returns (GetSavedLemmasResponse) {}
+  rpc GetSavedSenses(GetSavedSensesRequest) returns (GetSavedSensesResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
   rpc GetDueCount(GetDueCountRequest) returns (GetDueCountResponse) {}
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}

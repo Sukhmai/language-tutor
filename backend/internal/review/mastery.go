@@ -14,7 +14,9 @@ type MasteryTier struct {
 // from the evidence model; it is intentionally independent from FSRS timing.
 var MasteryTiers = []MasteryTier{
 	{Name: "learning", Min: 0},
-	{Name: "familiar", Min: 0.25},
+	// A probe-only score around 0.5 is an unresolved estimate, not enough
+	// evidence to call a word familiar in learner-facing language.
+	{Name: "familiar", Min: 0.60},
 	{Name: "strong", Min: 0.75},
 	{Name: "known", Min: 0.9},
 }

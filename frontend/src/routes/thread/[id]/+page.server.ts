@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		getComprehensionClient(locals.userId).getSession({ threadId: params.id }).catch(() => null)
 	]);
 	if (!progress) error(404, 'Source material not found');
-	return { thread: thread.thread, text: progress.text, savedWords: progress.savedWords, session: comprehension?.session ?? null };
+	return { thread: thread.thread, text: progress.text, savedSenses: progress.savedSenses, session: comprehension?.session ?? null };
 };
 
 export const actions: Actions = { saveWord, unsaveWord };

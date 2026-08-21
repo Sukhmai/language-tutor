@@ -7,26 +7,26 @@
 	import {
 		MASTERY_TIERS,
 		buildCoverage,
-		buildLemmaIndex,
+		buildLexemeIndex,
 		isPipelineComplete,
-		mergeSavedLemmas,
-		newHereLemmas,
+		mergeSavedSenses,
+		newHereLexemes,
 		readTimeMinutes,
-		unknownLemmas
+		unknownLexemes
 	} from '$lib/textReport';
 
 	const CHIP_PREVIEW = 4;
 
 	const slots = $derived(studyReport.slots);
 
-	// Split deliberately: buildLemmaIndex never reads savedLemmas, so saving a
+	// Split deliberately: buildLexemeIndex never reads savedSenses, so saving a
 	// word re-runs only the cheap coverage pass instead of re-walking every
 	// token in the thread.
-	const index = $derived(buildLemmaIndex(slots));
-	const merged = $derived(mergeSavedLemmas(slots));
+	const index = $derived(buildLexemeIndex(slots));
+	const merged = $derived(mergeSavedSenses(slots));
 	const coverage = $derived(buildCoverage(index, merged));
-	const chips = $derived(newHereLemmas(index, merged));
-	const unknownChips = $derived(unknownLemmas(index, merged));
+	const chips = $derived(newHereLexemes(index, merged));
+	const unknownChips = $derived(unknownLexemes(index, merged));
 
 	const knownPercent = $derived(Math.round(coverage.knownShare * 100));
 	const hasData = $derived(coverage.total > 0);

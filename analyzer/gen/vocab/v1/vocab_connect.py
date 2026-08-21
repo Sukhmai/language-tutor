@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .vocab_pb import GetDueCountRequest, GetDueCountResponse, GetSavedLemmasRequest, GetSavedLemmasResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import GetDueCountRequest, GetDueCountResponse, GetSavedSensesRequest, GetSavedSensesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -35,7 +35,7 @@ class VocabService(Protocol):
     async def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse]) -> ListUserWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    async def get_saved_lemmas(self, request: GetSavedLemmasRequest, ctx: RequestContext[GetSavedLemmasRequest, GetSavedLemmasResponse]) -> GetSavedLemmasResponse:
+    async def get_saved_senses(self, request: GetSavedSensesRequest, ctx: RequestContext[GetSavedSensesRequest, GetSavedSensesResponse]) -> GetSavedSensesResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
@@ -106,15 +106,15 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                     ),
                     function=svc.list_user_words,
                 ),
-                "/vocab.v1.VocabService/GetSavedLemmas": Endpoint.unary(
+                "/vocab.v1.VocabService/GetSavedSenses": Endpoint.unary(
                     method=MethodInfo(
-                        name="GetSavedLemmas",
+                        name="GetSavedSenses",
                         service_name="vocab.v1.VocabService",
-                        input=GetSavedLemmasRequest,
-                        output=GetSavedLemmasResponse,
+                        input=GetSavedSensesRequest,
+                        output=GetSavedSensesResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=svc.get_saved_lemmas,
+                    function=svc.get_saved_senses,
                 ),
                 "/vocab.v1.VocabService/ListDueWords": Endpoint.unary(
                     method=MethodInfo(
@@ -270,20 +270,20 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
-    async def get_saved_lemmas(
+    async def get_saved_senses(
         self,
-        request: GetSavedLemmasRequest,
+        request: GetSavedSensesRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSavedLemmasResponse:
+    ) -> GetSavedSensesResponse:
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetSavedLemmas",
+                name="GetSavedSenses",
                 service_name="vocab.v1.VocabService",
-                input=GetSavedLemmasRequest,
-                output=GetSavedLemmasResponse,
+                input=GetSavedSensesRequest,
+                output=GetSavedSensesResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -460,7 +460,7 @@ class VocabServiceSync(Protocol):
     def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse]) -> ListUserWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def get_saved_lemmas(self, request: GetSavedLemmasRequest, ctx: RequestContext[GetSavedLemmasRequest, GetSavedLemmasResponse]) -> GetSavedLemmasResponse:
+    def get_saved_senses(self, request: GetSavedSensesRequest, ctx: RequestContext[GetSavedSensesRequest, GetSavedSensesResponse]) -> GetSavedSensesResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
@@ -529,15 +529,15 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                     ),
                     function=service.list_user_words,
                 ),
-                "/vocab.v1.VocabService/GetSavedLemmas": EndpointSync.unary(
+                "/vocab.v1.VocabService/GetSavedSenses": EndpointSync.unary(
                     method=MethodInfo(
-                        name="GetSavedLemmas",
+                        name="GetSavedSenses",
                         service_name="vocab.v1.VocabService",
-                        input=GetSavedLemmasRequest,
-                        output=GetSavedLemmasResponse,
+                        input=GetSavedSensesRequest,
+                        output=GetSavedSensesResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=service.get_saved_lemmas,
+                    function=service.get_saved_senses,
                 ),
                 "/vocab.v1.VocabService/ListDueWords": EndpointSync.unary(
                     method=MethodInfo(
@@ -690,20 +690,20 @@ class VocabServiceClientSync(ConnectClientSync):
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    def get_saved_lemmas(
+    def get_saved_senses(
         self,
-        request: GetSavedLemmasRequest,
+        request: GetSavedSensesRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSavedLemmasResponse:
+    ) -> GetSavedSensesResponse:
         return self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetSavedLemmas",
+                name="GetSavedSenses",
                 service_name="vocab.v1.VocabService",
-                input=GetSavedLemmasRequest,
-                output=GetSavedLemmasResponse,
+                input=GetSavedSensesRequest,
+                output=GetSavedSensesResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

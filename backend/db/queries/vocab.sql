@@ -1,12 +1,22 @@
 -- name: UpsertUserWord :one
-INSERT INTO user_words (user_id, language, lemma)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_id, language, lemma) DO UPDATE SET language = EXCLUDED.language
+INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
+SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, s.translation
+FROM lexeme_senses s
+JOIN lexemes l ON l.id = s.lexeme_id
+WHERE s.id = $2
+ON CONFLICT (user_id, lexeme_sense_id) DO UPDATE SET
+  translation = EXCLUDED.translation
 RETURNING *;
 
 -- name: InsertWordContext :exec
-INSERT INTO word_contexts (user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO word_contexts (
+  user_id, lexeme_id, lexeme_sense_id, user_word_id,
+  text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations
+)
+SELECT us.user_id, us.lexeme_id, us.lexeme_sense_id, us.id,
+       $2, $3, $4, $5, $6, $7, $8, $9
+FROM user_words us
+WHERE us.id = $1;
 
 -- name: TrimWordContexts :exec
 -- Caps the context pool per word so passive/backfill capture doesn't grow
@@ -19,28 +29,45 @@ WHERE wc.user_word_id = $1 AND wc.id NOT IN (
   LIMIT $2
 );
 
--- name: FindOtherLemmaOccurrences :many
--- Save-time backfill: other occurrences of a lemma across the user's
--- already-analyzed texts, excluding the text just saved from (that
--- context is captured separately by InsertWordContext).
+-- name: FindOtherSenseOccurrences :many
+-- Save-time backfill is sense-scoped, not lemma-scoped: a noun homograph or
+-- a different verb meaning must never become recall context for this card.
 SELECT tt.* FROM text_tokens tt
 JOIN texts t ON t.id = tt.text_id
 WHERE t.user_id = $1 AND t.language = $2
-  AND LOWER(tt.lemma) = LOWER($3) AND tt.text_id != $4
+  AND tt.lexeme_sense_id = $3 AND tt.text_id != $4
 ORDER BY t.created_at DESC
 LIMIT $5;
 
--- name: DeleteUserWord :execrows
+-- name: DeleteUserWordByLexemeSense :execrows
 DELETE FROM user_words
-WHERE user_id = $1 AND language = $2 AND lemma = $3;
+WHERE user_id = $1 AND lexeme_sense_id = $2;
 
--- name: GetUserWordsByLemmas :many
+-- name: GetUserWordsByLexemeSenseIDs :many
 SELECT * FROM user_words
-WHERE user_id = $1 AND language = $2 AND lemma = ANY(@lemmas::text[]);
+WHERE user_id = $1 AND lexeme_sense_id = ANY(@lexeme_sense_ids::uuid[]);
 
 -- name: GetUserWordsByIDs :many
 SELECT * FROM user_words
 WHERE user_id = $1 AND id = ANY(@ids::uuid[]);
+
+-- name: ListAssessmentEstimateWordIDs :many
+-- A probe-created word remains an assessment estimate until the learner has
+-- supplied at least one scheduled-review response. This deliberately tracks
+-- evidence provenance separately from the shared mastery tier.
+SELECT uw.id
+FROM user_words uw
+WHERE uw.user_id = $1
+  AND uw.language = $2
+  AND uw.id = ANY(@ids::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM user_word_sources uws
+    WHERE uws.user_word_id = uw.id AND uws.source = 'probe'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM evidence_events ee
+    WHERE ee.user_word_id = uw.id AND ee.source = 'scheduled_review'
+  );
 
 -- name: GetLemmaFrequency :one
 SELECT frequency, rank FROM lemma_frequencies
@@ -250,14 +277,15 @@ ORDER BY user_word_id, (btrim(translation) = '' OR translation = '…'), random(
 -- matched candidates and removes duplicate meanings.
 -- name: GetRecognitionCandidates :many
 SELECT
-  ls.lemma,
-  ls.pos,
+  l.lemma,
+  l.pos,
   ls.translation,
   COALESCE(lf.rank, 0)::int AS frequency_rank
-FROM lemma_senses ls
+FROM lexeme_senses ls
+JOIN lexemes l ON l.id = ls.lexeme_id
 LEFT JOIN lemma_frequencies lf
-  ON lf.language = ls.language AND lf.lemma = ls.lemma
-WHERE ls.language = $1
+  ON lf.language = l.language AND lf.lemma = l.lemma
+WHERE l.language = $1
   AND ls.sense_rank = 1
   AND btrim(ls.translation) <> ''
 ORDER BY random()
@@ -272,7 +300,9 @@ LIMIT $2;
 -- content, so they can't be joined against text_tokens' content-relative
 -- offsets directly.
 UPDATE word_contexts wc
-SET translation = tt.translation, alt_translations = tt.alt_translations
+SET translation = tt.translation,
+    alt_translations = tt.alt_translations,
+    lexeme_sense_id = tt.lexeme_sense_id
 FROM text_tokens tt
 WHERE wc.text_id = $1
   AND (btrim(wc.translation) = '' OR wc.translation = '…')
@@ -323,17 +353,10 @@ FROM texts t
 JOIN threads th ON th.id = t.thread_id
 WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;
 
--- The word page (/vocab/[lemma], see GetWordDetail in internal/api/vocab.go).
+-- The word page (/vocab/[id], see GetWordDetail in internal/api/vocab.go).
 -- Everything below serves one word at a time, in contrast to the batched
 -- dashboard queries above -- a page renders exactly one word, so there is no
 -- N+1 to amortize here.
-
--- name: GetUserWordByLemma :one
--- Resolves the /vocab/[lemma] route parameter. Hits the
--- UNIQUE (user_id, language, lemma) index, and is ownership-scoped by the
--- same predicate.
-SELECT * FROM user_words
-WHERE user_id = @user_id AND language = @language AND lemma = @lemma;
 
 -- name: ListWordContextsForWord :many
 -- Every place this word was met, newest first, for the word page's contexts

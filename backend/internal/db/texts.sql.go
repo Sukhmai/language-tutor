@@ -14,7 +14,7 @@ import (
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at
+RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
 `
 
 type CreateTextParams struct {
@@ -49,7 +49,6 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.TranslatedAt,
 		&i.TranscriptDownloadedAt,
 		&i.TranscriptFormattedAt,
-		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
 		&i.TranscriptSource,
@@ -57,6 +56,7 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.TranscriptModel,
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
+		&i.CreatedAt,
 	)
 	return &i, err
 }
@@ -82,7 +82,7 @@ func (q *Queries) DeleteTextTranscriptTurns(ctx context.Context, textID pgtype.U
 }
 
 const getText = `-- name: GetText :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -105,7 +105,6 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.TranslatedAt,
 		&i.TranscriptDownloadedAt,
 		&i.TranscriptFormattedAt,
-		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
 		&i.TranscriptSource,
@@ -113,12 +112,13 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.TranscriptModel,
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
+		&i.CreatedAt,
 	)
 	return &i, err
 }
 
 const getTextByID = `-- name: GetTextByID :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
 WHERE id = $1
 `
 
@@ -138,7 +138,6 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.TranslatedAt,
 		&i.TranscriptDownloadedAt,
 		&i.TranscriptFormattedAt,
-		&i.CreatedAt,
 		&i.Source,
 		&i.Url,
 		&i.TranscriptSource,
@@ -146,12 +145,13 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.TranscriptModel,
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
+		&i.CreatedAt,
 	)
 	return &i, err
 }
 
 const getTextTokens = `-- name: GetTextTokens :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = $1
 ORDER BY position ASC
@@ -181,6 +181,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 			&i.FrequencyRank,
 			&i.Translation,
 			&i.AltTranslations,
+			&i.LexemeSenseID,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -195,7 +196,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 }
 
 const getTextTokensForTexts = `-- name: GetTextTokensForTexts :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = ANY($1::uuid[])
 ORDER BY text_id, position ASC
@@ -225,6 +226,7 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 			&i.FrequencyRank,
 			&i.Translation,
 			&i.AltTranslations,
+			&i.LexemeSenseID,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -276,9 +278,9 @@ func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 `
 
@@ -296,6 +298,7 @@ type InsertTextTokenParams struct {
 	FrequencyRank   int32
 	Translation     string
 	AltTranslations []string
+	LexemeSenseID   pgtype.UUID
 	StartOffset     int32
 	EndOffset       int32
 }
@@ -315,6 +318,7 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 		arg.FrequencyRank,
 		arg.Translation,
 		arg.AltTranslations,
+		arg.LexemeSenseID,
 		arg.StartOffset,
 		arg.EndOffset,
 	)
@@ -351,7 +355,7 @@ func (q *Queries) InsertTextTranscriptTurn(ctx context.Context, arg InsertTextTr
 }
 
 const listTexts = `-- name: ListTexts :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, created_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
 FROM texts
 WHERE
   user_id = $1
@@ -395,7 +399,6 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.TranslatedAt,
 			&i.TranscriptDownloadedAt,
 			&i.TranscriptFormattedAt,
-			&i.CreatedAt,
 			&i.Source,
 			&i.Url,
 			&i.TranscriptSource,
@@ -403,6 +406,7 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.TranscriptModel,
 			&i.AudioDownloadedAt,
 			&i.TranscribedAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -514,13 +518,14 @@ func (q *Queries) UpdateTextContent(ctx context.Context, arg UpdateTextContentPa
 
 const updateTokenTranslation = `-- name: UpdateTokenTranslation :exec
 UPDATE text_tokens
-SET translation = $1, alt_translations = $2
-WHERE text_id = $3 AND position = $4
+SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
+WHERE text_id = $4 AND position = $5
 `
 
 type UpdateTokenTranslationParams struct {
 	Translation     string
 	AltTranslations []string
+	LexemeSenseID   pgtype.UUID
 	TextID          pgtype.UUID
 	Position        int32
 }
@@ -529,6 +534,7 @@ func (q *Queries) UpdateTokenTranslation(ctx context.Context, arg UpdateTokenTra
 	_, err := q.db.Exec(ctx, updateTokenTranslation,
 		arg.Translation,
 		arg.AltTranslations,
+		arg.LexemeSenseID,
 		arg.TextID,
 		arg.Position,
 	)

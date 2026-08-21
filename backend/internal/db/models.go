@@ -265,8 +265,8 @@ type EvidenceEvent struct {
 	LatencyMs    pgtype.Int4
 	SourceID     pgtype.UUID
 	Metadata     []byte
-	CreatedAt    pgtype.Timestamptz
 	MasteryAfter pgtype.Float8
+	CreatedAt    pgtype.Timestamptz
 }
 
 type LemmaFrequency struct {
@@ -283,10 +283,18 @@ type LemmaPseudoword struct {
 	Difficulty float64
 }
 
-type LemmaSense struct {
-	Language    string
-	Lemma       string
-	Pos         string
+type Lexeme struct {
+	ID             pgtype.UUID
+	Language       string
+	Lemma          string
+	Pos            string
+	IsPrimaryLemma bool
+}
+
+type LexemeSense struct {
+	ID          pgtype.UUID
+	LexemeID    pgtype.UUID
+	SenseKey    string
 	SenseRank   int32
 	Translation string
 }
@@ -327,7 +335,6 @@ type Text struct {
 	TranslatedAt           pgtype.Timestamptz
 	TranscriptDownloadedAt pgtype.Timestamptz
 	TranscriptFormattedAt  pgtype.Timestamptz
-	CreatedAt              pgtype.Timestamptz
 	Source                 string
 	Url                    pgtype.Text
 	TranscriptSource       pgtype.Text
@@ -335,6 +342,7 @@ type Text struct {
 	TranscriptModel        pgtype.Text
 	AudioDownloadedAt      pgtype.Timestamptz
 	TranscribedAt          pgtype.Timestamptz
+	CreatedAt              pgtype.Timestamptz
 }
 
 type TextToken struct {
@@ -352,6 +360,7 @@ type TextToken struct {
 	FrequencyRank   int32
 	Translation     string
 	AltTranslations []string
+	LexemeSenseID   pgtype.UUID
 	StartOffset     int32
 	EndOffset       int32
 }
@@ -383,6 +392,16 @@ type User struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type UserLemmaProbeEvidence struct {
+	UserID      pgtype.UUID
+	Language    string
+	Lemma       string
+	Probability float64
+	Strength    float64
+	SessionID   pgtype.UUID
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type UserVocabAbility struct {
 	UserID         pgtype.UUID
 	Language       string
@@ -395,8 +414,12 @@ type UserVocabAbility struct {
 type UserWord struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
+	LexemeID       pgtype.UUID
+	LexemeSenseID  pgtype.UUID
 	Language       string
 	Lemma          string
+	Pos            string
+	Translation    string
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	NextReviewAt   pgtype.Timestamptz
@@ -430,8 +453,8 @@ type VocabProbeResponse struct {
 	Difficulty  float64
 	Known       bool
 	SessionID   pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
 	ProbeItemID pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
 }
 
 type VocabProbeSession struct {
@@ -448,6 +471,9 @@ type VocabProbeSession struct {
 
 type WordContext struct {
 	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	LexemeID        pgtype.UUID
+	LexemeSenseID   pgtype.UUID
 	UserWordID      pgtype.UUID
 	TextID          pgtype.UUID
 	StartOffset     int32

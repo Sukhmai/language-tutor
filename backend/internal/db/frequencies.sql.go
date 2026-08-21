@@ -88,9 +88,11 @@ func (q *Queries) GetLemmaFrequenciesUpToRank(ctx context.Context, arg GetLemmaF
 }
 
 const getLemmaSenses = `-- name: GetLemmaSenses :many
-SELECT lemma, pos, sense_rank, translation FROM lemma_senses
-WHERE language = $1 AND lemma = ANY($2::text[])
-ORDER BY lemma, pos, sense_rank
+SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+FROM lexeme_senses s
+JOIN lexemes l ON l.id = s.lexeme_id
+WHERE l.language = $1 AND l.lemma = ANY($2::text[])
+ORDER BY l.lemma, l.pos, s.sense_rank
 `
 
 type GetLemmaSensesParams struct {
@@ -99,10 +101,11 @@ type GetLemmaSensesParams struct {
 }
 
 type GetLemmaSensesRow struct {
-	Lemma       string
-	Pos         string
-	SenseRank   int32
-	Translation string
+	Lemma         string
+	Pos           string
+	LexemeSenseID pgtype.UUID
+	SenseRank     int32
+	Translation   string
 }
 
 // All senses for the given lemmas, across every pos, ordered so
@@ -133,6 +136,7 @@ func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) 
 		if err := rows.Scan(
 			&i.Lemma,
 			&i.Pos,
+			&i.LexemeSenseID,
 			&i.SenseRank,
 			&i.Translation,
 		); err != nil {
@@ -204,14 +208,20 @@ func (q *Queries) ListProbeOwnedWordRanks(ctx context.Context, arg ListProbeOwne
 }
 
 const seedProvisionalKnownWords = `-- name: SeedProvisionalKnownWords :many
-INSERT INTO user_words (user_id, language, lemma, status, mastery_score, next_review_at, next_review_mode)
+INSERT INTO user_words (
+  user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation,
+  status, mastery_score, next_review_at, next_review_mode
+)
 SELECT
-    $1, $2, l.lemma, s.status, m.mastery_score, nr.next_review_at, 'recognition'
+    $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, ls.translation,
+    st.status, m.mastery_score, nr.next_review_at, 'recognition'
 FROM unnest($3::text[]) WITH ORDINALITY AS l(lemma, ord)
-JOIN unnest($4::text[]) WITH ORDINALITY AS s(status, ord) USING (ord)
+JOIN unnest($4::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
 JOIN unnest($5::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
 JOIN unnest($6::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
-ON CONFLICT (user_id, language, lemma) DO NOTHING
+JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma AND lx.is_primary_lemma
+JOIN lexeme_senses ls ON ls.lexeme_id = lx.id AND ls.sense_rank = 1
+ON CONFLICT (user_id, lexeme_sense_id) DO NOTHING
 RETURNING id, lemma
 `
 
@@ -280,4 +290,45 @@ func (q *Queries) UpsertLemmaFrequency(ctx context.Context, arg UpsertLemmaFrequ
 		arg.Rank,
 	)
 	return err
+}
+
+const upsertLemmaProbeEvidence = `-- name: UpsertLemmaProbeEvidence :execrows
+INSERT INTO user_lemma_probe_evidence (user_id, language, lemma, probability, strength, session_id)
+SELECT
+  $1, $2, l.lemma, p.probability, s.strength, $3
+FROM unnest($4::text[]) WITH ORDINALITY AS l(lemma, ord)
+JOIN unnest($5::float8[]) WITH ORDINALITY AS p(probability, ord) USING (ord)
+JOIN unnest($6::float8[]) WITH ORDINALITY AS s(strength, ord) USING (ord)
+ON CONFLICT (user_id, language, lemma) DO UPDATE SET
+  probability = EXCLUDED.probability,
+  strength = EXCLUDED.strength,
+  session_id = EXCLUDED.session_id,
+  updated_at = NOW()
+`
+
+type UpsertLemmaProbeEvidenceParams struct {
+	UserID        pgtype.UUID
+	Language      string
+	SessionID     pgtype.UUID
+	Lemmas        []string
+	Probabilities []float64
+	Strengths     []float64
+}
+
+// A Yes/No probe knows only a spelling, not which POS/sense the learner had
+// in mind. Keep that uncertainty at the lemma level; primary-sense cards are
+// merely verification targets created by the caller.
+func (q *Queries) UpsertLemmaProbeEvidence(ctx context.Context, arg UpsertLemmaProbeEvidenceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertLemmaProbeEvidence,
+		arg.UserID,
+		arg.Language,
+		arg.SessionID,
+		arg.Lemmas,
+		arg.Probabilities,
+		arg.Strengths,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

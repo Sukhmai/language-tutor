@@ -87,7 +87,7 @@ INSERT INTO evidence_events (
     outcome, weight, latency_ms, source_id, metadata, mastery_after
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, created_at, mastery_after
+RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at
 `
 
 type InsertEvidenceEventParams struct {
@@ -134,8 +134,8 @@ func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEve
 		&i.LatencyMs,
 		&i.SourceID,
 		&i.Metadata,
-		&i.CreatedAt,
 		&i.MasteryAfter,
+		&i.CreatedAt,
 	)
 	return &i, err
 }
@@ -146,7 +146,7 @@ SET mastery_score = wm.mastery_probability,
     status = CASE
       WHEN wm.mastery_probability >= 0.9 THEN 'known'
       WHEN wm.mastery_probability >= 0.75 THEN 'strong'
-      WHEN wm.mastery_probability >= 0.25 THEN 'familiar'
+      WHEN wm.mastery_probability >= 0.60 THEN 'familiar'
       ELSE 'learning'
     END
 FROM word_mastery wm
@@ -234,7 +234,7 @@ const updateUserWordMasteryCache = `-- name: UpdateUserWordMasteryCache :one
 UPDATE user_words
 SET mastery_score = $3, status = $4
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
 `
 
 type UpdateUserWordMasteryCacheParams struct {
@@ -255,8 +255,12 @@ func (q *Queries) UpdateUserWordMasteryCache(ctx context.Context, arg UpdateUser
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
 		&i.Language,
 		&i.Lemma,
+		&i.Pos,
+		&i.Translation,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,

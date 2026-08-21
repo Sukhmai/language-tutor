@@ -13,7 +13,9 @@ import (
 
 const backfillWordContextTranslations = `-- name: BackfillWordContextTranslations :exec
 UPDATE word_contexts wc
-SET translation = tt.translation, alt_translations = tt.alt_translations
+SET translation = tt.translation,
+    alt_translations = tt.alt_translations,
+    lexeme_sense_id = tt.lexeme_sense_id
 FROM text_tokens tt
 WHERE wc.text_id = $1
   AND (btrim(wc.translation) = '' OR wc.translation = '…')
@@ -110,50 +112,48 @@ func (q *Queries) CountWordContexts(ctx context.Context, userWordID pgtype.UUID)
 	return count, err
 }
 
-const deleteUserWord = `-- name: DeleteUserWord :execrows
+const deleteUserWordByLexemeSense = `-- name: DeleteUserWordByLexemeSense :execrows
 DELETE FROM user_words
-WHERE user_id = $1 AND language = $2 AND lemma = $3
+WHERE user_id = $1 AND lexeme_sense_id = $2
 `
 
-type DeleteUserWordParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lemma    string
+type DeleteUserWordByLexemeSenseParams struct {
+	UserID        pgtype.UUID
+	LexemeSenseID pgtype.UUID
 }
 
-func (q *Queries) DeleteUserWord(ctx context.Context, arg DeleteUserWordParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteUserWord, arg.UserID, arg.Language, arg.Lemma)
+func (q *Queries) DeleteUserWordByLexemeSense(ctx context.Context, arg DeleteUserWordByLexemeSenseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserWordByLexemeSense, arg.UserID, arg.LexemeSenseID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const findOtherLemmaOccurrences = `-- name: FindOtherLemmaOccurrences :many
-SELECT tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.start_offset, tt.end_offset FROM text_tokens tt
+const findOtherSenseOccurrences = `-- name: FindOtherSenseOccurrences :many
+SELECT tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_sense_id, tt.start_offset, tt.end_offset FROM text_tokens tt
 JOIN texts t ON t.id = tt.text_id
 WHERE t.user_id = $1 AND t.language = $2
-  AND LOWER(tt.lemma) = LOWER($3) AND tt.text_id != $4
+  AND tt.lexeme_sense_id = $3 AND tt.text_id != $4
 ORDER BY t.created_at DESC
 LIMIT $5
 `
 
-type FindOtherLemmaOccurrencesParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lower    string
-	TextID   pgtype.UUID
-	Limit    int32
+type FindOtherSenseOccurrencesParams struct {
+	UserID        pgtype.UUID
+	Language      string
+	LexemeSenseID pgtype.UUID
+	TextID        pgtype.UUID
+	Limit         int32
 }
 
-// Save-time backfill: other occurrences of a lemma across the user's
-// already-analyzed texts, excluding the text just saved from (that
-// context is captured separately by InsertWordContext).
-func (q *Queries) FindOtherLemmaOccurrences(ctx context.Context, arg FindOtherLemmaOccurrencesParams) ([]*TextToken, error) {
-	rows, err := q.db.Query(ctx, findOtherLemmaOccurrences,
+// Save-time backfill is sense-scoped, not lemma-scoped: a noun homograph or
+// a different verb meaning must never become recall context for this card.
+func (q *Queries) FindOtherSenseOccurrences(ctx context.Context, arg FindOtherSenseOccurrencesParams) ([]*TextToken, error) {
+	rows, err := q.db.Query(ctx, findOtherSenseOccurrences,
 		arg.UserID,
 		arg.Language,
-		arg.Lower,
+		arg.LexemeSenseID,
 		arg.TextID,
 		arg.Limit,
 	)
@@ -179,6 +179,7 @@ func (q *Queries) FindOtherLemmaOccurrences(ctx context.Context, arg FindOtherLe
 			&i.FrequencyRank,
 			&i.Translation,
 			&i.AltTranslations,
+			&i.LexemeSenseID,
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
@@ -219,7 +220,7 @@ func (q *Queries) GetKnownFrequencyCeiling(ctx context.Context, arg GetKnownFreq
 }
 
 const getLatestWordContexts = `-- name: GetLatestWordContexts :many
-SELECT DISTINCT ON (user_word_id) id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
+SELECT DISTINCT ON (user_word_id) id, user_id, lexeme_id, lexeme_sense_id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
 FROM word_contexts
 WHERE user_word_id = ANY($1::uuid[])
 ORDER BY user_word_id, created_at DESC
@@ -242,6 +243,9 @@ func (q *Queries) GetLatestWordContexts(ctx context.Context, userWordIds []pgtyp
 		var i WordContext
 		if err := rows.Scan(
 			&i.ID,
+			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.UserWordID,
 			&i.TextID,
 			&i.StartOffset,
@@ -415,7 +419,7 @@ func (q *Queries) GetPassageSourcesByIDs(ctx context.Context, arg GetPassageSour
 }
 
 const getRandomWordContexts = `-- name: GetRandomWordContexts :many
-SELECT DISTINCT ON (user_word_id) id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
+SELECT DISTINCT ON (user_word_id) id, user_id, lexeme_id, lexeme_sense_id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
 FROM word_contexts
 WHERE user_word_id = ANY($1::uuid[])
 ORDER BY user_word_id, (btrim(translation) = '' OR translation = '…'), random()
@@ -437,6 +441,9 @@ func (q *Queries) GetRandomWordContexts(ctx context.Context, userWordIds []pgtyp
 		var i WordContext
 		if err := rows.Scan(
 			&i.ID,
+			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.UserWordID,
 			&i.TextID,
 			&i.StartOffset,
@@ -460,14 +467,15 @@ func (q *Queries) GetRandomWordContexts(ctx context.Context, userWordIds []pgtyp
 
 const getRecognitionCandidates = `-- name: GetRecognitionCandidates :many
 SELECT
-  ls.lemma,
-  ls.pos,
+  l.lemma,
+  l.pos,
   ls.translation,
   COALESCE(lf.rank, 0)::int AS frequency_rank
-FROM lemma_senses ls
+FROM lexeme_senses ls
+JOIN lexemes l ON l.id = ls.lexeme_id
 LEFT JOIN lemma_frequencies lf
-  ON lf.language = ls.language AND lf.lemma = ls.lemma
-WHERE ls.language = $1
+  ON lf.language = l.language AND lf.lemma = l.lemma
+WHERE l.language = $1
   AND ls.sense_rank = 1
   AND btrim(ls.translation) <> ''
 ORDER BY random()
@@ -573,7 +581,7 @@ func (q *Queries) GetRelevantUnknownLemmas(ctx context.Context, arg GetRelevantU
 }
 
 const getReviewContextTokens = `-- name: GetReviewContextTokens :many
-SELECT wc.id AS word_context_id, tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.start_offset, tt.end_offset
+SELECT wc.id AS word_context_id, tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_sense_id, tt.start_offset, tt.end_offset
 FROM word_contexts wc
 JOIN text_tokens tt
   ON tt.text_id = wc.text_id AND tt.position = wc.token_position
@@ -616,6 +624,7 @@ func (q *Queries) GetReviewContextTokens(ctx context.Context, wordContextIds []p
 			&i.TextToken.FrequencyRank,
 			&i.TextToken.Translation,
 			&i.TextToken.AltTranslations,
+			&i.TextToken.LexemeSenseID,
 			&i.TextToken.StartOffset,
 			&i.TextToken.EndOffset,
 		); err != nil {
@@ -682,7 +691,7 @@ func (q *Queries) GetTextTitlesByIDs(ctx context.Context, arg GetTextTitlesByIDs
 }
 
 const getTextToken = `-- name: GetTextToken :one
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, start_offset, end_offset FROM text_tokens
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset FROM text_tokens
 WHERE text_id = $1 AND position = $2
 `
 
@@ -709,6 +718,7 @@ func (q *Queries) GetTextToken(ctx context.Context, arg GetTextTokenParams) (*Te
 		&i.FrequencyRank,
 		&i.Translation,
 		&i.AltTranslations,
+		&i.LexemeSenseID,
 		&i.StartOffset,
 		&i.EndOffset,
 	)
@@ -716,7 +726,7 @@ func (q *Queries) GetTextToken(ctx context.Context, arg GetTextTokenParams) (*Te
 }
 
 const getUserWord = `-- name: GetUserWord :one
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE id = $1 AND user_id = $2
 `
 
@@ -731,8 +741,12 @@ func (q *Queries) GetUserWord(ctx context.Context, arg GetUserWordParams) (*User
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
 		&i.Language,
 		&i.Lemma,
+		&i.Pos,
+		&i.Translation,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,
@@ -744,7 +758,7 @@ func (q *Queries) GetUserWord(ctx context.Context, arg GetUserWordParams) (*User
 }
 
 const getUserWordByID = `-- name: GetUserWordByID :one
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE id = $1
 `
 
@@ -758,45 +772,12 @@ func (q *Queries) GetUserWordByID(ctx context.Context, id pgtype.UUID) (*UserWor
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
 		&i.Language,
 		&i.Lemma,
-		&i.Status,
-		&i.CreatedAt,
-		&i.NextReviewAt,
-		&i.MasteryScore,
-		&i.NextReviewMode,
-		&i.Embedding,
-	)
-	return &i, err
-}
-
-const getUserWordByLemma = `-- name: GetUserWordByLemma :one
-
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
-WHERE user_id = $1 AND language = $2 AND lemma = $3
-`
-
-type GetUserWordByLemmaParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lemma    string
-}
-
-// The word page (/vocab/[lemma], see GetWordDetail in internal/api/vocab.go).
-// Everything below serves one word at a time, in contrast to the batched
-// dashboard queries above -- a page renders exactly one word, so there is no
-// N+1 to amortize here.
-// Resolves the /vocab/[lemma] route parameter. Hits the
-// UNIQUE (user_id, language, lemma) index, and is ownership-scoped by the
-// same predicate.
-func (q *Queries) GetUserWordByLemma(ctx context.Context, arg GetUserWordByLemmaParams) (*UserWord, error) {
-	row := q.db.QueryRow(ctx, getUserWordByLemma, arg.UserID, arg.Language, arg.Lemma)
-	var i UserWord
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Language,
-		&i.Lemma,
+		&i.Pos,
+		&i.Translation,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,
@@ -808,7 +789,7 @@ func (q *Queries) GetUserWordByLemma(ctx context.Context, arg GetUserWordByLemma
 }
 
 const getUserWordsByIDs = `-- name: GetUserWordsByIDs :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE user_id = $1 AND id = ANY($2::uuid[])
 `
 
@@ -829,8 +810,12 @@ func (q *Queries) GetUserWordsByIDs(ctx context.Context, arg GetUserWordsByIDsPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -848,19 +833,18 @@ func (q *Queries) GetUserWordsByIDs(ctx context.Context, arg GetUserWordsByIDsPa
 	return items, nil
 }
 
-const getUserWordsByLemmas = `-- name: GetUserWordsByLemmas :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
-WHERE user_id = $1 AND language = $2 AND lemma = ANY($3::text[])
+const getUserWordsByLexemeSenseIDs = `-- name: GetUserWordsByLexemeSenseIDs :many
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+WHERE user_id = $1 AND lexeme_sense_id = ANY($2::uuid[])
 `
 
-type GetUserWordsByLemmasParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lemmas   []string
+type GetUserWordsByLexemeSenseIDsParams struct {
+	UserID         pgtype.UUID
+	LexemeSenseIds []pgtype.UUID
 }
 
-func (q *Queries) GetUserWordsByLemmas(ctx context.Context, arg GetUserWordsByLemmasParams) ([]*UserWord, error) {
-	rows, err := q.db.Query(ctx, getUserWordsByLemmas, arg.UserID, arg.Language, arg.Lemmas)
+func (q *Queries) GetUserWordsByLexemeSenseIDs(ctx context.Context, arg GetUserWordsByLexemeSenseIDsParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, getUserWordsByLexemeSenseIDs, arg.UserID, arg.LexemeSenseIds)
 	if err != nil {
 		return nil, err
 	}
@@ -871,8 +855,12 @@ func (q *Queries) GetUserWordsByLemmas(ctx context.Context, arg GetUserWordsByLe
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -891,7 +879,7 @@ func (q *Queries) GetUserWordsByLemmas(ctx context.Context, arg GetUserWordsByLe
 }
 
 const getWordContextByID = `-- name: GetWordContextByID :one
-SELECT id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at FROM word_contexts
+SELECT id, user_id, lexeme_id, lexeme_sense_id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at FROM word_contexts
 WHERE id = $1 AND user_word_id = $2
 `
 
@@ -908,6 +896,9 @@ func (q *Queries) GetWordContextByID(ctx context.Context, arg GetWordContextByID
 	var i WordContext
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
 		&i.UserWordID,
 		&i.TextID,
 		&i.StartOffset,
@@ -923,12 +914,18 @@ func (q *Queries) GetWordContextByID(ctx context.Context, arg GetWordContextByID
 }
 
 const insertWordContext = `-- name: InsertWordContext :exec
-INSERT INTO word_contexts (user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO word_contexts (
+  user_id, lexeme_id, lexeme_sense_id, user_word_id,
+  text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations
+)
+SELECT us.user_id, us.lexeme_id, us.lexeme_sense_id, us.id,
+       $2, $3, $4, $5, $6, $7, $8, $9
+FROM user_words us
+WHERE us.id = $1
 `
 
 type InsertWordContextParams struct {
-	UserWordID      pgtype.UUID
+	ID              pgtype.UUID
 	TextID          pgtype.UUID
 	StartOffset     int32
 	EndOffset       int32
@@ -941,7 +938,7 @@ type InsertWordContextParams struct {
 
 func (q *Queries) InsertWordContext(ctx context.Context, arg InsertWordContextParams) error {
 	_, err := q.db.Exec(ctx, insertWordContext,
-		arg.UserWordID,
+		arg.ID,
 		arg.TextID,
 		arg.StartOffset,
 		arg.EndOffset,
@@ -952,6 +949,51 @@ func (q *Queries) InsertWordContext(ctx context.Context, arg InsertWordContextPa
 		arg.AltTranslations,
 	)
 	return err
+}
+
+const listAssessmentEstimateWordIDs = `-- name: ListAssessmentEstimateWordIDs :many
+SELECT uw.id
+FROM user_words uw
+WHERE uw.user_id = $1
+  AND uw.language = $2
+  AND uw.id = ANY($3::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM user_word_sources uws
+    WHERE uws.user_word_id = uw.id AND uws.source = 'probe'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM evidence_events ee
+    WHERE ee.user_word_id = uw.id AND ee.source = 'scheduled_review'
+  )
+`
+
+type ListAssessmentEstimateWordIDsParams struct {
+	UserID   pgtype.UUID
+	Language string
+	Ids      []pgtype.UUID
+}
+
+// A probe-created word remains an assessment estimate until the learner has
+// supplied at least one scheduled-review response. This deliberately tracks
+// evidence provenance separately from the shared mastery tier.
+func (q *Queries) ListAssessmentEstimateWordIDs(ctx context.Context, arg ListAssessmentEstimateWordIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAssessmentEstimateWordIDs, arg.UserID, arg.Language, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLemmaFrequenciesWithoutEmbedding = `-- name: ListLemmaFrequenciesWithoutEmbedding :many
@@ -988,7 +1030,7 @@ func (q *Queries) ListLemmaFrequenciesWithoutEmbedding(ctx context.Context) ([]*
 }
 
 const listReviewEventsForWord = `-- name: ListReviewEventsForWord :many
-SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, created_at, mastery_after FROM evidence_events
+SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at FROM evidence_events
 WHERE user_word_id = $1 AND source = 'scheduled_review'
 ORDER BY created_at DESC
 LIMIT $2
@@ -1025,8 +1067,8 @@ func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEve
 			&i.LatencyMs,
 			&i.SourceID,
 			&i.Metadata,
-			&i.CreatedAt,
 			&i.MasteryAfter,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1039,7 +1081,7 @@ func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEve
 }
 
 const listUserWordsByMasteryAsc = `-- name: ListUserWordsByMasteryAsc :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1084,8 +1126,12 @@ func (q *Queries) ListUserWordsByMasteryAsc(ctx context.Context, arg ListUserWor
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -1104,7 +1150,7 @@ func (q *Queries) ListUserWordsByMasteryAsc(ctx context.Context, arg ListUserWor
 }
 
 const listUserWordsByMasteryDesc = `-- name: ListUserWordsByMasteryDesc :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1149,8 +1195,12 @@ func (q *Queries) ListUserWordsByMasteryDesc(ctx context.Context, arg ListUserWo
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -1169,7 +1219,7 @@ func (q *Queries) ListUserWordsByMasteryDesc(ctx context.Context, arg ListUserWo
 }
 
 const listUserWordsByNextReview = `-- name: ListUserWordsByNextReview :many
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1231,8 +1281,12 @@ func (q *Queries) ListUserWordsByNextReview(ctx context.Context, arg ListUserWor
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -1252,7 +1306,7 @@ func (q *Queries) ListUserWordsByNextReview(ctx context.Context, arg ListUserWor
 
 const listUserWordsByRecency = `-- name: ListUserWordsByRecency :many
 
-SELECT id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
+SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
 WHERE
   user_id = $1
   AND language = $2
@@ -1302,8 +1356,12 @@ func (q *Queries) ListUserWordsByRecency(ctx context.Context, arg ListUserWordsB
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.Language,
 			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
 			&i.Status,
 			&i.CreatedAt,
 			&i.NextReviewAt,
@@ -1322,7 +1380,8 @@ func (q *Queries) ListUserWordsByRecency(ctx context.Context, arg ListUserWordsB
 }
 
 const listWordContextsForWord = `-- name: ListWordContextsForWord :many
-SELECT id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at FROM word_contexts
+
+SELECT id, user_id, lexeme_id, lexeme_sense_id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at FROM word_contexts
 WHERE user_word_id = $1
 ORDER BY created_at DESC
 LIMIT $2
@@ -1333,6 +1392,10 @@ type ListWordContextsForWordParams struct {
 	RowLimit   int32
 }
 
+// The word page (/vocab/[id], see GetWordDetail in internal/api/vocab.go).
+// Everything below serves one word at a time, in contrast to the batched
+// dashboard queries above -- a page renders exactly one word, so there is no
+// N+1 to amortize here.
 // Every place this word was met, newest first, for the word page's contexts
 // block. start_offset/end_offset are rune offsets into `snippet` itself (see
 // the table comment), which is what lets the frontend mark the occurrence
@@ -1348,6 +1411,9 @@ func (q *Queries) ListWordContextsForWord(ctx context.Context, arg ListWordConte
 		var i WordContext
 		if err := rows.Scan(
 			&i.ID,
+			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
 			&i.UserWordID,
 			&i.TextID,
 			&i.StartOffset,
@@ -1446,26 +1512,33 @@ func (q *Queries) UpdateUserWordEmbedding(ctx context.Context, arg UpdateUserWor
 }
 
 const upsertUserWord = `-- name: UpsertUserWord :one
-INSERT INTO user_words (user_id, language, lemma)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_id, language, lemma) DO UPDATE SET language = EXCLUDED.language
-RETURNING id, user_id, language, lemma, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
+INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
+SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, s.translation
+FROM lexeme_senses s
+JOIN lexemes l ON l.id = s.lexeme_id
+WHERE s.id = $2
+ON CONFLICT (user_id, lexeme_sense_id) DO UPDATE SET
+  translation = EXCLUDED.translation
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
 `
 
 type UpsertUserWordParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lemma    string
+	UserID pgtype.UUID
+	ID     pgtype.UUID
 }
 
 func (q *Queries) UpsertUserWord(ctx context.Context, arg UpsertUserWordParams) (*UserWord, error) {
-	row := q.db.QueryRow(ctx, upsertUserWord, arg.UserID, arg.Language, arg.Lemma)
+	row := q.db.QueryRow(ctx, upsertUserWord, arg.UserID, arg.ID)
 	var i UserWord
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
 		&i.Language,
 		&i.Lemma,
+		&i.Pos,
+		&i.Translation,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,

@@ -7,7 +7,7 @@
 	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
-	import { personLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
+	import { personLabel, posLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
 	import { CheckResult, ReviewMode, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
@@ -74,7 +74,7 @@
 	let inputEl: HTMLInputElement | undefined = $state();
 	let reviewText = $state<Text | null>(null);
 	let reviewTokenPosition = $state<number | null>(null);
-	let savedLemmas = $state<Record<string, string>>({});
+	let savedSenses = $state<Record<string, string>>({});
 
 	const total = $derived(originalCards.length);
 	const currentIndex = $derived(total - queue.length);
@@ -215,7 +215,7 @@
 		errorMessage = '';
 		reviewText = null;
 		reviewTokenPosition = null;
-		savedLemmas = {};
+		savedSenses = {};
 		shownAt = Date.now();
 	}
 
@@ -343,14 +343,14 @@
 				word: updatedWord,
 				contextText,
 				contextTokenPosition,
-				savedWords
+				savedSenses: returnedSavedSenses
 			} = result.data as {
 				result: CheckResult;
 				correctAnswer?: string;
 				word?: { status?: string; nextReviewAt?: string };
 				contextText?: Text;
 				contextTokenPosition?: number;
-				savedWords?: Record<string, string>;
+				savedSenses?: Record<string, string>;
 			};
 
 			if (checkResult === CheckResult.CLOSE && !isRetry && !giveUp) {
@@ -392,7 +392,7 @@
 
 			reviewText = contextText ?? null;
 			reviewTokenPosition = contextText ? (contextTokenPosition ?? null) : null;
-			savedLemmas = { ...(savedWords ?? {}) };
+			savedSenses = { ...(returnedSavedSenses ?? {}) };
 		} catch {
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
@@ -555,7 +555,7 @@
 										><HoverToken
 											token={segment.token}
 											textId={reviewText?.id ?? ''}
-											{savedLemmas}
+											{savedSenses}
 										/></span
 									>{:else}{segment.text}{/if}{/each}{#if attempt !== ''}<span class="attempt"
 									>{attempt}</span
@@ -588,6 +588,9 @@
 						<span class="tier-pill" style={`--pill-color: var(${statusColorVar(card.word?.status)})`}>
 							{statusText(card.word?.status)}
 						</span>
+						{#if card.word?.pos}
+							<span class="grammar-form">{posLabel(card.word.pos)}</span>
+						{/if}
 						{#if grammarLine !== '' && !done}
 							<span class="grammar-form">{grammarLine}</span>
 						{/if}

@@ -330,6 +330,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		// resolved yet".
 		translation := loadingPlaceholder
 		altTranslations := []string{}
+		var lexemeSenseID pgtype.UUID
 		if !needsTranslation(tok.Pos) {
 			// Punctuation never has a dictionary sense and never will --
 			// leave it "" rather than loadingPlaceholder so it doesn't sit
@@ -338,6 +339,12 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			translation = ""
 		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok && len(group.senses) > 0 {
 			translation = group.senses[0]
+			// A one-sense lexeme is safe immediately. An ambiguous occurrence
+			// keeps its UI gloss while its canonical id remains NULL until the
+			// contextual translator chooses a supplied sense rank.
+			if len(group.senses) == 1 {
+				lexemeSenseID = group.ids[0]
+			}
 			if len(group.senses) > 1 {
 				altTranslations = group.senses[1:]
 			}
@@ -357,6 +364,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			FrequencyRank:   ranks[strings.ToLower(tok.Lemma)],
 			Translation:     translation,
 			AltTranslations: altTranslations, // pgx encodes a nil slice as SQL NULL; the column is NOT NULL
+			LexemeSenseID:   lexemeSenseID,
 			StartOffset:     tok.Start,
 			EndOffset:       tok.End,
 		}); err != nil {
@@ -451,11 +459,16 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 		group, _ := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos)
 		if group.needsLLM() {
+			options := make([]DictionarySense, len(group.senses))
+			for i, gloss := range group.senses {
+				options[i] = DictionarySense{Rank: int32(i + 1), Translation: gloss}
+			}
 			needsLLMTokens = append(needsLLMTokens, TranslateToken{
 				Position: tok.Position,
 				Surface:  tok.Surface,
 				Lemma:    tok.Lemma,
 				Pos:      tok.Pos,
+				Senses:   options,
 			})
 		}
 	}
@@ -493,6 +506,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		if err := qtx.UpdateTokenTranslation(ctx, db.UpdateTokenTranslationParams{
 			Translation:     tr.Primary,
 			AltTranslations: alts,
+			LexemeSenseID:   senseIDForRank(senses, tok, tr.SenseRank),
 			TextID:          id,
 			Position:        tok.Position,
 		}); err != nil {
@@ -530,24 +544,23 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 // first) and never fails the job -- mirrors this handler's existing
 // tolerance for translation failures.
 func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, tokens []*db.TextToken, translations map[int32]TokenTranslation) {
-	firstOccurrence := make(map[string]*db.TextToken, len(tokens))
-	lemmas := make([]string, 0, len(tokens))
+	firstOccurrence := make(map[pgtype.UUID]*db.TextToken, len(tokens))
+	senseIDs := make([]pgtype.UUID, 0, len(tokens))
 	for _, tok := range tokens {
-		if tok.Lemma == "" {
+		if !tok.LexemeSenseID.Valid {
 			continue
 		}
-		lemma := strings.ToLower(tok.Lemma)
-		if _, seen := firstOccurrence[lemma]; !seen {
-			firstOccurrence[lemma] = tok
-			lemmas = append(lemmas, lemma)
+		if _, seen := firstOccurrence[tok.LexemeSenseID]; !seen {
+			firstOccurrence[tok.LexemeSenseID] = tok
+			senseIDs = append(senseIDs, tok.LexemeSenseID)
 		}
 	}
-	if len(lemmas) == 0 {
+	if len(senseIDs) == 0 {
 		return
 	}
 
-	matches, err := h.queries.GetUserWordsByLemmas(ctx, db.GetUserWordsByLemmasParams{
-		UserID: row.UserID, Language: row.Language, Lemmas: lemmas,
+	matches, err := h.queries.GetUserWordsByLexemeSenseIDs(ctx, db.GetUserWordsByLexemeSenseIDsParams{
+		UserID: row.UserID, LexemeSenseIds: senseIDs,
 	})
 	if err != nil {
 		slog.Error("text worker: reappearance lookup failed", "text_id", row.ID.String(), "err", err)
@@ -555,7 +568,7 @@ func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, 
 	}
 
 	for _, uw := range matches {
-		tok := firstOccurrence[uw.Lemma]
+		tok := firstOccurrence[uw.LexemeSenseID]
 		if tok == nil {
 			continue
 		}
@@ -569,7 +582,7 @@ func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, 
 
 		snippet, start, end := vocab.ExtractSnippetWithOffsets(row.Content, tok.StartOffset, tok.EndOffset)
 		if err := h.queries.InsertWordContext(ctx, db.InsertWordContextParams{
-			UserWordID:      uw.ID,
+			ID:              uw.ID,
 			TextID:          row.ID,
 			StartOffset:     start,
 			EndOffset:       end,
@@ -620,6 +633,7 @@ type lemmaPosKey struct {
 // primary-first (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
 type senseGroup struct {
 	senses    []string
+	ids       []pgtype.UUID
 	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
 }
 
@@ -659,6 +673,21 @@ func (idx senseIndex) lookup(lemma, pos string) (senseGroup, bool) {
 	return senseGroup{}, false
 }
 
+// senseIDForRank translates the model's one-based dictionary rank back to
+// the database identity. Rank 0, an invalid rank, or a missing group stays
+// NULL so callers can treat the occurrence as unresolved rather than silently
+// attaching the first sense.
+func senseIDForRank(idx senseIndex, token *db.TextToken, rank int32) pgtype.UUID {
+	if rank <= 0 {
+		return pgtype.UUID{}
+	}
+	group, ok := idx.lookup(strings.ToLower(token.Lemma), token.Pos)
+	if !ok || int(rank) > len(group.ids) {
+		return pgtype.UUID{}
+	}
+	return group.ids[rank-1]
+}
+
 // lookupSenses batches a dictionary sense lookup for every distinct lemma
 // across tokens, grouped by (lemma, pos). Shared by HandleAnalyze (to fill
 // the instant default translation) and HandleTranslate (to decide which
@@ -692,6 +721,7 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 		key := lemmaPosKey{lemma: r.Lemma, pos: r.Pos}
 		g := groups[key]
 		g.senses = append(g.senses, r.Translation)
+		g.ids = append(g.ids, r.LexemeSenseID)
 		groups[key] = g
 	}
 	for key, g := range groups {

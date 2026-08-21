@@ -90,9 +90,9 @@ WHERE text_id = $1;
 -- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, translation, alt_translations, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 );
 
 -- name: MarkTextAnalyzed :exec
@@ -105,5 +105,5 @@ UPDATE texts SET translated_at = NOW() WHERE id = $1;
 
 -- name: UpdateTokenTranslation :exec
 UPDATE text_tokens
-SET translation = $1, alt_translations = $2
-WHERE text_id = $3 AND position = $4;
+SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
+WHERE text_id = $4 AND position = $5;

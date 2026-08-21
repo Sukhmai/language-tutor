@@ -4,7 +4,7 @@ import { pageSize, readFilters } from '$lib/vocabFilters';
 import type { LayoutServerLoad } from './$types';
 
 // This lives in the layout rather than in +page.server.ts so that the rail
-// keeps its words and counts when you navigate from /vocab to /vocab/[lemma]
+// keeps its words and counts when you navigate from /vocab to /vocab/[id]
 // and between words.
 export const load: LayoutServerLoad = async ({ locals, url, parent }) => {
 	const client = getVocabClient(locals.userId);

@@ -14,14 +14,14 @@
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
 	import { studyReport } from '$lib/studyReport.svelte';
-	import { lemmaKey } from '$lib/textReport';
+	import { vocabularyKey } from '$lib/textReport';
 	import WordCard from '$lib/WordCard.svelte';
 
 	let {
 		token,
 		textId,
-		savedLemmas
-	}: { token: Token; textId: string; savedLemmas: Record<string, string> } = $props();
+		savedSenses
+	}: { token: Token; textId: string; savedSenses: Record<string, string> } = $props();
 
 	let active = $state(false);
 	let wrapperEl: HTMLSpanElement | undefined = $state();
@@ -35,12 +35,12 @@
 	// between them becomes a rendered space, which would duplicate the gap
 	// already preserved by buildSegments.
 
-	// Read from the passage-wide savedLemmas map (shared across every
+	// Read from the passage-wide saved-sense map (shared across every
 	// HoverToken instance) rather than local state, so saving/unsaving one
-	// occurrence of a lemma is reflected on every occurrence immediately.
+	// meaning is reflected on its exact matching occurrences immediately.
 	// Status is one of internal/review.MasteryTiers' names ("learning" |
 	// "familiar" | "strong" | "known"), or "new"/undefined when unsaved.
-	const status = $derived(savedLemmas[lemmaKey(token.lemma)]);
+	const status = $derived(savedSenses[vocabularyKey(token)]);
 	const isSaved = $derived(status !== undefined);
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
@@ -52,16 +52,16 @@
 	// no-op); the registry write is what updates the study panel and any other
 	// chat reply containing the same lemma.
 	function mirror(next: string | undefined) {
-		studyReport.applyLemmaStatus(token.lemma, next);
+		studyReport.applySenseStatus(vocabularyKey(token), next);
 	}
 
 	async function persistToggle(wasSaved: boolean) {
 		const previousStatus = status;
-		const key = lemmaKey(token.lemma);
+		const key = vocabularyKey(token);
 		if (wasSaved) {
-			delete savedLemmas[key];
+			delete savedSenses[key];
 		} else {
-			savedLemmas[key] = 'new';
+			savedSenses[key] = 'new';
 		}
 		mirror(wasSaved ? undefined : 'new');
 		saving = true;
@@ -84,9 +84,9 @@
 			await invalidate('app:dueCount');
 		} catch {
 			if (previousStatus === undefined) {
-				delete savedLemmas[key];
+				delete savedSenses[key];
 			} else {
-				savedLemmas[key] = previousStatus;
+				savedSenses[key] = previousStatus;
 			}
 			mirror(previousStatus);
 		} finally {

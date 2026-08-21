@@ -184,8 +184,9 @@ func (CheckResult) EnumDescriptor() ([]byte, []int) {
 	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{2}
 }
 
-// UserWord is a word a user has saved. Keyed on (user, language, lemma);
-// frequency_rank is read live from lemma_frequencies, not cached here.
+// UserWord is a learner-facing vocabulary entry. Its durable identity is one
+// canonical lexeme sense, not a bare lemma; lemma/POS remain display and
+// search fields. frequency_rank is read live from lemma_frequencies.
 type UserWord struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -196,18 +197,23 @@ type UserWord struct {
 	FrequencyRank int32                  `protobuf:"varint,6,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"` // 1 = most frequent lemma for the language; 0 when unranked
 	MasteryScore  float64                `protobuf:"fixed64,7,opt,name=mastery_score,json=masteryScore,proto3" json:"mastery_score,omitempty"`   // 0-1 evidence-derived overall estimate; drives the status tiers above
 	NextReviewAt  string                 `protobuf:"bytes,8,opt,name=next_review_at,json=nextReviewAt,proto3" json:"next_review_at,omitempty"`   // RFC3339; empty if never scheduled (no review yet)
-	// Default translation for display outside any specific sentence (e.g.
-	// the vocab dashboard) -- from the word's most recent word_contexts
-	// row when one exists, else a best-effort lemma_senses lookup (see
-	// GetLemmaSenses in frequencies.sql). Empty if neither source has one.
+	// Canonical translation for display outside any specific sentence (e.g.
+	// the vocab dashboard). This is the exact saved dictionary sense's gloss,
+	// never a potentially inflected or alternate contextual translation.
 	Translation     string   `protobuf:"bytes,9,opt,name=translation,proto3" json:"translation,omitempty"`
 	AltTranslations []string `protobuf:"bytes,10,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"`
 	// The exercise type already chosen for this word's next review. New words
 	// start with recognition; later reviews are assigned when the prior answer
 	// is graded so the dashboard and practice card agree.
 	NextReviewMode ReviewMode `protobuf:"varint,11,opt,name=next_review_mode,json=nextReviewMode,proto3,enum=vocab.v1.ReviewMode" json:"next_review_mode,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	Pos            string     `protobuf:"bytes,12,opt,name=pos,proto3" json:"pos,omitempty"`                                            // canonical lexeme POS for this saved sense
+	LexemeSenseId  string     `protobuf:"bytes,13,opt,name=lexeme_sense_id,json=lexemeSenseId,proto3" json:"lexeme_sense_id,omitempty"` // canonical dictionary sense identity
+	// True when this word was created by the vocabulary assessment and has not
+	// yet received a direct scheduled-review response. Its status still uses
+	// the same shared mastery tiers as every other word.
+	IsAssessmentEstimate bool `protobuf:"varint,14,opt,name=is_assessment_estimate,json=isAssessmentEstimate,proto3" json:"is_assessment_estimate,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *UserWord) Reset() {
@@ -315,6 +321,27 @@ func (x *UserWord) GetNextReviewMode() ReviewMode {
 		return x.NextReviewMode
 	}
 	return ReviewMode_REVIEW_MODE_UNSPECIFIED
+}
+
+func (x *UserWord) GetPos() string {
+	if x != nil {
+		return x.Pos
+	}
+	return ""
+}
+
+func (x *UserWord) GetLexemeSenseId() string {
+	if x != nil {
+		return x.LexemeSenseId
+	}
+	return ""
+}
+
+func (x *UserWord) GetIsAssessmentEstimate() bool {
+	if x != nil {
+		return x.IsAssessmentEstimate
+	}
+	return false
 }
 
 type SaveWordRequest struct {
@@ -872,28 +899,29 @@ func (*RemoveWordResponse) Descriptor() ([]byte, []int) {
 	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{10}
 }
 
-type GetSavedLemmasRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	Lemmas        []string               `protobuf:"bytes,2,rep,name=lemmas,proto3" json:"lemmas,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type GetSavedSensesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
+	// verb sense therefore never marks a noun homograph as saved.
+	LexemeSenseIds []string `protobuf:"bytes,1,rep,name=lexeme_sense_ids,json=lexemeSenseIds,proto3" json:"lexeme_sense_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-func (x *GetSavedLemmasRequest) Reset() {
-	*x = GetSavedLemmasRequest{}
+func (x *GetSavedSensesRequest) Reset() {
+	*x = GetSavedSensesRequest{}
 	mi := &file_vocab_v1_vocab_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSavedLemmasRequest) String() string {
+func (x *GetSavedSensesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSavedLemmasRequest) ProtoMessage() {}
+func (*GetSavedSensesRequest) ProtoMessage() {}
 
-func (x *GetSavedLemmasRequest) ProtoReflect() protoreflect.Message {
+func (x *GetSavedSensesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_vocab_v1_vocab_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -905,48 +933,41 @@ func (x *GetSavedLemmasRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSavedLemmasRequest.ProtoReflect.Descriptor instead.
-func (*GetSavedLemmasRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSavedSensesRequest.ProtoReflect.Descriptor instead.
+func (*GetSavedSensesRequest) Descriptor() ([]byte, []int) {
 	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *GetSavedLemmasRequest) GetLanguage() string {
+func (x *GetSavedSensesRequest) GetLexemeSenseIds() []string {
 	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *GetSavedLemmasRequest) GetLemmas() []string {
-	if x != nil {
-		return x.Lemmas
+		return x.LexemeSenseIds
 	}
 	return nil
 }
 
-type GetSavedLemmasResponse struct {
+type GetSavedSensesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Only lemmas the user has saved are present; value is the word's status
+	// Only saved sense IDs are present; value is the learner word's status
 	// ("new" | "learning" | "familiar" | "strong" | "known").
 	Statuses      map[string]string `protobuf:"bytes,1,rep,name=statuses,proto3" json:"statuses,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSavedLemmasResponse) Reset() {
-	*x = GetSavedLemmasResponse{}
+func (x *GetSavedSensesResponse) Reset() {
+	*x = GetSavedSensesResponse{}
 	mi := &file_vocab_v1_vocab_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSavedLemmasResponse) String() string {
+func (x *GetSavedSensesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSavedLemmasResponse) ProtoMessage() {}
+func (*GetSavedSensesResponse) ProtoMessage() {}
 
-func (x *GetSavedLemmasResponse) ProtoReflect() protoreflect.Message {
+func (x *GetSavedSensesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_vocab_v1_vocab_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -958,12 +979,12 @@ func (x *GetSavedLemmasResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSavedLemmasResponse.ProtoReflect.Descriptor instead.
-func (*GetSavedLemmasResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSavedSensesResponse.ProtoReflect.Descriptor instead.
+func (*GetSavedSensesResponse) Descriptor() ([]byte, []int) {
 	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *GetSavedLemmasResponse) GetStatuses() map[string]string {
+func (x *GetSavedSensesResponse) GetStatuses() map[string]string {
 	if x != nil {
 		return x.Statuses
 	}
@@ -1156,7 +1177,7 @@ type ReviewCard struct {
 	// REVIEW_MODE_RECALL, and omitted when the caller passes
 	// ListDueWordsRequest.omit_context.
 	Context *ReviewContext `protobuf:"bytes,8,opt,name=context,proto3" json:"context,omitempty"`
-	// Canonical translation of the saved lemma used by both recognition modes.
+	// Canonical translation of the saved sense used by both recognition modes.
 	// Unlike word.translation, this is not a sentence-specific/contextual gloss
 	// and therefore does not preserve inflection from the source occurrence
 	// (e.g. "book" rather than "books" for the lemma "libro"). Empty for
@@ -1466,7 +1487,7 @@ func (x *GetDueCountResponse) GetCount() int32 {
 
 type SubmitAnswerRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
-	UserWordId string                 `protobuf:"bytes,1,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	UserWordId string                 `protobuf:"bytes,1,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"` // learner sense target id (legacy field name)
 	// For REVIEW_MODE_RECALL, the typed answer from the sentence; for
 	// REVIEW_MODE_TYPED_RECOGNITION, the saved lemma typed from its translation;
 	// for REVIEW_MODE_RECOGNITION, the selected option's text (one of
@@ -2413,10 +2434,8 @@ func (x *MasteryTier) GetMin() float64 {
 type GetWordDetailRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Language string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	// Exactly one of these identifies the word: lemma for the /vocab/[lemma]
-	// route, user_word_id when the caller already holds a row.
-	Lemma         string `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`
-	UserWordId    string `protobuf:"bytes,3,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	// The learner's exact saved-sense row, used by the /vocab/[id] route.
+	UserWordId    string `protobuf:"bytes,2,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2454,13 +2473,6 @@ func (*GetWordDetailRequest) Descriptor() ([]byte, []int) {
 func (x *GetWordDetailRequest) GetLanguage() string {
 	if x != nil {
 		return x.Language
-	}
-	return ""
-}
-
-func (x *GetWordDetailRequest) GetLemma() string {
-	if x != nil {
-		return x.Lemma
 	}
 	return ""
 }
@@ -2570,7 +2582,7 @@ var File_vocab_v1_vocab_proto protoreflect.FileDescriptor
 
 const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\n" +
-	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\x82\x03\n" +
+	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\xf2\x03\n" +
 	"\bUserWord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12\x14\n" +
@@ -2584,7 +2596,10 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\vtranslation\x18\t \x01(\tR\vtranslation\x12)\n" +
 	"\x10alt_translations\x18\n" +
 	" \x03(\tR\x0faltTranslations\x12>\n" +
-	"\x10next_review_mode\x18\v \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\"Q\n" +
+	"\x10next_review_mode\x18\v \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n" +
+	"\x03pos\x18\f \x01(\tR\x03pos\x12&\n" +
+	"\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n" +
+	"\x16is_assessment_estimate\x18\x0e \x01(\bR\x14isAssessmentEstimate\"Q\n" +
 	"\x0fSaveWordRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12%\n" +
 	"\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition\":\n" +
@@ -2624,12 +2639,11 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x11RemoveWordRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12%\n" +
 	"\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition\"\x14\n" +
-	"\x12RemoveWordResponse\"K\n" +
-	"\x15GetSavedLemmasRequest\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x16\n" +
-	"\x06lemmas\x18\x02 \x03(\tR\x06lemmas\"\xa1\x01\n" +
-	"\x16GetSavedLemmasResponse\x12J\n" +
-	"\bstatuses\x18\x01 \x03(\v2..vocab.v1.GetSavedLemmasResponse.StatusesEntryR\bstatuses\x1a;\n" +
+	"\x12RemoveWordResponse\"A\n" +
+	"\x15GetSavedSensesRequest\x12(\n" +
+	"\x10lexeme_sense_ids\x18\x01 \x03(\tR\x0elexemeSenseIds\"\xa1\x01\n" +
+	"\x16GetSavedSensesResponse\x12J\n" +
+	"\bstatuses\x18\x01 \x03(\v2..vocab.v1.GetSavedSensesResponse.StatusesEntryR\bstatuses\x1a;\n" +
 	"\rStatusesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x02\n" +
@@ -2741,11 +2755,10 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x11has_mastery_after\x18\x05 \x01(\bR\x0fhasMasteryAfter\"3\n" +
 	"\vMasteryTier\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
-	"\x03min\x18\x02 \x01(\x01R\x03min\"j\n" +
+	"\x03min\x18\x02 \x01(\x01R\x03min\"T\n" +
 	"\x14GetWordDetailRequest\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x14\n" +
-	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12 \n" +
-	"\fuser_word_id\x18\x03 \x01(\tR\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12 \n" +
+	"\fuser_word_id\x18\x02 \x01(\tR\n" +
 	"userWordId\"\xc0\x02\n" +
 	"\x15GetWordDetailResponse\x12&\n" +
 	"\x04word\x18\x01 \x01(\v2\x12.vocab.v1.UserWordR\x04word\x124\n" +
@@ -2776,7 +2789,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\n" +
 	"RemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse\"\x00\x12R\n" +
 	"\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse\"\x00\x12U\n" +
-	"\x0eGetSavedLemmas\x12\x1f.vocab.v1.GetSavedLemmasRequest\x1a .vocab.v1.GetSavedLemmasResponse\"\x00\x12O\n" +
+	"\x0eGetSavedSenses\x12\x1f.vocab.v1.GetSavedSensesRequest\x1a .vocab.v1.GetSavedSensesResponse\"\x00\x12O\n" +
 	"\fListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse\"\x00\x12L\n" +
 	"\vGetDueCount\x12\x1c.vocab.v1.GetDueCountRequest\x1a\x1d.vocab.v1.GetDueCountResponse\"\x00\x12O\n" +
 	"\fSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse\"\x00\x12X\n" +
@@ -2815,8 +2828,8 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	(*GetVocabStatsResponse)(nil),    // 11: vocab.v1.GetVocabStatsResponse
 	(*RemoveWordRequest)(nil),        // 12: vocab.v1.RemoveWordRequest
 	(*RemoveWordResponse)(nil),       // 13: vocab.v1.RemoveWordResponse
-	(*GetSavedLemmasRequest)(nil),    // 14: vocab.v1.GetSavedLemmasRequest
-	(*GetSavedLemmasResponse)(nil),   // 15: vocab.v1.GetSavedLemmasResponse
+	(*GetSavedSensesRequest)(nil),    // 14: vocab.v1.GetSavedSensesRequest
+	(*GetSavedSensesResponse)(nil),   // 15: vocab.v1.GetSavedSensesResponse
 	(*ReviewContext)(nil),            // 16: vocab.v1.ReviewContext
 	(*ReviewCard)(nil),               // 17: vocab.v1.ReviewCard
 	(*ListDueWordsRequest)(nil),      // 18: vocab.v1.ListDueWordsRequest
@@ -2840,7 +2853,7 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	(*GetWordDetailRequest)(nil),     // 36: vocab.v1.GetWordDetailRequest
 	(*GetWordDetailResponse)(nil),    // 37: vocab.v1.GetWordDetailResponse
 	nil,                              // 38: vocab.v1.VocabStats.StatusCountsEntry
-	nil,                              // 39: vocab.v1.GetSavedLemmasResponse.StatusesEntry
+	nil,                              // 39: vocab.v1.GetSavedSensesResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
@@ -2851,7 +2864,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
 	28, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
 	9,  // 7: vocab.v1.GetVocabStatsResponse.stats:type_name -> vocab.v1.VocabStats
-	39, // 8: vocab.v1.GetSavedLemmasResponse.statuses:type_name -> vocab.v1.GetSavedLemmasResponse.StatusesEntry
+	39, // 8: vocab.v1.GetSavedSensesResponse.statuses:type_name -> vocab.v1.GetSavedSensesResponse.StatusesEntry
 	3,  // 9: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
 	1,  // 10: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
 	16, // 11: vocab.v1.ReviewCard.context:type_name -> vocab.v1.ReviewContext
@@ -2871,7 +2884,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	4,  // 25: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
 	12, // 26: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
 	6,  // 27: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	14, // 28: vocab.v1.VocabService.GetSavedLemmas:input_type -> vocab.v1.GetSavedLemmasRequest
+	14, // 28: vocab.v1.VocabService.GetSavedSenses:input_type -> vocab.v1.GetSavedSensesRequest
 	18, // 29: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
 	20, // 30: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
 	22, // 31: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
@@ -2883,7 +2896,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	5,  // 37: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
 	13, // 38: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
 	7,  // 39: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	15, // 40: vocab.v1.VocabService.GetSavedLemmas:output_type -> vocab.v1.GetSavedLemmasResponse
+	15, // 40: vocab.v1.VocabService.GetSavedSenses:output_type -> vocab.v1.GetSavedSensesResponse
 	19, // 41: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
 	21, // 42: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
 	23, // 43: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse

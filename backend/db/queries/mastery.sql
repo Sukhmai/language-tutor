@@ -86,7 +86,7 @@ SET mastery_score = wm.mastery_probability,
     status = CASE
       WHEN wm.mastery_probability >= 0.9 THEN 'known'
       WHEN wm.mastery_probability >= 0.75 THEN 'strong'
-      WHEN wm.mastery_probability >= 0.25 THEN 'familiar'
+      WHEN wm.mastery_probability >= 0.60 THEN 'familiar'
       ELSE 'learning'
     END
 FROM word_mastery wm

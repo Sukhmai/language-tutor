@@ -2,7 +2,7 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { defaultInputLanguage } from '$lib/languages';
-	import { statusColorVar } from '$lib/wordLabels';
+	import { posLabel, statusColorVar } from '$lib/wordLabels';
 	import WordCard from '$lib/WordCard.svelte';
 	import type { WordContextRef } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
@@ -52,6 +52,9 @@
 
 	<div class="identity">
 		<h1>{word?.lemma}</h1>
+		{#if word?.pos}
+			<span class="pos">{posLabel(word.pos)}</span>
+		{/if}
 		{#if word && word.frequencyRank > 0}
 			<span class="rank">#{word.frequencyRank.toLocaleString(getLocale())}</span>
 		{/if}
@@ -141,6 +144,17 @@
 		font-family: var(--font-mono);
 		font-size: 0.625rem;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
+	}
+
+	.pos {
+		padding: 0.18rem 0.38rem;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
+		border-radius: 999px;
+		color: var(--sub-color);
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 	}
 
 	.senses {

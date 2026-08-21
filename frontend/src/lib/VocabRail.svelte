@@ -7,7 +7,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { UserWord, VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
-	import { statusColorVar, statusLabel } from '$lib/wordLabels';
+	import { posLabel, statusColorVar, statusLabel } from '$lib/wordLabels';
 	import { filtersToQuery, type VocabFilters } from '$lib/vocabFilters';
 
 	let {
@@ -15,14 +15,14 @@
 		words: initialWords,
 		hasNextPage: initialHasNextPage,
 		filters,
-		selectedLemma = '',
+		selectedWordId = '',
 		selectedWord = undefined
 	}: {
 		stats: VocabStats | undefined;
 		words: UserWord[];
 		hasNextPage: boolean;
 		filters: VocabFilters;
-		selectedLemma?: string;
+		selectedWordId?: string;
 		selectedWord?: UserWord;
 	} = $props();
 
@@ -76,9 +76,9 @@
 	// The selected word may fall outside the filtered set. Rather than silently
 	// deselecting it, pin it above the list under its own label so the centre
 	// column and the rail never disagree about what is open.
-	const selectionInList = $derived(words.some((w) => w.lemma === selectedLemma));
+	const selectionInList = $derived(words.some((w) => w.id === selectedWordId));
 	const pinnedWord = $derived(
-		selectedWord && selectedLemma !== '' && !selectionInList ? selectedWord : undefined
+		selectedWord && selectedWordId !== '' && !selectionInList ? selectedWord : undefined
 	);
 
 	const dateFormatter = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' });
@@ -87,8 +87,11 @@
 	}
 
 	function rowMeta(word: UserWord): string {
+		const status = statusLabel(word.status);
+		const estimate = word.isAssessmentEstimate ? m.vocabAssessmentEstimateLabel() : '';
 		const when = formatDate(word.nextReviewAt);
-		return when === '' ? statusLabel(word.status) : `${statusLabel(word.status)} · ${when}`;
+		const detail = [status, estimate, when].filter((part) => part !== '').join(' · ');
+		return `${posLabel(word.pos)} · ${detail}`;
 	}
 
 	/** Rewrites the query string while staying on the current word. Selecting a
@@ -150,7 +153,7 @@
 		if (words.length === 0) return;
 
 		event.preventDefault();
-		const current = words.findIndex((w) => w.lemma === selectedLemma);
+		const current = words.findIndex((w) => w.id === selectedWordId);
 		const step = event.key === 'ArrowDown' ? 1 : -1;
 		// From no selection, ↓ opens the first word and ↑ the last.
 		const nextIndex =
@@ -160,8 +163,8 @@
 					: words.length - 1
 				: Math.min(Math.max(current + step, 0), words.length - 1);
 		const next = words[nextIndex];
-		if (!next || next.lemma === selectedLemma) return;
-		goto(`/vocab/${encodeURIComponent(next.lemma)}${page.url.search}`, {
+		if (!next || next.id === selectedWordId) return;
+		goto(`/vocab/${encodeURIComponent(next.id)}${page.url.search}`, {
 			replaceState: true,
 			noScroll: true,
 			keepFocus: true
@@ -297,7 +300,7 @@
 			<p class="pinned-label">{m.vocabSelectedLabel()}</p>
 			<a
 				class="row selected"
-				href={`/vocab/${encodeURIComponent(pinnedWord.lemma)}${page.url.search}`}
+				href={`/vocab/${encodeURIComponent(pinnedWord.id)}${page.url.search}`}
 				style={`--tier-color: var(${statusColorVar(pinnedWord.status)})`}
 				aria-current="page"
 			>
@@ -311,11 +314,11 @@
 		{/if}
 
 		{#each words as word (word.id)}
-			{@const isSelected = word.lemma === selectedLemma}
+			{@const isSelected = word.id === selectedWordId}
 			<a
 				class="row"
 				class:selected={isSelected}
-				href={`/vocab/${encodeURIComponent(word.lemma)}${page.url.search}`}
+				href={`/vocab/${encodeURIComponent(word.id)}${page.url.search}`}
 				style={`--tier-color: var(${statusColorVar(word.status)})`}
 				aria-current={isSelected ? 'page' : undefined}
 			>

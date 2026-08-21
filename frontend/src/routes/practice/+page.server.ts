@@ -54,7 +54,7 @@ export const actions: Actions = {
 			});
 
 			let contextText: Text | undefined;
-			let savedWords: Record<string, string> = {};
+			let savedSenses: Record<string, string> = {};
 			if (response.contextTextId !== '') {
 				try {
 					const textResponse = await getTextClient(locals.userId).getText({
@@ -63,19 +63,18 @@ export const actions: Actions = {
 					contextText = textResponse.text;
 
 					if (contextText && contextText.tokens.length > 0) {
-						const lemmas = [
+						const senseIDs = [
 							...new Set(
 								contextText.tokens
-									.filter((token) => token.pos !== 'PUNCT')
-									.map((token) => token.lemma)
+									.filter((token) => token.pos !== 'PUNCT' && token.lexemeSenseId !== '')
+									.map((token) => token.lexemeSenseId)
 							)
 						];
-						if (lemmas.length > 0) {
-							const savedResponse = await client.getSavedLemmas({
-								language: contextText.language,
-								lemmas
+						if (senseIDs.length > 0) {
+							const savedResponse = await client.getSavedSenses({
+								lexemeSenseIds: senseIDs
 							});
-							savedWords = savedResponse.statuses;
+							savedSenses = savedResponse.statuses;
 						}
 					}
 				} catch {
@@ -90,7 +89,7 @@ export const actions: Actions = {
 				word: response.word,
 				contextText,
 				contextTokenPosition: response.contextTokenPosition,
-				savedWords
+				savedSenses
 			};
 		} catch {
 			return fail(502, { message: m.practiceErrorGeneric() });

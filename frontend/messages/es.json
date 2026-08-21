@@ -184,6 +184,8 @@
 	"vocabSeenInLabel": "Vista en · {count}",
 	"vocabThisWordLabel": "Esta palabra",
 	"vocabMasteryLabel": "dominio",
+	"vocabAssessmentEstimateLabel": "Estimación de la evaluación",
+	"vocabAssessmentEstimateHint": "Estimado a partir de tu evaluación de vocabulario. Se verificará mientras practicas.",
 	"vocabReviewLogLabel": "Historial de repasos",
 	"vocabReviewsLabel": "Repasos",
 	"vocabCorrectLabel": "Aciertos",

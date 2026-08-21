@@ -52,6 +52,15 @@ CREATE TABLE texts (
     translated_at   TIMESTAMPTZ,
     transcript_downloaded_at TIMESTAMPTZ,
     transcript_formatted_at   TIMESTAMPTZ,
+    -- `source` is intentionally data, not a different text subtype: every
+    -- source runs through the same analysis pipeline.
+    source          TEXT        NOT NULL DEFAULT 'paste', -- paste | chat | youtube
+    url             TEXT,
+    transcript_source   TEXT,
+    transcript_provider TEXT,
+    transcript_model    TEXT,
+    audio_downloaded_at TIMESTAMPTZ,
+    transcribed_at      TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -76,6 +85,10 @@ CREATE TABLE text_tokens (
     frequency_rank INT            NOT NULL DEFAULT 0,
     translation      TEXT             NOT NULL DEFAULT '',
     alt_translations TEXT[]           NOT NULL DEFAULT '{}',
+    -- The canonical sense selected for this occurrence. It is nullable when
+    -- the contextual resolver cannot safely ground its gloss in the seeded
+    -- dictionary; the contextual translation remains useful in that case.
+    lexeme_sense_id UUID,
     start_offset INT              NOT NULL,
     end_offset   INT              NOT NULL
 );
@@ -117,16 +130,34 @@ CREATE TABLE lemma_frequencies (
 -- resolves those from sentence context via an LLM call instead of trusting
 -- sense_rank=1 blindly. Lemmas the dictionary doesn't cover simply have no
 -- rows here.
-CREATE TABLE lemma_senses (
-    language    TEXT NOT NULL,
-    lemma       TEXT NOT NULL,
-    pos         TEXT NOT NULL,
-    sense_rank  INT  NOT NULL,
-    translation TEXT NOT NULL,
-    PRIMARY KEY (language, lemma, pos, sense_rank)
+CREATE TABLE lexemes (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    language          TEXT NOT NULL,
+    lemma             TEXT NOT NULL,
+    pos               TEXT NOT NULL,
+    -- A context-free probe needs one honest onboarding target. This is seeded
+    -- offline from source ordering/frequency data; it is never inferred from
+    -- SQL ordering.
+    is_primary_lemma  BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (language, lemma, pos)
 );
 
-CREATE INDEX ON lemma_senses (language, lemma, pos);
+CREATE UNIQUE INDEX lexemes_one_primary_per_lemma
+    ON lexemes (language, lemma) WHERE is_primary_lemma;
+
+CREATE TABLE lexeme_senses (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    lexeme_id   UUID NOT NULL REFERENCES lexemes(id) ON DELETE CASCADE,
+    sense_key   TEXT NOT NULL UNIQUE,
+    sense_rank  INT  NOT NULL CHECK (sense_rank > 0),
+    translation TEXT NOT NULL,
+    UNIQUE (lexeme_id, sense_rank)
+);
+
+CREATE INDEX ON lexeme_senses (lexeme_id, sense_rank);
+ALTER TABLE text_tokens
+    ADD CONSTRAINT text_tokens_lexeme_sense_id_fkey
+    FOREIGN KEY (lexeme_sense_id) REFERENCES lexeme_senses(id) ON DELETE SET NULL;
 
 -- Generated non-words used as the "catch" items in the Yes/No vocabulary
 -- probe (see internal/vocab/probe.go): a user claiming to know a
@@ -145,6 +176,18 @@ CREATE TABLE lemma_pseudowords (
     difficulty DOUBLE PRECISION NOT NULL,
     PRIMARY KEY (language, form)
 );
+
+-- Probe eligibility is narrower than raw frequency data: subtitle noise and
+-- proper names can be annotated in a text without becoming assessment items.
+CREATE TABLE probe_lexemes (
+    language TEXT NOT NULL,
+    lemma    TEXT NOT NULL,
+    rank     INT  NOT NULL CHECK (rank > 0),
+    PRIMARY KEY (language, lemma),
+    UNIQUE (language, rank),
+    FOREIGN KEY (language, lemma) REFERENCES lemma_frequencies (language, lemma)
+);
+CREATE INDEX ON probe_lexemes (language, rank);
 
 -- Persisted ability estimate from the Yes/No vocab probe (see
 -- internal/vocab/irt): theta/theta_se are a 1-parameter-logistic (Rasch)
@@ -172,10 +215,24 @@ CREATE TABLE vocab_probe_sessions (
     theta_se          DOUBLE PRECISION,
     false_alarm_rate  DOUBLE PRECISION,
     model_version     TEXT             NOT NULL DEFAULT 'rasch-v1',
-    created_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW()
+    created_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    completed_at      TIMESTAMPTZ
 );
 
 CREATE INDEX ON vocab_probe_sessions (user_id, language, created_at);
+
+CREATE TABLE vocab_probe_items (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id    UUID NOT NULL REFERENCES vocab_probe_sessions(id) ON DELETE CASCADE,
+    item_type     TEXT NOT NULL CHECK (item_type IN ('word', 'pseudoword')),
+    lemma_or_form TEXT NOT NULL,
+    difficulty    DOUBLE PRECISION NOT NULL,
+    display_order INT NOT NULL CHECK (display_order >= 0),
+    UNIQUE (session_id, display_order),
+    UNIQUE (session_id, lemma_or_form)
+);
+
+CREATE INDEX ON vocab_probe_items (session_id, display_order);
 
 -- Append-only raw response log from every vocab probe session, one row
 -- per item shown. difficulty is snapshotted at ask-time rather than
@@ -192,51 +249,68 @@ CREATE TABLE vocab_probe_responses (
     difficulty    DOUBLE PRECISION NOT NULL,
     known         BOOLEAN          NOT NULL,
     session_id    UUID             NOT NULL REFERENCES vocab_probe_sessions(id) ON DELETE CASCADE,
+    probe_item_id UUID REFERENCES vocab_probe_items(id) ON DELETE CASCADE,
     created_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX ON vocab_probe_responses (user_id, language, created_at);
+CREATE UNIQUE INDEX vocab_probe_responses_item_once
+    ON vocab_probe_responses (probe_item_id) WHERE probe_item_id IS NOT NULL;
 
--- A user's saved vocabulary. Keyed directly on (user_id, language, lemma)
--- rather than through a separate `words` table -- frequency data already
--- lives in lemma_frequencies, so a words table would only duplicate it.
--- mastery_score is a cached overall knowledge estimate maintained from
--- word_mastery, not a value derived from the review scheduler. next_review_at
--- and next_review_mode are small read-model caches for the dashboard; the
--- source-of-truth schedule lives in review_cards below.
-CREATE TABLE user_words (
-    id               UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id          UUID             NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    language         TEXT             NOT NULL,
-    lemma            TEXT             NOT NULL,
-    status           TEXT             NOT NULL DEFAULT 'new', -- 'new' | 'learning' | 'familiar' | 'strong' | 'known'
-    created_at       TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
-    next_review_at   TIMESTAMPTZ,
-    mastery_score    DOUBLE PRECISION NOT NULL DEFAULT 0,
-    -- Recognition is the gentler first exposure; later reviews persist the
-    -- selected mode as a dashboard read-model cache. The card owns the
-    -- authoritative value.
-    next_review_mode  TEXT             NOT NULL DEFAULT 'recognition'
-                                      CHECK (next_review_mode IN ('recognition', 'typed_recognition', 'recall')),
-    -- Embedding of the lemma (+ an example sentence, when one exists) used
-    -- to retrieve topically-relevant target words for chat instead of just
-    -- the most recently saved ones. Nullable/backfilled async by a
-    -- vocab:embed job on save (see internal/vocab) -- never blocks saving
-    -- a word.
-    embedding        VECTOR(384)
+-- Probe results are lemma-level because the prompt has no occurrence, POS,
+-- or sense. They are evidence for later promotion, never a practice target.
+CREATE TABLE user_lemma_probe_evidence (
+    user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    language      TEXT NOT NULL,
+    lemma         TEXT NOT NULL,
+    probability   DOUBLE PRECISION NOT NULL CHECK (probability BETWEEN 0 AND 1),
+    strength      DOUBLE PRECISION NOT NULL CHECK (strength >= 0),
+    session_id    UUID REFERENCES vocab_probe_sessions(id) ON DELETE SET NULL,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, language, lemma)
 );
 
-CREATE UNIQUE INDEX ON user_words (user_id, language, lemma);
--- Back the vocab dashboard's weakest/strongest-first and next-review-first
--- word list sorts (see internal/api/vocab.go's ListUserWordsByMasteryAsc/
--- Desc/ByNextReview) -- both are keyset-paginated on (sort column, id).
-CREATE INDEX ON user_words (user_id, language, mastery_score, id);
-CREATE INDEX ON user_words (user_id, language, next_review_at, id);
+-- A learner's durable vocabulary unit is a dictionary sense. Lexemes group
+-- senses for display and contextual analysis, but mastery and scheduling are
+-- deliberately not shared by homographs or alternate meanings.
+-- Product code calls these "user words", but the unique identity is a
+-- canonical lexeme sense. There is no lemma-only user vocabulary row.
+CREATE TABLE user_words (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lexeme_id         UUID NOT NULL REFERENCES lexemes(id) ON DELETE CASCADE,
+    lexeme_sense_id   UUID NOT NULL REFERENCES lexeme_senses(id) ON DELETE CASCADE,
+    -- Stable display snapshot for the learner target. The canonical meaning
+    -- remains lexeme_senses; these fields make a scheduled card reproducible
+    -- even if a later dictionary rebuild rephrases a gloss.
+    language          TEXT NOT NULL,
+    lemma             TEXT NOT NULL,
+    pos               TEXT NOT NULL,
+    translation       TEXT NOT NULL,
+    status            TEXT NOT NULL DEFAULT 'new',
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    next_review_at    TIMESTAMPTZ,
+    mastery_score     DOUBLE PRECISION NOT NULL DEFAULT 0,
+    next_review_mode  TEXT NOT NULL DEFAULT 'recognition'
+                      CHECK (next_review_mode IN ('recognition', 'typed_recognition', 'recall')),
+    embedding         VECTOR(384),
+    UNIQUE (user_id, lexeme_sense_id)
+);
 
--- Per-word knowledge state. The probe contributes a provisional prior; direct
--- evidence contributes weighted positive/negative observations. The cached
--- mastery_probability is recomputed by the mastery domain code and is never
--- derived from FSRS stability.
+CREATE INDEX ON user_words (user_id, mastery_score, id);
+CREATE INDEX ON user_words (user_id, next_review_at, id);
+
+-- Provenance is distinct from the lemma-level statistical prior: it records
+-- which primary sense cards were created to verify that prior.
+CREATE TABLE user_word_sources (
+    user_word_id     UUID NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
+    source           TEXT NOT NULL CHECK (source IN ('probe')),
+    probe_session_id UUID REFERENCES vocab_probe_sessions(id) ON DELETE SET NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_word_id, source)
+);
+CREATE INDEX ON user_word_sources (source, user_word_id);
+
 CREATE TABLE word_mastery (
     user_word_id              UUID             NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
     skill                     TEXT             NOT NULL, -- e.g. meaning_recognition | cued_recall | production
@@ -298,6 +372,7 @@ CREATE TABLE evidence_events (
     latency_ms      INT,
     source_id       UUID,
     metadata        JSONB            NOT NULL DEFAULT '{}',
+    mastery_after   DOUBLE PRECISION,
     created_at      TIMESTAMPTZ      NOT NULL DEFAULT NOW()
 );
 
@@ -315,7 +390,14 @@ CREATE INDEX ON evidence_events (review_card_id, created_at);
 -- rows are deleted and reinserted on re-analysis, so nothing here is FK'd.
 CREATE TABLE word_contexts (
     id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_word_id     UUID        NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
+    user_id          UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lexeme_id        UUID        NOT NULL REFERENCES lexemes(id) ON DELETE CASCADE,
+    -- NULL represents an unresolved contextual meaning, not the rank-one
+    -- dictionary sense. It is intentionally preserved rather than guessed.
+    lexeme_sense_id  UUID        REFERENCES lexeme_senses(id) ON DELETE SET NULL,
+    -- Set once an occurrence is promoted to a learner target. Contexts that
+    -- cannot be resolved retain their lexeme/contextual gloss with this NULL.
+    user_word_id     UUID        REFERENCES user_words(id) ON DELETE CASCADE,
     text_id          UUID        NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
     start_offset     INT         NOT NULL,
     end_offset       INT         NOT NULL,
@@ -327,14 +409,20 @@ CREATE TABLE word_contexts (
     created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX ON word_contexts (user_word_id);
+CREATE INDEX ON word_contexts (user_id, lexeme_id);
+CREATE INDEX ON word_contexts (user_id, lexeme_sense_id);
 CREATE INDEX ON word_contexts (text_id);
 
--- Chat replies are persisted as ordinary texts rows and run through the
--- same analyze/translate pipeline as pasted text; source distinguishes
--- where a text came from for UI/analytics purposes only -- it has no
--- effect on the pipeline itself.
-ALTER TABLE texts ADD COLUMN source TEXT NOT NULL DEFAULT 'paste'; -- 'paste' | 'chat' | 'youtube'
+CREATE TABLE text_transcript_turns (
+    text_id UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    position INT NOT NULL,
+    speaker INT NOT NULL CHECK (speaker > 0),
+    start_millis INT NOT NULL CHECK (start_millis >= 0),
+    end_millis INT NOT NULL CHECK (end_millis >= start_millis),
+    confidence DOUBLE PRECISION NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY (text_id, position)
+);
 
 CREATE TYPE chat_message_role AS ENUM ('user', 'assistant');
 
@@ -355,25 +443,64 @@ CREATE TABLE chat_messages (
 
 CREATE INDEX ON chat_messages (thread_id, created_at);
 
--- Source URL for texts ingested from an external source (e.g. a YouTube
--- transcript) rather than pasted/generated directly. NULL for
--- source='paste'/'chat'.
-ALTER TABLE texts ADD COLUMN url TEXT;
+CREATE TYPE comprehension_generation_status AS ENUM ('queued', 'generating', 'ready', 'failed');
+CREATE TYPE comprehension_attempt_status AS ENUM ('draft', 'grading', 'graded', 'failed');
 
--- Existing YouTube rows already passed through the old combined fetch/
--- formatting handler. Treat rows with content as having completed both
--- transcript stages so the processing checklist does not regress historical
--- texts when this baseline is used to initialize an existing data snapshot.
-UPDATE texts
-SET transcript_downloaded_at = COALESCE(transcript_downloaded_at, created_at),
-    transcript_formatted_at = COALESCE(transcript_formatted_at, created_at)
-WHERE source = 'youtube' AND content <> '';
+CREATE TABLE comprehension_sessions (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    thread_id         UUID NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+    source_text_id    UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    question_count    INT NOT NULL CHECK (question_count BETWEEN 1 AND 10),
+    generation_status comprehension_generation_status NOT NULL DEFAULT 'queued',
+    failure_message   TEXT,
+    model             TEXT NOT NULL DEFAULT '',
+    prompt_version    TEXT NOT NULL DEFAULT 'comprehension-v1',
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    generated_at      TIMESTAMPTZ
+);
+
+CREATE TABLE comprehension_questions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id UUID NOT NULL REFERENCES comprehension_sessions(id) ON DELETE CASCADE,
+    position INT NOT NULL, prompt TEXT NOT NULL, reference_answer TEXT NOT NULL,
+    rubric TEXT NOT NULL, evidence TEXT NOT NULL, UNIQUE (session_id, position)
+);
+
+CREATE TABLE comprehension_attempts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id UUID NOT NULL REFERENCES comprehension_sessions(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status comprehension_attempt_status NOT NULL DEFAULT 'draft',
+    overall_feedback TEXT NOT NULL DEFAULT '', failure_message TEXT,
+    model TEXT NOT NULL DEFAULT '', prompt_version TEXT NOT NULL DEFAULT 'comprehension-grade-v1',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), submitted_at TIMESTAMPTZ, graded_at TIMESTAMPTZ
+);
+CREATE INDEX ON comprehension_attempts (session_id, user_id, created_at DESC);
+
+CREATE TABLE comprehension_answers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    attempt_id UUID NOT NULL REFERENCES comprehension_attempts(id) ON DELETE CASCADE,
+    question_id UUID NOT NULL REFERENCES comprehension_questions(id) ON DELETE CASCADE,
+    answer TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (attempt_id, question_id)
+);
+
+CREATE TABLE comprehension_answer_grades (
+    answer_id UUID PRIMARY KEY REFERENCES comprehension_answers(id) ON DELETE CASCADE,
+    score SMALLINT NOT NULL CHECK (score BETWEEN 0 AND 3), feedback TEXT NOT NULL,
+    correction TEXT NOT NULL, evidence TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- +goose Down
-ALTER TABLE texts DROP COLUMN IF EXISTS url;
+DROP TABLE IF EXISTS comprehension_answer_grades;
+DROP TABLE IF EXISTS comprehension_answers;
+DROP TABLE IF EXISTS comprehension_attempts;
+DROP TABLE IF EXISTS comprehension_questions;
+DROP TABLE IF EXISTS comprehension_sessions;
+DROP TYPE IF EXISTS comprehension_attempt_status;
+DROP TYPE IF EXISTS comprehension_generation_status;
 DROP TABLE IF EXISTS chat_messages;
 DROP TYPE IF EXISTS chat_message_role;
-ALTER TABLE texts DROP COLUMN IF EXISTS source;
 -- The IF EXISTS on review_events keeps this development reset compatible
 -- with databases created before the evidence_events rename.
 DROP TABLE IF EXISTS evidence_events;
@@ -381,13 +508,19 @@ DROP TABLE IF EXISTS review_events;
 DROP TABLE IF EXISTS review_cards;
 DROP TABLE IF EXISTS word_mastery;
 DROP TABLE IF EXISTS word_contexts;
+DROP TABLE IF EXISTS user_word_sources;
 DROP TABLE IF EXISTS user_words;
+DROP TABLE IF EXISTS user_lemma_probe_evidence;
+DROP TABLE IF EXISTS vocab_probe_items;
 DROP TABLE IF EXISTS vocab_probe_responses;
 DROP TABLE IF EXISTS vocab_probe_sessions;
 DROP TABLE IF EXISTS user_vocab_ability;
+DROP TABLE IF EXISTS probe_lexemes;
 DROP TABLE IF EXISTS lemma_pseudowords;
-DROP TABLE IF EXISTS lemma_senses;
+DROP TABLE IF EXISTS lexeme_senses;
+DROP TABLE IF EXISTS lexemes;
 DROP TABLE IF EXISTS lemma_frequencies;
+DROP TABLE IF EXISTS text_transcript_turns;
 DROP TABLE IF EXISTS text_tokens;
 DROP TABLE IF EXISTS texts;
 DROP TABLE IF EXISTS threads;

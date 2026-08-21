@@ -22,6 +22,10 @@ message Token {
   string translation           = 12; // contextual gloss in the target language; empty if unavailable
   repeated string alt_translations = 13; // optional alternate senses; empty if none
   int32  position               = 14; // index within the text, matches text_tokens.position
+  // Canonical dictionary sense chosen for this occurrence. Empty while a
+  // contextual translation is still unresolved; such a token cannot yet be
+  // saved as vocabulary.
+  string lexeme_sense_id        = 15;
 }
 
 enum ProcessingStepStatus {

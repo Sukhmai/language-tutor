@@ -100,6 +100,11 @@
 					<span class="score">{masteryScore.toFixed(2)}</span>
 					<span class="caption">{m.vocabMasteryLabel()} · {statusLabel(word.status)}</span>
 				</div>
+				{#if word.isAssessmentEstimate}
+					<span class="assessment-estimate" title={m.vocabAssessmentEstimateHint()}>
+						{m.vocabAssessmentEstimateLabel()}
+					</span>
+				{/if}
 				<div class="mastery-bar">
 					<span style={`flex: ${Math.round(masteryScore * 100)} 1 0`}></span>
 					<span style={`flex: ${100 - Math.round(masteryScore * 100)} 1 0`} class="rest"></span>
@@ -236,6 +241,19 @@
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
+	}
+
+	.assessment-estimate {
+		align-self: flex-start;
+		margin-top: -0.25rem;
+		padding: 0.2rem 0.38rem;
+		border: 1px solid color-mix(in srgb, var(--tier-color) 45%, transparent);
+		border-radius: 2px;
+		color: color-mix(in srgb, var(--tier-color) 80%, var(--sub-color));
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 
 	.mastery-bar {

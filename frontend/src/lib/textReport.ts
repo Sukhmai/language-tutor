@@ -18,8 +18,8 @@ export type StudySlot = {
 	seq: number;
 	textId: string;
 	tokens: Token[];
-	/** The live map from TextProgress, mutated in place by HoverToken. */
-	savedLemmas: Record<string, string>;
+	/** The live sense-status map from TextProgress, mutated by HoverToken. */
+	savedSenses: Record<string, string>;
 	steps: ProcessingStep[];
 	analyzed: boolean;
 };
@@ -38,9 +38,19 @@ const L2_WORDS_PER_MINUTE = 130;
 
 const TIER_SET = new Set<string>(MASTERY_TIERS);
 
-/** Canonical key shared by analyzer lemmas and saved-vocabulary maps. */
+/** Canonical display normalization for an unresolved fallback key. */
 export function lemmaKey(lemma: string): string {
 	return lemma.toLowerCase();
+}
+
+/**
+ * The key shared by a rendered occurrence and the exact saved-vocabulary
+ * map. Tokens without a resolved dictionary sense cannot be saved, but still
+ * receive a stable local key so they remain distinct unknown items in reports.
+ */
+export function vocabularyKey(token: Token): string {
+	if (token.lexemeSenseId !== '') return token.lexemeSenseId;
+	return `unresolved:${lemmaKey(token.lemma)}:${token.pos}`;
 }
 
 /**
@@ -66,25 +76,28 @@ export function isPipelineComplete(steps: ProcessingStep[]): boolean {
 	);
 }
 
-export type LemmaIndex = {
-	/** Deduped across every text, in first-appearance order. */
-	lemmas: string[];
+export type LexemeIndex = {
+	/** Deduped senses across every text, in first-appearance order. */
+	keys: string[];
 	/** Total non-PUNCT tokens, i.e. running words. */
 	occurrences: number;
-	/** lemma -> frequencyRank at first sighting (0 means "not in the dictionary"). */
+	/** sense key -> frequency rank at first sighting (0 means unranked). */
 	firstRank: Map<string, number>;
+	/** sense key -> learner-facing lemma label at first sighting. */
+	labels: Map<string, string>;
 };
 
 /**
  * The lemma universe for a set of slots.
  *
- * Must NOT read slot.savedLemmas -- that is what keeps this out of the
+ * Must NOT read slot.savedSenses -- that is what keeps this out of the
  * save/unsave dependency graph, so clicking a word re-derives the cheap
  * coverage pass instead of re-walking every token in the thread.
  */
-export function buildLemmaIndex(slots: StudySlot[]): LemmaIndex {
-	const lemmas: string[] = [];
+export function buildLexemeIndex(slots: StudySlot[]): LexemeIndex {
+	const keys: string[] = [];
 	const firstRank = new Map<string, number>();
+	const labels = new Map<string, string>();
 	const seenTexts = new Set<string>();
 	let occurrences = 0;
 
@@ -102,19 +115,18 @@ export function buildLemmaIndex(slots: StudySlot[]): LemmaIndex {
 			// Same predicate the server uses to build the saved-lemma query
 			// (+page.server.ts, server/textProgress.ts). If these drift, the
 			// panel's denominators stop matching the underlines.
-			const lemma = lemmaKey(token.lemma);
-			if (token.pos === 'PUNCT' || lemma === '') continue;
+			if (token.pos === 'PUNCT' || token.lemma === '') continue;
 			occurrences += 1;
-			// Saved vocabulary is keyed lower-case by the backend, so normalize
-			// here as well (important for sentence-initial/proper-case tokens).
-			if (!firstRank.has(lemma)) {
-				firstRank.set(lemma, token.frequencyRank);
-				lemmas.push(lemma);
+			const key = vocabularyKey(token);
+			if (!firstRank.has(key)) {
+				firstRank.set(key, token.frequencyRank);
+				labels.set(key, lemmaKey(token.lemma));
+				keys.push(key);
 			}
 		}
 	}
 
-	return { lemmas, occurrences, firstRank };
+	return { keys, occurrences, firstRank, labels };
 }
 
 /**
@@ -123,11 +135,11 @@ export function buildLemmaIndex(slots: StudySlot[]): LemmaIndex {
  * hasn't caught up. Reading each slot's map here is what subscribes the
  * report to HoverToken's in-place mutations.
  */
-export function mergeSavedLemmas(slots: StudySlot[]): Record<string, string> {
+export function mergeSavedSenses(slots: StudySlot[]): Record<string, string> {
 	const merged: Record<string, string> = {};
 	for (const slot of [...slots].sort((a, b) => a.seq - b.seq)) {
-		for (const rawLemma of Object.keys(slot.savedLemmas)) {
-			merged[lemmaKey(rawLemma)] = slot.savedLemmas[rawLemma];
+		for (const key of Object.keys(slot.savedSenses)) {
+			merged[key] = slot.savedSenses[key];
 		}
 	}
 	return merged;
@@ -149,7 +161,7 @@ export type Coverage = {
  * consistent. Occurrence-weighting would let de/la/que pin the headline near
  * 100% no matter what you were reading.
  */
-export function buildCoverage(index: LemmaIndex, merged: Record<string, string>): Coverage {
+export function buildCoverage(index: LexemeIndex, merged: Record<string, string>): Coverage {
 	const counts: Record<MasteryTier, number> = {
 		known: 0,
 		strong: 0,
@@ -159,11 +171,11 @@ export function buildCoverage(index: LemmaIndex, merged: Record<string, string>)
 		unknown: 0
 	};
 
-	for (const lemma of index.lemmas) {
-		counts[tierOf(merged[lemma])] += 1;
+	for (const key of index.keys) {
+		counts[tierOf(merged[key])] += 1;
 	}
 
-	const total = index.lemmas.length;
+	const total = index.keys.length;
 	// Unsaved words are not evidence of knowledge, even though they are not in
 	// the saved vocabulary. Keep them out of the known percentage.
 	const notKnown = counts.new + counts.learning + counts.unknown;
@@ -171,8 +183,8 @@ export function buildCoverage(index: LemmaIndex, merged: Record<string, string>)
 	return { total, counts, knownShare: total === 0 ? 0 : (total - notKnown) / total };
 }
 
-function sortByFrequency(index: LemmaIndex, lemmas: string[]): string[] {
-	return [...lemmas]
+function sortByFrequency(index: LexemeIndex, keys: string[]): string[] {
+	return [...keys]
 		.sort((a, b) => {
 			const rankA = index.firstRank.get(a) ?? 0;
 			const rankB = index.firstRank.get(b) ?? 0;
@@ -188,21 +200,20 @@ function isNumericLemma(lemma: string): boolean {
 	return /^\p{Number}+$/u.test(lemma);
 }
 
-function studyChipLemmas(index: LemmaIndex, predicate: (lemma: string) => boolean): string[] {
-	return sortByFrequency(
-		index,
-		index.lemmas.filter((lemma) => !isNumericLemma(lemma) && predicate(lemma))
-	);
+function studyChipLabels(index: LexemeIndex, predicate: (key: string) => boolean): string[] {
+	return sortByFrequency(index, index.keys.filter((key) => predicate(key)))
+		.filter((key) => !isNumericLemma(index.labels.get(key) ?? ''))
+		.map((key) => index.labels.get(key) ?? '');
 }
 
-/** Saved new/learning lemmas worth showing as chips, most frequent first. */
-export function newHereLemmas(index: LemmaIndex, merged: Record<string, string>): string[] {
-	return studyChipLemmas(index, (lemma) => NEW_HERE_TIERS.includes(tierOf(merged[lemma])));
+/** Saved new/learning senses worth showing as chips, most frequent first. */
+export function newHereLexemes(index: LexemeIndex, merged: Record<string, string>): string[] {
+	return studyChipLabels(index, (key) => NEW_HERE_TIERS.includes(tierOf(merged[key])));
 }
 
-/** Unsaved lemmas, kept separate from words explicitly saved as "new". */
-export function unknownLemmas(index: LemmaIndex, merged: Record<string, string>): string[] {
-	return studyChipLemmas(index, (lemma) => tierOf(merged[lemma]) === 'unknown');
+/** Unsaved senses, kept separate from words explicitly saved as "new". */
+export function unknownLexemes(index: LexemeIndex, merged: Record<string, string>): string[] {
+	return studyChipLabels(index, (key) => tierOf(merged[key]) === 'unknown');
 }
 
 export function readTimeMinutes(occurrences: number): number {

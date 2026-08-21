@@ -12,7 +12,7 @@
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
 	const onPracticeRoute = $derived(page.url.pathname === '/practice');
 	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
-	// startsWith, not equality: /vocab/[lemma] carries its own rail and panel
+	// startsWith, not equality: /vocab/[id] carries its own rail and panel
 	// too, and would otherwise inherit the global sidebar and StudyPanel
 	// alongside them.
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));

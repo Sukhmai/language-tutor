@@ -287,6 +287,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 			Start:           tok.StartOffset,
 			End:             tok.EndOffset,
 			Position:        tok.Position,
+			LexemeSenseId:   tok.LexemeSenseID.String(),
 		}
 	}
 	return t

@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
@@ -39,8 +40,12 @@ func main() {
 	defer f.Close()
 
 	reader := csv.NewReader(f)
-	if _, err := reader.Read(); err != nil { // header
+	header, err := reader.Read()
+	if err != nil {
 		log.Fatalf("read header: %v", err)
+	}
+	if strings.Join(header, ",") != "lemma,pos,sense_rank,translation,is_primary_lemma" {
+		log.Fatalf("%s has an old sense format; regenerate it with analyzer/scripts/build_sense_dict.py", csvPath)
 	}
 
 	ctx := context.Background()
@@ -54,8 +59,8 @@ func main() {
 	// shrink between runs (e.g. a closed-class override collapsing several
 	// kaikki-derived senses down to one), which would otherwise leave
 	// stale higher-rank rows behind that upserting alone never removes.
-	if _, err := pool.Exec(ctx, "DELETE FROM lemma_senses WHERE language = $1", language); err != nil {
-		log.Fatalf("clear existing lemma senses: %v", err)
+	if _, err := pool.Exec(ctx, `DELETE FROM lexemes WHERE language = $1`, language); err != nil {
+		log.Fatalf("clear existing lexemes: %v", err)
 	}
 
 	batch := &pgx.Batch{}
@@ -81,7 +86,7 @@ func main() {
 		if err != nil {
 			break // EOF or malformed trailing line
 		}
-		if len(record) != 4 {
+		if len(record) != 5 {
 			continue
 		}
 		lemma, pos := record[0], record[1]
@@ -90,12 +95,26 @@ func main() {
 			continue
 		}
 		translation := record[3]
+		primary, err := strconv.ParseBool(record[4])
+		if err != nil {
+			log.Fatalf("parse primary flag for %s/%s: %v", lemma, pos, err)
+		}
+		senseKey := strings.Join([]string{language, lemma, pos, strconv.Itoa(senseRank)}, ":")
 
 		batch.Queue(
-			`INSERT INTO lemma_senses (language, lemma, pos, sense_rank, translation)
-			 VALUES ($1, $2, $3, $4, $5)
-			 ON CONFLICT (language, lemma, pos, sense_rank) DO UPDATE SET translation = EXCLUDED.translation`,
-			language, lemma, pos, senseRank, translation,
+			`WITH lexeme AS (
+				INSERT INTO lexemes (language, lemma, pos, is_primary_lemma)
+				VALUES ($1, $2, $3, $4)
+				ON CONFLICT (language, lemma, pos) DO UPDATE
+				SET is_primary_lemma = lexemes.is_primary_lemma OR EXCLUDED.is_primary_lemma
+				RETURNING id
+			)
+			INSERT INTO lexeme_senses (lexeme_id, sense_key, sense_rank, translation)
+			SELECT id, $5, $6, $7 FROM lexeme
+			ON CONFLICT (lexeme_id, sense_rank) DO UPDATE SET
+				sense_key = EXCLUDED.sense_key,
+				translation = EXCLUDED.translation`,
+			language, lemma, pos, primary, senseKey, senseRank, translation,
 		)
 		total++
 

@@ -115,6 +115,15 @@ export declare type Token = Message<"text.v1.Token"> & {
    * @generated from field: int32 position = 14;
    */
   position: number;
+
+  /**
+   * Canonical dictionary sense chosen for this occurrence. Empty while a
+   * contextual translation is still unresolved; such a token cannot yet be
+   * saved as vocabulary.
+   *
+   * @generated from field: string lexeme_sense_id = 15;
+   */
+  lexemeSenseId: string;
 };
 
 /**

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sukhmai/language-tutor/internal/db"
 	vocabv1 "github.com/sukhmai/language-tutor/internal/gen/vocab/v1"
 )
@@ -124,28 +126,18 @@ func TestPassageTitleFallsBackToContentPreview(t *testing.T) {
 	}
 }
 
-func TestSelectPromptTranslationUsesLemmaSenseForContextPOS(t *testing.T) {
-	groups := []lemmaPromptSenseGroup{
-		{Pos: "ADJ", Translations: []string{"bookish"}},
-		{Pos: "NOUN", Translations: []string{"book", "volume"}},
-		{Pos: "VERB", Translations: []string{"book"}},
+func TestPromptTranslationUsesTheSavedSenseNotARandomContext(t *testing.T) {
+	id := pgtype.UUID{Valid: true}
+	h := &VocabHandler{}
+	translations, err := h.resolvePromptTranslations(context.Background(), "es", []*db.UserWord{{
+		ID: id, Lemma: "correr", Pos: "VERB", Translation: "to flow",
+	}}, map[pgtype.UUID]*db.WordContext{
+		id: {Pos: "VERB", Translation: "to run, to jog"},
+	})
+	if err != nil {
+		t.Fatalf("resolvePromptTranslations() error = %v", err)
 	}
-
-	tests := []struct {
-		name string
-		pos  string
-		want string
-	}{
-		{name: "matching noun sense", pos: "NOUN", want: "book"},
-		{name: "AUX falls back to verb", pos: "AUX", want: "book"},
-		{name: "unknown POS uses deterministic first group", pos: "PROPN", want: "bookish"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := selectPromptTranslation(groups, tt.pos); got != tt.want {
-				t.Fatalf("selectPromptTranslation(%q) = %q, want %q", tt.pos, got, tt.want)
-			}
-		})
+	if got := translations[id]; got != "to flow" {
+		t.Fatalf("prompt translation = %q, want saved sense translation %q", got, "to flow")
 	}
 }

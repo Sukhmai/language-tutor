@@ -11,8 +11,9 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_vocab_v1_vocab: GenFile;
 
 /**
- * UserWord is a word a user has saved. Keyed on (user, language, lemma);
- * frequency_rank is read live from lemma_frequencies, not cached here.
+ * UserWord is a learner-facing vocabulary entry. Its durable identity is one
+ * canonical lexeme sense, not a bare lemma; lemma/POS remain display and
+ * search fields. frequency_rank is read live from lemma_frequencies.
  *
  * @generated from message vocab.v1.UserWord
  */
@@ -68,10 +69,9 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   nextReviewAt: string;
 
   /**
-   * Default translation for display outside any specific sentence (e.g.
-   * the vocab dashboard) -- from the word's most recent word_contexts
-   * row when one exists, else a best-effort lemma_senses lookup (see
-   * GetLemmaSenses in frequencies.sql). Empty if neither source has one.
+   * Canonical translation for display outside any specific sentence (e.g.
+   * the vocab dashboard). This is the exact saved dictionary sense's gloss,
+   * never a potentially inflected or alternate contextual translation.
    *
    * @generated from field: string translation = 9;
    */
@@ -90,6 +90,29 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
    * @generated from field: vocab.v1.ReviewMode next_review_mode = 11;
    */
   nextReviewMode: ReviewMode;
+
+  /**
+   * canonical lexeme POS for this saved sense
+   *
+   * @generated from field: string pos = 12;
+   */
+  pos: string;
+
+  /**
+   * canonical dictionary sense identity
+   *
+   * @generated from field: string lexeme_sense_id = 13;
+   */
+  lexemeSenseId: string;
+
+  /**
+   * True when this word was created by the vocabulary assessment and has not
+   * yet received a direct scheduled-review response. Its status still uses
+   * the same shared mastery tiers as every other word.
+   *
+   * @generated from field: bool is_assessment_estimate = 14;
+   */
+  isAssessmentEstimate: boolean;
 };
 
 /**
@@ -354,32 +377,30 @@ export declare type RemoveWordResponse = Message<"vocab.v1.RemoveWordResponse"> 
 export declare const RemoveWordResponseSchema: GenMessage<RemoveWordResponse>;
 
 /**
- * @generated from message vocab.v1.GetSavedLemmasRequest
+ * @generated from message vocab.v1.GetSavedSensesRequest
  */
-export declare type GetSavedLemmasRequest = Message<"vocab.v1.GetSavedLemmasRequest"> & {
+export declare type GetSavedSensesRequest = Message<"vocab.v1.GetSavedSensesRequest"> & {
   /**
-   * @generated from field: string language = 1;
+   * Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
+   * verb sense therefore never marks a noun homograph as saved.
+   *
+   * @generated from field: repeated string lexeme_sense_ids = 1;
    */
-  language: string;
-
-  /**
-   * @generated from field: repeated string lemmas = 2;
-   */
-  lemmas: string[];
+  lexemeSenseIds: string[];
 };
 
 /**
- * Describes the message vocab.v1.GetSavedLemmasRequest.
- * Use `create(GetSavedLemmasRequestSchema)` to create a new message.
+ * Describes the message vocab.v1.GetSavedSensesRequest.
+ * Use `create(GetSavedSensesRequestSchema)` to create a new message.
  */
-export declare const GetSavedLemmasRequestSchema: GenMessage<GetSavedLemmasRequest>;
+export declare const GetSavedSensesRequestSchema: GenMessage<GetSavedSensesRequest>;
 
 /**
- * @generated from message vocab.v1.GetSavedLemmasResponse
+ * @generated from message vocab.v1.GetSavedSensesResponse
  */
-export declare type GetSavedLemmasResponse = Message<"vocab.v1.GetSavedLemmasResponse"> & {
+export declare type GetSavedSensesResponse = Message<"vocab.v1.GetSavedSensesResponse"> & {
   /**
-   * Only lemmas the user has saved are present; value is the word's status
+   * Only saved sense IDs are present; value is the learner word's status
    * ("new" | "learning" | "familiar" | "strong" | "known").
    *
    * @generated from field: map<string, string> statuses = 1;
@@ -388,10 +409,10 @@ export declare type GetSavedLemmasResponse = Message<"vocab.v1.GetSavedLemmasRes
 };
 
 /**
- * Describes the message vocab.v1.GetSavedLemmasResponse.
- * Use `create(GetSavedLemmasResponseSchema)` to create a new message.
+ * Describes the message vocab.v1.GetSavedSensesResponse.
+ * Use `create(GetSavedSensesResponseSchema)` to create a new message.
  */
-export declare const GetSavedLemmasResponseSchema: GenMessage<GetSavedLemmasResponse>;
+export declare const GetSavedSensesResponseSchema: GenMessage<GetSavedSensesResponse>;
 
 /**
  * ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
@@ -568,7 +589,7 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
   context?: ReviewContext | undefined;
 
   /**
-   * Canonical translation of the saved lemma used by both recognition modes.
+   * Canonical translation of the saved sense used by both recognition modes.
    * Unlike word.translation, this is not a sentence-specific/contextual gloss
    * and therefore does not preserve inflection from the source occurrence
    * (e.g. "book" rather than "books" for the lemma "libro"). Empty for
@@ -680,6 +701,8 @@ export declare const GetDueCountResponseSchema: GenMessage<GetDueCountResponse>;
  */
 export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"> & {
   /**
+   * learner sense target id (legacy field name)
+   *
    * @generated from field: string user_word_id = 1;
    */
   userWordId: string;
@@ -1182,15 +1205,9 @@ export declare type GetWordDetailRequest = Message<"vocab.v1.GetWordDetailReques
   language: string;
 
   /**
-   * Exactly one of these identifies the word: lemma for the /vocab/[lemma]
-   * route, user_word_id when the caller already holds a row.
+   * The learner's exact saved-sense row, used by the /vocab/[id] route.
    *
-   * @generated from field: string lemma = 2;
-   */
-  lemma: string;
-
-  /**
-   * @generated from field: string user_word_id = 3;
+   * @generated from field: string user_word_id = 2;
    */
   userWordId: string;
 };
@@ -1398,12 +1415,12 @@ export declare const VocabService: GenService<{
     output: typeof ListUserWordsResponseSchema;
   },
   /**
-   * @generated from rpc vocab.v1.VocabService.GetSavedLemmas
+   * @generated from rpc vocab.v1.VocabService.GetSavedSenses
    */
-  getSavedLemmas: {
+  getSavedSenses: {
     methodKind: "unary";
-    input: typeof GetSavedLemmasRequestSchema;
-    output: typeof GetSavedLemmasResponseSchema;
+    input: typeof GetSavedSensesRequestSchema;
+    output: typeof GetSavedSensesResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.ListDueWords
