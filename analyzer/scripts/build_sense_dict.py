@@ -42,17 +42,26 @@ gloss. Good enough as an instant-fill default (still no worse than the
 previous single-sense dictionary), but worth a manual spot-check pass over
 the highest-frequency lemmas before trusting this blindly in the UI.
 
-Must be run where spaCy is available only insofar as build_frequency_dict.py
-must already have produced data/es_lemma_freq.csv -- this script itself has
-no spaCy dependency, just stdlib (urllib, gzip, json, csv):
+Reads two inputs, neither of which this script produces: es_lemma_freq.csv
+(build_frequency_dict.py) supplies the lemma universe, and es_lexeme_freq.csv
+(build_lexeme_freq_dict.py) supplies the per-POS corpus shares that decide
+is_primary_lemma -- which lexeme a context-free probe treats as the lemma's
+onboarding target. Without the second file the primary falls back to
+Wiktionary entry order, which is arbitrary and lands on the letter-name noun
+for "de" and "a". This script itself has no spaCy dependency, just stdlib
+(urllib, gzip, json, csv):
 
     python scripts/build_sense_dict.py
 
 Downloads ~2.8GB compressed (streamed, not written to disk) and takes a
 while -- only needs to be re-run if the source dump or es_lemma_freq.csv
-changes.
+changes. To recompute just is_primary_lemma against a rebuilt
+es_lexeme_freq.csv, use --from-csv, which skips the download entirely:
+
+    python scripts/build_sense_dict.py --from-csv
 """
 
+import argparse
 import csv
 import gzip
 import json
@@ -61,8 +70,10 @@ import urllib.request
 from pathlib import Path
 
 DUMP_URL = "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz"
-FREQ_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
-OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_senses.csv"
+DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
+FREQ_CSV_PATH = DATA_DIR / "es_lemma_freq.csv"
+LEXEME_FREQ_CSV_PATH = DATA_DIR / "es_lexeme_freq.csv"
+OUTPUT_PATH = DATA_DIR / "es_lemma_senses.csv"
 
 # kaikki's lowercase pos strings -> the Universal POS tags spaCy's
 # es_core_news_md assigns (tok.pos_). Entries whose pos isn't a key here are
@@ -128,6 +139,14 @@ CLOSED_CLASS_TRANSLATIONS: dict[tuple[str, str], str] = {
     ("cual", "PRON"): "which",
     ("esto", "PRON"): "this",
     ("eso", "PRON"): "that",
+    # spaCy tags "ese" PRON about two thirds of the time (the unaccented
+    # spelling is now standard for the pronoun), but kaikki's only PRON
+    # gloss is the pointer "alternative spelling of ése" -- a real entry,
+    # just a useless one to read. VARIANT_GLOSS_RE keeps choose_primary off
+    # it, which is why the primary is DET, but the PRON lexeme itself still
+    # needs a gloss for the majority of "ese" tokens. Same word, same sense
+    # as the DET below.
+    ("ese", "PRON"): "that",
     ("aquello", "PRON"): "that (over there)",
     ("mí", "PRON"): "me",
     ("ti", "PRON"): "you",
@@ -191,6 +210,11 @@ CLOSED_CLASS_TRANSLATIONS: dict[tuple[str, str], str] = {
     ("distinto", "DET"): "distinct",
     ("otro", "ADJ"): "other, another",
     ("tal", "NOUN"): "such",
+    # spaCy tags "sí" INTJ about half the time and ADV the other half, but
+    # kaikki's first INTJ sense is the phone-answering one and its plain
+    # "yes" gloss sits under PART, which the tagger never emits -- so the
+    # primary lands on "hello?" for the 31st most common word in Spanish.
+    ("sí", "INTJ"): "yes",
 }
 
 # Strips a leading Wiktionary parenthetical qualifier, e.g.
@@ -200,12 +224,112 @@ CLOSED_CLASS_TRANSLATIONS: dict[tuple[str, str], str] = {
 # of the actual definition (e.g. "(of a person)").
 LEADING_QUALIFIER_RE = re.compile(r"^\([^)]*\)\s*")
 
+# Glosses that point at another entry instead of defining anything --
+# "alternative spelling of ése", "misspelling of echo". Kaikki tags most of
+# these form-of and extract_senses drops them, but a stubborn minority
+# arrive as plain glosses. They are never useful to a learner, so they must
+# not win a lemma's primary lexeme; they are still kept as senses, since for
+# a lemma that *is* a misspelling ("aqui", "tambien") the pointer is the
+# only entry there is, and dropping it would leave those tokens with no
+# lexeme to attach to at all.
+VARIANT_GLOSS_RE = re.compile(
+    r"^((alternative|alternate|obsolete|archaic|superseded|common)\s+)*"
+    r"(spelling|form|misspelling)\s+of\b|^eye dialect of\b",
+    re.I,
+)
+
+# Hand-picked primary POS, overriding corpus share. Share is the right
+# default -- it is what stops the letter-name noun winning "de" -- but it
+# answers "which reading appears most" when the primary answers "which
+# reading is this lemma's onboarding target". Those come apart for a word
+# whose commonest use is a discourse marker: "bueno" is INTJ "okay; fine"
+# in 60% of subtitle occurrences against ADJ "good"'s 39%, and a learner
+# meeting the lemma for the first time should be shown "good". Only for
+# lemmas where share picks a defensible-but-wrong reading; a lemma whose
+# entries are simply mis-glossed belongs in CLOSED_CLASS_TRANSLATIONS
+# instead.
+PRIMARY_POS_OVERRIDES: dict[str, str] = {
+    "bueno": "ADJ",
+}
+
+# A pos winning the primary on a sliver of a lemma's occurrences is noise,
+# not evidence -- it usually means the tag the tagger actually emits has no
+# dictionary entry at all (spaCy calls "dónde" a PRON, which kaikki does not
+# have, leaving NOUN's 3.8% to win by default). Below this, fall back to
+# dictionary entry order instead of trusting the number.
+MIN_PRIMARY_SHARE = 0.05
+
 
 def load_target_lemmas() -> set[str]:
     with FREQ_CSV_PATH.open(newline="", encoding="utf-8") as f:
         reader = csv.reader(f)
         next(reader)  # header
         return {row[0] for row in reader if row}
+
+
+def load_pos_shares() -> dict[str, dict[str, float]]:
+    """lemma -> {pos: share of that lemma's corpus occurrences}, from
+    build_lexeme_freq_dict.py. Empty when the file hasn't been built yet, in
+    which case primary selection falls back to dictionary entry order."""
+    if not LEXEME_FREQ_CSV_PATH.exists():
+        print(f"WARNING: {LEXEME_FREQ_CSV_PATH} not found -- is_primary_lemma will "
+              "fall back to kaikki entry order, which is arbitrary. Run "
+              "build_lexeme_freq_dict.py first.")
+        return {}
+    shares: dict[str, dict[str, float]] = {}
+    with LEXEME_FREQ_CSV_PATH.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            shares.setdefault(row["lemma"], {})[row["pos"]] = float(row["pos_share"])
+    print(f"Loaded per-POS shares for {len(shares)} lemmas from {LEXEME_FREQ_CSV_PATH}")
+    return shares
+
+
+def choose_primary(
+    lemma: str,
+    available: list[str],
+    shares: dict[str, dict[str, float]],
+    first_pos: str | None,
+    rank1_gloss: dict[str, str],
+) -> str:
+    """The lemma's single onboarding target, used wherever there is no
+    occurrence to disambiguate against.
+
+    Corpus share decides it when we have real evidence: kaikki's entry order
+    puts the letter-name noun first for "de" and "a", which is the least
+    useful reading of two of the most frequent words in the language.
+
+    PRIMARY_POS_OVERRIDES short-circuits all of this when it names a POS
+    the dictionary actually has senses for.
+
+    Three things narrow the field before share is consulted. Only POS the
+    dictionary has senses for are eligible, since a primary with no gloss is
+    not a usable target. Among those, POS whose top gloss merely points at
+    another entry are set aside when any real definition exists, so "ese"
+    lands on DET "that" rather than PRON "alternative spelling of ése".
+    And a winner must clear MIN_PRIMARY_SHARE, or the number is noise and
+    entry order is the better guess.
+
+    Falls back to entry order, then to the alphabetically first candidate --
+    that last step matters for lemmas whose only rows come from
+    CLOSED_CLASS_TRANSLATIONS (e.g. "el", "lo"), which never appear in
+    first_pos_by_lemma at all and would otherwise get no primary."""
+    override = PRIMARY_POS_OVERRIDES.get(lemma)
+    if override in available:
+        return override
+
+    defined = [pos for pos in available if not VARIANT_GLOSS_RE.match(rank1_gloss.get(pos, ""))]
+    candidates = defined or available
+
+    lemma_shares = shares.get(lemma)
+    if lemma_shares:
+        # Highest share wins; ties break alphabetically so the output is
+        # reproducible across runs.
+        best = min(candidates, key=lambda pos: (-lemma_shares.get(pos, 0.0), pos))
+        if lemma_shares.get(best, 0.0) >= MIN_PRIMARY_SHARE:
+            return best
+    if first_pos in candidates:
+        return first_pos
+    return sorted(candidates)[0]
 
 
 def clean_gloss(gloss: str) -> str:
@@ -237,19 +361,13 @@ def extract_senses(entry: dict) -> list[str]:
     return glosses
 
 
-def main() -> None:
-    target_lemmas = load_target_lemmas()
-    print(f"Loaded {len(target_lemmas)} target lemmas from {FREQ_CSV_PATH}")
-
-    # (lemma, pos) -> ordered list of cleaned glosses, accumulated across
-    # every matching kaikki entry (a lemma can have more than one kaikki
-    # entry for the same pos, e.g. separate etymology sections).
+def build_from_dump(target_lemmas: set[str]) -> tuple[dict[tuple[str, str], list[str]], dict[str, str]]:
+    """Streams the kaikki dump into (lemma, pos) -> glosses, plus each
+    lemma's first usable POS in Wiktionary entry order (captured before the
+    output is sorted, and used only as a fallback when the corpus sample has
+    no split for the lemma -- see choose_primary)."""
     senses_by_key: dict[tuple[str, str], list[str]] = {}
-    # Kaikki preserves Wiktionary's entry order. Capture the first usable POS
-    # before the output is sorted for deterministic diffs: context-free probe
-    # onboarding needs an explicit source-derived primary lexeme, never the
-    # alphabetical ordering of UD POS labels.
-    primary_pos_by_lemma: dict[str, str] = {}
+    first_pos_by_lemma: dict[str, str] = {}
 
     print(f"Streaming {DUMP_URL} ...")
     seen_lines = 0
@@ -277,7 +395,7 @@ def main() -> None:
                 continue
 
             key = (lemma, pos)
-            primary_pos_by_lemma.setdefault(lemma, pos)
+            first_pos_by_lemma.setdefault(lemma, pos)
             existing = senses_by_key.setdefault(key, [])
             for gloss in glosses:
                 if gloss.lower() not in {g.lower() for g in existing}:
@@ -285,7 +403,36 @@ def main() -> None:
             matched_entries += 1
 
     print(f"Scanned {seen_lines} lines, matched {matched_entries} entries, {len(senses_by_key)} (lemma, pos) pairs")
+    return senses_by_key, first_pos_by_lemma
 
+
+def load_existing_output() -> tuple[dict[tuple[str, str], list[str]], dict[str, str]]:
+    """Reads a previously written es_lemma_senses.csv back into the same
+    shape build_from_dump returns, so --from-csv can recompute the flag
+    column without re-streaming a 2.8 GB dump. The old is_primary_lemma
+    marks the POS that won on entry order, which is exactly the fallback
+    signal choose_primary wants."""
+    senses_by_key: dict[tuple[str, str], list[str]] = {}
+    first_pos_by_lemma: dict[str, str] = {}
+    with OUTPUT_PATH.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = (row["lemma"], row["pos"])
+            senses_by_key.setdefault(key, []).append(row["translation"])
+            if row["is_primary_lemma"] == "1":
+                first_pos_by_lemma.setdefault(row["lemma"], row["pos"])
+    print(f"Loaded {len(senses_by_key)} (lemma, pos) pairs from {OUTPUT_PATH}")
+    return senses_by_key, first_pos_by_lemma
+
+
+def apply_closed_class_overrides(
+    senses_by_key: dict[tuple[str, str], list[str]], target_lemmas: set[str]
+) -> None:
+    """Hand-curated glosses win over kaikki. Applied on both build paths so a
+    curation fix lands via --from-csv without re-streaming the dump. An
+    override can create a (lemma, pos) kaikki never supplied -- that is how
+    "el" and "lo" have any row at all -- but only inside the target lemma
+    universe, since anything outside it has no lemma_frequencies row to
+    attach to."""
     overridden = 0
     for key, translation in CLOSED_CLASS_TRANSLATIONS.items():
         lemma, _ = key
@@ -295,15 +442,70 @@ def main() -> None:
         overridden += 1
     print(f"Applied {overridden} closed-class overrides")
 
+
+def write_output(
+    senses_by_key: dict[tuple[str, str], list[str]],
+    first_pos_by_lemma: dict[str, str],
+    shares: dict[str, dict[str, float]],
+) -> None:
+    pos_by_lemma: dict[str, list[str]] = {}
+    for lemma, pos in senses_by_key:
+        pos_by_lemma.setdefault(lemma, []).append(pos)
+
+    primary_by_lemma = {
+        lemma: choose_primary(
+            lemma,
+            available,
+            shares,
+            first_pos_by_lemma.get(lemma),
+            {pos: senses_by_key[(lemma, pos)][0] for pos in available},
+        )
+        for lemma, available in pos_by_lemma.items()
+    }
+    reordered = sum(
+        1 for lemma, primary in primary_by_lemma.items()
+        if first_pos_by_lemma.get(lemma) != primary
+    )
+    print(f"Chose a primary for {len(primary_by_lemma)} lemmas ({reordered} differ from entry order)")
+
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["lemma", "pos", "sense_rank", "translation", "is_primary_lemma"])
         for (lemma, pos), glosses in sorted(senses_by_key.items()):
             for rank, gloss in enumerate(glosses, start=1):
-                writer.writerow([lemma, pos, rank, gloss, int(rank == 1 and primary_pos_by_lemma.get(lemma) == pos)])
+                primary = int(rank == 1 and primary_by_lemma[lemma] == pos)
+                writer.writerow([lemma, pos, rank, gloss, primary])
 
     print(f"Wrote {OUTPUT_PATH}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--from-csv", action="store_true",
+        help="recompute only is_primary_lemma over the existing "
+             "es_lemma_senses.csv instead of re-streaming the kaikki dump. The "
+             "flag is a pure function of data already in that file plus "
+             "es_lexeme_freq.csv, so the glosses cannot change.",
+    )
+    args = parser.parse_args()
+
+    shares = load_pos_shares()
+    target_lemmas = load_target_lemmas()
+    print(f"Loaded {len(target_lemmas)} target lemmas from {FREQ_CSV_PATH}")
+
+    if args.from_csv:
+        senses_by_key, first_pos_by_lemma = load_existing_output()
+        apply_closed_class_overrides(senses_by_key, target_lemmas)
+        write_output(senses_by_key, first_pos_by_lemma, shares)
+        return
+
+    senses_by_key, first_pos_by_lemma = build_from_dump(target_lemmas)
+
+    apply_closed_class_overrides(senses_by_key, target_lemmas)
+
+    write_output(senses_by_key, first_pos_by_lemma, shares)
 
 
 if __name__ == "__main__":

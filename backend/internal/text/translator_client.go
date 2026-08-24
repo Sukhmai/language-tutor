@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -90,10 +91,11 @@ Respond with only a JSON array, one entry per input token in the same order, eac
 // translateChunkSize caps how many tokens go into a single Translate call.
 // HandleTranslate only ever sends already-ambiguous tokens here, so this is
 // a defensive ceiling rather than the normal case -- but a text unusually
-// dense with polysemous words could otherwise produce a response that
-// truncates against MaxTokens, the same failure mode as sending every
-// token of a long text in one call used to hit unconditionally.
-const translateChunkSize = 150
+// dense with polysemous words can produce a response that truncates against
+// MaxTokens. Keep the batch comfortably below that ceiling: each entry may
+// include a primary gloss plus alternates, and JSON punctuation consumes
+// output tokens too.
+const translateChunkSize = 50
 
 func (c *anthropicTranslatorClient) Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string) (map[int32]TokenTranslation, error) {
 	filtered := make([]TranslateToken, 0, len(tokens))
@@ -107,16 +109,35 @@ func (c *anthropicTranslatorClient) Translate(ctx context.Context, content strin
 		return map[int32]TokenTranslation{}, nil
 	}
 
+	// One failing chunk must not discard the chunks that succeeded. Each
+	// chunk is an independent call over a disjoint token set, so a failure
+	// costs only its own tokens -- those keep their dictionary fallback,
+	// exactly as if they had never been ambiguous. Returning an error here
+	// instead would throw away every other chunk's work and, because the
+	// caller retries the whole text, re-pay for all of them on each attempt.
 	result := make(map[int32]TokenTranslation, len(filtered))
+	var chunks, failed int
+	var lastErr error
 	for start := 0; start < len(filtered); start += translateChunkSize {
 		end := min(start+translateChunkSize, len(filtered))
+		chunks++
 		chunk, err := c.translateChunk(ctx, content, filtered[start:end], sourceLang, targetLang)
 		if err != nil {
-			return nil, err
+			failed++
+			lastErr = err
+			slog.Error("translator: chunk failed, continuing with the rest",
+				"chunk_start", start, "chunk_size", end-start, "err", err)
+			continue
 		}
 		for pos, tr := range chunk {
 			result[pos] = tr
 		}
+	}
+	// Every chunk failing is a real outage (auth, quota, the API being
+	// down), not one bad batch -- surface it so the job's retry budget and
+	// its final degrade-to-dictionary path still apply.
+	if failed == chunks {
+		return nil, fmt.Errorf("translator: all %d chunk(s) failed, last error: %w", chunks, lastErr)
 	}
 	return result, nil
 }
@@ -147,8 +168,12 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     c.model,
 		MaxTokens: 4096,
-		System:    []anthropic.TextBlockParam{{Text: fmt.Sprintf(translateSystemPrompt, sourceLang, targetLang)}},
-		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(userMsg))},
+		// This is a constrained data-extraction call. Lower temperature makes
+		// malformed JSON less likely without changing the dictionary-backed
+		// fallback used when a chunk still fails.
+		Temperature: anthropic.Float(0),
+		System:      []anthropic.TextBlockParam{{Text: fmt.Sprintf(translateSystemPrompt, sourceLang, targetLang)}},
+		Messages:    []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(userMsg))},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("translator: anthropic messages.new: %w", err)
@@ -161,14 +186,55 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 		}
 	}
 
-	var entries []translateTokenResponse
-	if err := json.Unmarshal([]byte(stripCodeFence(text.String())), &entries); err != nil {
-		return nil, fmt.Errorf("translator: unmarshal response: %w", err)
+	responseText := strings.TrimSpace(stripCodeFence(text.String()))
+	if responseText == "" {
+		return nil, fmt.Errorf(
+			"translator: empty response (stop_reason=%s, input_tokens=%d, output_tokens=%d)",
+			resp.StopReason,
+			resp.Usage.InputTokens,
+			resp.Usage.OutputTokens,
+		)
 	}
 
+	var entries []translateTokenResponse
+	if err := json.Unmarshal([]byte(responseText), &entries); err != nil {
+		return nil, fmt.Errorf(
+			"translator: unmarshal response (stop_reason=%s, input_tokens=%d, output_tokens=%d, response_chars=%d): %w",
+			resp.StopReason,
+			resp.Usage.InputTokens,
+			resp.Usage.OutputTokens,
+			len(responseText),
+			err,
+		)
+	}
+
+	expected := make(map[int32]struct{}, len(tokens))
+	for _, tok := range tokens {
+		expected[tok.Position] = struct{}{}
+	}
+	seen := make(map[int32]struct{}, len(entries))
 	result := make(map[int32]TokenTranslation, len(entries))
 	for _, e := range entries {
+		if _, ok := expected[e.I]; !ok {
+			return nil, fmt.Errorf("translator: response contains unexpected token index %d", e.I)
+		}
+		if _, duplicate := seen[e.I]; duplicate {
+			return nil, fmt.Errorf("translator: response contains duplicate token index %d", e.I)
+		}
+		seen[e.I] = struct{}{}
 		result[e.I] = TokenTranslation{Primary: e.Translation, Alts: e.Alts, SenseRank: e.SenseRank}
+	}
+	// A model that simply omits a token is answered with a partial result,
+	// not an error. Temperature is 0, so the omission is deterministic and
+	// retrying produces the identical short response -- erroring here burns
+	// the whole retry budget and then discards the translations that did
+	// come back. The caller already treats an absent position as "no
+	// translation" (HandleTranslate skips tokens missing from the map), so
+	// those tokens degrade to their dictionary fallback while every other
+	// token in the batch keeps its contextual sense.
+	if len(result) != len(expected) {
+		slog.Warn("translator: partial response, missing tokens keep their dictionary fallback",
+			"returned", len(result), "expected", len(expected))
 	}
 	return result, nil
 }

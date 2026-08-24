@@ -36,6 +36,43 @@ const (
 	// scheduling; this bound only controls how far the zone extends.
 	seedZoneZScore = 1.96
 
+	// MinSeedPosShare is how much of a lemma's corpus occurrences a pos must
+	// account for before a Yes/No answer is credited to that lexeme too.
+	//
+	// The probe shows a bare spelling, so it cannot say which pos the learner
+	// recognized. For a function word that is one lexical item wearing several
+	// UD tags -- "que" is SCONJ ~70% / PRON ~30%, "todo" splits DET/PRON
+	// almost evenly -- knowing the spelling means knowing both, and crediting
+	// only one leaves the rest permanently unknown in the reader. For a
+	// genuine homograph it does not: "sobre" is overwhelmingly the
+	// preposition, and its "envelope" noun is a different word that happens to
+	// be spelled the same.
+	//
+	// Corpus share separates the two without a hand-maintained list of
+	// function words, because the second reading of a homograph is rare
+	// exactly where it is a different word. The shares are what the *same*
+	// spaCy model emits, so this is calibrated against the tags real tokens
+	// will actually carry rather than against a dictionary's pos inventory.
+	//
+	// Measured over a 95M-token sample, the two populations separate cleanly
+	// around here. Real alternate readings sit far above: que/PRON 0.30,
+	// todo/PRON 0.44, ese/DET 0.34, bajo/ADJ 0.28, otro/PRON 0.26. Homograph
+	// nouns and tagger noise sit far below: bajo/PROPN 0.014, sobre/NOUN
+	// "envelope" 0.006, ser/NOUN "a being" 0.003.
+	//
+	// The 0.02-0.05 band is genuinely mixed and is why this is not lower --
+	// it holds mucho/PRON "a lot" and nada/ADV "not at all", which we would
+	// like, but equally poder/NOUN "power" and dónde/NOUN, which would be
+	// false claims. Lowering trades misses for over-claims at roughly one
+	// for one, over ~18 lexemes in a top-2000 seed zone. mucho/PRON (0.039)
+	// is the notable miss; its DET and ADV readings still cover 96% of that
+	// lemma's occurrences, so little text is affected.
+	//
+	// The primary lexeme is seeded regardless, so no lemma depends on
+	// clearing this floor, and verification cards go to the primary only --
+	// a false positive here adds a vocabulary row, never a practice prompt.
+	MinSeedPosShare = 0.05
+
 	// MaxAcceptableFalseAlarmRate: probe sessions whose pseudoword
 	// false-alarm rate exceeds this are treated as low-confidence and skip
 	// bulk seeding entirely, rather than trying to algebraically de-bias
@@ -51,6 +88,12 @@ const (
 	// ProbePriorStrength makes inferred coverage useful for bootstrap without
 	// letting it outweigh more than two direct review observations.
 	ProbePriorStrength = 2.0
+
+	// ProbeInitialReviewDailyLimit keeps the first verification pass small
+	// enough to feel like an invitation to practice rather than a backlog.
+	// This only applies to cards seeded by the vocabulary probe; after the
+	// first answer, the normal FSRS schedule takes over.
+	ProbeInitialReviewDailyLimit = 25
 
 	probeVerificationMinDays = 2
 	probeVerificationMaxDays = 180
@@ -234,4 +277,37 @@ func ProbeVerificationIntervalDays(probability float64) int32 {
 	days := float64(probeVerificationMinDays) +
 		float64(probeVerificationMaxDays-probeVerificationMinDays)*x*x
 	return int32(math.Round(days))
+}
+
+// ProbeVerificationScheduleDays turns the confidence-derived verification
+// intervals into a learner-friendly first-pass schedule. The confidence
+// interval still controls the relative timing, but its two-day floor is
+// shifted to today and cards are spilled into later days when a day reaches
+// ProbeInitialReviewDailyLimit.
+//
+// probabilities must be in the same order as the probe lexemes being seeded
+// (currently ascending dense rank). The function deliberately returns offsets
+// rather than timestamps so callers can use one exact schedule for both the
+// user-word cache and the review card.
+func ProbeVerificationScheduleDays(probabilities []float64) []int32 {
+	if len(probabilities) == 0 {
+		return nil
+	}
+
+	result := make([]int32, len(probabilities))
+	countsByDay := make(map[int]int)
+	for i, probability := range probabilities {
+		baseDay := int(ProbeVerificationIntervalDays(probability) - probeVerificationMinDays)
+		if baseDay < 0 {
+			baseDay = 0
+		}
+
+		day := baseDay
+		for countsByDay[day] >= ProbeInitialReviewDailyLimit {
+			day++
+		}
+		countsByDay[day]++
+		result[i] = int32(day)
+	}
+	return result
 }

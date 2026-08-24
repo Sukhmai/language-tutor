@@ -20,8 +20,13 @@ _UserWordFields: TypeAlias = Literal["id", "language", "lemma", "status", "creat
 class UserWord(Message[_UserWordFields]):
     """
     UserWord is a learner-facing vocabulary entry. Its durable identity is one
-    canonical lexeme sense, not a bare lemma; lemma/POS remain display and
-    search fields. frequency_rank is read live from lemma_frequencies.
+    LEXEME -- lemma + POS -- not a bare lemma and not a single sense. Homographs
+    stay separate (bajo/ADP vs bajo/NOUN are different words to learn); the
+    alternate meanings within one lexeme are not separate entries, they are the
+    word's range, listed on the word page and recorded per encounter in
+    word_contexts. frequency_rank is read live from lexeme_frequencies, so two
+    POS of a homograph report different ranks, falling back to the lemma's own
+    rank where the corpus sample has no per-POS split.
 
     ```proto
     message vocab.v1.UserWord
@@ -53,7 +58,7 @@ class UserWord(Message[_UserWordFields]):
             string created_at = 5;
             ```
         frequency_rank:
-            1 = most frequent lemma for the language; 0 when unranked
+            1 = most frequent lexeme for the language; 0 when unranked
 
             ```proto
             int32 frequency_rank = 6;
@@ -97,7 +102,9 @@ class UserWord(Message[_UserWordFields]):
             string pos = 12;
             ```
         lexeme_sense_id:
-            canonical dictionary sense identity
+            The sense this word was first met in -- provenance and the source of
+            `translation` above, not identity. Empty when that occurrence's meaning
+            never resolved.
 
             ```proto
             string lexeme_sense_id = 13;
@@ -480,6 +487,172 @@ class GetVocabStatsResponse(Message[_GetVocabStatsResponseFields]):
 
         stats: VocabStats | None
 
+_ReviewForecastCountFields: TypeAlias = Literal["key", "count"]
+
+class ReviewForecastCount(Message[_ReviewForecastCountFields]):
+    """
+    ReviewForecastCount is one category's contribution to a forecast day.
+    For strengths, key is a mastery tier; for review_modes, it is a ReviewMode
+    storage value ("recognition", "typed_recognition", or "recall").
+
+    ```proto
+    message vocab.v1.ReviewForecastCount
+    ```
+
+    Attributes:
+        key:
+            ```proto
+            string key = 1;
+            ```
+        count:
+            ```proto
+            int32 count = 2;
+            ```
+    """
+
+    __slots__ = ("key", "count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            key: str = "",
+            count: int = 0,
+        ) -> None:
+            pass
+
+        key: str
+        count: int
+
+_ReviewForecastDayFields: TypeAlias = Literal["date", "total_cards", "strengths", "review_modes"]
+
+class ReviewForecastDay(Message[_ReviewForecastDayFields]):
+    """
+    ReviewForecastDay is a calendar day's scheduled review workload. Dates are
+    YYYY-MM-DD in the request's timezone. Overdue cards are folded into today.
+
+    ```proto
+    message vocab.v1.ReviewForecastDay
+    ```
+
+    Attributes:
+        date:
+            ```proto
+            string date = 1;
+            ```
+        total_cards:
+            ```proto
+            int32 total_cards = 2;
+            ```
+        strengths:
+            ```proto
+            repeated vocab.v1.ReviewForecastCount strengths = 3;
+            ```
+        review_modes:
+            ```proto
+            repeated vocab.v1.ReviewForecastCount review_modes = 4;
+            ```
+    """
+
+    __slots__ = ("date", "total_cards", "strengths", "review_modes")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            date: str = "",
+            total_cards: int = 0,
+            strengths: list[ReviewForecastCount] | None = None,
+            review_modes: list[ReviewForecastCount] | None = None,
+        ) -> None:
+            pass
+
+        date: str
+        total_cards: int
+        strengths: list[ReviewForecastCount]
+        review_modes: list[ReviewForecastCount]
+
+_GetReviewForecastRequestFields: TypeAlias = Literal["language", "timezone", "days"]
+
+class GetReviewForecastRequest(Message[_GetReviewForecastRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetReviewForecastRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+        timezone:
+            IANA timezone name used to turn timestamps into calendar days, e.g.
+            "America/New_York". Empty means UTC.
+
+            ```proto
+            string timezone = 2;
+            ```
+        days:
+            Number of calendar days starting today. Defaults server-side to 90.
+
+            ```proto
+            int32 days = 3;
+            ```
+    """
+
+    __slots__ = ("language", "timezone", "days")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+            timezone: str = "",
+            days: int = 0,
+        ) -> None:
+            pass
+
+        language: str
+        timezone: str
+        days: int
+
+_GetReviewForecastResponseFields: TypeAlias = Literal["days", "timezone"]
+
+class GetReviewForecastResponse(Message[_GetReviewForecastResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetReviewForecastResponse
+    ```
+
+    Attributes:
+        days:
+            ```proto
+            repeated vocab.v1.ReviewForecastDay days = 1;
+            ```
+        timezone:
+            ```proto
+            string timezone = 2;
+            ```
+    """
+
+    __slots__ = ("days", "timezone")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            days: list[ReviewForecastDay] | None = None,
+            timezone: str = "",
+        ) -> None:
+            pass
+
+        days: list[ReviewForecastDay]
+        timezone: str
+
 _RemoveWordRequestFields: TypeAlias = Literal["text_id", "token_position"]
 
 class RemoveWordRequest(Message[_RemoveWordRequestFields]):
@@ -534,48 +707,49 @@ class RemoveWordResponse(Message[_RemoveWordResponseFields]):
         ) -> None:
             pass
 
-_GetSavedSensesRequestFields: TypeAlias = Literal["lexeme_sense_ids"]
+_GetSavedLexemesRequestFields: TypeAlias = Literal["lexeme_ids"]
 
-class GetSavedSensesRequest(Message[_GetSavedSensesRequestFields]):
+class GetSavedLexemesRequest(Message[_GetSavedLexemesRequestFields]):
     """
     ```proto
-    message vocab.v1.GetSavedSensesRequest
+    message vocab.v1.GetSavedLexemesRequest
     ```
 
     Attributes:
-        lexeme_sense_ids:
-            Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
-            verb sense therefore never marks a noun homograph as saved.
+        lexeme_ids:
+            Lexeme IDs from text.v1.Token.lexeme_id. POS is part of a lexeme, so a
+            saved verb still never marks a noun homograph as saved -- but every sense
+            of the same lexeme does match, because the word is what was learned.
 
             ```proto
-            repeated string lexeme_sense_ids = 1;
+            repeated string lexeme_ids = 1;
             ```
     """
 
-    __slots__ = ("lexeme_sense_ids",)
+    __slots__ = ("lexeme_ids",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            lexeme_sense_ids: list[str] | None = None,
+            lexeme_ids: list[str] | None = None,
         ) -> None:
             pass
 
-        lexeme_sense_ids: list[str]
+        lexeme_ids: list[str]
 
-_GetSavedSensesResponseFields: TypeAlias = Literal["statuses"]
+_GetSavedLexemesResponseFields: TypeAlias = Literal["statuses"]
 
-class GetSavedSensesResponse(Message[_GetSavedSensesResponseFields]):
+class GetSavedLexemesResponse(Message[_GetSavedLexemesResponseFields]):
     """
     ```proto
-    message vocab.v1.GetSavedSensesResponse
+    message vocab.v1.GetSavedLexemesResponse
     ```
 
     Attributes:
         statuses:
-            Only saved sense IDs are present; value is the learner word's status
+            Only saved lexeme IDs are present; value is the learner word's status
             ("new" | "learning" | "familiar" | "strong" | "known").
 
             ```proto
@@ -1468,7 +1642,7 @@ class GetVocabAbilityResponse(Message[_GetVocabAbilityResponseFields]):
         ability: VocabAbility | None
         has_estimate: bool
 
-_WordContextRefFields: TypeAlias = Literal["id", "text_id", "text_title", "thread_id", "sentence", "occurrence_start", "occurrence_end", "token_position", "seen_at"]
+_WordContextRefFields: TypeAlias = Literal["id", "text_id", "text_title", "thread_id", "sentence", "occurrence_start", "occurrence_end", "token_position", "seen_at", "lexeme_sense_id"]
 
 class WordContextRef(Message[_WordContextRefFields]):
     """
@@ -1535,9 +1709,17 @@ class WordContextRef(Message[_WordContextRefFields]):
             ```proto
             string seen_at = 8;
             ```
+        lexeme_sense_id:
+            The sense this particular occurrence carried. Empty when the contextual
+            meaning never resolved. Lets the word page group contexts under the sense
+            they actually demonstrate.
+
+            ```proto
+            string lexeme_sense_id = 10;
+            ```
     """
 
-    __slots__ = ("id", "text_id", "text_title", "thread_id", "sentence", "occurrence_start", "occurrence_end", "token_position", "seen_at")
+    __slots__ = ("id", "text_id", "text_title", "thread_id", "sentence", "occurrence_start", "occurrence_end", "token_position", "seen_at", "lexeme_sense_id")
 
     if TYPE_CHECKING:
 
@@ -1553,6 +1735,7 @@ class WordContextRef(Message[_WordContextRefFields]):
             occurrence_end: int = 0,
             token_position: int = 0,
             seen_at: str = "",
+            lexeme_sense_id: str = "",
         ) -> None:
             pass
 
@@ -1565,6 +1748,7 @@ class WordContextRef(Message[_WordContextRefFields]):
         occurrence_end: int
         token_position: int
         seen_at: str
+        lexeme_sense_id: str
 
 _ReviewEventFields: TypeAlias = Literal["reviewed_at", "mode", "correct", "mastery_after", "has_mastery_after"]
 
@@ -1712,7 +1896,62 @@ class GetWordDetailRequest(Message[_GetWordDetailRequestFields]):
         language: str
         user_word_id: str
 
-_GetWordDetailResponseFields: TypeAlias = Literal["word", "contexts", "history", "context_count", "review_count", "correct_count", "tiers"]
+_WordSenseFields: TypeAlias = Literal["lexeme_sense_id", "sense_rank", "translation", "context_count"]
+
+class WordSense(Message[_WordSenseFields]):
+    """
+    WordSense is one dictionary sense of a saved word's lexeme. The full set is
+    the word's meaning range; context_count says which of them the learner has
+    actually met, which is what the word page highlights and what future
+    sense-level drilling would select on.
+
+    ```proto
+    message vocab.v1.WordSense
+    ```
+
+    Attributes:
+        lexeme_sense_id:
+            ```proto
+            string lexeme_sense_id = 1;
+            ```
+        sense_rank:
+            1 = primary/most frequent
+
+            ```proto
+            int32 sense_rank = 2;
+            ```
+        translation:
+            ```proto
+            string translation = 3;
+            ```
+        context_count:
+            occurrences this learner has met in this sense
+
+            ```proto
+            int32 context_count = 4;
+            ```
+    """
+
+    __slots__ = ("lexeme_sense_id", "sense_rank", "translation", "context_count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            lexeme_sense_id: str = "",
+            sense_rank: int = 0,
+            translation: str = "",
+            context_count: int = 0,
+        ) -> None:
+            pass
+
+        lexeme_sense_id: str
+        sense_rank: int
+        translation: str
+        context_count: int
+
+_GetWordDetailResponseFields: TypeAlias = Literal["word", "contexts", "history", "context_count", "review_count", "correct_count", "tiers", "senses"]
 
 class GetWordDetailResponse(Message[_GetWordDetailResponseFields]):
     """
@@ -1756,9 +1995,15 @@ class GetWordDetailResponse(Message[_GetWordDetailResponseFields]):
             ```proto
             repeated vocab.v1.MasteryTier tiers = 7;
             ```
+        senses:
+            Every sense of the word's lexeme, primary first.
+
+            ```proto
+            repeated vocab.v1.WordSense senses = 8;
+            ```
     """
 
-    __slots__ = ("word", "contexts", "history", "context_count", "review_count", "correct_count", "tiers")
+    __slots__ = ("word", "contexts", "history", "context_count", "review_count", "correct_count", "tiers", "senses")
 
     if TYPE_CHECKING:
 
@@ -1772,6 +2017,7 @@ class GetWordDetailResponse(Message[_GetWordDetailResponseFields]):
             review_count: int = 0,
             correct_count: int = 0,
             tiers: list[MasteryTier] | None = None,
+            senses: list[WordSense] | None = None,
         ) -> None:
             pass
 
@@ -1782,6 +2028,7 @@ class GetWordDetailResponse(Message[_GetWordDetailResponseFields]):
         review_count: int
         correct_count: int
         tiers: list[MasteryTier]
+        senses: list[WordSense]
 
 class WordSort(Enum):
     """
@@ -1900,7 +2147,7 @@ class CheckResult(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\xf2\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n\x03pos\x18\x0c \x01(\tR\x03pos\x12&\n\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n\x16is_assessment_estimate\x18\x0e \x01(\x08R\x14isAssessmentEstimate"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xda\x02\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"A\n\x15GetSavedSensesRequest\x12(\n\x10lexeme_sense_ids\x18\x01 \x03(\tR\x0elexemeSenseIds"\xa1\x01\n\x16GetSavedSensesResponse\x12J\n\x08statuses\x18\x01 \x03(\x0b2..vocab.v1.GetSavedSensesResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xe6\x02\n\rReviewContext\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12%\n\x0etoken_position\x18\x03 \x01(\x05R\rtokenPosition\x12\x19\n\x08saved_at\x18\x04 \x01(\tR\x07savedAt\x12\x17\n\x07lead_in\x18\x05 \x01(\tR\x06leadIn\x12\x19\n\x08lead_out\x18\x06 \x01(\tR\x07leadOut\x12#\n\rpassage_start\x18\x07 \x01(\x05R\x0cpassageStart\x12\x1f\n\x0bpassage_end\x18\x08 \x01(\x05R\npassageEnd\x12\x10\n\x03pos\x18\t \x01(\tR\x03pos\x12\x14\n\x05tense\x18\n \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x0b \x01(\tR\x04mood\x12\x16\n\x06person\x18\x0c \x01(\tR\x06person\x12\x16\n\x06number\x18\r \x01(\tR\x06number"\xde\x02\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id\x121\n\x07context\x18\x08 \x01(\x0b2\x17.vocab.v1.ReviewContextR\x07context\x12-\n\x12prompt_translation\x18\t \x01(\tR\x11promptTranslation"\x94\x01\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit\x12!\n\x0comit_context\x18\x04 \x01(\x08R\x0bomitContext"B\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards"0\n\x12GetDueCountRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"+\n\x13GetDueCountResponse\x12\x14\n\x05count\x18\x01 \x01(\x05R\x05count"\x81\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId"\xf2\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12&\n\x0fcontext_text_id\x18\x04 \x01(\tR\rcontextTextId\x124\n\x16context_token_position\x18\x05 \x01(\x05R\x14contextTokenPosition"U\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form\x12\x17\n\x07item_id\x18\x03 \x01(\tR\x06itemId"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"B\n\x11ProbeResponseItem\x12\x17\n\x07item_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"x\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate"\xa3\x02\n\x0eWordContextRef\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n\x07text_id\x18\x02 \x01(\tR\x06textId\x12\x1d\n\ntext_title\x18\x03 \x01(\tR\ttextTitle\x12\x1b\n\tthread_id\x18\t \x01(\tR\x08threadId\x12\x1a\n\x08sentence\x18\x04 \x01(\tR\x08sentence\x12)\n\x10occurrence_start\x18\x05 \x01(\x05R\x0foccurrenceStart\x12%\n\x0eoccurrence_end\x18\x06 \x01(\x05R\roccurrenceEnd\x12%\n\x0etoken_position\x18\x07 \x01(\x05R\rtokenPosition\x12\x17\n\x07seen_at\x18\x08 \x01(\tR\x06seenAt"\xc3\x01\n\x0bReviewEvent\x12\x1f\n\x0breviewed_at\x18\x01 \x01(\tR\nreviewedAt\x12(\n\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n\x07correct\x18\x03 \x01(\x08R\x07correct\x12#\n\rmastery_after\x18\x04 \x01(\x01R\x0cmasteryAfter\x12*\n\x11has_mastery_after\x18\x05 \x01(\x08R\x0fhasMasteryAfter"3\n\x0bMasteryTier\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n\x03min\x18\x02 \x01(\x01R\x03min"T\n\x14GetWordDetailRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12 \n\x0cuser_word_id\x18\x02 \x01(\tR\nuserWordId"\xc0\x02\n\x15GetWordDetailResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x124\n\x08contexts\x18\x02 \x03(\x0b2\x18.vocab.v1.WordContextRefR\x08contexts\x12/\n\x07history\x18\x03 \x03(\x0b2\x15.vocab.v1.ReviewEventR\x07history\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12!\n\x0creview_count\x18\x05 \x01(\x05R\x0breviewCount\x12#\n\rcorrect_count\x18\x06 \x01(\x05R\x0ccorrectCount\x12+\n\x05tiers\x18\x07 \x03(\x0b2\x15.vocab.v1.MasteryTierR\x05tiers*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*\x81\x01\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02\x12!\n\x1dREVIEW_MODE_TYPED_RECOGNITION\x10\x03*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\xf2\x07\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12U\n\x0eGetSavedSenses\x12\x1f.vocab.v1.GetSavedSensesRequest\x1a .vocab.v1.GetSavedSensesResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12L\n\x0bGetDueCount\x12\x1c.vocab.v1.GetDueCountRequest\x1a\x1d.vocab.v1.GetDueCountResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00\x12R\n\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
+    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\xf2\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n\x03pos\x18\x0c \x01(\tR\x03pos\x12&\n\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n\x16is_assessment_estimate\x18\x0e \x01(\x08R\x14isAssessmentEstimate"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xda\x02\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"=\n\x13ReviewForecastCount\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05count\x18\x02 \x01(\x05R\x05count"\xc7\x01\n\x11ReviewForecastDay\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1f\n\x0btotal_cards\x18\x02 \x01(\x05R\ntotalCards\x12;\n\tstrengths\x18\x03 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\tstrengths\x12@\n\x0creview_modes\x18\x04 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\x0breviewModes"f\n\x18GetReviewForecastRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone\x12\x12\n\x04days\x18\x03 \x01(\x05R\x04days"h\n\x19GetReviewForecastResponse\x12/\n\x04days\x18\x01 \x03(\x0b2\x1b.vocab.v1.ReviewForecastDayR\x04days\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"7\n\x16GetSavedLexemesRequest\x12\x1d\n\nlexeme_ids\x18\x01 \x03(\tR\tlexemeIds"\xa3\x01\n\x17GetSavedLexemesResponse\x12K\n\x08statuses\x18\x01 \x03(\x0b2/.vocab.v1.GetSavedLexemesResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xe6\x02\n\rReviewContext\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12%\n\x0etoken_position\x18\x03 \x01(\x05R\rtokenPosition\x12\x19\n\x08saved_at\x18\x04 \x01(\tR\x07savedAt\x12\x17\n\x07lead_in\x18\x05 \x01(\tR\x06leadIn\x12\x19\n\x08lead_out\x18\x06 \x01(\tR\x07leadOut\x12#\n\rpassage_start\x18\x07 \x01(\x05R\x0cpassageStart\x12\x1f\n\x0bpassage_end\x18\x08 \x01(\x05R\npassageEnd\x12\x10\n\x03pos\x18\t \x01(\tR\x03pos\x12\x14\n\x05tense\x18\n \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x0b \x01(\tR\x04mood\x12\x16\n\x06person\x18\x0c \x01(\tR\x06person\x12\x16\n\x06number\x18\r \x01(\tR\x06number"\xde\x02\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id\x121\n\x07context\x18\x08 \x01(\x0b2\x17.vocab.v1.ReviewContextR\x07context\x12-\n\x12prompt_translation\x18\t \x01(\tR\x11promptTranslation"\x94\x01\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit\x12!\n\x0comit_context\x18\x04 \x01(\x08R\x0bomitContext"B\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards"0\n\x12GetDueCountRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"+\n\x13GetDueCountResponse\x12\x14\n\x05count\x18\x01 \x01(\x05R\x05count"\x81\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId"\xf2\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12&\n\x0fcontext_text_id\x18\x04 \x01(\tR\rcontextTextId\x124\n\x16context_token_position\x18\x05 \x01(\x05R\x14contextTokenPosition"U\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form\x12\x17\n\x07item_id\x18\x03 \x01(\tR\x06itemId"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"B\n\x11ProbeResponseItem\x12\x17\n\x07item_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"x\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate"\xcb\x02\n\x0eWordContextRef\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n\x07text_id\x18\x02 \x01(\tR\x06textId\x12\x1d\n\ntext_title\x18\x03 \x01(\tR\ttextTitle\x12\x1b\n\tthread_id\x18\t \x01(\tR\x08threadId\x12\x1a\n\x08sentence\x18\x04 \x01(\tR\x08sentence\x12)\n\x10occurrence_start\x18\x05 \x01(\x05R\x0foccurrenceStart\x12%\n\x0eoccurrence_end\x18\x06 \x01(\x05R\roccurrenceEnd\x12%\n\x0etoken_position\x18\x07 \x01(\x05R\rtokenPosition\x12\x17\n\x07seen_at\x18\x08 \x01(\tR\x06seenAt\x12&\n\x0flexeme_sense_id\x18\n \x01(\tR\rlexemeSenseId"\xc3\x01\n\x0bReviewEvent\x12\x1f\n\x0breviewed_at\x18\x01 \x01(\tR\nreviewedAt\x12(\n\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n\x07correct\x18\x03 \x01(\x08R\x07correct\x12#\n\rmastery_after\x18\x04 \x01(\x01R\x0cmasteryAfter\x12*\n\x11has_mastery_after\x18\x05 \x01(\x08R\x0fhasMasteryAfter"3\n\x0bMasteryTier\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n\x03min\x18\x02 \x01(\x01R\x03min"T\n\x14GetWordDetailRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12 \n\x0cuser_word_id\x18\x02 \x01(\tR\nuserWordId"\x99\x01\n\tWordSense\x12&\n\x0flexeme_sense_id\x18\x01 \x01(\tR\rlexemeSenseId\x12\x1d\n\nsense_rank\x18\x02 \x01(\x05R\tsenseRank\x12 \n\x0btranslation\x18\x03 \x01(\tR\x0btranslation\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount"\xed\x02\n\x15GetWordDetailResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x124\n\x08contexts\x18\x02 \x03(\x0b2\x18.vocab.v1.WordContextRefR\x08contexts\x12/\n\x07history\x18\x03 \x03(\x0b2\x15.vocab.v1.ReviewEventR\x07history\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12!\n\x0creview_count\x18\x05 \x01(\x05R\x0breviewCount\x12#\n\rcorrect_count\x18\x06 \x01(\x05R\x0ccorrectCount\x12+\n\x05tiers\x18\x07 \x03(\x0b2\x15.vocab.v1.MasteryTierR\x05tiers\x12+\n\x06senses\x18\x08 \x03(\x0b2\x13.vocab.v1.WordSenseR\x06senses*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*\x81\x01\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02\x12!\n\x1dREVIEW_MODE_TYPED_RECOGNITION\x10\x03*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\xd5\x08\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12X\n\x0fGetSavedLexemes\x12 .vocab.v1.GetSavedLexemesRequest\x1a!.vocab.v1.GetSavedLexemesResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12L\n\x0bGetDueCount\x12\x1c.vocab.v1.GetDueCountRequest\x1a\x1d.vocab.v1.GetDueCountResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00\x12^\n\x11GetReviewForecast\x12".vocab.v1.GetReviewForecastRequest\x1a#.vocab.v1.GetReviewForecastResponse"\x00\x12R\n\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
     [],
     {
         "UserWord": UserWord,
@@ -1912,10 +2159,14 @@ _DESC = file_desc(
         "VocabStats": VocabStats,
         "GetVocabStatsRequest": GetVocabStatsRequest,
         "GetVocabStatsResponse": GetVocabStatsResponse,
+        "ReviewForecastCount": ReviewForecastCount,
+        "ReviewForecastDay": ReviewForecastDay,
+        "GetReviewForecastRequest": GetReviewForecastRequest,
+        "GetReviewForecastResponse": GetReviewForecastResponse,
         "RemoveWordRequest": RemoveWordRequest,
         "RemoveWordResponse": RemoveWordResponse,
-        "GetSavedSensesRequest": GetSavedSensesRequest,
-        "GetSavedSensesResponse": GetSavedSensesResponse,
+        "GetSavedLexemesRequest": GetSavedLexemesRequest,
+        "GetSavedLexemesResponse": GetSavedLexemesResponse,
         "ReviewContext": ReviewContext,
         "ReviewCard": ReviewCard,
         "ListDueWordsRequest": ListDueWordsRequest,
@@ -1937,6 +2188,7 @@ _DESC = file_desc(
         "ReviewEvent": ReviewEvent,
         "MasteryTier": MasteryTier,
         "GetWordDetailRequest": GetWordDetailRequest,
+        "WordSense": WordSense,
         "GetWordDetailResponse": GetWordDetailResponse,
         "WordSort": WordSort,
         "ReviewMode": ReviewMode,

@@ -291,6 +291,14 @@ type Lexeme struct {
 	IsPrimaryLemma bool
 }
 
+type LexemeFrequency struct {
+	Language string
+	Lemma    string
+	Pos      string
+	PosShare float64
+	Rank     int32
+}
+
 type LexemeSense struct {
 	ID          pgtype.UUID
 	LexemeID    pgtype.UUID
@@ -360,6 +368,7 @@ type TextToken struct {
 	FrequencyRank   int32
 	Translation     string
 	AltTranslations []string
+	LexemeID        pgtype.UUID
 	LexemeSenseID   pgtype.UUID
 	StartOffset     int32
 	EndOffset       int32

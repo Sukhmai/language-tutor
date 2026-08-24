@@ -10,7 +10,6 @@
 		buildLexemeIndex,
 		isPipelineComplete,
 		mergeSavedSenses,
-		newHereLexemes,
 		readTimeMinutes,
 		unknownLexemes
 	} from '$lib/textReport';
@@ -25,7 +24,6 @@
 	const index = $derived(buildLexemeIndex(slots));
 	const merged = $derived(mergeSavedSenses(slots));
 	const coverage = $derived(buildCoverage(index, merged));
-	const chips = $derived(newHereLexemes(index, merged));
 	const unknownChips = $derived(unknownLexemes(index, merged));
 
 	const knownPercent = $derived(Math.round(coverage.knownShare * 100));
@@ -56,9 +54,6 @@
 	});
 	const checklistOpen = $derived(processing || completedChecklistOpen);
 
-	let chipsExpanded = $state(false);
-	const visibleChips = $derived(chipsExpanded ? chips : chips.slice(0, CHIP_PREVIEW));
-	const hiddenChipCount = $derived(Math.max(0, chips.length - CHIP_PREVIEW));
 	let unknownChipsExpanded = $state(false);
 	const visibleUnknownChips = $derived(
 		unknownChipsExpanded ? unknownChips : unknownChips.slice(0, CHIP_PREVIEW)
@@ -147,31 +142,11 @@
 			</span>
 		</section>
 
-		{#if chips.length > 0}
-			<section class="new-here">
-				<p class="eyebrow">{m.studyNewHereLabel()} · {chips.length}</p>
-				<div class="chips">
-					{#each visibleChips as lemma (lemma)}
-						<span class="chip">{lemma}</span>
-					{/each}
-					{#if hiddenChipCount > 0 && !chipsExpanded}
-						<button type="button" class="chip chip-more" onclick={() => (chipsExpanded = true)}>
-							{m.studyChipsMore({ count: hiddenChipCount })}
-						</button>
-					{:else if chipsExpanded && hiddenChipCount > 0}
-						<button type="button" class="chip chip-more" onclick={() => (chipsExpanded = false)}>
-							{m.studyChipsFewer()}
-						</button>
-					{/if}
-				</div>
-			</section>
-		{/if}
-
 		{#if unknownChips.length > 0}
-			<section class="new-here unknown-here">
+			<section class="chip-section">
 				<p class="eyebrow">{m.studyUnknownLabel()} · {unknownChips.length}</p>
 				<div class="chips">
-					{#each visibleUnknownChips as lemma (lemma)}
+					{#each visibleUnknownChips as lemma, i (i)}
 						<span class="chip">{lemma}</span>
 					{/each}
 					{#if hiddenUnknownChipCount > 0 && !unknownChipsExpanded}
@@ -314,7 +289,7 @@
 		text-transform: uppercase;
 	}
 
-	.new-here {
+	.chip-section {
 		display: flex;
 		flex-direction: column;
 		gap: 0.625rem;

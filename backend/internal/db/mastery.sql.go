@@ -150,23 +150,16 @@ SET mastery_score = wm.mastery_probability,
       ELSE 'learning'
     END
 FROM word_mastery wm
-JOIN unnest($3::text[]) AS l(lemma) ON TRUE
-WHERE uw.user_id = $1
-  AND uw.language = $2
-  AND uw.lemma = l.lemma
+JOIN unnest($1::uuid[]) AS w(user_word_id) ON TRUE
+WHERE uw.id = w.user_word_id
   AND wm.user_word_id = uw.id
   AND wm.skill = 'meaning_recognition'
   AND wm.target_form = ''
 `
 
-type RefreshUserWordCachesFromMasteryParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Lemmas   []string
-}
-
-func (q *Queries) RefreshUserWordCachesFromMastery(ctx context.Context, arg RefreshUserWordCachesFromMasteryParams) (int64, error) {
-	result, err := q.db.Exec(ctx, refreshUserWordCachesFromMastery, arg.UserID, arg.Language, arg.Lemmas)
+// Keyed by user_word_id for the same reason as SeedWordMasteryPriors.
+func (q *Queries) RefreshUserWordCachesFromMastery(ctx context.Context, userWordIds []pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, refreshUserWordCachesFromMastery, userWordIds)
 	if err != nil {
 		return 0, err
 	}
@@ -181,14 +174,11 @@ INSERT INTO word_mastery (
 )
 SELECT uw.id, 'meaning_recognition', '', s.probability, s.strength,
        s.probability, 'probe-v1'
-FROM unnest($1::text[]) WITH ORDINALITY AS l(lemma, ord)
+FROM unnest($1::uuid[]) WITH ORDINALITY AS w(user_word_id, ord)
 JOIN unnest($2::float8[]) WITH ORDINALITY AS p(probability, ord) USING (ord)
 JOIN unnest($3::float8[]) WITH ORDINALITY AS st(strength, ord) USING (ord)
 JOIN LATERAL (SELECT p.probability, st.strength) AS s ON TRUE
-JOIN user_words uw
-  ON uw.user_id = $4
- AND uw.language = $5
- AND uw.lemma = l.lemma
+JOIN user_words uw ON uw.id = w.user_word_id
 ON CONFLICT (user_word_id, skill, target_form) DO UPDATE SET
   provisional_probability = EXCLUDED.provisional_probability,
   provisional_strength    = EXCLUDED.provisional_strength,
@@ -209,21 +199,20 @@ ON CONFLICT (user_word_id, skill, target_form) DO UPDATE SET
 `
 
 type SeedWordMasteryPriorsParams struct {
-	Lemmas        []string
+	UserWordIds   []pgtype.UUID
 	Probabilities []float64
 	Strengths     []float64
-	UserID        pgtype.UUID
-	Language      string
 }
 
+// Keyed by user_word_id, not lemma. user_words is unique by lexeme, not by
+// lemma, so a lemma join would also overwrite the other POS the reader saved
+// from text -- a hand-saved "bajo" the noun would silently inherit the
+// lemma's probe prior.
+// Callers pass exactly the probe-owned rows (see ListProbeOwnedWordRanks).
+// Note this drops the user_id predicate the lemma join carried, so the ids
+// MUST come from a user-scoped query -- there is no ownership check here.
 func (q *Queries) SeedWordMasteryPriors(ctx context.Context, arg SeedWordMasteryPriorsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, seedWordMasteryPriors,
-		arg.Lemmas,
-		arg.Probabilities,
-		arg.Strengths,
-		arg.UserID,
-		arg.Language,
-	)
+	result, err := q.db.Exec(ctx, seedWordMasteryPriors, arg.UserWordIds, arg.Probabilities, arg.Strengths)
 	if err != nil {
 		return 0, err
 	}

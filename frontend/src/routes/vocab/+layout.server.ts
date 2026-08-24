@@ -10,7 +10,7 @@ export const load: LayoutServerLoad = async ({ locals, url, parent }) => {
 	const client = getVocabClient(locals.userId);
 	const filters = readFilters(url);
 
-	const [stats, words] = await Promise.all([
+	const [stats, words, forecast] = await Promise.all([
 		client.getVocabStats({ language: defaultInputLanguage }),
 		client.listUserWords({
 			language: defaultInputLanguage,
@@ -18,6 +18,11 @@ export const load: LayoutServerLoad = async ({ locals, url, parent }) => {
 			search: filters.search,
 			statuses: filters.tiers,
 			sort: filters.sort
+		}),
+		client.getReviewForecast({
+			language: defaultInputLanguage,
+			timezone: 'UTC',
+			days: 90
 		})
 	]);
 
@@ -29,6 +34,7 @@ export const load: LayoutServerLoad = async ({ locals, url, parent }) => {
 		dueCount,
 		hasAccount,
 		stats: stats.stats,
+		forecast,
 		words: words.words,
 		hasNextPage: words.hasNextPage,
 		filters

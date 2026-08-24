@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetDueCountRequest, GetDueCountResponse, GetSavedSensesRequest, GetSavedSensesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { GetDueCountRequest, GetDueCountResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -40,12 +40,12 @@ export const VocabService = {
       kind: MethodKind.Unary,
     },
     /**
-     * @generated from rpc vocab.v1.VocabService.GetSavedSenses
+     * @generated from rpc vocab.v1.VocabService.GetSavedLexemes
      */
-    getSavedSenses: {
-      name: "GetSavedSenses",
-      I: GetSavedSensesRequest,
-      O: GetSavedSensesResponse,
+    getSavedLexemes: {
+      name: "GetSavedLexemes",
+      I: GetSavedLexemesRequest,
+      O: GetSavedLexemesResponse,
       kind: MethodKind.Unary,
     },
     /**
@@ -109,6 +109,15 @@ export const VocabService = {
       name: "GetVocabStats",
       I: GetVocabStatsRequest,
       O: GetVocabStatsResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetReviewForecast
+     */
+    getReviewForecast: {
+      name: "GetReviewForecast",
+      I: GetReviewForecastRequest,
+      O: GetReviewForecastResponse,
       kind: MethodKind.Unary,
     },
     /**

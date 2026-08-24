@@ -2,12 +2,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import HoverToken from '$lib/HoverToken.svelte';
+	import PosChip from '$lib/PosChip.svelte';
+	import StrengthChip from '$lib/StrengthChip.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
-	import { personLabel, posLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
+	import { personLabel, tenseLabel } from '$lib/wordLabels';
 	import { CheckResult, ReviewMode, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
@@ -83,6 +85,16 @@
 	const done = $derived(feedback === 'wrong' || (feedback === null && correctAnswer !== ''));
 	const sessionFinished = $derived(total > 0 && queue.length === 0);
 	const answeredCount = $derived(outcomes.filter((outcome) => outcome !== 'pending').length);
+	const reviewedWords = $derived.by(() => {
+		const seen = new Set<string>();
+		return originalCards.flatMap((reviewCard) => {
+			const word = reviewCard.word;
+			const key = word?.id || word?.lemma;
+			if (!word || !key || seen.has(key)) return [];
+			seen.add(key);
+			return [word];
+		});
+	});
 
 	const dateFormatter = $derived(new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }));
 	const relativeFormatter = $derived(
@@ -446,24 +458,25 @@
 			<section class="recap" aria-labelledby="practice-recap-title">
 				<p class="recap-kicker">{m.practiceRecapEyebrow()}</p>
 				<h1 id="practice-recap-title" class="recap-title">{m.practiceRecapTitle()}</h1>
-				<p class="recap-summary">{m.practiceRecapSummary()}</p>
-
-				<div class="recap-stats">
-					<div class="recap-stat">
-						<span class="recap-stat-value">{correctCount}/{total}</span>
-						<span class="recap-stat-label">{m.practiceRecapReviewedLabel()}</span>
-					</div>
-					<div class="recap-stat">
-						<span class="recap-stat-value">{accuracy === null ? '—' : `${accuracy}%`}</span>
-						<span class="recap-stat-label">{m.practiceRecapAccuracyLabel()}</span>
-					</div>
-					<div class="recap-stat">
-						<span class="recap-stat-value">{paceSeconds === null ? '—' : `${paceSeconds}s`}</span>
-						<span class="recap-stat-label">{m.practiceRecapPaceLabel()}</span>
-					</div>
-					<div class="recap-stat">
-						<span class="recap-stat-value">{sourceTextIds.length}</span>
-						<span class="recap-stat-label">{m.practicePassagesLabel()}</span>
+				<div class="reviewed-vocabulary" aria-labelledby="reviewed-vocabulary-title">
+					<p id="reviewed-vocabulary-title" class="reviewed-vocabulary-label">
+						{m.practiceRecapWordsLabel()}
+					</p>
+					<div class="reviewed-words">
+						{#each reviewedWords as word (word.id || word.lemma)}
+							<a class="reviewed-word" href={`/vocab/${encodeURIComponent(word.id)}`}>
+								<span class="reviewed-lemma">{word.lemma}</span>
+								{#if word.translation}
+									<span class="reviewed-translation">{word.translation}</span>
+								{/if}
+								<span class="reviewed-chips">
+									{#if word.pos}<PosChip pos={word.pos} />{/if}
+									{#if word.status}
+										<StrengthChip status={word.status} label={statusText(word.status)} />
+									{/if}
+								</span>
+							</a>
+						{/each}
 					</div>
 				</div>
 
@@ -472,16 +485,20 @@
 				{:else if dueCountStatus === 'error'}
 					<p class="recap-due error" aria-live="polite">{m.practiceRecapDueCountUnavailable()}</p>
 				{:else if dueCount !== null}
-					<p class="recap-due" aria-live="polite">{m.practiceRecapDueCount({ count: dueCount })}</p>
-					<p class="recap-prompt">
-						{dueCount > 0 ? m.practiceRecapContinuePrompt() : m.practiceRecapAllCaughtUp()}
-					</p>
+					{#if dueCount > 0}
+						<p class="recap-due" aria-live="polite">{m.practiceRecapDueCount({ count: dueCount })}</p>
+						<p class="recap-prompt">{m.practiceRecapContinuePrompt()}</p>
+					{:else}
+						<p class="recap-prompt">{m.practiceRecapAllCaughtUp()}</p>
+					{/if}
 				{/if}
 
 				<div class="recap-actions">
-					<button type="button" class="button primary" onclick={startAnotherSession}>
-						{m.practiceRecapAgainButton()}
-					</button>
+					{#if dueCount !== 0}
+						<button type="button" class="button primary" onclick={startAnotherSession}>
+							{m.practiceRecapAgainButton()}
+						</button>
+					{/if}
 					<a href={returnHref} class="button ghost recap-exit">{m.practiceRecapQuitButton()}</a>
 				</div>
 			</section>
@@ -583,13 +600,16 @@
 					</p>
 				{/if}
 
-				{#if card.word?.status}
+				{#if card.word?.status || card.word?.pos || (grammarLine !== '' && !done)}
 					<p class="grammar">
-						<span class="tier-pill" style={`--pill-color: var(${statusColorVar(card.word?.status)})`}>
-							{statusText(card.word?.status)}
-						</span>
+						{#if card.word?.status}
+							<StrengthChip
+								status={card.word.status}
+								label={statusText(card.word.status)}
+							/>
+						{/if}
 						{#if card.word?.pos}
-							<span class="grammar-form">{posLabel(card.word.pos)}</span>
+							<PosChip pos={card.word.pos} />
 						{/if}
 						{#if grammarLine !== '' && !done}
 							<span class="grammar-form">{grammarLine}</span>
@@ -839,7 +859,6 @@
 		color: var(--text-color);
 	}
 
-	.recap-summary,
 	.recap-prompt,
 	.recap-due {
 		margin: 0;
@@ -849,36 +868,78 @@
 		color: var(--sub-color);
 	}
 
-	.recap-stats {
+	.reviewed-vocabulary {
 		width: 100%;
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: 1px;
 		margin: 10px 0 4px;
+		padding: 16px;
 		border-block: 1px solid var(--rule);
 	}
 
-	.recap-stat {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 7px;
-		padding: 16px 8px;
-	}
-
-	.recap-stat-value {
-		font-family: var(--font-display);
-		font-size: 25px;
-		line-height: 1;
-		color: var(--main-color);
-	}
-
-	.recap-stat-label {
+	.reviewed-vocabulary-label {
+		margin: 0 0 12px;
 		font-family: var(--font-mono);
 		font-size: 9px;
 		letter-spacing: 0.1em;
+		text-align: left;
 		text-transform: uppercase;
 		color: var(--dim);
+	}
+
+	.reviewed-words {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.reviewed-word {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 4px;
+		min-width: 0;
+		padding: 11px 12px;
+		border: 1px solid var(--rule);
+		background: color-mix(in srgb, var(--sub-alt-color) 32%, transparent);
+		text-align: left;
+		text-decoration: none;
+		transition:
+			border-color 150ms ease,
+			background 150ms ease;
+	}
+
+	.reviewed-word:hover {
+		border-color: var(--main-color);
+		background: color-mix(in srgb, var(--main-color) 7%, transparent);
+	}
+
+	.reviewed-lemma {
+		max-width: 100%;
+		overflow: hidden;
+		font-family: var(--font-display);
+		font-size: 18px;
+		line-height: 1.1;
+		color: var(--text-color);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.reviewed-translation {
+		max-width: 100%;
+		overflow: hidden;
+		font-family: var(--font-body);
+		font-size: 12px;
+		line-height: 1.3;
+		color: var(--sub-color);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.reviewed-chips {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+		margin-top: 4px;
 	}
 
 	.recap-due {
@@ -1108,17 +1169,6 @@
 		gap: 10px;
 	}
 
-	.tier-pill {
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--pill-color);
-		border: 1px solid var(--pill-color);
-		border-radius: 999px;
-		padding: 3px 9px;
-	}
-
 	.grammar-form {
 		font-family: var(--font-mono);
 		font-size: 11px;
@@ -1330,8 +1380,8 @@
 			padding: 36px 22px;
 		}
 
-		.recap-stats {
-			grid-template-columns: repeat(2, 1fr);
+		.reviewed-words {
+			grid-template-columns: 1fr;
 		}
 
 		.recap-actions {

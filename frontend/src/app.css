@@ -1,32 +1,32 @@
 :root {
-	/* Theme palette. horizon is the default and lives directly on :root so
+	/* Theme palette. eink is the default and lives directly on :root so
 	   it's what SSR paints before any JS runs. The other themes override
 	   via [data-theme], which app.html's blocking head-script sets from
 	   localStorage before first paint (see theme.svelte.ts) — this avoids
-	   a flash to horizon on refresh for users on another theme. */
-	--bg-color: #1c1e26;
-	--main-color: #c4a88a;
-	--caret-color: #bbbbbb;
-	--sub-color: #db886f;
-	--sub-alt-color: #17181f;
-	--text-color: #bbbbbb;
-	--error-color: #d55170;
-	--error-extra-color: #ff3d3d;
-	--colorful-error-color: #d55170;
-	--colorful-error-extra-color: #d55170;
+	   a flash to e-ink on refresh for users on another theme. */
+	--bg-color: #eeebe1;
+	--main-color: #3a3a38;
+	--caret-color: #000000;
+	--sub-color: #8a8578;
+	--sub-alt-color: #e0dccd;
+	--text-color: #1c1c1a;
+	--error-color: #6b4646;
+	--error-extra-color: #4a2e2e;
+	--colorful-error-color: #6b4646;
+	--colorful-error-extra-color: #4a2e2e;
 
 	/* One distinct color per grammatical-information category shown on hover. */
-	--label-pos: #7fb2c9;
-	--label-tense: #c9a227;
-	--label-mood: #a97fc9;
-	--label-person: #c97f9e;
-	--label-number: #7fc98f;
+	--label-pos: #2f5f75;
+	--label-tense: #8a6d1e;
+	--label-mood: #5f3f75;
+	--label-person: #7a3f52;
+	--label-number: #3f6b47;
 
 	/* Mastery-tier accents reuse existing theme vars where possible (see
 	   statusColorVar in wordLabels.ts). 'learning' gets its own accent so it
 	   remains distinct from saved 'new'; report-only 'unknown' uses the POS
 	   accent because it means no user-word record exists. */
-	--tier-learning: #d98a4a;
+	--tier-learning: #a35d21;
 
 	--font-display: 'Fraunces', ui-serif, serif;
 	--font-body: 'Source Serif 4', ui-serif, serif;
@@ -52,23 +52,105 @@
 	--tier-learning: #d98a4a;
 }
 
-:root[data-theme='eink'] {
-	--bg-color: #eeebe1;
-	--main-color: #3a3a38;
-	--caret-color: #000000;
-	--sub-color: #8a8578;
-	--sub-alt-color: #e0dccd;
-	--text-color: #1c1c1a;
-	--error-color: #6b4646;
-	--error-extra-color: #4a2e2e;
-	--colorful-error-color: #6b4646;
-	--colorful-error-extra-color: #4a2e2e;
+:root[data-theme='horizon'] {
+	--bg-color: #1c1e26;
+	--main-color: #c4a88a;
+	--caret-color: #bbbbbb;
+	--sub-color: #db886f;
+	--sub-alt-color: #17181f;
+	--text-color: #bbbbbb;
+	--error-color: #d55170;
+	--error-extra-color: #ff3d3d;
+	--colorful-error-color: #d55170;
+	--colorful-error-extra-color: #d55170;
+	--label-pos: #7fb2c9;
+	--label-tense: #c9a227;
+	--label-mood: #a97fc9;
+	--label-person: #c97f9e;
+	--label-number: #7fc98f;
+	--tier-learning: #d98a4a;
+}
+
+/* Blue-gray dusk: cool near-black ground, cold reading text, pale steel
+   accent. The high-contrast dark option next to horizon's warmth. */
+:root[data-theme='slate'] {
+	--bg-color: #0f141a;
+	--main-color: #8fb8d8;
+	--caret-color: #dfe7ef;
+	--sub-color: #6e7d8b;
+	--sub-alt-color: #161d26;
+	--text-color: #dbe4ec;
+	--error-color: #d4707f;
+	--error-extra-color: #ff8f9c;
+	--colorful-error-color: #d4707f;
+	--colorful-error-extra-color: #ff8f9c;
+	--label-pos: #7fb2c9;
+	--label-tense: #c9a227;
+	--label-mood: #a97fc9;
+	--label-person: #c97f9e;
+	--label-number: #7fc98f;
+	--tier-learning: #d98a4a;
+}
+
+/* Lamplight on a brown desk: warmer and dimmer than codex, copper accent. */
+:root[data-theme='ember'] {
+	--bg-color: #17130f;
+	--main-color: #e08a4e;
+	--caret-color: #f0e6d8;
+	--sub-color: #8d7f72;
+	--sub-alt-color: #201a15;
+	--text-color: #ece2d5;
+	--error-color: #cc6a52;
+	--error-extra-color: #f0906f;
+	--colorful-error-color: #cc6a52;
+	--colorful-error-extra-color: #f0906f;
+	--label-pos: #7fb2c9;
+	--label-tense: #c9a227;
+	--label-mood: #a97fc9;
+	--label-person: #c97f9e;
+	--label-number: #7fc98f;
+	--tier-learning: #b5734a;
+}
+
+/* Uncoated paper with terracotta ink: warmer than eink, one earthen accent. */
+:root[data-theme='linen'] {
+	--bg-color: #f5f2ec;
+	--main-color: #8a4b34;
+	--caret-color: #262320;
+	--sub-color: #8c8578;
+	--sub-alt-color: #eae4d8;
+	--text-color: #22201c;
+	--error-color: #97403a;
+	--error-extra-color: #6f2a26;
+	--colorful-error-color: #97403a;
+	--colorful-error-extra-color: #6f2a26;
 	--label-pos: #2f5f75;
 	--label-tense: #8a6d1e;
 	--label-mood: #5f3f75;
 	--label-person: #7a3f52;
 	--label-number: #3f6b47;
 	--tier-learning: #a35d21;
+}
+
+/* Overcast morning: cool grey page for bright rooms, indigo accent. The
+   light counterpart to slate. */
+:root[data-theme='mist'] {
+	--bg-color: #eef1f4;
+	--main-color: #34589c;
+	--caret-color: #1b2229;
+	--sub-color: #7e8894;
+	--sub-alt-color: #e1e6ec;
+	--text-color: #1b2229;
+	--error-color: #96434c;
+	--error-extra-color: #6d2b32;
+	--colorful-error-color: #96434c;
+	--colorful-error-extra-color: #6d2b32;
+	--label-pos: #2f5f75;
+	--label-tense: #8a6d1e;
+	--label-mood: #5f3f75;
+	--label-person: #7a3f52;
+	--label-number: #3f6b47;
+	--tier-learning: #96601f;
 }
 
 * {
@@ -102,12 +184,14 @@ body {
 	from {
 		background: color-mix(in srgb, var(--main-color) 45%, transparent);
 	}
+
 	to {
 		background: transparent;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
+
 	*,
 	*::before,
 	*::after {

@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
 import { getVocabClient } from '$lib/server/vocabClient';
+import { loadSavedLexemes } from '$lib/server/textProgress';
 import { saveWord, unsaveWord } from '$lib/server/wordActions';
 import { defaultInputLanguage } from '$lib/languages';
 import { m } from '$lib/paraglide/messages.js';
@@ -63,19 +64,7 @@ export const actions: Actions = {
 					contextText = textResponse.text;
 
 					if (contextText && contextText.tokens.length > 0) {
-						const senseIDs = [
-							...new Set(
-								contextText.tokens
-									.filter((token) => token.pos !== 'PUNCT' && token.lexemeSenseId !== '')
-									.map((token) => token.lexemeSenseId)
-							)
-						];
-						if (senseIDs.length > 0) {
-							const savedResponse = await client.getSavedSenses({
-								lexemeSenseIds: senseIDs
-							});
-							savedSenses = savedResponse.statuses;
-						}
+						savedSenses = await loadSavedLexemes(locals.userId, contextText.tokens);
 					}
 				} catch {
 					// The answer is already committed. Context review is best-effort

@@ -12,8 +12,13 @@ export declare const file_vocab_v1_vocab: GenFile;
 
 /**
  * UserWord is a learner-facing vocabulary entry. Its durable identity is one
- * canonical lexeme sense, not a bare lemma; lemma/POS remain display and
- * search fields. frequency_rank is read live from lemma_frequencies.
+ * LEXEME -- lemma + POS -- not a bare lemma and not a single sense. Homographs
+ * stay separate (bajo/ADP vs bajo/NOUN are different words to learn); the
+ * alternate meanings within one lexeme are not separate entries, they are the
+ * word's range, listed on the word page and recorded per encounter in
+ * word_contexts. frequency_rank is read live from lexeme_frequencies, so two
+ * POS of a homograph report different ranks, falling back to the lemma's own
+ * rank where the corpus sample has no per-POS split.
  *
  * @generated from message vocab.v1.UserWord
  */
@@ -48,7 +53,7 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   createdAt: string;
 
   /**
-   * 1 = most frequent lemma for the language; 0 when unranked
+   * 1 = most frequent lexeme for the language; 0 when unranked
    *
    * @generated from field: int32 frequency_rank = 6;
    */
@@ -99,7 +104,9 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   pos: string;
 
   /**
-   * canonical dictionary sense identity
+   * The sense this word was first met in -- provenance and the source of
+   * `translation` above, not identity. Empty when that occurrence's meaning
+   * never resolved.
    *
    * @generated from field: string lexeme_sense_id = 13;
    */
@@ -342,6 +349,117 @@ export declare type GetVocabStatsResponse = Message<"vocab.v1.GetVocabStatsRespo
 export declare const GetVocabStatsResponseSchema: GenMessage<GetVocabStatsResponse>;
 
 /**
+ * ReviewForecastCount is one category's contribution to a forecast day.
+ * For strengths, key is a mastery tier; for review_modes, it is a ReviewMode
+ * storage value ("recognition", "typed_recognition", or "recall").
+ *
+ * @generated from message vocab.v1.ReviewForecastCount
+ */
+export declare type ReviewForecastCount = Message<"vocab.v1.ReviewForecastCount"> & {
+  /**
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * @generated from field: int32 count = 2;
+   */
+  count: number;
+};
+
+/**
+ * Describes the message vocab.v1.ReviewForecastCount.
+ * Use `create(ReviewForecastCountSchema)` to create a new message.
+ */
+export declare const ReviewForecastCountSchema: GenMessage<ReviewForecastCount>;
+
+/**
+ * ReviewForecastDay is a calendar day's scheduled review workload. Dates are
+ * YYYY-MM-DD in the request's timezone. Overdue cards are folded into today.
+ *
+ * @generated from message vocab.v1.ReviewForecastDay
+ */
+export declare type ReviewForecastDay = Message<"vocab.v1.ReviewForecastDay"> & {
+  /**
+   * @generated from field: string date = 1;
+   */
+  date: string;
+
+  /**
+   * @generated from field: int32 total_cards = 2;
+   */
+  totalCards: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.ReviewForecastCount strengths = 3;
+   */
+  strengths: ReviewForecastCount[];
+
+  /**
+   * @generated from field: repeated vocab.v1.ReviewForecastCount review_modes = 4;
+   */
+  reviewModes: ReviewForecastCount[];
+};
+
+/**
+ * Describes the message vocab.v1.ReviewForecastDay.
+ * Use `create(ReviewForecastDaySchema)` to create a new message.
+ */
+export declare const ReviewForecastDaySchema: GenMessage<ReviewForecastDay>;
+
+/**
+ * @generated from message vocab.v1.GetReviewForecastRequest
+ */
+export declare type GetReviewForecastRequest = Message<"vocab.v1.GetReviewForecastRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * IANA timezone name used to turn timestamps into calendar days, e.g.
+   * "America/New_York". Empty means UTC.
+   *
+   * @generated from field: string timezone = 2;
+   */
+  timezone: string;
+
+  /**
+   * Number of calendar days starting today. Defaults server-side to 90.
+   *
+   * @generated from field: int32 days = 3;
+   */
+  days: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetReviewForecastRequest.
+ * Use `create(GetReviewForecastRequestSchema)` to create a new message.
+ */
+export declare const GetReviewForecastRequestSchema: GenMessage<GetReviewForecastRequest>;
+
+/**
+ * @generated from message vocab.v1.GetReviewForecastResponse
+ */
+export declare type GetReviewForecastResponse = Message<"vocab.v1.GetReviewForecastResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.ReviewForecastDay days = 1;
+   */
+  days: ReviewForecastDay[];
+
+  /**
+   * @generated from field: string timezone = 2;
+   */
+  timezone: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetReviewForecastResponse.
+ * Use `create(GetReviewForecastResponseSchema)` to create a new message.
+ */
+export declare const GetReviewForecastResponseSchema: GenMessage<GetReviewForecastResponse>;
+
+/**
  * @generated from message vocab.v1.RemoveWordRequest
  */
 export declare type RemoveWordRequest = Message<"vocab.v1.RemoveWordRequest"> & {
@@ -377,30 +495,31 @@ export declare type RemoveWordResponse = Message<"vocab.v1.RemoveWordResponse"> 
 export declare const RemoveWordResponseSchema: GenMessage<RemoveWordResponse>;
 
 /**
- * @generated from message vocab.v1.GetSavedSensesRequest
+ * @generated from message vocab.v1.GetSavedLexemesRequest
  */
-export declare type GetSavedSensesRequest = Message<"vocab.v1.GetSavedSensesRequest"> & {
+export declare type GetSavedLexemesRequest = Message<"vocab.v1.GetSavedLexemesRequest"> & {
   /**
-   * Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
-   * verb sense therefore never marks a noun homograph as saved.
+   * Lexeme IDs from text.v1.Token.lexeme_id. POS is part of a lexeme, so a
+   * saved verb still never marks a noun homograph as saved -- but every sense
+   * of the same lexeme does match, because the word is what was learned.
    *
-   * @generated from field: repeated string lexeme_sense_ids = 1;
+   * @generated from field: repeated string lexeme_ids = 1;
    */
-  lexemeSenseIds: string[];
+  lexemeIds: string[];
 };
 
 /**
- * Describes the message vocab.v1.GetSavedSensesRequest.
- * Use `create(GetSavedSensesRequestSchema)` to create a new message.
+ * Describes the message vocab.v1.GetSavedLexemesRequest.
+ * Use `create(GetSavedLexemesRequestSchema)` to create a new message.
  */
-export declare const GetSavedSensesRequestSchema: GenMessage<GetSavedSensesRequest>;
+export declare const GetSavedLexemesRequestSchema: GenMessage<GetSavedLexemesRequest>;
 
 /**
- * @generated from message vocab.v1.GetSavedSensesResponse
+ * @generated from message vocab.v1.GetSavedLexemesResponse
  */
-export declare type GetSavedSensesResponse = Message<"vocab.v1.GetSavedSensesResponse"> & {
+export declare type GetSavedLexemesResponse = Message<"vocab.v1.GetSavedLexemesResponse"> & {
   /**
-   * Only saved sense IDs are present; value is the learner word's status
+   * Only saved lexeme IDs are present; value is the learner word's status
    * ("new" | "learning" | "familiar" | "strong" | "known").
    *
    * @generated from field: map<string, string> statuses = 1;
@@ -409,10 +528,10 @@ export declare type GetSavedSensesResponse = Message<"vocab.v1.GetSavedSensesRes
 };
 
 /**
- * Describes the message vocab.v1.GetSavedSensesResponse.
- * Use `create(GetSavedSensesResponseSchema)` to create a new message.
+ * Describes the message vocab.v1.GetSavedLexemesResponse.
+ * Use `create(GetSavedLexemesResponseSchema)` to create a new message.
  */
-export declare const GetSavedSensesResponseSchema: GenMessage<GetSavedSensesResponse>;
+export declare const GetSavedLexemesResponseSchema: GenMessage<GetSavedLexemesResponse>;
 
 /**
  * ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
@@ -1106,6 +1225,15 @@ export declare type WordContextRef = Message<"vocab.v1.WordContextRef"> & {
    * @generated from field: string seen_at = 8;
    */
   seenAt: string;
+
+  /**
+   * The sense this particular occurrence carried. Empty when the contextual
+   * meaning never resolved. Lets the word page group contexts under the sense
+   * they actually demonstrate.
+   *
+   * @generated from field: string lexeme_sense_id = 10;
+   */
+  lexemeSenseId: string;
 };
 
 /**
@@ -1219,6 +1347,46 @@ export declare type GetWordDetailRequest = Message<"vocab.v1.GetWordDetailReques
 export declare const GetWordDetailRequestSchema: GenMessage<GetWordDetailRequest>;
 
 /**
+ * WordSense is one dictionary sense of a saved word's lexeme. The full set is
+ * the word's meaning range; context_count says which of them the learner has
+ * actually met, which is what the word page highlights and what future
+ * sense-level drilling would select on.
+ *
+ * @generated from message vocab.v1.WordSense
+ */
+export declare type WordSense = Message<"vocab.v1.WordSense"> & {
+  /**
+   * @generated from field: string lexeme_sense_id = 1;
+   */
+  lexemeSenseId: string;
+
+  /**
+   * 1 = primary/most frequent
+   *
+   * @generated from field: int32 sense_rank = 2;
+   */
+  senseRank: number;
+
+  /**
+   * @generated from field: string translation = 3;
+   */
+  translation: string;
+
+  /**
+   * occurrences this learner has met in this sense
+   *
+   * @generated from field: int32 context_count = 4;
+   */
+  contextCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.WordSense.
+ * Use `create(WordSenseSchema)` to create a new message.
+ */
+export declare const WordSenseSchema: GenMessage<WordSense>;
+
+/**
  * @generated from message vocab.v1.GetWordDetailResponse
  */
 export declare type GetWordDetailResponse = Message<"vocab.v1.GetWordDetailResponse"> & {
@@ -1263,6 +1431,13 @@ export declare type GetWordDetailResponse = Message<"vocab.v1.GetWordDetailRespo
    * @generated from field: repeated vocab.v1.MasteryTier tiers = 7;
    */
   tiers: MasteryTier[];
+
+  /**
+   * Every sense of the word's lexeme, primary first.
+   *
+   * @generated from field: repeated vocab.v1.WordSense senses = 8;
+   */
+  senses: WordSense[];
 };
 
 /**
@@ -1415,12 +1590,12 @@ export declare const VocabService: GenService<{
     output: typeof ListUserWordsResponseSchema;
   },
   /**
-   * @generated from rpc vocab.v1.VocabService.GetSavedSenses
+   * @generated from rpc vocab.v1.VocabService.GetSavedLexemes
    */
-  getSavedSenses: {
+  getSavedLexemes: {
     methodKind: "unary";
-    input: typeof GetSavedSensesRequestSchema;
-    output: typeof GetSavedSensesResponseSchema;
+    input: typeof GetSavedLexemesRequestSchema;
+    output: typeof GetSavedLexemesResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.ListDueWords
@@ -1477,6 +1652,14 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof GetVocabStatsRequestSchema;
     output: typeof GetVocabStatsResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetReviewForecast
+   */
+  getReviewForecast: {
+    methodKind: "unary";
+    input: typeof GetReviewForecastRequestSchema;
+    output: typeof GetReviewForecastResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.GetWordDetail

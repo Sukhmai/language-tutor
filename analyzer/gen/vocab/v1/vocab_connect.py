@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .vocab_pb import GetDueCountRequest, GetDueCountResponse, GetSavedSensesRequest, GetSavedSensesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import GetDueCountRequest, GetDueCountResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -35,7 +35,7 @@ class VocabService(Protocol):
     async def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse]) -> ListUserWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    async def get_saved_senses(self, request: GetSavedSensesRequest, ctx: RequestContext[GetSavedSensesRequest, GetSavedSensesResponse]) -> GetSavedSensesResponse:
+    async def get_saved_lexemes(self, request: GetSavedLexemesRequest, ctx: RequestContext[GetSavedLexemesRequest, GetSavedLexemesResponse]) -> GetSavedLexemesResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
@@ -57,6 +57,9 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse]) -> GetVocabStatsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_review_forecast(self, request: GetReviewForecastRequest, ctx: RequestContext[GetReviewForecastRequest, GetReviewForecastResponse]) -> GetReviewForecastResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_word_detail(self, request: GetWordDetailRequest, ctx: RequestContext[GetWordDetailRequest, GetWordDetailResponse]) -> GetWordDetailResponse:
@@ -106,15 +109,15 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                     ),
                     function=svc.list_user_words,
                 ),
-                "/vocab.v1.VocabService/GetSavedSenses": Endpoint.unary(
+                "/vocab.v1.VocabService/GetSavedLexemes": Endpoint.unary(
                     method=MethodInfo(
-                        name="GetSavedSenses",
+                        name="GetSavedLexemes",
                         service_name="vocab.v1.VocabService",
-                        input=GetSavedSensesRequest,
-                        output=GetSavedSensesResponse,
+                        input=GetSavedLexemesRequest,
+                        output=GetSavedLexemesResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=svc.get_saved_senses,
+                    function=svc.get_saved_lexemes,
                 ),
                 "/vocab.v1.VocabService/ListDueWords": Endpoint.unary(
                     method=MethodInfo(
@@ -185,6 +188,16 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_vocab_stats,
+                ),
+                "/vocab.v1.VocabService/GetReviewForecast": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetReviewForecast",
+                        service_name="vocab.v1.VocabService",
+                        input=GetReviewForecastRequest,
+                        output=GetReviewForecastResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_review_forecast,
                 ),
                 "/vocab.v1.VocabService/GetWordDetail": Endpoint.unary(
                     method=MethodInfo(
@@ -270,20 +283,20 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
-    async def get_saved_senses(
+    async def get_saved_lexemes(
         self,
-        request: GetSavedSensesRequest,
+        request: GetSavedLexemesRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSavedSensesResponse:
+    ) -> GetSavedLexemesResponse:
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetSavedSenses",
+                name="GetSavedLexemes",
                 service_name="vocab.v1.VocabService",
-                input=GetSavedSensesRequest,
-                output=GetSavedSensesResponse,
+                input=GetSavedLexemesRequest,
+                output=GetSavedLexemesResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -430,6 +443,26 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_review_forecast(
+        self,
+        request: GetReviewForecastRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetReviewForecastResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetReviewForecast",
+                service_name="vocab.v1.VocabService",
+                input=GetReviewForecastRequest,
+                output=GetReviewForecastResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def get_word_detail(
         self,
         request: GetWordDetailRequest,
@@ -460,7 +493,7 @@ class VocabServiceSync(Protocol):
     def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse]) -> ListUserWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def get_saved_senses(self, request: GetSavedSensesRequest, ctx: RequestContext[GetSavedSensesRequest, GetSavedSensesResponse]) -> GetSavedSensesResponse:
+    def get_saved_lexemes(self, request: GetSavedLexemesRequest, ctx: RequestContext[GetSavedLexemesRequest, GetSavedLexemesResponse]) -> GetSavedLexemesResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_due_words(self, request: ListDueWordsRequest, ctx: RequestContext[ListDueWordsRequest, ListDueWordsResponse]) -> ListDueWordsResponse:
@@ -482,6 +515,9 @@ class VocabServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse]) -> GetVocabStatsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_review_forecast(self, request: GetReviewForecastRequest, ctx: RequestContext[GetReviewForecastRequest, GetReviewForecastResponse]) -> GetReviewForecastResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_word_detail(self, request: GetWordDetailRequest, ctx: RequestContext[GetWordDetailRequest, GetWordDetailResponse]) -> GetWordDetailResponse:
@@ -529,15 +565,15 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                     ),
                     function=service.list_user_words,
                 ),
-                "/vocab.v1.VocabService/GetSavedSenses": EndpointSync.unary(
+                "/vocab.v1.VocabService/GetSavedLexemes": EndpointSync.unary(
                     method=MethodInfo(
-                        name="GetSavedSenses",
+                        name="GetSavedLexemes",
                         service_name="vocab.v1.VocabService",
-                        input=GetSavedSensesRequest,
-                        output=GetSavedSensesResponse,
+                        input=GetSavedLexemesRequest,
+                        output=GetSavedLexemesResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=service.get_saved_senses,
+                    function=service.get_saved_lexemes,
                 ),
                 "/vocab.v1.VocabService/ListDueWords": EndpointSync.unary(
                     method=MethodInfo(
@@ -608,6 +644,16 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_vocab_stats,
+                ),
+                "/vocab.v1.VocabService/GetReviewForecast": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetReviewForecast",
+                        service_name="vocab.v1.VocabService",
+                        input=GetReviewForecastRequest,
+                        output=GetReviewForecastResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_review_forecast,
                 ),
                 "/vocab.v1.VocabService/GetWordDetail": EndpointSync.unary(
                     method=MethodInfo(
@@ -690,20 +736,20 @@ class VocabServiceClientSync(ConnectClientSync):
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    def get_saved_senses(
+    def get_saved_lexemes(
         self,
-        request: GetSavedSensesRequest,
+        request: GetSavedLexemesRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetSavedSensesResponse:
+    ) -> GetSavedLexemesResponse:
         return self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetSavedSenses",
+                name="GetSavedLexemes",
                 service_name="vocab.v1.VocabService",
-                input=GetSavedSensesRequest,
-                output=GetSavedSensesResponse,
+                input=GetSavedLexemesRequest,
+                output=GetSavedLexemesResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -837,6 +883,25 @@ class VocabServiceClientSync(ConnectClientSync):
                 service_name="vocab.v1.VocabService",
                 input=GetVocabStatsRequest,
                 output=GetVocabStatsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_review_forecast(
+        self,
+        request: GetReviewForecastRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetReviewForecastResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetReviewForecast",
+                service_name="vocab.v1.VocabService",
+                input=GetReviewForecastRequest,
+                output=GetReviewForecastResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

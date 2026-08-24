@@ -15,17 +15,24 @@ message Token {
   string mood      = 5;  // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
   string person    = 6;  // "1" | "2" | "3" -- empty if not applicable
   string number    = 7;  // "Sing" | "Plur" -- empty if not applicable
-  double frequency      = 8;  // lemma-level frequency score (0 when lemma not found)
+  double frequency      = 8;  // lexeme-level frequency score (0 when not found)
   int32  start          = 9;  // codepoint offset into the original text
   int32  end            = 10; // codepoint offset (exclusive)
-  int32  frequency_rank = 11; // 1 = most frequent lemma for the language; 0 when lemma not found
+  int32  frequency_rank = 11; // 1 = most frequent lexeme for the language; 0 when not found
   string translation           = 12; // contextual gloss in the target language; empty if unavailable
   repeated string alt_translations = 13; // optional alternate senses; empty if none
   int32  position               = 14; // index within the text, matches text_tokens.position
   // Canonical dictionary sense chosen for this occurrence. Empty while a
-  // contextual translation is still unresolved; such a token cannot yet be
-  // saved as vocabulary.
+  // contextual translation is still unresolved -- which no longer blocks
+  // saving, since vocabulary identity is the lexeme below. It records which
+  // meaning was read, not which word was learned.
   string lexeme_sense_id        = 15;
+  // The dictionary lexeme (lemma + POS) this occurrence belongs to, and the
+  // identity a saved vocabulary item is matched on. Assigned during analysis
+  // from the tagger's own lemma/POS, so it is present well before any
+  // contextual translation. Empty only when the dictionary has no entry for
+  // the tagged (lemma, pos) at all.
+  string lexeme_id              = 16;
 }
 
 enum ProcessingStepStatus {

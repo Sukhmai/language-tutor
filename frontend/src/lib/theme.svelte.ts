@@ -4,7 +4,7 @@ import { themes, defaultThemeName, type ThemeName } from './themes';
 const STORAGE_KEY = 'theme';
 
 // Colors themselves live in app.css as [data-theme='...'] blocks (with
-// horizon as the bare :root default), not here, so that app.html's
+// eink as the bare :root default), not here, so that app.html's
 // pre-hydration blocking script can select a theme by just setting this
 // attribute — no CSS-var duplication needed in that inline script.
 function applyTheme(name: ThemeName) {

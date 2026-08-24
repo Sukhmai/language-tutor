@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -70,6 +72,44 @@ func ExtractVideoID(rawURL string) (string, error) {
 	}
 
 	return "", fmt.Errorf("could not extract video id from %q", rawURL)
+}
+
+// FetchTitle returns the title published for a YouTube video. The oEmbed
+// endpoint is used instead of yt-dlp so the API can resolve metadata without
+// carrying the worker's command-line dependency.
+func FetchTitle(ctx context.Context, rawURL string) (string, error) {
+	if _, err := ExtractVideoID(rawURL); err != nil {
+		return "", err
+	}
+
+	query := url.Values{}
+	query.Set("url", rawURL)
+	query.Set("format", "json")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.youtube.com/oembed?"+query.Encode(), nil)
+	if err != nil {
+		return "", fmt.Errorf("create title request: %w", err)
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("fetch title: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("fetch title: youtube returned %s", response.Status)
+	}
+
+	var metadata struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&metadata); err != nil {
+		return "", fmt.Errorf("decode title response: %w", err)
+	}
+	if title := strings.TrimSpace(metadata.Title); title != "" {
+		return title, nil
+	}
+	return "", errors.New("youtube title is empty")
 }
 
 // Client fetches YouTube video transcripts by shelling out to yt-dlp.

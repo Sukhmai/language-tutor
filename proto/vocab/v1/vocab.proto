@@ -5,15 +5,20 @@ package vocab.v1;
 option go_package = "github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1";
 
 // UserWord is a learner-facing vocabulary entry. Its durable identity is one
-// canonical lexeme sense, not a bare lemma; lemma/POS remain display and
-// search fields. frequency_rank is read live from lemma_frequencies.
+// LEXEME -- lemma + POS -- not a bare lemma and not a single sense. Homographs
+// stay separate (bajo/ADP vs bajo/NOUN are different words to learn); the
+// alternate meanings within one lexeme are not separate entries, they are the
+// word's range, listed on the word page and recorded per encounter in
+// word_contexts. frequency_rank is read live from lexeme_frequencies, so two
+// POS of a homograph report different ranks, falling back to the lemma's own
+// rank where the corpus sample has no per-POS split.
 message UserWord {
   string id             = 1;
   string language       = 2;
   string lemma          = 3;
   string status         = 4; // "new" | "learning" | "familiar" | "strong" | "known"
   string created_at     = 5; // RFC3339
-  int32  frequency_rank = 6; // 1 = most frequent lemma for the language; 0 when unranked
+  int32  frequency_rank = 6; // 1 = most frequent lexeme for the language; 0 when unranked
   double mastery_score  = 7; // 0-1 evidence-derived overall estimate; drives the status tiers above
   string next_review_at = 8; // RFC3339; empty if never scheduled (no review yet)
   // Canonical translation for display outside any specific sentence (e.g.
@@ -26,7 +31,10 @@ message UserWord {
   // is graded so the dashboard and practice card agree.
   ReviewMode next_review_mode = 11;
   string pos = 12; // canonical lexeme POS for this saved sense
-  string lexeme_sense_id = 13; // canonical dictionary sense identity
+  // The sense this word was first met in -- provenance and the source of
+  // `translation` above, not identity. Empty when that occurrence's meaning
+  // never resolved.
+  string lexeme_sense_id = 13;
   // True when this word was created by the vocabulary assessment and has not
   // yet received a direct scheduled-review response. Its status still uses
   // the same shared mastery tiers as every other word.
@@ -99,6 +107,37 @@ message GetVocabStatsResponse {
   VocabStats stats = 1;
 }
 
+// ReviewForecastCount is one category's contribution to a forecast day.
+// For strengths, key is a mastery tier; for review_modes, it is a ReviewMode
+// storage value ("recognition", "typed_recognition", or "recall").
+message ReviewForecastCount {
+  string key   = 1;
+  int32  count = 2;
+}
+
+// ReviewForecastDay is a calendar day's scheduled review workload. Dates are
+// YYYY-MM-DD in the request's timezone. Overdue cards are folded into today.
+message ReviewForecastDay {
+  string date = 1;
+  int32 total_cards = 2;
+  repeated ReviewForecastCount strengths = 3;
+  repeated ReviewForecastCount review_modes = 4;
+}
+
+message GetReviewForecastRequest {
+  string language = 1;
+  // IANA timezone name used to turn timestamps into calendar days, e.g.
+  // "America/New_York". Empty means UTC.
+  string timezone = 2;
+  // Number of calendar days starting today. Defaults server-side to 90.
+  int32 days = 3;
+}
+
+message GetReviewForecastResponse {
+  repeated ReviewForecastDay days = 1;
+  string timezone = 2;
+}
+
 message RemoveWordRequest {
   string text_id        = 1;
   int32  token_position = 2; // matches Token.position from the analyzed text
@@ -106,14 +145,15 @@ message RemoveWordRequest {
 
 message RemoveWordResponse {}
 
-message GetSavedSensesRequest {
-  // Exact canonical sense IDs from text.v1.Token.lexeme_sense_id. A saved
-  // verb sense therefore never marks a noun homograph as saved.
-  repeated string lexeme_sense_ids = 1;
+message GetSavedLexemesRequest {
+  // Lexeme IDs from text.v1.Token.lexeme_id. POS is part of a lexeme, so a
+  // saved verb still never marks a noun homograph as saved -- but every sense
+  // of the same lexeme does match, because the word is what was learned.
+  repeated string lexeme_ids = 1;
 }
 
-message GetSavedSensesResponse {
-  // Only saved sense IDs are present; value is the learner word's status
+message GetSavedLexemesResponse {
+  // Only saved lexeme IDs are present; value is the learner word's status
   // ("new" | "learning" | "familiar" | "strong" | "known").
   map<string, string> statuses = 1;
 }
@@ -337,6 +377,10 @@ message WordContextRef {
   int32  occurrence_end   = 6;
   int32  token_position   = 7; // matches text.v1.Token.position; deep-link target
   string seen_at          = 8; // RFC3339, from word_contexts.created_at
+  // The sense this particular occurrence carried. Empty when the contextual
+  // meaning never resolved. Lets the word page group contexts under the sense
+  // they actually demonstrate.
+  string lexeme_sense_id  = 10;
 }
 
 // ReviewEvent is one graded review, projected from evidence_events. Only
@@ -369,6 +413,17 @@ message GetWordDetailRequest {
   string user_word_id = 2;
 }
 
+// WordSense is one dictionary sense of a saved word's lexeme. The full set is
+// the word's meaning range; context_count says which of them the learner has
+// actually met, which is what the word page highlights and what future
+// sense-level drilling would select on.
+message WordSense {
+  string lexeme_sense_id = 1;
+  int32  sense_rank      = 2; // 1 = primary/most frequent
+  string translation     = 3;
+  int32  context_count   = 4; // occurrences this learner has met in this sense
+}
+
 message GetWordDetailResponse {
   UserWord word = 1;
   repeated WordContextRef contexts = 2; // newest first, capped server-side
@@ -379,13 +434,15 @@ message GetWordDetailResponse {
   int32 review_count  = 5;
   int32 correct_count = 6;
   repeated MasteryTier tiers = 7;
+  // Every sense of the word's lexeme, primary first.
+  repeated WordSense senses = 8;
 }
 
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
   rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
-  rpc GetSavedSenses(GetSavedSensesRequest) returns (GetSavedSensesResponse) {}
+  rpc GetSavedLexemes(GetSavedLexemesRequest) returns (GetSavedLexemesResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
   rpc GetDueCount(GetDueCountRequest) returns (GetDueCountResponse) {}
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
@@ -393,5 +450,6 @@ service VocabService {
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
+  rpc GetReviewForecast(GetReviewForecastRequest) returns (GetReviewForecastResponse) {}
   rpc GetWordDetail(GetWordDetailRequest) returns (GetWordDetailResponse) {}
 }

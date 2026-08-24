@@ -68,7 +68,7 @@ export declare type Token = Message<"text.v1.Token"> & {
   number: string;
 
   /**
-   * lemma-level frequency score (0 when lemma not found)
+   * lexeme-level frequency score (0 when not found)
    *
    * @generated from field: double frequency = 8;
    */
@@ -89,7 +89,7 @@ export declare type Token = Message<"text.v1.Token"> & {
   end: number;
 
   /**
-   * 1 = most frequent lemma for the language; 0 when lemma not found
+   * 1 = most frequent lexeme for the language; 0 when not found
    *
    * @generated from field: int32 frequency_rank = 11;
    */
@@ -118,12 +118,24 @@ export declare type Token = Message<"text.v1.Token"> & {
 
   /**
    * Canonical dictionary sense chosen for this occurrence. Empty while a
-   * contextual translation is still unresolved; such a token cannot yet be
-   * saved as vocabulary.
+   * contextual translation is still unresolved -- which no longer blocks
+   * saving, since vocabulary identity is the lexeme below. It records which
+   * meaning was read, not which word was learned.
    *
    * @generated from field: string lexeme_sense_id = 15;
    */
   lexemeSenseId: string;
+
+  /**
+   * The dictionary lexeme (lemma + POS) this occurrence belongs to, and the
+   * identity a saved vocabulary item is matched on. Assigned during analysis
+   * from the tagger's own lemma/POS, so it is present well before any
+   * contextual translation. Empty only when the dictionary has no entry for
+   * the tagged (lemma, pos) at all.
+   *
+   * @generated from field: string lexeme_id = 16;
+   */
+  lexemeId: string;
 };
 
 /**

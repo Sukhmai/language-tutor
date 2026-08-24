@@ -2,7 +2,8 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { defaultInputLanguage } from '$lib/languages';
-	import { posLabel, statusColorVar } from '$lib/wordLabels';
+	import { statusColorVar } from '$lib/wordLabels';
+	import PosChip from '$lib/PosChip.svelte';
 	import WordCard from '$lib/WordCard.svelte';
 	import type { WordContextRef } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
@@ -12,6 +13,10 @@
 	const detail = $derived(data.detail);
 	const word = $derived(detail.word);
 	const contexts = $derived(detail.contexts);
+	// Every sense of the word's lexeme, primary first. The word is the unit of
+	// vocabulary; these are its range, not separate things to collect. The ones
+	// carrying contexts are the meanings actually met in reading.
+	const senses = $derived(detail.senses);
 
 	const INITIAL_CONTEXTS = 3;
 	let showAll = $state(false);
@@ -53,7 +58,7 @@
 	<div class="identity">
 		<h1>{word?.lemma}</h1>
 		{#if word?.pos}
-			<span class="pos">{posLabel(word.pos)}</span>
+			<PosChip pos={word.pos} />
 		{/if}
 		{#if word && word.frequencyRank > 0}
 			<span class="rank">#{word.frequencyRank.toLocaleString(getLocale())}</span>
@@ -65,10 +70,24 @@
 			<WordCard
 				lemma={word.lemma}
 				translation={word.translation}
-				altTranslations={word.altTranslations}
+				altTranslations={[]}
 				frequencyRank={0}
 			/>
 		</div>
+	{/if}
+
+	{#if senses.length > 0}
+		<p class="eyebrow meanings-label">{m.vocabMeaningsLabel({ count: senses.length })}</p>
+		<ul class="meanings">
+			{#each senses as sense (sense.lexemeSenseId)}
+				<li class="meaning" class:met={sense.contextCount > 0}>
+					<span class="gloss">{sense.translation}</span>
+					{#if sense.contextCount > 0}
+						<span class="met-count">{m.vocabSenseMetLabel({ count: sense.contextCount })}</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
 	{/if}
 
 	<hr />
@@ -146,19 +165,53 @@
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
-	.pos {
-		padding: 0.18rem 0.38rem;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		border-radius: 999px;
-		color: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
 	.senses {
 		margin-top: 0.5rem;
+	}
+
+	.meanings-label {
+		margin-top: 1.5rem;
+	}
+
+	.meanings {
+		list-style: none;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+	}
+
+	/* An unmet sense is still the word's meaning, so it stays legible rather
+	   than being greyed into a disabled state -- it is unexplored range, not
+	   something unavailable. The met ones earn the accent and the rule. */
+	.meaning {
+		display: flex;
+		align-items: baseline;
+		gap: 0.625rem;
+		padding: 0.3125rem 0 0.3125rem 0.75rem;
+		border-left: 2px solid transparent;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		line-height: 1.45;
+		color: color-mix(in srgb, var(--text-color) 65%, var(--bg-color));
+	}
+
+	.meaning.met {
+		border-left-color: var(--tier-color);
+		color: var(--text-color);
+	}
+
+	.gloss {
+		flex: 1;
+	}
+
+	.met-count {
+		flex: none;
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		letter-spacing: 0.04em;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
 	}
 
 	hr {

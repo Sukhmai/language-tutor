@@ -3,6 +3,25 @@ SELECT lemma, frequency, rank
 FROM lemma_frequencies
 WHERE language = $1 AND lemma = ANY(@lemmas::text[]);
 
+-- name: GetLexemeFrequencies :many
+-- Resolve every requested (lemma, POS) pair in one batch. When the sampled
+-- corpus has no POS split for a lemma, return the lemma total/rank as the
+-- documented fallback so callers always get a usable frequency value.
+SELECT
+  requested.lemma::text AS lemma,
+  requested_pos.pos::text AS pos,
+  COALESCE(lxf.pos_share * lf.frequency, lf.frequency, 0)::float8 AS frequency,
+  COALESCE(lxf.rank, lf.rank, 0)::int AS rank
+FROM unnest(sqlc.arg(lemmas)::text[]) WITH ORDINALITY AS requested(lemma, ord)
+JOIN unnest(sqlc.arg(poses)::text[]) WITH ORDINALITY AS requested_pos(pos, ord) USING (ord)
+LEFT JOIN lemma_frequencies lf
+  ON lf.language = sqlc.arg(language)::text AND lf.lemma = requested.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lf.language
+ AND lxf.lemma = requested.lemma
+ AND lxf.pos = requested.pos
+ORDER BY requested.ord;
+
 -- name: UpsertLemmaFrequency :exec
 INSERT INTO lemma_frequencies (language, lemma, frequency, rank)
 VALUES ($1, $2, $3, $4)
@@ -16,16 +35,9 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 -- group with more than one row is ambiguous -- resolved from sentence
 -- context by an LLM call instead of trusting sense_rank=1 blindly.
 --
--- Also used, without any sentence context at all, by internal/api/vocab.go
--- to fill in a default translation for words with no word_contexts row
--- (e.g. probe-seeded ones -- see SeedProvisionalKnownWords). There, the pos
--- group itself is chosen arbitrarily (alphabetically first) rather than
--- from context, since there's no occurrence to disambiguate against --
--- lemma_senses has no cross-POS ranking to fall back on. Same spirit as
--- the documented homographic-lemma limitation in internal/vocab/probe.go:
--- a deterministic best-effort default, not a claim about which sense is
--- actually more common.
-SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+-- Only internal/text uses this. Probe-seeded words carry their own
+-- translation snapshot on user_words and do not come back through here.
+SELECT l.lemma, l.pos, l.id AS lexeme_id, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY(@lemmas::text[])
@@ -59,6 +71,33 @@ ON CONFLICT (user_id, language, lemma) DO UPDATE SET
 -- Materializes the probe's provisional confidence in user_words. FSRS state
 -- is created separately in review_cards and evidence is not fabricated for
 -- inferred words.
+--
+-- A Yes/No probe knows only a spelling, so it credits every lexeme that
+-- spelling plausibly is: the lemma's primary, plus any other pos holding at
+-- least min_pos_share of its corpus occurrences. One word routinely wears
+-- several UD tags -- "que" is SCONJ ~70% of the time and PRON ~30%, "todo"
+-- splits DET/PRON almost evenly -- and a learner who knows the spelling
+-- knows both. Crediting one leaves the rest permanently unknown, which is
+-- visible, since text highlighting matches on exact lexeme_id.
+--
+-- The share floor is what keeps this honest: it credits function-word
+-- relabelings while refusing genuine homographs, whose other readings are
+-- rare (sobre/NOUN "envelope" 0.015, bajo/NOUN "bass" 0.003, ser/NOUN "a
+-- being" 0.003). The primary is always included so a lemma can never seed
+-- nothing -- it is itself argmax(pos_share), so it is the best available
+-- reading, not an arbitrary one (see lexemes.is_primary_lemma).
+--
+-- Shares come from the same spaCy model that tags the tokens this is
+-- matched against, which is the point: the dictionary lists four pos for
+-- "como" but the tagger emits SCONJ for ~all of them, so seeding SCONJ
+-- covers real text and seeding the other three would not.
+--
+-- One row per lexeme, which is the vocabulary unit. sense_rank = 1 only
+-- supplies the display snapshot -- alternate *meanings* within a pos are a
+-- different claim than alternate syntactic roles, and the probe has no
+-- evidence for them, but they no longer need one: knowing the lexeme covers
+-- every sense of it, and which senses were actually met is recorded per
+-- encounter in word_contexts.
 INSERT INTO user_words (
   user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation,
   status, mastery_score, next_review_at, next_review_mode
@@ -70,15 +109,23 @@ FROM unnest(sqlc.arg(lemmas)::text[]) WITH ORDINALITY AS l(lemma, ord)
 JOIN unnest(sqlc.arg(statuses)::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
 JOIN unnest(sqlc.arg(mastery_scores)::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
 JOIN unnest(sqlc.arg(next_review_ats)::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
-JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma AND lx.is_primary_lemma
+JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
 JOIN lexeme_senses ls ON ls.lexeme_id = lx.id AND ls.sense_rank = 1
-ON CONFLICT (user_id, lexeme_sense_id) DO NOTHING
-RETURNING id, lemma;
+WHERE lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8
+ON CONFLICT (user_id, lexeme_id) DO NOTHING
+RETURNING id, lemma, lexeme_id;
 
 -- name: ListProbeOwnedWordRanks :many
-SELECT uw.id AS user_word_id, uw.lemma, pl.rank
+-- Every probe-created user_word with the rank its prior should be recomputed
+-- from. is_primary_lemma rides along so callers can tell the lemma's single
+-- verification target apart from the other lexemes seeded for the same
+-- spelling -- mastery priors apply to all of them, review cards to one.
+SELECT uw.id AS user_word_id, uw.lemma, pl.rank, lx.is_primary_lemma
 FROM user_word_sources uws
 JOIN user_words uw ON uw.id = uws.user_word_id
+JOIN lexemes lx ON lx.id = uw.lexeme_id
 JOIN probe_lexemes pl ON pl.language = uw.language AND pl.lemma = uw.lemma
 WHERE uws.source = 'probe' AND uw.user_id = $1 AND uw.language = $2
 ORDER BY pl.rank;

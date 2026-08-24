@@ -27,6 +27,46 @@ func TestProbeBands_CoverFullRankRangeWithoutCenter(t *testing.T) {
 	}
 }
 
+func TestProbeVerificationScheduleDays_StartsToday(t *testing.T) {
+	days := ProbeVerificationScheduleDays([]float64{0.5})
+	if len(days) != 1 {
+		t.Fatalf("len(days) = %d, want 1", len(days))
+	}
+	if days[0] != 0 {
+		t.Errorf("boundary word schedule = %d days, want today (0)", days[0])
+	}
+}
+
+func TestProbeVerificationScheduleDaysCapsDailyLoad(t *testing.T) {
+	probabilities := make([]float64, ProbeInitialReviewDailyLimit*3+1)
+	for i := range probabilities {
+		probabilities[i] = 0.5
+	}
+
+	days := ProbeVerificationScheduleDays(probabilities)
+	counts := make(map[int32]int)
+	for _, day := range days {
+		counts[day]++
+		if counts[day] > ProbeInitialReviewDailyLimit {
+			t.Fatalf("day %d has %d cards, want at most %d", day, counts[day], ProbeInitialReviewDailyLimit)
+		}
+	}
+	if days[0] != 0 || days[ProbeInitialReviewDailyLimit] != 1 {
+		t.Errorf("first batches scheduled on days %d and %d, want days 0 and 1", days[0], days[ProbeInitialReviewDailyLimit])
+	}
+}
+
+func TestProbeVerificationScheduleDaysPreservesSparseConfidenceIntervals(t *testing.T) {
+	days := ProbeVerificationScheduleDays([]float64{1, 0.5})
+	wantEasy := ProbeVerificationIntervalDays(1) - probeVerificationMinDays
+	if days[0] != wantEasy {
+		t.Errorf("easy word schedule = %d days, want confidence interval shifted by %d days", days[0], probeVerificationMinDays)
+	}
+	if days[1] != 0 {
+		t.Errorf("uncertain word schedule = %d days, want today (0)", days[1])
+	}
+}
+
 func TestProbeBands_NarrowsAroundCenterTheta(t *testing.T) {
 	theta := math.Log(3000)
 	narrowed := ProbeBands(&theta, ProbeMaxRank)

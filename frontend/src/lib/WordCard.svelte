@@ -24,9 +24,9 @@
 		children?: Snippet;
 	} = $props();
 
-	// Rank 1 = most frequent lemma. Word frequency is long-tailed, so scale
-	// the bar logarithmically against the size of the seeded es_50k list
-	// (lemma_frequencies ranks can't exceed it) rather than linearly --
+	// Rank 1 = most frequent lexeme. Word frequency is long-tailed, so scale
+	// the bar logarithmically against the size of the seeded lexeme list
+	// (currently about 63k entries) rather than linearly --
 	// otherwise nearly every real-world word crowds into a sliver near zero.
 	//
 	// A pure log ratio compresses evenly per order of magnitude, so e.g.
@@ -35,11 +35,11 @@
 	// curve (same idea as gamma correction for perceived brightness/
 	// loudness) to keep familiar words reading as clearly full without
 	// changing their relative order -- rarer still always fills less.
-	const MAX_FREQUENCY_RANK = 50000;
+	const MAX_FREQUENCY_RANK = 65000;
 	const RANK_GAMMA = 0.5;
 	const rankRatio = $derived(
 		frequencyRank > 0
-			? (1 - Math.log(frequencyRank) / Math.log(MAX_FREQUENCY_RANK)) ** RANK_GAMMA
+			? Math.max(0, 1 - Math.log(frequencyRank) / Math.log(MAX_FREQUENCY_RANK)) ** RANK_GAMMA
 			: 0
 	);
 </script>
@@ -54,7 +54,7 @@
 {/if}
 {@render children?.()}
 {#if frequencyRank > 0}
-	<div class="freq" title={`rank ${frequencyRank} of known lemmas`}>
+	<div class="freq" title={`rank ${frequencyRank} of known lexemes`}>
 		<span class="freq-track">
 			<span class="freq-fill" style={`width: ${rankRatio * 100}%`}></span>
 		</span>

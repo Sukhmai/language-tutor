@@ -111,6 +111,11 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 		targetLanguage = defaultTargetLanguage
 	}
 
+	title := "YouTube lesson"
+	if fetchedTitle, err := youtube.FetchTitle(ctx, req.Msg.Url); err == nil {
+		title = fetchedTitle
+	}
+
 	thread, err := h.db.CreateThread(ctx, db.CreateThreadParams{
 		UserID:         userID,
 		Kind:           "text",
@@ -120,7 +125,7 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if err := h.db.SetThreadTitle(ctx, db.SetThreadTitleParams{ID: thread.ID, Title: pgtype.Text{String: "YouTube lesson", Valid: true}}); err != nil {
+	if err := h.db.SetThreadTitle(ctx, db.SetThreadTitleParams{ID: thread.ID, Title: pgtype.Text{String: title, Valid: true}}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -287,7 +292,8 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 			Start:           tok.StartOffset,
 			End:             tok.EndOffset,
 			Position:        tok.Position,
-			LexemeSenseId:   tok.LexemeSenseID.String(),
+			LexemeSenseId:   uuidString(tok.LexemeSenseID),
+			LexemeId:        uuidString(tok.LexemeID),
 		}
 	}
 	return t
@@ -346,4 +352,14 @@ func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz, skipped
 		steps[i] = &textv1.ProcessingStep{Key: key, Status: status, CompletedAt: completedAt}
 	}
 	return steps
+}
+
+// uuidString renders a nullable UUID for the wire, where absence must be the
+// empty string. pgtype.UUID.String() on an invalid value returns the all-zero
+// UUID, which every client would read as a real id.
+func uuidString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
 }

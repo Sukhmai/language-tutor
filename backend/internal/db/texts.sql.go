@@ -151,7 +151,7 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 }
 
 const getTextTokens = `-- name: GetTextTokens :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_id, lexeme_sense_id, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = $1
 ORDER BY position ASC
@@ -181,6 +181,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 			&i.FrequencyRank,
 			&i.Translation,
 			&i.AltTranslations,
+			&i.LexemeID,
 			&i.LexemeSenseID,
 			&i.StartOffset,
 			&i.EndOffset,
@@ -196,7 +197,7 @@ func (q *Queries) GetTextTokens(ctx context.Context, textID pgtype.UUID) ([]*Tex
 }
 
 const getTextTokensForTexts = `-- name: GetTextTokensForTexts :many
-SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
+SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_id, lexeme_sense_id, start_offset, end_offset
 FROM text_tokens
 WHERE text_id = ANY($1::uuid[])
 ORDER BY text_id, position ASC
@@ -226,6 +227,7 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 			&i.FrequencyRank,
 			&i.Translation,
 			&i.AltTranslations,
+			&i.LexemeID,
 			&i.LexemeSenseID,
 			&i.StartOffset,
 			&i.EndOffset,
@@ -278,9 +280,10 @@ func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, lexeme_id, lexeme_sense_id,
+  start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 )
 `
 
@@ -298,6 +301,7 @@ type InsertTextTokenParams struct {
 	FrequencyRank   int32
 	Translation     string
 	AltTranslations []string
+	LexemeID        pgtype.UUID
 	LexemeSenseID   pgtype.UUID
 	StartOffset     int32
 	EndOffset       int32
@@ -318,6 +322,7 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 		arg.FrequencyRank,
 		arg.Translation,
 		arg.AltTranslations,
+		arg.LexemeID,
 		arg.LexemeSenseID,
 		arg.StartOffset,
 		arg.EndOffset,

@@ -295,7 +295,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 
 	frequencies, ranks, err := h.lookupFrequencies(ctx, row.Language, resp.Tokens)
 	if err != nil {
-		return fmt.Errorf("get lemma frequencies for %q: %w", id, err)
+		return fmt.Errorf("get lexeme frequencies for %q: %w", id, err)
 	}
 
 	senses, err := h.lookupSenses(ctx, row.Language, resp.Tokens)
@@ -331,6 +331,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		translation := loadingPlaceholder
 		altTranslations := []string{}
 		var lexemeSenseID pgtype.UUID
+		var lexemeID pgtype.UUID
 		if !needsTranslation(tok.Pos) {
 			// Punctuation never has a dictionary sense and never will --
 			// leave it "" rather than loadingPlaceholder so it doesn't sit
@@ -339,6 +340,10 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			translation = ""
 		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok && len(group.senses) > 0 {
 			translation = group.senses[0]
+			// The lexeme is recorded whether or not the occurrence is
+			// ambiguous: it is the vocabulary identity, and pinning it here
+			// means known-ness never depends on the translate stage landing.
+			lexemeID = group.lexemeID
 			// A one-sense lexeme is safe immediately. An ambiguous occurrence
 			// keeps its UI gloss while its canonical id remains NULL until the
 			// contextual translator chooses a supplied sense rank.
@@ -350,6 +355,10 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			}
 		}
 
+		frequencyKey := lemmaPosKey{
+			lemma: strings.ToLower(tok.Lemma),
+			pos:   canonicalLexemePOS(tok.Pos),
+		}
 		if err := qtx.InsertTextToken(ctx, db.InsertTextTokenParams{
 			TextID:          id,
 			Position:        int32(i),
@@ -360,10 +369,11 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			Mood:            tok.Mood,
 			Person:          tok.Person,
 			Number:          tok.Number,
-			Frequency:       frequencies[strings.ToLower(tok.Lemma)],
-			FrequencyRank:   ranks[strings.ToLower(tok.Lemma)],
+			Frequency:       frequencies[frequencyKey],
+			FrequencyRank:   ranks[frequencyKey],
 			Translation:     translation,
 			AltTranslations: altTranslations, // pgx encodes a nil slice as SQL NULL; the column is NOT NULL
+			LexemeID:        lexemeID,
 			LexemeSenseID:   lexemeSenseID,
 			StartOffset:     tok.Start,
 			EndOffset:       tok.End,
@@ -544,23 +554,27 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 // first) and never fails the job -- mirrors this handler's existing
 // tolerance for translation failures.
 func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, tokens []*db.TextToken, translations map[int32]TokenTranslation) {
+	// Keyed by lexeme, matching vocabulary identity: a word reappearing in a
+	// different sense than the one it was saved from is still the same word,
+	// and its new context is exactly what makes the sense list on the vocab
+	// page worth having.
 	firstOccurrence := make(map[pgtype.UUID]*db.TextToken, len(tokens))
-	senseIDs := make([]pgtype.UUID, 0, len(tokens))
+	lexemeIDs := make([]pgtype.UUID, 0, len(tokens))
 	for _, tok := range tokens {
-		if !tok.LexemeSenseID.Valid {
+		if !tok.LexemeID.Valid {
 			continue
 		}
-		if _, seen := firstOccurrence[tok.LexemeSenseID]; !seen {
-			firstOccurrence[tok.LexemeSenseID] = tok
-			senseIDs = append(senseIDs, tok.LexemeSenseID)
+		if _, seen := firstOccurrence[tok.LexemeID]; !seen {
+			firstOccurrence[tok.LexemeID] = tok
+			lexemeIDs = append(lexemeIDs, tok.LexemeID)
 		}
 	}
-	if len(senseIDs) == 0 {
+	if len(lexemeIDs) == 0 {
 		return
 	}
 
-	matches, err := h.queries.GetUserWordsByLexemeSenseIDs(ctx, db.GetUserWordsByLexemeSenseIDsParams{
-		UserID: row.UserID, LexemeSenseIds: senseIDs,
+	matches, err := h.queries.GetUserWordsByLexemeIDs(ctx, db.GetUserWordsByLexemeIDsParams{
+		UserID: row.UserID, LexemeIds: lexemeIDs,
 	})
 	if err != nil {
 		slog.Error("text worker: reappearance lookup failed", "text_id", row.ID.String(), "err", err)
@@ -568,7 +582,7 @@ func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, 
 	}
 
 	for _, uw := range matches {
-		tok := firstOccurrence[uw.LexemeSenseID]
+		tok := firstOccurrence[uw.LexemeID]
 		if tok == nil {
 			continue
 		}
@@ -591,6 +605,7 @@ func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, 
 			Pos:             tok.Pos,
 			Translation:     translation,
 			AltTranslations: altTranslations,
+			LexemeSenseID:   tok.LexemeSenseID,
 		}); err != nil {
 			slog.Error("text worker: reappearance context insert failed", "text_id", row.ID.String(), "lemma", uw.Lemma, "err", err)
 			continue
@@ -629,11 +644,27 @@ type lemmaPosKey struct {
 	pos   string
 }
 
+// canonicalLexemePOS keeps frequency lookup aligned with the dictionary's
+// lexeme identity. AUX is the one UD tag intentionally folded into VERB:
+// Wiktionary-backed lexemes have no AUX entries, while the analyzer can tag
+// auxiliary/copular uses of the same verb as AUX.
+func canonicalLexemePOS(pos string) string {
+	if pos == "AUX" {
+		return "VERB"
+	}
+	return pos
+}
+
 // senseGroup is every dictionary sense for one (lemma, pos) pair, ordered
 // primary-first (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
 type senseGroup struct {
-	senses    []string
-	ids       []pgtype.UUID
+	senses []string
+	ids    []pgtype.UUID
+	// The lexeme every sense in this group belongs to. Unlike the sense ids,
+	// this is knowable without disambiguating the occurrence -- lemma + POS is
+	// all it takes -- which is what lets a token be matched against saved
+	// vocabulary before (or without) the contextual translator running.
+	lexemeID  pgtype.UUID
 	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
 }
 
@@ -722,6 +753,7 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 		g := groups[key]
 		g.senses = append(g.senses, r.Translation)
 		g.ids = append(g.ids, r.LexemeSenseID)
+		g.lexemeID = r.LexemeID
 		groups[key] = g
 	}
 	for key, g := range groups {
@@ -731,36 +763,49 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 	return groups, nil
 }
 
-// lookupFrequencies batches a lemma-level frequency lookup for every
-// distinct lemma across tokens, keyed by lowercased lemma.
-func (h *Handlers) lookupFrequencies(ctx context.Context, language string, tokens []*analyzerv1.AnalyzerToken) (map[string]float64, map[string]int32, error) {
-	lemmaSet := make(map[string]struct{}, len(tokens))
+// lookupFrequencies batches a lexeme-level frequency lookup for every
+// distinct (lemma, POS) pair across tokens. The query falls back to the
+// lemma-level total when a sampled POS split is unavailable.
+func (h *Handlers) lookupFrequencies(ctx context.Context, language string, tokens []*analyzerv1.AnalyzerToken) (map[lemmaPosKey]float64, map[lemmaPosKey]int32, error) {
+	keySet := make(map[lemmaPosKey]struct{}, len(tokens))
 	for _, tok := range tokens {
 		if tok.Lemma != "" {
-			lemmaSet[strings.ToLower(tok.Lemma)] = struct{}{}
+			keySet[lemmaPosKey{
+				lemma: strings.ToLower(tok.Lemma),
+				pos:   canonicalLexemePOS(tok.Pos),
+			}] = struct{}{}
 		}
 	}
-	lemmas := make([]string, 0, len(lemmaSet))
-	for lemma := range lemmaSet {
-		lemmas = append(lemmas, lemma)
+	keys := make([]lemmaPosKey, 0, len(keySet))
+	for key := range keySet {
+		keys = append(keys, key)
 	}
 
-	frequencies := make(map[string]float64, len(lemmas))
-	ranks := make(map[string]int32, len(lemmas))
-	if len(lemmas) == 0 {
+	frequencies := make(map[lemmaPosKey]float64, len(keys))
+	ranks := make(map[lemmaPosKey]int32, len(keys))
+	if len(keys) == 0 {
 		return frequencies, ranks, nil
 	}
 
-	rows, err := h.queries.GetLemmaFrequencies(ctx, db.GetLemmaFrequenciesParams{
+	lemmas := make([]string, len(keys))
+	poses := make([]string, len(keys))
+	for i, key := range keys {
+		lemmas[i] = key.lemma
+		poses[i] = key.pos
+	}
+
+	rows, err := h.queries.GetLexemeFrequencies(ctx, db.GetLexemeFrequenciesParams{
 		Language: language,
 		Lemmas:   lemmas,
+		Poses:    poses,
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("get lemma frequencies: %w", err)
+		return nil, nil, fmt.Errorf("get lexeme frequencies: %w", err)
 	}
 	for _, r := range rows {
-		frequencies[r.Lemma] = r.Frequency
-		ranks[r.Lemma] = r.Rank
+		key := lemmaPosKey{lemma: r.Lemma, pos: r.Pos}
+		frequencies[key] = r.Frequency
+		ranks[key] = r.Rank
 	}
 	return frequencies, ranks, nil
 }

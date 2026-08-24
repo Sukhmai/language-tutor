@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { deserialize } from '$app/forms';
@@ -27,6 +27,11 @@
 	} = $props();
 
 	const TIERS = ['new', 'learning', 'familiar', 'strong', 'known'] as const;
+
+	// An empty tier filter is the canonical URL representation of “all tiers”.
+	// Keep that compact representation in the URL, but expose the effective
+	// selection to the controls so the default state reads as selected.
+	const effectiveTiers = $derived(filters.tiers.length === 0 ? TIERS : filters.tiers);
 
 	function sortLabel(sort: WordSort): string {
 		if (sort === WordSort.MASTERY_ASC) return m.vocabSortMasteryAsc();
@@ -67,6 +72,9 @@
 	let searchEl: HTMLInputElement | undefined = $state();
 	let sentinelEl: HTMLDivElement | undefined = $state();
 	let listEl: HTMLElement | undefined = $state();
+	let sortOpen = $state(false);
+	let sortRoot: HTMLDivElement | undefined = $state();
+	let sortTrigger: HTMLButtonElement | undefined = $state();
 
 	const totalWords = $derived(
 		Object.values(stats?.statusCounts ?? {}).reduce((sum, n) => sum + n, 0)
@@ -87,11 +95,8 @@
 	}
 
 	function rowMeta(word: UserWord): string {
-		const status = statusLabel(word.status);
-		const estimate = word.isAssessmentEstimate ? m.vocabAssessmentEstimateLabel() : '';
 		const when = formatDate(word.nextReviewAt);
-		const detail = [status, estimate, when].filter((part) => part !== '').join(' · ');
-		return `${posLabel(word.pos)} · ${detail}`;
+		return [posLabel(word.pos), when].filter((part) => part !== '').join(' · ');
 	}
 
 	/** Rewrites the query string while staying on the current word. Selecting a
@@ -110,10 +115,20 @@
 	}
 
 	function toggleTier(tier: string) {
+		// With no explicit tier filter, all tiers are effectively selected. The
+		// first click should narrow to the clicked tier rather than exclude it.
+		if (filters.tiers.length === 0) {
+			applyFilters({ tiers: [tier] });
+			return;
+		}
+
+		const nextTiers = filters.tiers.includes(tier)
+			? filters.tiers.filter((t) => t !== tier)
+			: [...filters.tiers, tier];
+		// Selecting every tier is equivalent to having no tier filter, so return
+		// to the canonical empty query state.
 		applyFilters({
-			tiers: filters.tiers.includes(tier)
-				? filters.tiers.filter((t) => t !== tier)
-				: [...filters.tiers, tier]
+			tiers: nextTiers.length === TIERS.length ? [] : nextTiers
 		});
 	}
 
@@ -131,6 +146,96 @@
 		}
 	}
 
+	function closeSortMenu(restoreFocus = false) {
+		sortOpen = false;
+		if (restoreFocus) sortTrigger?.focus();
+	}
+
+	function sortOptionIndex(sort: WordSort): number {
+		if (sort === WordSort.MASTERY_ASC) return 1;
+		if (sort === WordSort.MASTERY_DESC) return 2;
+		if (sort === WordSort.NEXT_REVIEW) return 3;
+		return 0;
+	}
+
+	function focusSortOption(index: number) {
+		const options = sortRoot?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+		if (!options || options.length === 0) return;
+		const normalizedIndex = (index + options.length) % options.length;
+		options[normalizedIndex]?.focus();
+	}
+
+	async function openSortMenu(focusIndex?: number) {
+		sortOpen = true;
+		if (focusIndex !== undefined) {
+			await tick();
+			focusSortOption(focusIndex);
+		}
+	}
+
+	function toggleSortMenu() {
+		if (sortOpen) {
+			closeSortMenu();
+			return;
+		}
+		void openSortMenu();
+	}
+
+	function selectSort(sort: WordSort) {
+		closeSortMenu(true);
+		applyFilters({ sort });
+	}
+
+	function onSortTriggerKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && sortOpen) {
+			event.preventDefault();
+			closeSortMenu(true);
+			return;
+		}
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter' && event.key !== ' ') {
+			return;
+		}
+
+		event.preventDefault();
+		if (!sortOpen) {
+			const current = sortOptionIndex(filters.sort);
+			const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+			void openSortMenu(current + step);
+		}
+	}
+
+	function onSortOptionKeydown(event: KeyboardEvent) {
+		const options = Array.from(
+			sortRoot?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []
+		);
+		const current = options.indexOf(event.currentTarget as HTMLButtonElement);
+		if (current === -1) return;
+
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			event.preventDefault();
+			const step = event.key === 'ArrowDown' ? 1 : -1;
+			options[(current + step + options.length) % options.length]?.focus();
+		} else if (event.key === 'Home' || event.key === 'End') {
+			event.preventDefault();
+			options[event.key === 'Home' ? 0 : options.length - 1]?.focus();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			closeSortMenu(true);
+		} else if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			(event.currentTarget as HTMLButtonElement).click();
+		}
+	}
+
+	function onWindowClick(event: MouseEvent) {
+		if (sortOpen && sortRoot && !sortRoot.contains(event.target as Node)) closeSortMenu();
+	}
+
+	function onSortFocusout(event: FocusEvent) {
+		const nextTarget = event.relatedTarget as Node | null;
+		if (sortOpen && sortRoot && !sortRoot.contains(nextTarget)) closeSortMenu();
+	}
+
 	function clearFilters() {
 		searchText = '';
 		clearTimeout(searchDebounce);
@@ -141,6 +246,12 @@
 	// so Back leaves the section rather than replaying every word walked past.
 	function onWindowKeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement | null;
+		if (event.key === 'Escape' && sortOpen) {
+			event.preventDefault();
+			closeSortMenu(true);
+			return;
+		}
+		if (sortRoot?.contains(target)) return;
 		const typing =
 			target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
@@ -210,7 +321,7 @@
 	}
 
 	$effect(() => {
-		if (!sentinelEl) return;
+		if (!sentinelEl || !listEl) return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries[0]?.isIntersecting) loadMore();
@@ -229,7 +340,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={onWindowKeydown} onclick={onWindowClick} />
 
 <nav class="rail" aria-label={m.vocabLabel()}>
 	<div class="head">
@@ -256,7 +367,7 @@
 
 		<div class="facets">
 			{#each TIERS as tier (tier)}
-				{@const selected = filters.tiers.includes(tier)}
+				{@const selected = effectiveTiers.includes(tier)}
 				<button
 					type="button"
 					class="facet"
@@ -275,23 +386,89 @@
 		</div>
 
 		<div class="control-line">
-			<label class="sort">
-				<span class="visually-hidden">{m.vocabSortRecency()}</span>
-				<select
-					value={filters.sort}
-					onchange={(e) => applyFilters({ sort: Number(e.currentTarget.value) as WordSort })}
+			<div class="sort" bind:this={sortRoot} onfocusout={onSortFocusout}>
+				<button
+					bind:this={sortTrigger}
+					type="button"
+					class="sort-trigger"
+					aria-haspopup="listbox"
+					aria-expanded={sortOpen}
+					aria-controls="vocab-sort-options"
+					aria-label={sortLabel(filters.sort)}
+					onclick={toggleSortMenu}
+					onkeydown={onSortTriggerKeydown}
 				>
-					<option value={WordSort.UNSPECIFIED}>{m.vocabSortRecency()}</option>
-					<option value={WordSort.MASTERY_ASC}>{m.vocabSortMasteryAsc()}</option>
-					<option value={WordSort.MASTERY_DESC}>{m.vocabSortMasteryDesc()}</option>
-					<option value={WordSort.NEXT_REVIEW}>{m.vocabSortNextReview()}</option>
-				</select>
-			</label>
+					<span>{sortLabel(filters.sort)}</span>
+					<svg class:open={sortOpen} viewBox="0 0 10 6" aria-hidden="true">
+						<path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+				</button>
+				{#if sortOpen}
+					<ul
+						id="vocab-sort-options"
+						class="sort-menu"
+						role="listbox"
+						aria-label={sortLabel(filters.sort)}
+					>
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={filters.sort === WordSort.UNSPECIFIED}
+								role="option"
+								aria-selected={filters.sort === WordSort.UNSPECIFIED}
+								onclick={() => selectSort(WordSort.UNSPECIFIED)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{m.vocabSortRecency()}
+							</button>
+						</li>
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={filters.sort === WordSort.MASTERY_ASC}
+								role="option"
+								aria-selected={filters.sort === WordSort.MASTERY_ASC}
+								onclick={() => selectSort(WordSort.MASTERY_ASC)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{m.vocabSortMasteryAsc()}
+							</button>
+						</li>
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={filters.sort === WordSort.MASTERY_DESC}
+								role="option"
+								aria-selected={filters.sort === WordSort.MASTERY_DESC}
+								onclick={() => selectSort(WordSort.MASTERY_DESC)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{m.vocabSortMasteryDesc()}
+							</button>
+						</li>
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={filters.sort === WordSort.NEXT_REVIEW}
+								role="option"
+								aria-selected={filters.sort === WordSort.NEXT_REVIEW}
+								onclick={() => selectSort(WordSort.NEXT_REVIEW)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{m.vocabSortNextReview()}
+							</button>
+						</li>
+					</ul>
+				{/if}
+			</div>
 		</div>
 	</div>
 
 	<div class="result-line">
-		<span class:muted={!filtersActive}>{m.vocabWordsCount({ count: words.length })}</span>
 		<span class="summary">{filterSummary}</span>
 	</div>
 
@@ -306,6 +483,7 @@
 			>
 				<span class="row-text">
 					<span class="lemma">{pinnedWord.lemma}</span>
+					<span class="visually-hidden">{statusLabel(pinnedWord.status)}</span>
 					<span class="meta">{rowMeta(pinnedWord)}</span>
 				</span>
 				<span class="accent" aria-hidden="true"></span>
@@ -324,6 +502,7 @@
 			>
 				<span class="row-text">
 					<span class="lemma">{word.lemma}</span>
+					<span class="visually-hidden">{statusLabel(word.status)}</span>
 					<span class="meta">{rowMeta(word)}</span>
 				</span>
 				<span class="accent" aria-hidden="true"></span>
@@ -348,14 +527,13 @@
 		position: sticky;
 		top: 0;
 		display: flex;
-		/* height, not min-height: the fixed/fixed/scrolling three-region flex
-		   only resolves against a definite height (same reason as StudyPanel). */
 		height: 100vh;
 		flex: 0 0 var(--left-rail-width);
 		flex-direction: column;
 		border-right: 1px solid var(--sub-color);
 		background: var(--sub-alt-color);
 		min-width: 0;
+		overflow: hidden;
 	}
 
 	/* Region 1: fixed. Stays put while the list scrolls, so the filters are
@@ -363,6 +541,7 @@
 	.head {
 		display: flex;
 		flex-direction: column;
+		flex: 0 0 auto;
 		gap: 0.75rem;
 		padding: 1.375rem 1.125rem 0.75rem;
 		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
@@ -487,19 +666,97 @@
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 22%, transparent);
 	}
 
-	.sort select {
-		border: none;
-		background: none;
-		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
+	.sort {
+		position: relative;
+		max-width: 100%;
 		font-family: var(--font-mono);
 		font-size: 0.5625rem;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
+	}
+
+	.sort-trigger {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		max-width: 100%;
+		padding: 0.25rem 0.375rem 0.25rem 0.5rem;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		background: none;
+		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
 		cursor: pointer;
 	}
 
-	.sort select:hover {
-		color: var(--text-color);
+	.sort-trigger span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.sort-trigger svg {
+		width: 9px;
+		height: 6px;
+		flex: 0 0 auto;
+		transition: transform 150ms ease;
+	}
+
+	.sort-trigger svg.open {
+		transform: rotate(180deg);
+	}
+
+	.sort-trigger:hover,
+	.sort-trigger:focus-visible {
+		border-color: color-mix(in srgb, var(--main-color) 45%, transparent);
+		background: color-mix(in srgb, var(--main-color) 10%, transparent);
+		color: var(--main-color);
+	}
+
+	.sort-trigger:focus-visible,
+	.sort-option:focus-visible {
+		outline: 2px solid color-mix(in srgb, var(--main-color) 75%, transparent);
+		outline-offset: 2px;
+	}
+
+	.sort-menu {
+		position: absolute;
+		z-index: 2;
+		top: calc(100% + 0.375rem);
+		right: 0;
+		min-width: max(100%, 11rem);
+		margin: 0;
+		padding: 0.25rem;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+		border-radius: 4px;
+		background: var(--sub-alt-color);
+		box-shadow: 0 8px 24px color-mix(in srgb, var(--bg-color) 70%, transparent);
+		list-style: none;
+	}
+
+	.sort-option {
+		display: block;
+		width: 100%;
+		padding: 0.4rem 0.5rem;
+		border: none;
+		border-radius: 3px;
+		background: none;
+		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: left;
+		text-transform: inherit;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.sort-option:hover,
+	.sort-option:focus-visible,
+	.sort-option.active {
+		background: color-mix(in srgb, var(--main-color) 16%, transparent);
+		color: var(--main-color);
 	}
 
 	/* Region 2: fixed. The one place the filtered state is stated in words --
@@ -508,6 +765,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex: 0 0 auto;
 		gap: 0.5rem;
 		padding: 0.5625rem 1.125rem;
 		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 16%, transparent);
@@ -528,13 +786,13 @@
 		white-space: nowrap;
 	}
 
-	/* Region 3: scrolls. */
+	/* The rail owns scrolling while the controls stay in place. */
 	.list {
 		display: flex;
 		flex: 1 1 auto;
-		min-height: 0;
 		flex-direction: column;
 		gap: 2px;
+		min-height: 0;
 		overflow-y: auto;
 		padding: 0.5rem 0.75rem;
 	}
@@ -546,6 +804,7 @@
 		gap: 0.5rem;
 		padding: 0.5rem 0.625rem;
 		border-radius: 4px;
+		background: color-mix(in srgb, var(--tier-color) 6%, transparent);
 		text-decoration: none;
 	}
 
@@ -574,21 +833,22 @@
 	}
 
 	.row .accent {
-		width: 4px;
-		height: 20px;
+		align-self: stretch;
+		width: 6px;
+		min-height: 2rem;
 		flex: 0 0 auto;
 		border-radius: 2px;
 		background: var(--tier-color);
-		opacity: 0.5;
+		opacity: 1;
 	}
 
 	.row:hover {
-		background: color-mix(in srgb, var(--sub-color) 8%, transparent);
+		background: color-mix(in srgb, var(--tier-color) 10%, transparent);
 	}
 
 	/* The same active treatment the sidebar's thread list uses. */
 	.row.selected {
-		background: var(--sub-alt-color);
+		background: color-mix(in srgb, var(--tier-color) 9%, var(--sub-alt-color));
 		box-shadow: inset 2px 0 0 var(--main-color);
 	}
 
@@ -669,6 +929,7 @@
 		}
 
 		.list {
+			flex: 0 1 auto;
 			max-height: 40vh;
 		}
 	}

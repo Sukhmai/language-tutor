@@ -183,38 +183,115 @@ func (q *Queries) GetReviewCard(ctx context.Context, arg GetReviewCardParams) (*
 	return &i, err
 }
 
+const getReviewForecast = `-- name: GetReviewForecast :many
+WITH bounds AS (
+  SELECT
+    (((NOW() AT TIME ZONE $1::text)::date)::timestamp
+      AT TIME ZONE $1::text) AS start_at,
+    (((NOW() AT TIME ZONE $1::text)::date
+      + $4::int)::timestamp
+      AT TIME ZONE $1::text) AS end_at,
+    (NOW() AT TIME ZONE $1::text)::date AS today
+)
+SELECT
+  to_char(
+    CASE
+      WHEN rc.next_review_at < bounds.start_at THEN bounds.today
+      ELSE (rc.next_review_at AT TIME ZONE $1::text)::date
+    END,
+    'YYYY-MM-DD'
+  ) AS review_date,
+  uw.status,
+  rc.next_review_mode,
+  COUNT(*)::int AS card_count
+FROM review_cards rc
+JOIN user_words uw ON uw.id = rc.user_word_id
+CROSS JOIN bounds
+WHERE uw.user_id = $2
+  AND uw.language = $3
+  AND rc.phase IN ('inferred', 'active')
+  AND rc.next_review_at IS NOT NULL
+  AND rc.next_review_at < bounds.end_at
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 3
+`
+
+type GetReviewForecastParams struct {
+	Timezone string
+	UserID   pgtype.UUID
+	Language string
+	Days     int32
+}
+
+type GetReviewForecastRow struct {
+	ReviewDate     string
+	Status         string
+	NextReviewMode string
+	CardCount      int32
+}
+
+// Aggregate scheduled cards into the learner's calendar days. Cards already
+// overdue are part of today rather than disappearing before the horizon.
+func (q *Queries) GetReviewForecast(ctx context.Context, arg GetReviewForecastParams) ([]*GetReviewForecastRow, error) {
+	rows, err := q.db.Query(ctx, getReviewForecast,
+		arg.Timezone,
+		arg.UserID,
+		arg.Language,
+		arg.Days,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetReviewForecastRow
+	for rows.Next() {
+		var i GetReviewForecastRow
+		if err := rows.Scan(
+			&i.ReviewDate,
+			&i.Status,
+			&i.NextReviewMode,
+			&i.CardCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const seedProvisionalReviewCards = `-- name: SeedProvisionalReviewCards :execrows
 INSERT INTO review_cards (
     user_word_id, skill, target_form, phase, next_review_at, next_review_mode
 )
 SELECT uw.id, 'lemma_recall', '', 'inferred', s.next_review_at, s.next_review_mode
-FROM unnest($1::text[]) WITH ORDINALITY AS l(lemma, ord)
+FROM unnest($1::uuid[]) WITH ORDINALITY AS w(user_word_id, ord)
 JOIN unnest($2::timestamptz[]) WITH ORDINALITY AS d(next_review_at, ord) USING (ord)
 JOIN unnest($3::text[]) WITH ORDINALITY AS m(next_review_mode, ord) USING (ord)
 JOIN LATERAL (SELECT d.next_review_at, m.next_review_mode) AS s ON TRUE
-JOIN user_words uw
-  ON uw.user_id = $4
- AND uw.language = $5
- AND uw.lemma = l.lemma
+JOIN user_words uw ON uw.id = w.user_word_id
 ON CONFLICT (user_word_id, skill, target_form) DO NOTHING
 `
 
 type SeedProvisionalReviewCardsParams struct {
-	Lemmas          []string
+	UserWordIds     []pgtype.UUID
 	NextReviewAts   []pgtype.Timestamptz
 	NextReviewModes []string
-	UserID          pgtype.UUID
-	Language        string
 }
 
+// One verification card per lemma, not per seeded lexeme. The probe showed a
+// bare spelling, so "do you know this word?" is a lemma-level question;
+// callers pass only the primary lexeme's user_word (see
+// ListProbeOwnedWordRanks). Fanning cards out would put several
+// near-identical prompts for one spelling in the queue, off one answer.
+//
+// Keyed by user_word_id rather than lemma for the same reason as
+// SeedWordMasteryPriors: a lemma join would also schedule the other POS the
+// reader saved from text.
 func (q *Queries) SeedProvisionalReviewCards(ctx context.Context, arg SeedProvisionalReviewCardsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, seedProvisionalReviewCards,
-		arg.Lemmas,
-		arg.NextReviewAts,
-		arg.NextReviewModes,
-		arg.UserID,
-		arg.Language,
-	)
+	result, err := q.db.Exec(ctx, seedProvisionalReviewCards, arg.UserWordIds, arg.NextReviewAts, arg.NextReviewModes)
 	if err != nil {
 		return 0, err
 	}

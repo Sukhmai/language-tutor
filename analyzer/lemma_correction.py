@@ -57,6 +57,17 @@ import subprocess
 AUTOMORF_BIN = "/usr/share/apertium/apertium-eng-spa/spa-eng.automorf.bin"
 
 _ANALYSIS_LINE_RE = re.compile(r"^\^(.*?)/(.*)\$$")
+
+# What may be handed to lt-proc, as a whitelist rather than a blacklist of
+# its stream metacharacters. Apertium's stream format reserves ^ $ / < > { }
+# [ ] @ \ and treats an unescaped one as a syntax error that fails the whole
+# batch, and the set is easy to under-enumerate: Spanish gender-neutral
+# spelling ("buen@", "cociner@s") and email addresses both turn up in real
+# subtitle text and both break it. Since anything sent here is only ever
+# looked up as a dictionary headword, "letters, optionally joined by an
+# apostrophe or hyphen" loses nothing a Spanish lemma could match, and is
+# immune to metacharacters nobody thought of.
+_WORDLIKE_RE = re.compile(r"^[^\W\d_]+(?:['\u2019-][^\W\d_]+)*$", re.UNICODE)
 _LEMMA_RE = re.compile(r"^([^<]+)")
 
 
@@ -79,22 +90,37 @@ def _first_reading_lemma(readings: str) -> str | None:
 def analyze_lemmas(surfaces: list[str]) -> list[str | None]:
     """Batched Apertium morphological analysis -- one lt-proc subprocess
     call for every surface form (order preserved), each entry either the
-    dictionary-grounded lemma or None if unrecognized."""
+    dictionary-grounded lemma or None if unrecognized.
+
+    Only word-like surfaces are sent (see _WORDLIKE_RE); anything else would
+    risk an Apertium stream syntax error, which fails the entire batch rather
+    than the one offending entry -- a single "US$" or "buen@" would otherwise
+    take every other surface down with it. Those come back None, which is the
+    same answer the caller already handles for a word the dictionary doesn't
+    know, and it keeps its spaCy lemma."""
     if not surfaces:
         return []
 
+    sendable = [i for i, s in enumerate(surfaces) if _WORDLIKE_RE.match(s)]
+    if not sendable:
+        return [None] * len(surfaces)
+
     result = subprocess.run(
         ["lt-proc", AUTOMORF_BIN],
-        input="\n".join(surfaces) + "\n",
+        input="\n".join(surfaces[i] for i in sendable) + "\n",
         capture_output=True,
         text=True,
         check=True,
     )
 
-    lemmas: list[str | None] = []
+    analyzed: list[str | None] = []
     for line in result.stdout.splitlines():
         m = _ANALYSIS_LINE_RE.match(line)
-        lemmas.append(_first_reading_lemma(m.group(2)) if m else None)
+        analyzed.append(_first_reading_lemma(m.group(2)) if m else None)
+
+    lemmas: list[str | None] = [None] * len(surfaces)
+    for idx, lemma in zip(sendable, analyzed):
+        lemmas[idx] = lemma
     return lemmas
 
 

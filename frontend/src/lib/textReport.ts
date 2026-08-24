@@ -30,9 +30,6 @@ export type StudySlot = {
 export const MASTERY_TIERS = ['known', 'strong', 'familiar', 'learning', 'new', 'unknown'] as const;
 export type MasteryTier = (typeof MASTERY_TIERS)[number];
 
-/** Saved tiers that make a lemma show up in the "New here" chip list. */
-const NEW_HERE_TIERS: readonly MasteryTier[] = ['new', 'learning'];
-
 // L2 reading with hover glosses, not the usual 200-250wpm L1 figure.
 const L2_WORDS_PER_MINUTE = 130;
 
@@ -44,12 +41,20 @@ export function lemmaKey(lemma: string): string {
 }
 
 /**
- * The key shared by a rendered occurrence and the exact saved-vocabulary
- * map. Tokens without a resolved dictionary sense cannot be saved, but still
- * receive a stable local key so they remain distinct unknown items in reports.
+ * The key shared by a rendered occurrence and the saved-vocabulary map.
+ *
+ * The lexeme -- lemma + POS -- is the vocabulary unit, so every sense of a
+ * word matches the one saved entry for it. Keying this on the sense instead
+ * made an alternate meaning of a known word ("hora" met as "time" when it was
+ * saved as "hour") render as unsaved, which is both wrong and, to a reader,
+ * baffling. Which sense an occurrence carried is still recorded server-side
+ * per encounter; it is just not identity.
+ *
+ * A token the dictionary has no entry for at all still receives a stable
+ * local key so it remains a distinct unknown item in reports.
  */
 export function vocabularyKey(token: Token): string {
-	if (token.lexemeSenseId !== '') return token.lexemeSenseId;
+	if (token.lexemeId !== '') return token.lexemeId;
 	return `unresolved:${lemmaKey(token.lemma)}:${token.pos}`;
 }
 
@@ -176,9 +181,9 @@ export function buildCoverage(index: LexemeIndex, merged: Record<string, string>
 	}
 
 	const total = index.keys.length;
-	// Unsaved words are not evidence of knowledge, even though they are not in
-	// the saved vocabulary. Keep them out of the known percentage.
-	const notKnown = counts.new + counts.learning + counts.unknown;
+	// Learning words count as known coverage; only explicitly new and unsaved
+	// words remain outside the known percentage.
+	const notKnown = counts.new + counts.unknown;
 
 	return { total, counts, knownShare: total === 0 ? 0 : (total - notKnown) / total };
 }
@@ -204,11 +209,6 @@ function studyChipLabels(index: LexemeIndex, predicate: (key: string) => boolean
 	return sortByFrequency(index, index.keys.filter((key) => predicate(key)))
 		.filter((key) => !isNumericLemma(index.labels.get(key) ?? ''))
 		.map((key) => index.labels.get(key) ?? '');
-}
-
-/** Saved new/learning senses worth showing as chips, most frequent first. */
-export function newHereLexemes(index: LexemeIndex, merged: Record<string, string>): string[] {
-	return studyChipLabels(index, (key) => NEW_HERE_TIERS.includes(tierOf(merged[key])));
 }
 
 /** Unsaved senses, kept separate from words explicitly saved as "new". */

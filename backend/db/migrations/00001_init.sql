@@ -85,9 +85,17 @@ CREATE TABLE text_tokens (
     frequency_rank INT            NOT NULL DEFAULT 0,
     translation      TEXT             NOT NULL DEFAULT '',
     alt_translations TEXT[]           NOT NULL DEFAULT '{}',
+    -- The dictionary lexeme (lemma + POS) this occurrence belongs to. Written
+    -- by HandleAnalyze from the tagger's own lemma/POS, so it is known before
+    -- any LLM runs -- which is what lets a token be recognised as saved
+    -- vocabulary even when its contextual sense never resolves. Nullable only
+    -- when the dictionary has no entry for the tagged (lemma, pos) at all,
+    -- e.g. a mis-tagged transcript token.
+    lexeme_id    UUID             REFERENCES lexemes(id) ON DELETE SET NULL,
     -- The canonical sense selected for this occurrence. It is nullable when
     -- the contextual resolver cannot safely ground its gloss in the seeded
     -- dictionary; the contextual translation remains useful in that case.
+    -- This is per-occurrence meaning, NOT vocabulary identity -- see user_words.
     lexeme_sense_id UUID,
     start_offset INT              NOT NULL,
     end_offset   INT              NOT NULL
@@ -114,6 +122,41 @@ CREATE TABLE lemma_frequencies (
     PRIMARY KEY (language, lemma)
 );
 
+-- The per-POS split of each lemma, seeded offline (see
+-- analyzer/scripts/build_lexeme_freq_dict.py) by POS-tagging a ~100M-token
+-- sample of OPUS OpenSubtitles with the same spaCy pipeline used at
+-- runtime. This is the evidence behind every (lemma, pos) decision in the
+-- product: which lexemes a context-free vocab probe may credit, which
+-- lexeme is a lemma's primary onboarding target, per-lexeme frequency_rank,
+-- and same-POS distractor matching.
+--
+-- Stores a distribution, never a magnitude. lemma_frequencies' counts come
+-- from the *entire* corpus (via hermitdave's es_50k.txt), so the sample
+-- here would only degrade them; absolute lexeme frequency is the product
+-- lemma_frequencies.frequency * pos_share, and rank below is materialized
+-- over that product because it is what callers actually read. pos_share
+-- sums to 1 within a (language, lemma).
+--
+-- AUX is folded into VERB before counting, mirroring the collapse in
+-- senseIndex.lookup (internal/text/handlers.go): Wiktionary has no AUX
+-- category, so the dictionary only ever holds those lemmas under VERB.
+--
+-- Coverage is not universal. Lemmas below a sampled-occurrence floor are
+-- omitted rather than given a noisy split, and the sample thins out past
+-- roughly rank 10000, so callers must fall back to lexemes.is_primary_lemma
+-- when a lemma has no rows here.
+CREATE TABLE lexeme_frequencies (
+    language   TEXT             NOT NULL,
+    lemma      TEXT             NOT NULL,
+    pos        TEXT             NOT NULL,
+    pos_share  DOUBLE PRECISION NOT NULL CHECK (pos_share BETWEEN 0 AND 1),
+    rank       INT              NOT NULL,
+    PRIMARY KEY (language, lemma, pos),
+    FOREIGN KEY (language, lemma) REFERENCES lemma_frequencies (language, lemma)
+);
+
+CREATE INDEX ON lexeme_frequencies (language, lemma, pos_share);
+
 -- Translations, seeded offline from a preprocessing script (see
 -- analyzer/scripts/build_sense_dict.py, which pulls multi-sense data from
 -- Wiktionary/kaikki.org) rather than the LLM: a bare lemma has no sentence
@@ -135,9 +178,13 @@ CREATE TABLE lexemes (
     language          TEXT NOT NULL,
     lemma             TEXT NOT NULL,
     pos               TEXT NOT NULL,
-    -- A context-free probe needs one honest onboarding target. This is seeded
-    -- offline from source ordering/frequency data; it is never inferred from
-    -- SQL ordering.
+    -- A context-free probe needs one honest onboarding target: the single
+    -- lexeme that carries the lemma's verification card, and the only one
+    -- seeded at all for lemmas the corpus sample missed. Set offline to
+    -- lexeme_frequencies' argmax(pos_share), falling back to dictionary
+    -- entry order where there is no split; never inferred from SQL ordering.
+    -- Probe seeding credits this lexeme plus every other one clearing a
+    -- pos_share floor, so a lemma can credit more than one.
     is_primary_lemma  BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (language, lemma, pos)
 );
@@ -270,16 +317,26 @@ CREATE TABLE user_lemma_probe_evidence (
     PRIMARY KEY (user_id, language, lemma)
 );
 
--- A learner's durable vocabulary unit is a dictionary sense. Lexemes group
--- senses for display and contextual analysis, but mastery and scheduling are
--- deliberately not shared by homographs or alternate meanings.
--- Product code calls these "user words", but the unique identity is a
--- canonical lexeme sense. There is no lemma-only user vocabulary row.
+-- A learner's durable vocabulary unit is a LEXEME (lemma + POS). Homographs
+-- stay separate -- "bajo" the preposition and "bajo" the noun are different
+-- words to learn -- but alternate meanings within one lexeme are not: nobody
+-- learns "hora = hour" and then separately learns "hora = time" as an
+-- unrelated item, they learn "hora" and its range widens.
+-- Sense is therefore an attribute of an ENCOUNTER, not of the vocabulary
+-- item: which sense a given occurrence carried lives in
+-- word_contexts.lexeme_sense_id, one row per sighting. Keying identity on
+-- sense instead made every alternate meaning of a known word read as an
+-- unsaved word, which is both wrong and, to a reader, baffling.
+-- There is still no lemma-only row: POS is part of the identity.
 CREATE TABLE user_words (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lexeme_id         UUID NOT NULL REFERENCES lexemes(id) ON DELETE CASCADE,
-    lexeme_sense_id   UUID NOT NULL REFERENCES lexeme_senses(id) ON DELETE CASCADE,
+    -- The sense this word was first met in: provenance and the source of the
+    -- display snapshot below, never identity. NULL when the introducing
+    -- occurrence's meaning never resolved -- that is a savable word, not an
+    -- error.
+    lexeme_sense_id   UUID REFERENCES lexeme_senses(id) ON DELETE SET NULL,
     -- Stable display snapshot for the learner target. The canonical meaning
     -- remains lexeme_senses; these fields make a scheduled card reproducible
     -- even if a later dictionary rebuild rephrases a gloss.
@@ -294,7 +351,7 @@ CREATE TABLE user_words (
     next_review_mode  TEXT NOT NULL DEFAULT 'recognition'
                       CHECK (next_review_mode IN ('recognition', 'typed_recognition', 'recall')),
     embedding         VECTOR(384),
-    UNIQUE (user_id, lexeme_sense_id)
+    UNIQUE (user_id, lexeme_id)
 );
 
 CREATE INDEX ON user_words (user_id, mastery_score, id);
@@ -492,38 +549,47 @@ CREATE TABLE comprehension_answer_grades (
 );
 
 -- +goose Down
-DROP TABLE IF EXISTS comprehension_answer_grades;
-DROP TABLE IF EXISTS comprehension_answers;
-DROP TABLE IF EXISTS comprehension_attempts;
-DROP TABLE IF EXISTS comprehension_questions;
-DROP TABLE IF EXISTS comprehension_sessions;
+-- Every DROP is CASCADE so this block is order-independent. The tables
+-- here FK into each other several ways (text_tokens -> lexeme_senses,
+-- vocab_probe_responses -> vocab_probe_items, ...), and keeping a hand-
+-- maintained topological order correct through every edit to the Up
+-- section above proved not to work -- a stale order fails the reset
+-- outright, halfway through, leaving a half-dropped schema. CASCADE can
+-- only reach objects that are already on this list, since the whole
+-- schema is listed.
+DROP TABLE IF EXISTS comprehension_answer_grades CASCADE;
+DROP TABLE IF EXISTS comprehension_answers CASCADE;
+DROP TABLE IF EXISTS comprehension_attempts CASCADE;
+DROP TABLE IF EXISTS comprehension_questions CASCADE;
+DROP TABLE IF EXISTS comprehension_sessions CASCADE;
 DROP TYPE IF EXISTS comprehension_attempt_status;
 DROP TYPE IF EXISTS comprehension_generation_status;
-DROP TABLE IF EXISTS chat_messages;
+DROP TABLE IF EXISTS chat_messages CASCADE;
 DROP TYPE IF EXISTS chat_message_role;
 -- The IF EXISTS on review_events keeps this development reset compatible
 -- with databases created before the evidence_events rename.
-DROP TABLE IF EXISTS evidence_events;
-DROP TABLE IF EXISTS review_events;
-DROP TABLE IF EXISTS review_cards;
-DROP TABLE IF EXISTS word_mastery;
-DROP TABLE IF EXISTS word_contexts;
-DROP TABLE IF EXISTS user_word_sources;
-DROP TABLE IF EXISTS user_words;
-DROP TABLE IF EXISTS user_lemma_probe_evidence;
-DROP TABLE IF EXISTS vocab_probe_items;
-DROP TABLE IF EXISTS vocab_probe_responses;
-DROP TABLE IF EXISTS vocab_probe_sessions;
-DROP TABLE IF EXISTS user_vocab_ability;
-DROP TABLE IF EXISTS probe_lexemes;
-DROP TABLE IF EXISTS lemma_pseudowords;
-DROP TABLE IF EXISTS lexeme_senses;
-DROP TABLE IF EXISTS lexemes;
-DROP TABLE IF EXISTS lemma_frequencies;
-DROP TABLE IF EXISTS text_transcript_turns;
-DROP TABLE IF EXISTS text_tokens;
-DROP TABLE IF EXISTS texts;
-DROP TABLE IF EXISTS threads;
-DROP TABLE IF EXISTS credentials;
+DROP TABLE IF EXISTS evidence_events CASCADE;
+DROP TABLE IF EXISTS review_events CASCADE;
+DROP TABLE IF EXISTS review_cards CASCADE;
+DROP TABLE IF EXISTS word_mastery CASCADE;
+DROP TABLE IF EXISTS word_contexts CASCADE;
+DROP TABLE IF EXISTS user_word_sources CASCADE;
+DROP TABLE IF EXISTS user_words CASCADE;
+DROP TABLE IF EXISTS user_lemma_probe_evidence CASCADE;
+DROP TABLE IF EXISTS vocab_probe_responses CASCADE;
+DROP TABLE IF EXISTS vocab_probe_items CASCADE;
+DROP TABLE IF EXISTS vocab_probe_sessions CASCADE;
+DROP TABLE IF EXISTS user_vocab_ability CASCADE;
+DROP TABLE IF EXISTS probe_lexemes CASCADE;
+DROP TABLE IF EXISTS lemma_pseudowords CASCADE;
+DROP TABLE IF EXISTS lexeme_senses CASCADE;
+DROP TABLE IF EXISTS lexemes CASCADE;
+DROP TABLE IF EXISTS lexeme_frequencies CASCADE;
+DROP TABLE IF EXISTS lemma_frequencies CASCADE;
+DROP TABLE IF EXISTS text_transcript_turns CASCADE;
+DROP TABLE IF EXISTS text_tokens CASCADE;
+DROP TABLE IF EXISTS texts CASCADE;
+DROP TABLE IF EXISTS threads CASCADE;
+DROP TABLE IF EXISTS credentials CASCADE;
 DROP TYPE IF EXISTS credential_type;
-DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS users CASCADE;

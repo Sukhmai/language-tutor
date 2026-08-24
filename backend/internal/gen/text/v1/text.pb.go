@@ -88,17 +88,24 @@ type Token struct {
 	Mood            string                 `protobuf:"bytes,5,opt,name=mood,proto3" json:"mood,omitempty"`                                               // e.g. "Ind", "Sub", "Imp" -- empty if not applicable
 	Person          string                 `protobuf:"bytes,6,opt,name=person,proto3" json:"person,omitempty"`                                           // "1" | "2" | "3" -- empty if not applicable
 	Number          string                 `protobuf:"bytes,7,opt,name=number,proto3" json:"number,omitempty"`                                           // "Sing" | "Plur" -- empty if not applicable
-	Frequency       float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"`                                   // lemma-level frequency score (0 when lemma not found)
+	Frequency       float64                `protobuf:"fixed64,8,opt,name=frequency,proto3" json:"frequency,omitempty"`                                   // lexeme-level frequency score (0 when not found)
 	Start           int32                  `protobuf:"varint,9,opt,name=start,proto3" json:"start,omitempty"`                                            // codepoint offset into the original text
 	End             int32                  `protobuf:"varint,10,opt,name=end,proto3" json:"end,omitempty"`                                               // codepoint offset (exclusive)
-	FrequencyRank   int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"`      // 1 = most frequent lemma for the language; 0 when lemma not found
+	FrequencyRank   int32                  `protobuf:"varint,11,opt,name=frequency_rank,json=frequencyRank,proto3" json:"frequency_rank,omitempty"`      // 1 = most frequent lexeme for the language; 0 when not found
 	Translation     string                 `protobuf:"bytes,12,opt,name=translation,proto3" json:"translation,omitempty"`                                // contextual gloss in the target language; empty if unavailable
 	AltTranslations []string               `protobuf:"bytes,13,rep,name=alt_translations,json=altTranslations,proto3" json:"alt_translations,omitempty"` // optional alternate senses; empty if none
 	Position        int32                  `protobuf:"varint,14,opt,name=position,proto3" json:"position,omitempty"`                                     // index within the text, matches text_tokens.position
 	// Canonical dictionary sense chosen for this occurrence. Empty while a
-	// contextual translation is still unresolved; such a token cannot yet be
-	// saved as vocabulary.
+	// contextual translation is still unresolved -- which no longer blocks
+	// saving, since vocabulary identity is the lexeme below. It records which
+	// meaning was read, not which word was learned.
 	LexemeSenseId string `protobuf:"bytes,15,opt,name=lexeme_sense_id,json=lexemeSenseId,proto3" json:"lexeme_sense_id,omitempty"`
+	// The dictionary lexeme (lemma + POS) this occurrence belongs to, and the
+	// identity a saved vocabulary item is matched on. Assigned during analysis
+	// from the tagger's own lemma/POS, so it is present well before any
+	// contextual translation. Empty only when the dictionary has no entry for
+	// the tagged (lemma, pos) at all.
+	LexemeId      string `protobuf:"bytes,16,opt,name=lexeme_id,json=lexemeId,proto3" json:"lexeme_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -234,6 +241,13 @@ func (x *Token) GetPosition() int32 {
 func (x *Token) GetLexemeSenseId() string {
 	if x != nil {
 		return x.LexemeSenseId
+	}
+	return ""
+}
+
+func (x *Token) GetLexemeId() string {
+	if x != nil {
+		return x.LexemeId
 	}
 	return ""
 }
@@ -844,7 +858,7 @@ var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
 	"\n" +
-	"\x12text/v1/text.proto\x12\atext.v1\"\xa1\x03\n" +
+	"\x12text/v1/text.proto\x12\atext.v1\"\xbe\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12\x14\n" +
 	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n" +
@@ -861,7 +875,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\vtranslation\x18\f \x01(\tR\vtranslation\x12)\n" +
 	"\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n" +
 	"\bposition\x18\x0e \x01(\x05R\bposition\x12&\n" +
-	"\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\"|\n" +
+	"\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\x12\x1b\n" +
+	"\tlexeme_id\x18\x10 \x01(\tR\blexemeId\"|\n" +
 	"\x0eProcessingStep\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n" +

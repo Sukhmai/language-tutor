@@ -40,9 +40,9 @@ const (
 	// VocabServiceListUserWordsProcedure is the fully-qualified name of the VocabService's
 	// ListUserWords RPC.
 	VocabServiceListUserWordsProcedure = "/vocab.v1.VocabService/ListUserWords"
-	// VocabServiceGetSavedSensesProcedure is the fully-qualified name of the VocabService's
-	// GetSavedSenses RPC.
-	VocabServiceGetSavedSensesProcedure = "/vocab.v1.VocabService/GetSavedSenses"
+	// VocabServiceGetSavedLexemesProcedure is the fully-qualified name of the VocabService's
+	// GetSavedLexemes RPC.
+	VocabServiceGetSavedLexemesProcedure = "/vocab.v1.VocabService/GetSavedLexemes"
 	// VocabServiceListDueWordsProcedure is the fully-qualified name of the VocabService's ListDueWords
 	// RPC.
 	VocabServiceListDueWordsProcedure = "/vocab.v1.VocabService/ListDueWords"
@@ -64,6 +64,9 @@ const (
 	// VocabServiceGetVocabStatsProcedure is the fully-qualified name of the VocabService's
 	// GetVocabStats RPC.
 	VocabServiceGetVocabStatsProcedure = "/vocab.v1.VocabService/GetVocabStats"
+	// VocabServiceGetReviewForecastProcedure is the fully-qualified name of the VocabService's
+	// GetReviewForecast RPC.
+	VocabServiceGetReviewForecastProcedure = "/vocab.v1.VocabService/GetReviewForecast"
 	// VocabServiceGetWordDetailProcedure is the fully-qualified name of the VocabService's
 	// GetWordDetail RPC.
 	VocabServiceGetWordDetailProcedure = "/vocab.v1.VocabService/GetWordDetail"
@@ -74,7 +77,7 @@ type VocabServiceClient interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
-	GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error)
+	GetSavedLexemes(context.Context, *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
@@ -82,6 +85,7 @@ type VocabServiceClient interface {
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
+	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
 }
 
@@ -114,10 +118,10 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("ListUserWords")),
 			connect.WithClientOptions(opts...),
 		),
-		getSavedSenses: connect.NewClient[v1.GetSavedSensesRequest, v1.GetSavedSensesResponse](
+		getSavedLexemes: connect.NewClient[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse](
 			httpClient,
-			baseURL+VocabServiceGetSavedSensesProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("GetSavedSenses")),
+			baseURL+VocabServiceGetSavedLexemesProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetSavedLexemes")),
 			connect.WithClientOptions(opts...),
 		),
 		listDueWords: connect.NewClient[v1.ListDueWordsRequest, v1.ListDueWordsResponse](
@@ -162,6 +166,12 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("GetVocabStats")),
 			connect.WithClientOptions(opts...),
 		),
+		getReviewForecast: connect.NewClient[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse](
+			httpClient,
+			baseURL+VocabServiceGetReviewForecastProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetReviewForecast")),
+			connect.WithClientOptions(opts...),
+		),
 		getWordDetail: connect.NewClient[v1.GetWordDetailRequest, v1.GetWordDetailResponse](
 			httpClient,
 			baseURL+VocabServiceGetWordDetailProcedure,
@@ -173,18 +183,19 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // vocabServiceClient implements VocabServiceClient.
 type vocabServiceClient struct {
-	saveWord         *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
-	removeWord       *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
-	listUserWords    *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
-	getSavedSenses   *connect.Client[v1.GetSavedSensesRequest, v1.GetSavedSensesResponse]
-	listDueWords     *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
-	getDueCount      *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
-	submitAnswer     *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
-	startVocabProbe  *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
-	submitVocabProbe *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
-	getVocabAbility  *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
-	getVocabStats    *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
-	getWordDetail    *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
+	saveWord          *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
+	removeWord        *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
+	listUserWords     *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
+	getSavedLexemes   *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
+	listDueWords      *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
+	getDueCount       *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
+	submitAnswer      *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
+	startVocabProbe   *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
+	submitVocabProbe  *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
+	getVocabAbility   *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
+	getVocabStats     *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
+	getReviewForecast *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
+	getWordDetail     *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
 }
 
 // SaveWord calls vocab.v1.VocabService.SaveWord.
@@ -202,9 +213,9 @@ func (c *vocabServiceClient) ListUserWords(ctx context.Context, req *connect.Req
 	return c.listUserWords.CallUnary(ctx, req)
 }
 
-// GetSavedSenses calls vocab.v1.VocabService.GetSavedSenses.
-func (c *vocabServiceClient) GetSavedSenses(ctx context.Context, req *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error) {
-	return c.getSavedSenses.CallUnary(ctx, req)
+// GetSavedLexemes calls vocab.v1.VocabService.GetSavedLexemes.
+func (c *vocabServiceClient) GetSavedLexemes(ctx context.Context, req *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error) {
+	return c.getSavedLexemes.CallUnary(ctx, req)
 }
 
 // ListDueWords calls vocab.v1.VocabService.ListDueWords.
@@ -242,6 +253,11 @@ func (c *vocabServiceClient) GetVocabStats(ctx context.Context, req *connect.Req
 	return c.getVocabStats.CallUnary(ctx, req)
 }
 
+// GetReviewForecast calls vocab.v1.VocabService.GetReviewForecast.
+func (c *vocabServiceClient) GetReviewForecast(ctx context.Context, req *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error) {
+	return c.getReviewForecast.CallUnary(ctx, req)
+}
+
 // GetWordDetail calls vocab.v1.VocabService.GetWordDetail.
 func (c *vocabServiceClient) GetWordDetail(ctx context.Context, req *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error) {
 	return c.getWordDetail.CallUnary(ctx, req)
@@ -252,7 +268,7 @@ type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
-	GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error)
+	GetSavedLexemes(context.Context, *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
@@ -260,6 +276,7 @@ type VocabServiceHandler interface {
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
+	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
 }
 
@@ -288,10 +305,10 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("ListUserWords")),
 		connect.WithHandlerOptions(opts...),
 	)
-	vocabServiceGetSavedSensesHandler := connect.NewUnaryHandler(
-		VocabServiceGetSavedSensesProcedure,
-		svc.GetSavedSenses,
-		connect.WithSchema(vocabServiceMethods.ByName("GetSavedSenses")),
+	vocabServiceGetSavedLexemesHandler := connect.NewUnaryHandler(
+		VocabServiceGetSavedLexemesProcedure,
+		svc.GetSavedLexemes,
+		connect.WithSchema(vocabServiceMethods.ByName("GetSavedLexemes")),
 		connect.WithHandlerOptions(opts...),
 	)
 	vocabServiceListDueWordsHandler := connect.NewUnaryHandler(
@@ -336,6 +353,12 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("GetVocabStats")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceGetReviewForecastHandler := connect.NewUnaryHandler(
+		VocabServiceGetReviewForecastProcedure,
+		svc.GetReviewForecast,
+		connect.WithSchema(vocabServiceMethods.ByName("GetReviewForecast")),
+		connect.WithHandlerOptions(opts...),
+	)
 	vocabServiceGetWordDetailHandler := connect.NewUnaryHandler(
 		VocabServiceGetWordDetailProcedure,
 		svc.GetWordDetail,
@@ -350,8 +373,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceRemoveWordHandler.ServeHTTP(w, r)
 		case VocabServiceListUserWordsProcedure:
 			vocabServiceListUserWordsHandler.ServeHTTP(w, r)
-		case VocabServiceGetSavedSensesProcedure:
-			vocabServiceGetSavedSensesHandler.ServeHTTP(w, r)
+		case VocabServiceGetSavedLexemesProcedure:
+			vocabServiceGetSavedLexemesHandler.ServeHTTP(w, r)
 		case VocabServiceListDueWordsProcedure:
 			vocabServiceListDueWordsHandler.ServeHTTP(w, r)
 		case VocabServiceGetDueCountProcedure:
@@ -366,6 +389,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetVocabAbilityHandler.ServeHTTP(w, r)
 		case VocabServiceGetVocabStatsProcedure:
 			vocabServiceGetVocabStatsHandler.ServeHTTP(w, r)
+		case VocabServiceGetReviewForecastProcedure:
+			vocabServiceGetReviewForecastHandler.ServeHTTP(w, r)
 		case VocabServiceGetWordDetailProcedure:
 			vocabServiceGetWordDetailHandler.ServeHTTP(w, r)
 		default:
@@ -389,8 +414,8 @@ func (UnimplementedVocabServiceHandler) ListUserWords(context.Context, *connect.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.ListUserWords is not implemented"))
 }
 
-func (UnimplementedVocabServiceHandler) GetSavedSenses(context.Context, *connect.Request[v1.GetSavedSensesRequest]) (*connect.Response[v1.GetSavedSensesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetSavedSenses is not implemented"))
+func (UnimplementedVocabServiceHandler) GetSavedLexemes(context.Context, *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetSavedLexemes is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error) {
@@ -419,6 +444,10 @@ func (UnimplementedVocabServiceHandler) GetVocabAbility(context.Context, *connec
 
 func (UnimplementedVocabServiceHandler) GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetVocabStats is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetReviewForecast is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error) {

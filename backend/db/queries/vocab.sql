@@ -1,19 +1,35 @@
 -- name: UpsertUserWord :one
+-- Identity is the lexeme. lexeme_sense_id records the sense the word was
+-- first met in and supplies the display snapshot; when the occurrence's
+-- sense never resolved, the lexeme's primary sense stands in so the row
+-- always has a gloss to show.
 INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
 SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, s.translation
-FROM lexeme_senses s
-JOIN lexemes l ON l.id = s.lexeme_id
-WHERE s.id = $2
-ON CONFLICT (user_id, lexeme_sense_id) DO UPDATE SET
-  translation = EXCLUDED.translation
+FROM lexemes l
+JOIN lexeme_senses s ON s.lexeme_id = l.id AND s.id = COALESCE(
+  (SELECT met.id FROM lexeme_senses met
+   WHERE met.id = sqlc.narg(lexeme_sense_id)::uuid AND met.lexeme_id = l.id),
+  (SELECT def.id FROM lexeme_senses def
+   WHERE def.lexeme_id = l.id ORDER BY def.sense_rank LIMIT 1)
+)
+WHERE l.id = sqlc.arg(lexeme_id)::uuid
+-- Meeting a saved word again in a different sense records a context; it must
+-- never rewrite the headline gloss the learner already associates with it.
+-- The no-op SET exists only so RETURNING yields the existing row.
+ON CONFLICT (user_id, lexeme_id) DO UPDATE SET
+  lexeme_id = user_words.lexeme_id
 RETURNING *;
 
 -- name: InsertWordContext :exec
+-- The sense is the OCCURRENCE's, passed in by the caller -- not user_words'.
+-- These rows are what "senses you have context for" is computed from, so
+-- copying the vocabulary row's introducing sense here would make every
+-- context claim the same meaning regardless of what was actually read.
 INSERT INTO word_contexts (
   user_id, lexeme_id, lexeme_sense_id, user_word_id,
   text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations
 )
-SELECT us.user_id, us.lexeme_id, us.lexeme_sense_id, us.id,
+SELECT us.user_id, us.lexeme_id, sqlc.narg(lexeme_sense_id)::uuid, us.id,
        $2, $3, $4, $5, $6, $7, $8, $9
 FROM user_words us
 WHERE us.id = $1;
@@ -39,13 +55,13 @@ WHERE t.user_id = $1 AND t.language = $2
 ORDER BY t.created_at DESC
 LIMIT $5;
 
--- name: DeleteUserWordByLexemeSense :execrows
+-- name: DeleteUserWordByLexeme :execrows
 DELETE FROM user_words
-WHERE user_id = $1 AND lexeme_sense_id = $2;
+WHERE user_id = $1 AND lexeme_id = $2;
 
--- name: GetUserWordsByLexemeSenseIDs :many
+-- name: GetUserWordsByLexemeIDs :many
 SELECT * FROM user_words
-WHERE user_id = $1 AND lexeme_sense_id = ANY(@lexeme_sense_ids::uuid[]);
+WHERE user_id = $1 AND lexeme_id = ANY(@lexeme_ids::uuid[]);
 
 -- name: GetUserWordsByIDs :many
 SELECT * FROM user_words
@@ -72,6 +88,21 @@ WHERE uw.user_id = $1
 -- name: GetLemmaFrequency :one
 SELECT frequency, rank FROM lemma_frequencies
 WHERE language = $1 AND lemma = $2;
+
+-- name: GetLexemeFrequency :one
+-- Per-lexeme frequency for callers that already know the pos. Absolute
+-- frequency is the lemma total times that pos's corpus share, and rank is
+-- over that product -- see lexeme_frequencies. Falls back to the lemma's own
+-- figures when the corpus sample has no split (rare lemmas, and every lemma
+-- past roughly rank 10000), so a caller always gets a usable number rather
+-- than a zero it has to special-case.
+SELECT
+  COALESCE(lxf.pos_share * lf.frequency, lf.frequency)::float8 AS frequency,
+  COALESCE(lxf.rank, lf.rank)::int AS rank
+FROM lemma_frequencies lf
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lf.language AND lxf.lemma = lf.lemma AND lxf.pos = $3
+WHERE lf.language = $1 AND lf.lemma = $2;
 
 -- name: UpdateLemmaFrequencyEmbedding :exec
 UPDATE lemma_frequencies SET embedding = $3
@@ -274,17 +305,22 @@ ORDER BY user_word_id, (btrim(translation) = '' OR translation = '…'), random(
 -- than four cards -- or a small due batch -- could never receive recognition
 -- even when the mode lottery selected it. Keep a modest dictionary-backed
 -- pool available as well; BuildOptions still prefers same-POS, frequency-
--- matched candidates and removes duplicate meanings.
+-- matched candidates and removes duplicate meanings. frequency_rank is
+-- per-lexeme where the corpus sample has a split, so "frequency-matched"
+-- compares the noun reading of a homograph against other nouns of similar
+-- frequency rather than against its lemma's combined total.
 -- name: GetRecognitionCandidates :many
 SELECT
   l.lemma,
   l.pos,
   ls.translation,
-  COALESCE(lf.rank, 0)::int AS frequency_rank
+  COALESCE(lxf.rank, lf.rank, 0)::int AS frequency_rank
 FROM lexeme_senses ls
 JOIN lexemes l ON l.id = ls.lexeme_id
 LEFT JOIN lemma_frequencies lf
   ON lf.language = l.language AND lf.lemma = l.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = l.language AND lxf.lemma = l.lemma AND lxf.pos = l.pos
 WHERE l.language = $1
   AND ls.sense_rank = 1
   AND btrim(ls.translation) <> ''
@@ -409,3 +445,18 @@ SELECT
 FROM texts t
 JOIN threads th ON th.id = t.thread_id
 WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;
+
+-- name: ListLexemeSensesForWord :many
+-- Every sense of a saved word's lexeme, with how many contexts the learner
+-- has met each one in. Drives the vocab page's sense list: senses with a
+-- non-zero count are the ones actually encountered, the rest are the word's
+-- unexplored range.
+SELECT s.id AS lexeme_sense_id, s.sense_rank, s.translation,
+       COUNT(wc.id) AS context_count
+FROM user_words uw
+JOIN lexeme_senses s ON s.lexeme_id = uw.lexeme_id
+LEFT JOIN word_contexts wc
+  ON wc.user_word_id = uw.id AND wc.lexeme_sense_id = s.id
+WHERE uw.id = $1 AND uw.user_id = $2
+GROUP BY s.id, s.sense_rank, s.translation
+ORDER BY s.sense_rank;

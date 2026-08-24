@@ -88,7 +88,7 @@ func (q *Queries) GetLemmaFrequenciesUpToRank(ctx context.Context, arg GetLemmaF
 }
 
 const getLemmaSenses = `-- name: GetLemmaSenses :many
-SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+SELECT l.lemma, l.pos, l.id AS lexeme_id, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY($2::text[])
@@ -103,6 +103,7 @@ type GetLemmaSensesParams struct {
 type GetLemmaSensesRow struct {
 	Lemma         string
 	Pos           string
+	LexemeID      pgtype.UUID
 	LexemeSenseID pgtype.UUID
 	SenseRank     int32
 	Translation   string
@@ -115,15 +116,8 @@ type GetLemmaSensesRow struct {
 // group with more than one row is ambiguous -- resolved from sentence
 // context by an LLM call instead of trusting sense_rank=1 blindly.
 //
-// Also used, without any sentence context at all, by internal/api/vocab.go
-// to fill in a default translation for words with no word_contexts row
-// (e.g. probe-seeded ones -- see SeedProvisionalKnownWords). There, the pos
-// group itself is chosen arbitrarily (alphabetically first) rather than
-// from context, since there's no occurrence to disambiguate against --
-// lemma_senses has no cross-POS ranking to fall back on. Same spirit as
-// the documented homographic-lemma limitation in internal/vocab/probe.go:
-// a deterministic best-effort default, not a claim about which sense is
-// actually more common.
+// Only internal/text uses this. Probe-seeded words carry their own
+// translation snapshot on user_words and do not come back through here.
 func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) ([]*GetLemmaSensesRow, error) {
 	rows, err := q.db.Query(ctx, getLemmaSenses, arg.Language, arg.Lemmas)
 	if err != nil {
@@ -136,9 +130,68 @@ func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) 
 		if err := rows.Scan(
 			&i.Lemma,
 			&i.Pos,
+			&i.LexemeID,
 			&i.LexemeSenseID,
 			&i.SenseRank,
 			&i.Translation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getLexemeFrequencies = `-- name: GetLexemeFrequencies :many
+SELECT
+  requested.lemma::text AS lemma,
+  requested_pos.pos::text AS pos,
+  COALESCE(lxf.pos_share * lf.frequency, lf.frequency, 0)::float8 AS frequency,
+  COALESCE(lxf.rank, lf.rank, 0)::int AS rank
+FROM unnest($1::text[]) WITH ORDINALITY AS requested(lemma, ord)
+JOIN unnest($2::text[]) WITH ORDINALITY AS requested_pos(pos, ord) USING (ord)
+LEFT JOIN lemma_frequencies lf
+  ON lf.language = $3::text AND lf.lemma = requested.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lf.language
+ AND lxf.lemma = requested.lemma
+ AND lxf.pos = requested.pos
+ORDER BY requested.ord
+`
+
+type GetLexemeFrequenciesParams struct {
+	Lemmas   []string
+	Poses    []string
+	Language string
+}
+
+type GetLexemeFrequenciesRow struct {
+	Lemma     string
+	Pos       string
+	Frequency float64
+	Rank      int32
+}
+
+// Resolve every requested (lemma, POS) pair in one batch. When the sampled
+// corpus has no POS split for a lemma, return the lemma total/rank as the
+// documented fallback so callers always get a usable frequency value.
+func (q *Queries) GetLexemeFrequencies(ctx context.Context, arg GetLexemeFrequenciesParams) ([]*GetLexemeFrequenciesRow, error) {
+	rows, err := q.db.Query(ctx, getLexemeFrequencies, arg.Lemmas, arg.Poses, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetLexemeFrequenciesRow
+	for rows.Next() {
+		var i GetLexemeFrequenciesRow
+		if err := rows.Scan(
+			&i.Lemma,
+			&i.Pos,
+			&i.Frequency,
+			&i.Rank,
 		); err != nil {
 			return nil, err
 		}
@@ -168,9 +221,10 @@ func (q *Queries) InsertProbeWordSources(ctx context.Context, arg InsertProbeWor
 }
 
 const listProbeOwnedWordRanks = `-- name: ListProbeOwnedWordRanks :many
-SELECT uw.id AS user_word_id, uw.lemma, pl.rank
+SELECT uw.id AS user_word_id, uw.lemma, pl.rank, lx.is_primary_lemma
 FROM user_word_sources uws
 JOIN user_words uw ON uw.id = uws.user_word_id
+JOIN lexemes lx ON lx.id = uw.lexeme_id
 JOIN probe_lexemes pl ON pl.language = uw.language AND pl.lemma = uw.lemma
 WHERE uws.source = 'probe' AND uw.user_id = $1 AND uw.language = $2
 ORDER BY pl.rank
@@ -182,11 +236,16 @@ type ListProbeOwnedWordRanksParams struct {
 }
 
 type ListProbeOwnedWordRanksRow struct {
-	UserWordID pgtype.UUID
-	Lemma      string
-	Rank       int32
+	UserWordID     pgtype.UUID
+	Lemma          string
+	Rank           int32
+	IsPrimaryLemma bool
 }
 
+// Every probe-created user_word with the rank its prior should be recomputed
+// from. is_primary_lemma rides along so callers can tell the lemma's single
+// verification target apart from the other lexemes seeded for the same
+// spelling -- mastery priors apply to all of them, review cards to one.
 func (q *Queries) ListProbeOwnedWordRanks(ctx context.Context, arg ListProbeOwnedWordRanksParams) ([]*ListProbeOwnedWordRanksRow, error) {
 	rows, err := q.db.Query(ctx, listProbeOwnedWordRanks, arg.UserID, arg.Language)
 	if err != nil {
@@ -196,7 +255,12 @@ func (q *Queries) ListProbeOwnedWordRanks(ctx context.Context, arg ListProbeOwne
 	var items []*ListProbeOwnedWordRanksRow
 	for rows.Next() {
 		var i ListProbeOwnedWordRanksRow
-		if err := rows.Scan(&i.UserWordID, &i.Lemma, &i.Rank); err != nil {
+		if err := rows.Scan(
+			&i.UserWordID,
+			&i.Lemma,
+			&i.Rank,
+			&i.IsPrimaryLemma,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -219,10 +283,13 @@ FROM unnest($3::text[]) WITH ORDINALITY AS l(lemma, ord)
 JOIN unnest($4::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
 JOIN unnest($5::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
 JOIN unnest($6::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
-JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma AND lx.is_primary_lemma
+JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
 JOIN lexeme_senses ls ON ls.lexeme_id = lx.id AND ls.sense_rank = 1
-ON CONFLICT (user_id, lexeme_sense_id) DO NOTHING
-RETURNING id, lemma
+WHERE lx.is_primary_lemma OR lxf.pos_share >= $7::float8
+ON CONFLICT (user_id, lexeme_id) DO NOTHING
+RETURNING id, lemma, lexeme_id
 `
 
 type SeedProvisionalKnownWordsParams struct {
@@ -232,16 +299,45 @@ type SeedProvisionalKnownWordsParams struct {
 	Statuses      []string
 	MasteryScores []float64
 	NextReviewAts []pgtype.Timestamptz
+	MinPosShare   float64
 }
 
 type SeedProvisionalKnownWordsRow struct {
-	ID    pgtype.UUID
-	Lemma string
+	ID       pgtype.UUID
+	Lemma    string
+	LexemeID pgtype.UUID
 }
 
 // Materializes the probe's provisional confidence in user_words. FSRS state
 // is created separately in review_cards and evidence is not fabricated for
 // inferred words.
+//
+// A Yes/No probe knows only a spelling, so it credits every lexeme that
+// spelling plausibly is: the lemma's primary, plus any other pos holding at
+// least min_pos_share of its corpus occurrences. One word routinely wears
+// several UD tags -- "que" is SCONJ ~70% of the time and PRON ~30%, "todo"
+// splits DET/PRON almost evenly -- and a learner who knows the spelling
+// knows both. Crediting one leaves the rest permanently unknown, which is
+// visible, since text highlighting matches on exact lexeme_id.
+//
+// The share floor is what keeps this honest: it credits function-word
+// relabelings while refusing genuine homographs, whose other readings are
+// rare (sobre/NOUN "envelope" 0.015, bajo/NOUN "bass" 0.003, ser/NOUN "a
+// being" 0.003). The primary is always included so a lemma can never seed
+// nothing -- it is itself argmax(pos_share), so it is the best available
+// reading, not an arbitrary one (see lexemes.is_primary_lemma).
+//
+// Shares come from the same spaCy model that tags the tokens this is
+// matched against, which is the point: the dictionary lists four pos for
+// "como" but the tagger emits SCONJ for ~all of them, so seeding SCONJ
+// covers real text and seeding the other three would not.
+//
+// One row per lexeme, which is the vocabulary unit. sense_rank = 1 only
+// supplies the display snapshot -- alternate *meanings* within a pos are a
+// different claim than alternate syntactic roles, and the probe has no
+// evidence for them, but they no longer need one: knowing the lexeme covers
+// every sense of it, and which senses were actually met is recorded per
+// encounter in word_contexts.
 func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisionalKnownWordsParams) ([]*SeedProvisionalKnownWordsRow, error) {
 	rows, err := q.db.Query(ctx, seedProvisionalKnownWords,
 		arg.UserID,
@@ -250,6 +346,7 @@ func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisi
 		arg.Statuses,
 		arg.MasteryScores,
 		arg.NextReviewAts,
+		arg.MinPosShare,
 	)
 	if err != nil {
 		return nil, err
@@ -258,7 +355,7 @@ func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisi
 	var items []*SeedProvisionalKnownWordsRow
 	for rows.Next() {
 		var i SeedProvisionalKnownWordsRow
-		if err := rows.Scan(&i.ID, &i.Lemma); err != nil {
+		if err := rows.Scan(&i.ID, &i.Lemma, &i.LexemeID); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)

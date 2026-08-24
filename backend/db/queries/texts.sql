@@ -90,9 +90,10 @@ WHERE text_id = $1;
 -- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
-  frequency, frequency_rank, translation, alt_translations, lexeme_sense_id, start_offset, end_offset
+  frequency, frequency_rank, translation, alt_translations, lexeme_id, lexeme_sense_id,
+  start_offset, end_offset
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 );
 
 -- name: MarkTextAnalyzed :exec
