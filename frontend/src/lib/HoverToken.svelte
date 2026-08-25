@@ -20,8 +20,11 @@
 	let {
 		token,
 		textId,
-		savedSenses
-	}: { token: Token; textId: string; savedSenses: Record<string, string> } = $props();
+		savedSenses,
+		anchorId = ''
+	}: { token: Token; textId: string; savedSenses: Record<string, string>; anchorId?: string } = $props();
+
+	const domId = $derived(anchorId || `token-${token.position}`);
 
 	let active = $state(false);
 	let wrapperEl: HTMLSpanElement | undefined = $state();
@@ -45,6 +48,13 @@
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
 	const underlineOpacity = $derived(statusUnderlineOpacity(status));
+
+	// Staged for the study panel's add pool but not committed yet. Transient
+	// decoration, unlike the underline above -- so it must compose with it,
+	// never replace it, and it uses background/box-shadow rather than
+	// text-decoration-color, which hover/active/focus already own outright.
+	const pooled = $derived(studyReport.isPooled(vocabularyKey(token)));
+	const underDrag = $derived(studyReport.draggingKey === vocabularyKey(token));
 
 	// Applied alongside the local mutation on every save/unsave. The local
 	// write is what /practice relies on (it renders HoverToken against its own
@@ -188,9 +198,12 @@
 
 <span
 	bind:this={wrapperEl}
-	id={`token-${token.position}`}
+	id={domId}
+	data-token-position={token.position}
 	class="token"
 	class:active
+	class:pooled
+	class:under-drag={underDrag}
 	style={`--underline-opacity: ${underlineOpacity}`}
 	tabindex="0"
 	role="button"
@@ -262,7 +275,7 @@
 			</WordCard>
 		</div>
 	{/if}
-	</span>{#if confirmOpen}
+</span>{#if confirmOpen}
 	<div class="confirm-backdrop">
 		<div
 			class="confirm-dialog"
@@ -308,6 +321,20 @@
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 		transition: text-decoration-color 120ms ease;
+	}
+
+	/* Pool membership rides on a separate channel from the underline so both
+	   are legible at once: a saved word staged for re-study keeps its mastery
+	   underline and gains the pool tint. */
+	.token.pooled {
+		background: color-mix(in srgb, var(--tier-learning) 16%, transparent);
+		box-shadow: 0 1px 0 color-mix(in srgb, var(--tier-learning) 60%, transparent);
+	}
+
+	/* The word being dragged gets a ring instead, so it reads as in motion. */
+	.token.pooled.under-drag,
+	.token.under-drag {
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--tier-learning) 75%, transparent);
 	}
 
 	.token:hover,

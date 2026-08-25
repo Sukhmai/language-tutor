@@ -1614,9 +1614,9 @@ func (q *Queries) UpdateUserWordEmbedding(ctx context.Context, arg UpdateUserWor
 
 const upsertUserWord = `-- name: UpsertUserWord :one
 INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
-SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, s.translation
+SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, COALESCE(s.translation, '')
 FROM lexemes l
-JOIN lexeme_senses s ON s.lexeme_id = l.id AND s.id = COALESCE(
+LEFT JOIN lexeme_senses s ON s.lexeme_id = l.id AND s.id = COALESCE(
   (SELECT met.id FROM lexeme_senses met
    WHERE met.id = $2::uuid AND met.lexeme_id = l.id),
   (SELECT def.id FROM lexeme_senses def
@@ -1635,9 +1635,9 @@ type UpsertUserWordParams struct {
 }
 
 // Identity is the lexeme. lexeme_sense_id records the sense the word was
-// first met in and supplies the display snapshot; when the occurrence's
-// sense never resolved, the lexeme's primary sense stands in so the row
-// always has a gloss to show.
+// first met in and supplies the display snapshot when one exists. A
+// dictionary-less lexeme is still a valid saved word; it simply starts with
+// an empty translation until another enrichment supplies one.
 // Meeting a saved word again in a different sense records a context; it must
 // never rewrite the headline gloss the learner already associates with it.
 // The no-op SET exists only so RETURNING yields the existing row.

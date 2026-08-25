@@ -1,7 +1,7 @@
 import spacy
 from sentence_transformers import SentenceTransformer
 
-from lemma_correction import correct_lemmas
+from lemma_correction import correct_annotations
 from gen.analyzer.v1.analyzer_connect import AnalyzerService, AnalyzerServiceASGIApplication
 from gen.analyzer.v1.analyzer_pb import (
     AnalyzeRequest,
@@ -43,25 +43,24 @@ class Analyzer(AnalyzerService):
         doc = nlp(request.text)
         words = [tok for tok in doc if not tok.is_space]
 
-        # Overrides spaCy's lemma on known failure modes (irregular verb
-        # conjugations, clitic-attached infinitives) -- see
-        # lemma_correction.py. Batched as one lt-proc call for the whole
-        # request rather than per-token, to keep this a single subprocess
-        # spawn regardless of text length.
-        lemmas = correct_lemmas(
+        # Uses Apertium readings to repair invalid lemmas, compounds, and
+        # unambiguous POS mistakes while preserving spaCy's contextual choice
+        # for ambiguous readings. Batched as one lt-proc call for the whole
+        # request rather than per-token.
+        lemmas, pos_tags = correct_annotations(
             [tok.text for tok in words],
             [tok.pos_ for tok in words],
             [tok.lemma_ for tok in words],
         )
 
         tokens = []
-        for tok, lemma in zip(words, lemmas):
+        for tok, lemma, pos in zip(words, lemmas, pos_tags):
             morph = tok.morph.to_dict()
             tokens.append(
                 AnalyzerToken(
                     surface=tok.text,
                     lemma=lemma,
-                    pos=tok.pos_,
+                    pos=pos,
                     tense=morph.get("Tense", ""),
                     mood=morph.get("Mood", ""),
                     person=morph.get("Person", ""),

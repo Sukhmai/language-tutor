@@ -262,7 +262,10 @@ func splitTurnIntoParagraphs(text string) []string {
 		if strings.HasSuffix(word, ".") || strings.HasSuffix(word, "!") || strings.HasSuffix(word, "?") {
 			sentenceCount++
 		}
-		if i+1-start >= maxParagraphWords || sentenceCount >= maxParagraphSentences {
+		// The word limit is a soft limit: only split after a complete sentence.
+		// A single sentence may therefore exceed maxParagraphWords, but it will
+		// never be cut in half just to meet the target paragraph size.
+		if sentenceCount > 0 && (i+1-start >= maxParagraphWords || sentenceCount >= maxParagraphSentences) {
 			paragraphs = append(paragraphs, strings.Join(words[start:i+1], " "))
 			start, sentenceCount = i+1, 0
 		}
@@ -311,6 +314,47 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 
 	qtx := h.queries.WithTx(tx)
 
+	// Lexeme identity is available from the analyzer's lemma/POS even when
+	// the offline dictionary has no definition. Materialize every
+	// non-punctuation identity during analysis so save/status/unsave flows do
+	// not depend on either dictionary coverage or the later LLM pass.
+	lexemeKeys := make([]lemmaPosKey, 0, len(resp.Tokens))
+	seenLexemes := make(map[lemmaPosKey]struct{}, len(resp.Tokens))
+	for _, tok := range resp.Tokens {
+		if !needsTranslation(tok.Pos) || tok.Lemma == "" {
+			continue
+		}
+		key := lemmaPosKey{
+			lemma: strings.ToLower(tok.Lemma),
+			pos:   canonicalLexemePOS(tok.Pos),
+		}
+		if _, seen := seenLexemes[key]; seen {
+			continue
+		}
+		seenLexemes[key] = struct{}{}
+		lexemeKeys = append(lexemeKeys, key)
+	}
+	lexemeIDs := make(map[lemmaPosKey]pgtype.UUID, len(lexemeKeys))
+	if len(lexemeKeys) > 0 {
+		lemmas := make([]string, len(lexemeKeys))
+		poses := make([]string, len(lexemeKeys))
+		for i, key := range lexemeKeys {
+			lemmas[i] = key.lemma
+			poses[i] = key.pos
+		}
+		rows, err := qtx.UpsertLexemes(ctx, db.UpsertLexemesParams{
+			Language: row.Language,
+			Lemmas:   lemmas,
+			Poses:    poses,
+		})
+		if err != nil {
+			return fmt.Errorf("upsert lexemes for %q: %w", id, err)
+		}
+		for _, lexeme := range rows {
+			lexemeIDs[lemmaPosKey{lemma: lexeme.Lemma, pos: lexeme.Pos}] = lexeme.ID
+		}
+	}
+
 	// Idempotent re-processing safety: clears out any tokens from a prior
 	// (e.g. Asynq-retried) analysis of this text before inserting.
 	if err := qtx.DeleteTextTokens(ctx, id); err != nil {
@@ -327,11 +371,15 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		// entirely gets a loading placeholder instead of "" -- it still
 		// needs an LLM call (see needsLLM in HandleTranslate) and an empty
 		// string reads as "no translation exists" rather than "not
-		// resolved yet".
+		// resolved yet". Its lexeme identity was already materialized above.
 		translation := loadingPlaceholder
 		altTranslations := []string{}
 		var lexemeSenseID pgtype.UUID
-		var lexemeID pgtype.UUID
+		frequencyKey := lemmaPosKey{
+			lemma: strings.ToLower(tok.Lemma),
+			pos:   canonicalLexemePOS(tok.Pos),
+		}
+		lexemeID := lexemeIDs[frequencyKey]
 		if !needsTranslation(tok.Pos) {
 			// Punctuation never has a dictionary sense and never will --
 			// leave it "" rather than loadingPlaceholder so it doesn't sit
@@ -340,13 +388,9 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			translation = ""
 		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok && len(group.senses) > 0 {
 			translation = group.senses[0]
-			// The lexeme is recorded whether or not the occurrence is
-			// ambiguous: it is the vocabulary identity, and pinning it here
-			// means known-ness never depends on the translate stage landing.
-			lexemeID = group.lexemeID
 			// A one-sense lexeme is safe immediately. An ambiguous occurrence
-			// keeps its UI gloss while its canonical id remains NULL until the
-			// contextual translator chooses a supplied sense rank.
+			// keeps its UI gloss while its canonical sense id remains NULL until
+			// the contextual translator chooses a supplied sense rank.
 			if len(group.senses) == 1 {
 				lexemeSenseID = group.ids[0]
 			}
@@ -355,10 +399,6 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			}
 		}
 
-		frequencyKey := lemmaPosKey{
-			lemma: strings.ToLower(tok.Lemma),
-			pos:   canonicalLexemePOS(tok.Pos),
-		}
 		if err := qtx.InsertTextToken(ctx, db.InsertTextTokenParams{
 			TextID:          id,
 			Position:        int32(i),
@@ -658,13 +698,8 @@ func canonicalLexemePOS(pos string) string {
 // senseGroup is every dictionary sense for one (lemma, pos) pair, ordered
 // primary-first (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
 type senseGroup struct {
-	senses []string
-	ids    []pgtype.UUID
-	// The lexeme every sense in this group belongs to. Unlike the sense ids,
-	// this is knowable without disambiguating the occurrence -- lemma + POS is
-	// all it takes -- which is what lets a token be matched against saved
-	// vocabulary before (or without) the contextual translator running.
-	lexemeID  pgtype.UUID
+	senses    []string
+	ids       []pgtype.UUID
 	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
 }
 
@@ -753,7 +788,6 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 		g := groups[key]
 		g.senses = append(g.senses, r.Translation)
 		g.ids = append(g.ids, r.LexemeSenseID)
-		g.lexemeID = r.LexemeID
 		groups[key] = g
 	}
 	for key, g := range groups {

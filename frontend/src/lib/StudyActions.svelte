@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
 	import { rememberReturnTo } from '$lib/returnTo';
+
+	const DUE_COUNT_REFRESH_MS = 60_000;
 
 	let {
 		dueCount = 0,
@@ -14,6 +17,34 @@
 	function remember() {
 		rememberReturnTo(page.url.pathname + page.url.search);
 	}
+
+	// A card can become due without any user interaction or navigation. Refresh
+	// the layout's narrow due-count dependency while this control is mounted;
+	// immediately recheck on returning to the tab because background timers are
+	// commonly throttled by browsers.
+	$effect(() => {
+		let refreshInFlight = false;
+		async function refreshDueCount() {
+			if (refreshInFlight || document.visibilityState !== 'visible') return;
+			refreshInFlight = true;
+			try {
+				await invalidate('app:dueCount');
+			} catch {
+				// A transient reload failure should not prevent the next interval.
+			} finally {
+				refreshInFlight = false;
+			}
+		}
+
+		const timer = window.setInterval(() => void refreshDueCount(), DUE_COUNT_REFRESH_MS);
+		const refreshWhenVisible = () => void refreshDueCount();
+		document.addEventListener('visibilitychange', refreshWhenVisible);
+
+		return () => {
+			window.clearInterval(timer);
+			document.removeEventListener('visibilitychange', refreshWhenVisible);
+		};
+	});
 </script>
 
 <div class="strip">

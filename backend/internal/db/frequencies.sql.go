@@ -88,7 +88,7 @@ func (q *Queries) GetLemmaFrequenciesUpToRank(ctx context.Context, arg GetLemmaF
 }
 
 const getLemmaSenses = `-- name: GetLemmaSenses :many
-SELECT l.lemma, l.pos, l.id AS lexeme_id, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY($2::text[])
@@ -103,7 +103,6 @@ type GetLemmaSensesParams struct {
 type GetLemmaSensesRow struct {
 	Lemma         string
 	Pos           string
-	LexemeID      pgtype.UUID
 	LexemeSenseID pgtype.UUID
 	SenseRank     int32
 	Translation   string
@@ -130,7 +129,6 @@ func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) 
 		if err := rows.Scan(
 			&i.Lemma,
 			&i.Pos,
-			&i.LexemeID,
 			&i.LexemeSenseID,
 			&i.SenseRank,
 			&i.Translation,
@@ -158,7 +156,7 @@ LEFT JOIN lemma_frequencies lf
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lf.language
  AND lxf.lemma = requested.lemma
- AND lxf.pos = requested.pos
+ AND lxf.pos = requested_pos.pos
 ORDER BY requested.ord
 `
 
@@ -428,4 +426,53 @@ func (q *Queries) UpsertLemmaProbeEvidence(ctx context.Context, arg UpsertLemmaP
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertLexemes = `-- name: UpsertLexemes :many
+INSERT INTO lexemes (language, lemma, pos)
+SELECT $1, requested.lemma, requested_pos.pos
+FROM unnest($2::text[]) WITH ORDINALITY AS requested(lemma, ord)
+JOIN unnest($3::text[]) WITH ORDINALITY AS requested_pos(pos, ord)
+  USING (ord)
+WHERE requested.lemma <> '' AND requested_pos.pos <> 'PUNCT'
+ON CONFLICT (language, lemma, pos) DO UPDATE SET
+  lemma = EXCLUDED.lemma
+RETURNING id, language, lemma, pos, is_primary_lemma
+`
+
+type UpsertLexemesParams struct {
+	Language string
+	Lemmas   []string
+	Poses    []string
+}
+
+// Lexeme identity is broader than dictionary coverage. The analyzer can
+// identify a lemma/POS pair even when the offline sense dictionary has no
+// definition for it, so materialize those identities too. A no-op update on
+// conflict makes this safe to call during every analysis retry while
+// preserving the seed-only is_primary_lemma flag.
+func (q *Queries) UpsertLexemes(ctx context.Context, arg UpsertLexemesParams) ([]*Lexeme, error) {
+	rows, err := q.db.Query(ctx, upsertLexemes, arg.Language, arg.Lemmas, arg.Poses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Lexeme
+	for rows.Next() {
+		var i Lexeme
+		if err := rows.Scan(
+			&i.ID,
+			&i.Language,
+			&i.Lemma,
+			&i.Pos,
+			&i.IsPrimaryLemma,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

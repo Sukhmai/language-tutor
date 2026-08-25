@@ -19,11 +19,11 @@ Two alignment rules keep this consistent with the runtime pipeline
 (analyzer/server.py), because a lemma key that disagrees with
 lemma_frequencies or lexemes is worse than no data:
 
-  * Lemmas are corrected with lemma_correction.correct_lemmas, exactly as
-    server.py does. Correction runs over the distinct (surface, spacy_lemma,
-    pos) types rather than per occurrence -- is_correction_candidate reads
-    only those three fields, so the result is identical while collapsing
-    ~100M lt-proc inputs down to a few hundred thousand.
+  * Lemmas and POS tags are corrected with
+    lemma_correction.correct_annotations, exactly as server.py does.
+    Correction runs over distinct (surface, spacy_lemma, pos) types rather
+    than per occurrence, collapsing ~100M lt-proc inputs down to a few
+    hundred thousand.
   * AUX counts are folded into VERB, mirroring the deliberate collapse in
     senseIndex.lookup (backend/internal/text/handlers.go). Wiktionary has no
     AUX category, so build_sense_dict.py's POS_MAP never emits one and an
@@ -57,7 +57,7 @@ from pathlib import Path
 import spacy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from lemma_correction import analyze_lemmas, is_correction_candidate, strip_clitic_artifact  # noqa: E402
+from lemma_correction import correct_annotations  # noqa: E402
 
 SOURCE_URL = "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/es.txt.gz"
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
@@ -180,25 +180,20 @@ def load_raw_types(path: Path) -> tuple[Counter, int]:
     return types, total
 
 
-def resolve_lemmas(types: Counter) -> dict[tuple[str, str, str], str]:
+def resolve_lemmas(types: Counter) -> dict[tuple[str, str, str], tuple[str, str]]:
     """Applies lemma_correction over distinct types -- one batched lt-proc
-    call, not one per occurrence. See the module docstring."""
+    call, not one per occurrence. Returns corrected (lemma, POS) pairs."""
     keys = list(types)
-    candidate_idx = [
-        i for i, (surface, lemma, pos) in enumerate(keys)
-        if is_correction_candidate(pos, surface, lemma)
-    ]
-    print(f"Correcting {len(candidate_idx):,} of {len(keys):,} distinct types via Apertium ...")
-    corrected = analyze_lemmas([keys[i][0] for i in candidate_idx])
-
-    resolved = {key: key[1] for key in keys}
-    for idx, apertium_lemma in zip(candidate_idx, corrected):
-        key = keys[idx]
-        if apertium_lemma is not None:
-            resolved[key] = apertium_lemma.lower()
-        elif " " in key[1]:
-            resolved[key] = strip_clitic_artifact(key[1]).lower()
-    return resolved
+    print(f"Resolving {len(keys):,} distinct types via Apertium readings ...")
+    corrected_lemmas, corrected_pos = correct_annotations(
+        [key[0] for key in keys],
+        [key[2] for key in keys],
+        [key[1] for key in keys],
+    )
+    return {
+        key: (corrected_lemmas[i].lower(), corrected_pos[i])
+        for i, key in enumerate(keys)
+    }
 
 
 def main() -> None:
@@ -245,10 +240,10 @@ def main() -> None:
 
     lexeme_counts: dict[str, Counter] = defaultdict(Counter)
     for key, count in types.items():
-        lemma = resolved[key]
+        lemma, corrected_pos = resolved[key]
         if lemma not in target_lemmas:
             continue
-        pos = POS_FOLD.get(key[2], key[2])
+        pos = POS_FOLD.get(corrected_pos, corrected_pos)
         lexeme_counts[lemma][pos] += count
 
     print(f"Aggregated into {len(lexeme_counts):,} lemmas")

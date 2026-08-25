@@ -521,6 +521,26 @@ func (q *Queries) UpdateTextContent(ctx context.Context, arg UpdateTextContentPa
 	return err
 }
 
+const updateTextTokenLexeme = `-- name: UpdateTextTokenLexeme :exec
+UPDATE text_tokens
+SET lexeme_id = $1
+WHERE text_id = $2 AND position = $3
+`
+
+type UpdateTextTokenLexemeParams struct {
+	LexemeID pgtype.UUID
+	TextID   pgtype.UUID
+	Position int32
+}
+
+// Backfills the identity on tokens analyzed before dictionary-independent
+// lexeme materialization was added. This keeps save/unsave/status lookup
+// stable after a user saves one of those older tokens.
+func (q *Queries) UpdateTextTokenLexeme(ctx context.Context, arg UpdateTextTokenLexemeParams) error {
+	_, err := q.db.Exec(ctx, updateTextTokenLexeme, arg.LexemeID, arg.TextID, arg.Position)
+	return err
+}
+
 const updateTokenTranslation = `-- name: UpdateTokenTranslation :exec
 UPDATE text_tokens
 SET translation = $1, alt_translations = $2, lexeme_sense_id = $3

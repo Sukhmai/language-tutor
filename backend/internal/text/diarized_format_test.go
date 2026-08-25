@@ -26,3 +26,18 @@ func TestFormatDiarizedTurnsPreservesWordsAndSplitsLongTurns(t *testing.T) {
 		t.Errorf("speaker boundary paragraph = %q, want response", got)
 	}
 }
+
+func TestSplitTurnIntoParagraphsDoesNotSplitAtWordLimitMidSentence(t *testing.T) {
+	text := strings.Repeat("palabra ", maxParagraphWords) + "final. Segunda frase."
+
+	paragraphs := splitTurnIntoParagraphs(text)
+	if got, want := len(paragraphs), 2; got != want {
+		t.Fatalf("paragraphs = %d, want %d: %q", got, want, paragraphs)
+	}
+	if got, want := paragraphs[0], strings.TrimSpace(strings.Repeat("palabra ", maxParagraphWords))+" final."; got != want {
+		t.Errorf("first paragraph = %q, want complete sentence %q", got, want)
+	}
+	if got, want := paragraphs[1], "Segunda frase."; got != want {
+		t.Errorf("second paragraph = %q, want %q", got, want)
+	}
+}

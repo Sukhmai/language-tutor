@@ -3,8 +3,8 @@
 Downloads hermitdave/FrequencyWords' es_50k.txt (word-form frequency counts
 from OpenSubtitles, MIT licensed) and lemmatizes each word-form with the
 same pipeline used at runtime (analyzer/server.py): spaCy for POS/lemma,
-corrected via lemma_correction.correct_lemmas for verbs/clitic-attached
-forms Apertium's morphological analyzer recognizes. Using the same pipeline
+corrected via lemma_correction.correct_annotations for all word-like forms
+Apertium's morphological analyzer recognizes. Using the same pipeline
 here as at runtime avoids lemma-key mismatches between the frequency
 dictionary and live analysis.
 
@@ -44,7 +44,7 @@ from pathlib import Path
 import spacy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from lemma_correction import analyze_lemmas, is_correction_candidate, strip_clitic_artifact  # noqa: E402
+from lemma_correction import correct_annotations, is_correction_candidate  # noqa: E402
 
 SOURCE_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/es/es_50k.txt"
 MONODIX_URL = "https://raw.githubusercontent.com/apertium/apertium-eng-spa/master/apertium-eng-spa.spa.dix"
@@ -103,19 +103,12 @@ def main() -> None:
     candidate_idx = [
         i for i in range(len(words)) if is_correction_candidate(pos_tags[i], words[i], spacy_lemmas[i])
     ]
-    print(f"Correcting {len(candidate_idx)} verb/clitic-artifact candidates via Apertium ...")
-    apertium_lemmas = analyze_lemmas([words[i] for i in candidate_idx])
+    print(f"Resolving {len(words)} word-forms via Apertium readings ...")
+    final_lemmas, _ = correct_annotations(words, pos_tags, spacy_lemmas)
 
-    final_lemmas = list(spacy_lemmas)
     dropped = set()
-    for idx, apertium_lemma in zip(candidate_idx, apertium_lemmas):
-        if apertium_lemma is not None:
-            final_lemmas[idx] = apertium_lemma
-            continue
-        fallback = strip_clitic_artifact(spacy_lemmas[idx]) if " " in spacy_lemmas[idx] else spacy_lemmas[idx]
-        if fallback in valid_lemmas:
-            final_lemmas[idx] = fallback
-        else:
+    for idx in candidate_idx:
+        if final_lemmas[idx] not in valid_lemmas:
             dropped.add(idx)
     print(f"Dropped {len(dropped)} word-forms with no trustworthy lemma")
 

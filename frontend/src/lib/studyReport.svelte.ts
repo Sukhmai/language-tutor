@@ -29,6 +29,13 @@
 //     another's render. The only caller is an $effect (which never runs on
 //     the server), so this is belt-and-braces -- but it is what makes the
 //     singleton safe to reason about.
+//
+// The add pool lives here too, for one reason: it has three readers in three
+// different subtrees -- TextReport builds it, StudyPoolCommit (in the panel
+// footer, outside TextReport) commits it, and HoverToken marks pooled words
+// in the passage. Prop-threading across all three is not possible; both of
+// the others already import this singleton. It is client-only staging state
+// and never reaches the server until commit.
 
 import { browser } from '$app/environment';
 import { type StudySlot } from './textReport';
@@ -41,6 +48,16 @@ class StudyReportStore {
 	// See invariant 1. The reactive view, replaced wholesale on every change.
 	#slots = $state.raw<Record<string, StudySlot>>({});
 	#nextSeq = 0;
+	// Vocabulary keys staged for bulk add, in pool order. Raw for the same
+	// reason as #slots: it is replaced wholesale, never mutated in place.
+	#poolKeys = $state.raw<string[]>([]);
+	// The key under an active drag, so the passage can ring that word while
+	// it is being moved. Null whenever no drag is in flight.
+	#draggingKey = $state.raw<string | null>(null);
+	// Bumped by the footer after a successful commit. TextReport watches it and
+	// reloads the next preset-sized batch -- it owns the chip list, so it is
+	// the only place that can choose one.
+	#refillToken = $state.raw(0);
 
 	/** Registered texts in registration order. */
 	get slots(): StudySlot[] {
@@ -80,6 +97,56 @@ class StudyReportStore {
 			if (status === undefined) delete slot.savedSenses[senseID];
 			else slot.savedSenses[senseID] = status;
 		}
+	}
+
+	/** Vocabulary keys staged for bulk add, in the order the reader built. */
+	get poolKeys(): string[] {
+		return this.#poolKeys;
+	}
+
+	/** The key under an active drag, or null. */
+	get draggingKey(): string | null {
+		return this.#draggingKey;
+	}
+
+	isPooled(key: string): boolean {
+		return this.#poolKeys.includes(key);
+	}
+
+	/** Replace the pool wholesale -- what a preset tap and the derived prune do. */
+	setPool(keys: string[]): void {
+		if (!browser) return;
+		this.#poolKeys = keys;
+	}
+
+	addToPool(key: string): void {
+		if (!browser || this.#poolKeys.includes(key)) return;
+		this.#poolKeys = [...this.#poolKeys, key];
+	}
+
+	removeFromPool(key: string): void {
+		if (!browser || !this.#poolKeys.includes(key)) return;
+		this.#poolKeys = this.#poolKeys.filter((pooled) => pooled !== key);
+	}
+
+	clearPool(): void {
+		if (!browser) return;
+		this.#poolKeys = [];
+	}
+
+	setDragging(key: string | null): void {
+		if (!browser) return;
+		this.#draggingKey = key;
+	}
+
+	get refillToken(): number {
+		return this.#refillToken;
+	}
+
+	/** Ask whoever owns preset selection to restock the emptied pool. */
+	requestRefill(): void {
+		if (!browser) return;
+		this.#refillToken += 1;
 	}
 }
 

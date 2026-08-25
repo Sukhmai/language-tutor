@@ -1,56 +1,30 @@
-"""Corrects two known failure modes of spaCy's es_core_news_md lemmatizer,
-using Apertium's dictionary-grounded Spanish morphological analyzer as
-ground truth wherever it recognizes the surface form.
+"""Correct spaCy's Spanish lemma/POS annotations with Apertium readings.
 
-es_core_news_md's lemmatizer is a statistical "edit-tree" model: trained on
-the UD Spanish-AnCora treebank, it learns a small vocabulary of string-edit
-patterns keyed to a token's predicted POS/morphology, then a classifier
-picks which edit to apply at inference time. Two situations break this,
-and neither is fixed by giving the model full sentence context:
+spaCy's Spanish model is good at contextual POS tagging, but its edit-tree
+lemmatizer can produce invalid lemmas for irregular verbs, clitic-attached
+forms, and some invariant plural nouns. Apertium is a dictionary-grounded
+morphological analyzer with explicit Spanish inflection paradigms, so it is
+useful as a second opinion at this boundary.
 
-1. Clitic-attached infinitives ("hacerlo", "decírselo", "echarme"). AnCora
-   annotates these as multi-word tokens -- the verb gets its own lemma, the
-   enclitic pronoun gets lemmatized separately to its base pronoun (lo/se/me
-   -> él/él/yo). spaCy's Spanish tokenizer doesn't split most of these into
-   two tokens, but the edit-tree classifier still replays the training-time
-   *split* annotation onto the single unsplit token, literally concatenating
-   "hacer" + " " + "él" into one string. It's not random corruption --  it's
-   reproducing a two-token annotation onto a token that was never split.
+The two systems have complementary strengths. We prefer an Apertium reading
+compatible with spaCy's POS, while allowing an unambiguous Apertium reading
+to repair a clearly wrong spaCy POS (for example ``decir`` tagged as a noun
+or ``contigo`` tagged as a proper noun). Ambiguous readings remain with
+spaCy's contextual tagger. A few dictionary conventions are normalized here:
+contractions keep their lexical preposition (``al`` -> ``a``, ``del`` ->
+``de``), and the existential ``hay`` is represented by the verb lemma
+``haber``.
 
-2. Irregular stems ("dijiste", preterite of decir). The classifier has too
-   little training coverage of the irregular pattern, so it falls back to
-   the closest *regular* verb edit-tree -- stripping what looks like a
-   person/tense suffix and appending "-ar", producing garbage like
-   "dijistar"/"dijistir".
+The runtime inspects every word-like surface so compounds and function words
+are eligible, but the application policy remains conservative: pronoun
+artifacts such as Apertium's internal ``prpers`` lemma and ordinary noun
+lemmas are left with spaCy unless a clear repair rule applies.
 
-Apertium's Spanish analyzer (part of the apertium-eng-spa package, see
-Dockerfile) is the opposite architecture: a finite-state transducer
-compiled directly from a ~27k-lemma hand-curated dictionary
-(apertium-eng-spa.spa.dix) plus explicit inflection paradigms. It can only
-ever emit a lemma that is a literal dictionary headword -- there's no way
-for it to invent "dijistar", because that string doesn't exist as a node in
-the transducer -- and its paradigms correctly encode Spanish's irregular
-verb morphology and clitic-splitting rules, which is exactly what the
-statistical model fails to generalize. Its downside is coverage: it won't
-recognize proper nouns, slang, or anything outside its dictionary, and
-(without the tagger disambiguation stage this module doesn't run) it
-doesn't use sentence context to pick between multiple valid readings --
-it just takes the first, which is usually but not always the most likely
-one (see _first_reading_lemma).
-
-Division of labor: spaCy remains the source of truth for POS/morphology
-(tense/mood/person/number) and for lemmatizing anything Apertium's
-dictionary doesn't cover -- this module only overrides the *lemma* field,
-and only for tokens matching is_correction_candidate: verbs/auxiliaries
-(where the irregular-conjugation edit-tree failures concentrate), any
-lemma already showing the space-separated clitic-artifact signature, or a
-noun/adjective/proper-noun whose lemma looks like the edit-tree naively
-stripped a trailing "-s" as a plural marker -- which is wrong for the
-sizeable set of Spanish nouns that are invariant between singular and
-plural because they already end in -s ("dios"->"dio", "lunes"->"lune",
-"crisis"->"crisi" are all real spaCy outputs, none of them real words).
+``is_correction_candidate`` remains for the offline frequency builder's
+conservative fallback validation.
 """
 
+from dataclasses import dataclass
 import re
 import subprocess
 
@@ -71,39 +45,87 @@ _WORDLIKE_RE = re.compile(r"^[^\W\d_]+(?:['\u2019-][^\W\d_]+)*$", re.UNICODE)
 _LEMMA_RE = re.compile(r"^([^<]+)")
 
 
-def _first_reading_lemma(readings: str) -> str | None:
-    """Extracts the lemma from Apertium's first (unranked) reading for one
-    surface form, or None if Apertium's dictionary doesn't recognize it
-    (marked with a leading '*' in lt-proc's output). Compound analyses
-    (clitic-attached forms, prepositional contractions) join morphemes with
-    '+' -- e.g. "hacer<vblex><inf>+lo<prn>..." for "hacerlo" -- only the
-    first morpheme (the verb itself) is kept; the clitic's own lemma isn't
-    something we want folded into the verb's lemma."""
-    first_reading = readings.split("/", 1)[0]
-    if first_reading.startswith("*"):
+@dataclass(frozen=True)
+class ApertiumReading:
+    lemma: str
+    pos: str | None
+    tags: tuple[str, ...]
+    compound: bool
+
+
+def _reading_pos(tags: tuple[str, ...]) -> str | None:
+    """Maps first-morpheme Apertium tags to Universal Dependencies POS."""
+    for tag in tags:
+        if tag in {"vbser", "vblex"}:
+            return "VERB"
+        if tag == "n":
+            return "NOUN"
+        if tag == "adj":
+            return "ADJ"
+        if tag in {"cnjadv", "cnjsub"}:
+            return "SCONJ"
+        if tag == "cnjcoo":
+            return "CCONJ"
+        if tag == "adv":
+            return "ADV"
+        if tag == "det":
+            return "DET"
+        if tag == "prn":
+            return "PRON"
+        if tag == "pr":
+            return "ADP"
+        if tag == "ij":
+            return "INTJ"
+        if tag == "num":
+            return "NUM"
+        if tag == "part":
+            return "PART"
+    return None
+
+
+def _parse_reading(reading: str) -> ApertiumReading | None:
+    """Parses the first morpheme of one Apertium reading."""
+    first_morpheme = reading.split("+", 1)[0]
+    match = _LEMMA_RE.match(first_morpheme)
+    if not match or match.group(1).startswith("*"):
         return None
-    first_morpheme = first_reading.split("+", 1)[0]
-    m = _LEMMA_RE.match(first_morpheme)
-    return m.group(1).lower() if m else None
+    tags = tuple(re.findall(r"<([^>]+)>", first_morpheme))
+    return ApertiumReading(
+        match.group(1).lower(),
+        _reading_pos(tags),
+        tags,
+        "+" in reading,
+    )
 
 
-def analyze_lemmas(surfaces: list[str]) -> list[str | None]:
-    """Batched Apertium morphological analysis -- one lt-proc subprocess
-    call for every surface form (order preserved), each entry either the
-    dictionary-grounded lemma or None if unrecognized.
+def _parse_readings(readings: str) -> list[ApertiumReading]:
+    """Parses every slash-separated Apertium reading for one surface."""
+    return [
+        parsed
+        for raw in readings.split("/")
+        if (parsed := _parse_reading(raw)) is not None
+    ]
+
+
+def _first_reading_lemma(readings: str) -> str | None:
+    """Backwards-compatible helper returning Apertium's first lemma."""
+    parsed = _parse_readings(readings)
+    return parsed[0].lemma if parsed else None
+
+
+def analyze_readings(surfaces: list[str]) -> list[list[ApertiumReading]]:
+    """Batched Apertium analysis, preserving every reading and input order.
 
     Only word-like surfaces are sent (see _WORDLIKE_RE); anything else would
-    risk an Apertium stream syntax error, which fails the entire batch rather
-    than the one offending entry -- a single "US$" or "buen@" would otherwise
-    take every other surface down with it. Those come back None, which is the
-    same answer the caller already handles for a word the dictionary doesn't
-    know, and it keeps its spaCy lemma."""
+    risk an Apertium stream syntax error and comes back as an empty reading
+    list, leaving the caller's spaCy annotation intact.
+    """
     if not surfaces:
         return []
 
     sendable = [i for i, s in enumerate(surfaces) if _WORDLIKE_RE.match(s)]
     if not sendable:
-        return [None] * len(surfaces)
+        return [[] for _ in surfaces]
 
     result = subprocess.run(
         ["lt-proc", AUTOMORF_BIN],
@@ -113,15 +135,20 @@ def analyze_lemmas(surfaces: list[str]) -> list[str | None]:
         check=True,
     )
 
-    analyzed: list[str | None] = []
+    analyzed: list[list[ApertiumReading]] = []
     for line in result.stdout.splitlines():
         m = _ANALYSIS_LINE_RE.match(line)
-        analyzed.append(_first_reading_lemma(m.group(2)) if m else None)
+        analyzed.append(_parse_readings(m.group(2)) if m else [])
 
-    lemmas: list[str | None] = [None] * len(surfaces)
-    for idx, lemma in zip(sendable, analyzed):
-        lemmas[idx] = lemma
-    return lemmas
+    readings: list[list[ApertiumReading]] = [[] for _ in surfaces]
+    for idx, entries in zip(sendable, analyzed):
+        readings[idx] = entries
+    return readings
+
+
+def analyze_lemmas(surfaces: list[str]) -> list[str | None]:
+    """Backwards-compatible view of Apertium's first lemma per surface."""
+    return [entries[0].lemma if entries else None for entries in analyze_readings(surfaces)]
 
 
 def is_correction_candidate(pos: str, surface: str, lemma: str) -> bool:
@@ -146,21 +173,130 @@ def strip_clitic_artifact(lemma: str) -> str:
     return lemma.split(" ", 1)[0]
 
 
-def correct_lemmas(surfaces: list[str], pos_tags: list[str], spacy_lemmas: list[str]) -> list[str]:
-    """Returns corrected lemmas, same order/length as the inputs. Only
-    tokens matching is_correction_candidate are sent to Apertium; every
-    other token's spaCy lemma passes through unchanged."""
-    candidate_idx = [
-        i
-        for i in range(len(surfaces))
-        if is_correction_candidate(pos_tags[i], surfaces[i], spacy_lemmas[i])
-    ]
-    apertium_lemmas = analyze_lemmas([surfaces[i] for i in candidate_idx])
+def _pos_compatible(spacy_pos: str, apertium_pos: str | None) -> bool:
+    if apertium_pos is None:
+        return False
+    if spacy_pos == apertium_pos:
+        return True
+    return {spacy_pos, apertium_pos} == {"AUX", "VERB"}
 
+
+def _select_reading(
+    spacy_pos: str,
+    spacy_lemma: str,
+    readings: list[ApertiumReading],
+) -> ApertiumReading | None:
+    """Chooses a safe reading and returns its (lemma, POS)."""
+    if not readings:
+        return None
+
+    compatible = [reading for reading in readings if _pos_compatible(spacy_pos, reading.pos)]
+    if compatible:
+        same_lemma = [reading for reading in compatible if reading.lemma == spacy_lemma.lower()]
+        selected = (same_lemma or compatible)[0]
+        return selected
+
+    distinct = {(reading.lemma, reading.pos) for reading in readings if reading.pos}
+    if len(distinct) == 1:
+        lemma, pos = next(iter(distinct))
+        return next(reading for reading in readings if (reading.lemma, reading.pos) == (lemma, pos))
+
+    return None
+
+
+def _should_apply_reading(
+    surface: str,
+    spacy_pos: str,
+    spacy_lemma: str,
+    selected: ApertiumReading | None,
+) -> bool:
+    """Limits broad analysis to repairs that are safe without context."""
+    if selected is None or selected.pos is None or selected.lemma == "prpers":
+        return False
+
+    candidate = is_correction_candidate(spacy_pos, surface, spacy_lemma)
+    if candidate:
+        return True
+
+    # Contractions and attached pronouns expose a lexical preposition or
+    # verb even when spaCy tags the whole surface as PROPN/PRON.
+    if selected.compound and selected.pos in {"ADP", "VERB"}:
+        return True
+
+    # ADP readings are safe for the contraction/function-word path (al, del,
+    # and prepositions such as con). Avoid rewriting ordinary noun lemmas.
+    if spacy_pos == "ADP" and selected.pos == "ADP":
+        return True
+
+    # Apertium's interrogative marker makes these pronoun/adverb cases
+    # unambiguous: cómo, dónde, and their inflected variants.
+    if spacy_pos == "PRON" and selected.pos in {"ADV", "SCONJ"} and "itg" in selected.tags:
+        return True
+
+    # A surface equal to spaCy's lemma but tagged as a verb by Apertium is a
+    # useful repair for bare infinitives and obvious finite forms (decir,
+    # partir, mira, sea). Do not turn participial adjectives/nouns such as
+    # cuñado or reservadas into verbs just because Apertium lacks their noun
+    # reading.
+    if (
+        spacy_pos in {"NOUN", "ADJ", "PROPN"}
+        and selected.pos == "VERB"
+        and surface.lower() == spacy_lemma.lower()
+        and "pp" not in selected.tags
+    ):
+        return True
+
+    # If Apertium changes only the POS while keeping the same lemma, it can
+    # resolve cases such as mismo/DET -> mismo/ADJ without changing the word
+    # identity.
+    return selected.lemma == spacy_lemma.lower()
+
+
+def correct_annotations(
+    surfaces: list[str], pos_tags: list[str], spacy_lemmas: list[str]
+) -> tuple[list[str], list[str]]:
+    """Returns corrected (lemmas, POS tags), preserving input order/length.
+
+    Every word-like token is inspected so compounds and function words are
+    eligible. An unambiguous Apertium reading may repair both a lemma and a
+    bad spaCy POS; ambiguous readings are left to spaCy's contextual tagger.
+    """
+    if not (len(surfaces) == len(pos_tags) == len(spacy_lemmas)):
+        raise ValueError("surfaces, pos_tags, and spacy_lemmas must have equal lengths")
+
+    readings_by_token = analyze_readings(surfaces)
     lemmas = list(spacy_lemmas)
-    for idx, apertium_lemma in zip(candidate_idx, apertium_lemmas):
-        if apertium_lemma is not None:
-            lemmas[idx] = apertium_lemma
-        elif " " in lemmas[idx]:
-            lemmas[idx] = strip_clitic_artifact(lemmas[idx])
+    corrected_pos = list(pos_tags)
+
+    for idx, (surface, spacy_pos, spacy_lemma, readings) in enumerate(
+        zip(surfaces, pos_tags, spacy_lemmas, readings_by_token)
+    ):
+        selected = _select_reading(spacy_pos, spacy_lemma, readings)
+        if not _should_apply_reading(surface, spacy_pos, spacy_lemma, selected):
+            if " " in lemmas[idx]:
+                lemmas[idx] = strip_clitic_artifact(lemmas[idx])
+            continue
+
+        lemma = selected.lemma
+        pos = selected.pos
+        if surface.lower() == "hay" and lemma == "hay" and pos in {"AUX", "VERB"}:
+            lemma = "haber"
+        lemmas[idx] = lemma
+        if _pos_compatible(spacy_pos, pos):
+            corrected_pos[idx] = spacy_pos
+        elif selected.compound and pos in {"ADP", "VERB"}:
+            corrected_pos[idx] = pos
+        elif (
+            spacy_pos in {"NOUN", "ADJ", "PROPN"}
+            and pos == "VERB"
+            and "pp" not in selected.tags
+        ) or (selected.lemma == spacy_lemma.lower() and pos != spacy_pos):
+            corrected_pos[idx] = pos
+
+    return lemmas, corrected_pos
+
+
+def correct_lemmas(surfaces: list[str], pos_tags: list[str], spacy_lemmas: list[str]) -> list[str]:
+    """Backwards-compatible lemma-only view of :func:`correct_annotations`."""
+    lemmas, _ = correct_annotations(surfaces, pos_tags, spacy_lemmas)
     return lemmas

@@ -91,7 +91,28 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	// commit on.
 	senseID := token.LexemeSenseID
 	if !token.LexemeID.Valid {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this word isn't in the dictionary yet"))
+		// Older analyzed texts may predate dictionary-independent lexeme
+		// materialization. Create the identity now so those tokens have the
+		// same save/status/unsave behavior as newly analyzed texts.
+		lexemes, err := h.db.UpsertLexemes(ctx, db.UpsertLexemesParams{
+			Language: text.Language,
+			Lemmas:   []string{lemma},
+			Poses:    []string{canonicalVocabPOS(token.Pos)},
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		if len(lexemes) == 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("token has no lexeme"))
+		}
+		token.LexemeID = lexemes[0].ID
+		if err := h.db.UpdateTextTokenLexeme(ctx, db.UpdateTextTokenLexemeParams{
+			LexemeID: token.LexemeID,
+			TextID:   textID,
+			Position: token.Position,
+		}); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
 	}
 
 	userWord, err := h.db.UpsertUserWord(ctx, db.UpsertUserWordParams{
@@ -241,9 +262,6 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("token not found for text_id/token_position"))
 	}
 
-	if !token.LexemeID.Valid {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this word isn't in the dictionary yet"))
-	}
 	if _, err := h.db.DeleteUserWordByLexeme(ctx, db.DeleteUserWordByLexemeParams{
 		UserID:   userID,
 		LexemeID: token.LexemeID,
@@ -728,6 +746,16 @@ func reviewModeForSkill(skill string) vocabv1.ReviewMode {
 	}
 }
 
+func shuffleReviewCards(cards []*db.ReviewCard) {
+	rand.Shuffle(len(cards), func(i, j int) { cards[i], cards[j] = cards[j], cards[i] })
+}
+
+// shuffleReviewCardsWithRand keeps the queue-ordering behavior testable
+// without making production ordering depend on a caller-owned random source.
+func shuffleReviewCardsWithRand(cards []*db.ReviewCard, rng *rand.Rand) {
+	rng.Shuffle(len(cards), func(i, j int) { cards[i], cards[j] = cards[j], cards[i] })
+}
+
 func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vocabv1.ListDueWordsRequest]) (*connect.Response[vocabv1.ListDueWordsResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -756,6 +784,11 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	// Preserve the due-before-new policy, but avoid exposing the database's
+	// stable completion/creation order as the study order. The selected set is
+	// shuffled once here; the frontend then keeps that order for the session.
+	shuffleReviewCards(dueCards)
+	shuffleReviewCards(newCards)
 	cardRows := append(dueCards, newCards...)
 	if len(cardRows) == 0 {
 		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
@@ -1249,6 +1282,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		ScheduledDays: reviewCard.ScheduledDays,
 		Due:           reviewCard.NextReviewAt.Time,
 		LastReview:    reviewCard.LastReviewedAt.Time,
+		FuzzSeed:      reviewCard.ID.String(),
 	}, grade, now)
 
 	skill := skillForReviewMode(req.Msg.Mode)
@@ -1826,6 +1860,16 @@ func checkResultToProto(r review.CheckResult) vocabv1.CheckResult {
 	default:
 		return vocabv1.CheckResult_CHECK_RESULT_INCORRECT
 	}
+}
+
+// canonicalVocabPOS keeps API-created lexemes aligned with the analyzer's
+// dictionary identity. AUX is folded into VERB because the seeded dictionary
+// has no AUX entries and the analyzer uses the same fallback.
+func canonicalVocabPOS(pos string) string {
+	if pos == "AUX" {
+		return "VERB"
+	}
+	return pos
 }
 
 func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation, isAssessmentEstimate bool) *vocabv1.UserWord {

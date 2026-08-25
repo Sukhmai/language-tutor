@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
 import { getVocabClient } from '$lib/server/vocabClient';
 import { loadSavedLexemes } from '$lib/server/textProgress';
-import { saveWord, unsaveWord } from '$lib/server/wordActions';
+import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
 import { defaultInputLanguage } from '$lib/languages';
 import { m } from '$lib/paraglide/messages.js';
 import type { Text } from '$lib/gen/text/v1/text_pb';
@@ -86,5 +86,6 @@ export const actions: Actions = {
 	},
 
 	saveWord,
+	saveWords,
 	unsaveWord
 };

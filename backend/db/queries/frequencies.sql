@@ -19,8 +19,24 @@ LEFT JOIN lemma_frequencies lf
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lf.language
  AND lxf.lemma = requested.lemma
- AND lxf.pos = requested.pos
+ AND lxf.pos = requested_pos.pos
 ORDER BY requested.ord;
+
+-- name: UpsertLexemes :many
+-- Lexeme identity is broader than dictionary coverage. The analyzer can
+-- identify a lemma/POS pair even when the offline sense dictionary has no
+-- definition for it, so materialize those identities too. A no-op update on
+-- conflict makes this safe to call during every analysis retry while
+-- preserving the seed-only is_primary_lemma flag.
+INSERT INTO lexemes (language, lemma, pos)
+SELECT $1, requested.lemma, requested_pos.pos
+FROM unnest(sqlc.arg(lemmas)::text[]) WITH ORDINALITY AS requested(lemma, ord)
+JOIN unnest(sqlc.arg(poses)::text[]) WITH ORDINALITY AS requested_pos(pos, ord)
+  USING (ord)
+WHERE requested.lemma <> '' AND requested_pos.pos <> 'PUNCT'
+ON CONFLICT (language, lemma, pos) DO UPDATE SET
+  lemma = EXCLUDED.lemma
+RETURNING *;
 
 -- name: UpsertLemmaFrequency :exec
 INSERT INTO lemma_frequencies (language, lemma, frequency, rank)
@@ -37,7 +53,7 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 --
 -- Only internal/text uses this. Probe-seeded words carry their own
 -- translation snapshot on user_words and do not come back through here.
-SELECT l.lemma, l.pos, l.id AS lexeme_id, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY(@lemmas::text[])

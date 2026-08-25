@@ -6,7 +6,7 @@
 	import { buildSegments } from '$lib/segments';
 	import TextProcessingChecklist from '$lib/TextProcessingChecklist.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
-	import { isPipelineComplete } from '$lib/textReport';
+	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { type Text } from '$lib/gen/text/v1/text_pb';
 
 	type Props = {
@@ -46,22 +46,33 @@
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
 	const content = $derived(currentText?.content || initialContent);
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
+	let passageEl = $state<HTMLParagraphElement | undefined>();
 
-	// /vocab/[id]'s contexts deep-link to a specific occurrence as
-	// `/?id=<textId>#token-<position>`. The browser cannot honour that hash on
-	// its own: the token spans do not exist at navigation time, since a text
-	// may still be analyzing when the route loads. Keyed on segments.length so
-	// it fires once the passage has actually rendered.
+	// /vocab/[id]'s contexts use the legacy `#token-<position>` hash. Report
+	// chips use `#token-<textId>-<position>` so identical positions in chat
+	// replies remain unambiguous. The browser cannot honour either hash on its
+	// own when a text is still analyzing, so resolve them after the passage
+	// renders and focus the token to open its existing HoverToken card.
 	let scrolledToHash = $state('');
 	$effect(() => {
 		const hash = page.url.hash;
 		if (segments.length === 0 || hash === '' || hash === scrolledToHash) return;
-		if (!/^#token-\d+$/.test(hash)) return;
+
+		const sourceAwarePrefix = `#token-${textId}-`;
+		const sourceAwarePosition = hash.startsWith(sourceAwarePrefix)
+			? hash.slice(sourceAwarePrefix.length)
+			: null;
+		const legacyPosition = /^#token-(\d+)$/.exec(hash)?.[1] ?? null;
+		const rawPosition = sourceAwarePosition ?? legacyPosition;
+		if (rawPosition === null || !/^\d+$/.test(rawPosition)) return;
+
+		const tokenPosition = Number(rawPosition);
 		scrolledToHash = hash;
 		tick().then(() => {
-			const target = document.getElementById(hash.slice(1));
-			if (!target) return;
+			const target = passageEl?.querySelector(`[data-token-position="${tokenPosition}"]`);
+			if (!(target instanceof HTMLElement)) return;
 			target.scrollIntoView({ block: 'center', behavior: 'auto' });
+			target.focus({ preventScroll: true });
 			// A brief mark so the eye lands on the right word in a wall of
 			// text. Removed on animation end rather than a timer, so the
 			// global prefers-reduced-motion block (which collapses the
@@ -145,11 +156,16 @@
 	<TextProcessingChecklist steps={currentText.processingSteps} />
 {/if}
 
-<p class="passage" class:compact>
+<p bind:this={passageEl} class="passage" class:compact data-text-id={textId}>
 	{#if analyzed && currentText && currentText.tokens.length > 0}
 		{#each segments as segment, i (i)}
 			{#if segment.type === 'token'}
-				<HoverToken token={segment.token} textId={currentText.id} savedSenses={renderSavedSenses} />
+				<HoverToken
+					token={segment.token}
+					textId={currentText.id}
+					savedSenses={renderSavedSenses}
+					anchorId={tokenAnchorId(textId, segment.token.position)}
+				/>
 			{:else}
 				{segment.text}
 			{/if}

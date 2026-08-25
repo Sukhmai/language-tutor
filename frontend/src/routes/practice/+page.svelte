@@ -9,8 +9,13 @@
 	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
-	import { personLabel, tenseLabel } from '$lib/wordLabels';
-	import { CheckResult, ReviewMode, type ReviewCard } from '$lib/gen/vocab/v1/vocab_pb';
+	import { personLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
+	import {
+		CheckResult,
+		ReviewMode,
+		type ReviewCard,
+		type UserWord
+	} from '$lib/gen/vocab/v1/vocab_pb';
 	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 
@@ -27,6 +32,7 @@
 
 	type Outcome = 'pending' | 'correct' | 'wrong';
 	type TierMove = { lemma: string; from: string; to: string; nextReviewAt: string };
+	type TierTransition = { from: string; to: string };
 	type PassageView = { content: string; tokens: Token[] };
 
 	// The streak meter is a shape, not a counter -- past a handful of bars it
@@ -45,6 +51,7 @@
 	let correctCount = $state(0);
 	let latencies = $state<number[]>([]);
 	let sourceTextIds = $state<string[]>([]);
+	let recapTierTransitions = $state<Record<string, TierTransition>>({});
 	let dueCount = $state<number | null>(null);
 	let dueCountStatus = $state<'idle' | 'loading' | 'loaded' | 'error'>('idle');
 
@@ -60,6 +67,7 @@
 		correctCount = 0;
 		latencies = [];
 		sourceTextIds = [];
+		recapTierTransitions = {};
 		dueCount = null;
 		dueCountStatus = 'idle';
 	});
@@ -217,6 +225,11 @@
 		return statusLabels[status ?? '']?.() ?? status ?? '';
 	}
 
+	function masteryPercent(score: number): number {
+		if (!Number.isFinite(score)) return 0;
+		return Math.round(Math.min(1, Math.max(0, score)) * 100);
+	}
+
 	function resetForNextCard() {
 		answer = '';
 		attempt = '';
@@ -359,7 +372,7 @@
 			} = result.data as {
 				result: CheckResult;
 				correctAnswer?: string;
-				word?: { status?: string; nextReviewAt?: string };
+				word?: UserWord;
 				contextText?: Text;
 				contextTokenPosition?: number;
 				savedSenses?: Record<string, string>;
@@ -371,6 +384,26 @@
 				isRetry = true;
 				inputEl?.focus();
 				return;
+			}
+
+			// The recap starts from the original card roster, but a terminal
+			// answer returns the word with its newly scheduled review time and
+			// recalculated mastery. Keep that roster snapshot current so the
+			// recap agrees with the outcome message above it.
+			if (updatedWord?.id) {
+				const reviewedWordId = card.word?.id ?? updatedWord.id;
+				originalCards = originalCards.map((reviewCard) =>
+					reviewCard.word?.id === reviewedWordId
+						? { ...reviewCard, word: updatedWord }
+						: reviewCard
+				);
+				recapTierTransitions = {
+					...recapTierTransitions,
+					[reviewedWordId]: {
+						from: card.word?.status ?? '',
+						to: updatedWord.status
+					}
+				};
 			}
 
 			if (checkResult === CheckResult.EXACT && !giveUp) {
@@ -458,21 +491,63 @@
 			<section class="recap" aria-labelledby="practice-recap-title">
 				<p class="recap-kicker">{m.practiceRecapEyebrow()}</p>
 				<h1 id="practice-recap-title" class="recap-title">{m.practiceRecapTitle()}</h1>
-				<div class="reviewed-vocabulary" aria-labelledby="reviewed-vocabulary-title">
-					<p id="reviewed-vocabulary-title" class="reviewed-vocabulary-label">
-						{m.practiceRecapWordsLabel()}
-					</p>
+				<div class="reviewed-vocabulary" aria-label={m.vocabLabel()}>
 					<div class="reviewed-words">
 						{#each reviewedWords as word (word.id || word.lemma)}
-							<a class="reviewed-word" href={`/vocab/${encodeURIComponent(word.id)}`}>
+							{@const transition = recapTierTransitions[word.id]}
+							<a
+								class="reviewed-word"
+								href={`/vocab/${encodeURIComponent(word.id)}`}
+								style={`--tier-color: var(${statusColorVar(word.status)})`}
+							>
 								<span class="reviewed-lemma">{word.lemma}</span>
 								{#if word.translation}
 									<span class="reviewed-translation">{word.translation}</span>
 								{/if}
+								<div class="progress-stack">
+									<div class="progress-row">
+										<span class="progress-label">{m.vocabMasteryLabel()}</span>
+										<span
+											class="progress-track mastery-track"
+											role="progressbar"
+											aria-valuenow={masteryPercent(word.masteryScore)}
+											aria-valuemin="0"
+											aria-valuemax="100"
+											aria-label={`${m.vocabMasteryLabel()} ${masteryPercent(word.masteryScore)}%`}
+										>
+											<span style={`width: ${masteryPercent(word.masteryScore)}%`}></span>
+										</span>
+										<span class="progress-value">{masteryPercent(word.masteryScore)}%</span>
+									</div>
+								</div>
+								<span class="reviewed-next" class:unscheduled={word.nextReviewAt === ''}>
+									{#if word.nextReviewAt === ''}
+										{m.vocabNotScheduledLabel()}
+									{:else}
+										{m.vocabNextReviewShort({ date: formatRelative(word.nextReviewAt) })}
+									{/if}
+								</span>
 								<span class="reviewed-chips">
 									{#if word.pos}<PosChip pos={word.pos} />{/if}
 									{#if word.status}
-										<StrengthChip status={word.status} label={statusText(word.status)} />
+										{#if transition?.from && transition.to && transition.from !== transition.to}
+											<span
+												class="tier-transition"
+												aria-label={`${statusText(transition.from)} → ${statusText(transition.to)}`}
+											>
+												<StrengthChip
+													status={transition.from}
+													label={statusText(transition.from)}
+												/>
+												<span class="tier-arrow" aria-hidden="true">→</span>
+												<StrengthChip
+													status={transition.to}
+													label={statusText(transition.to)}
+												/>
+											</span>
+										{:else}
+											<StrengthChip status={word.status} label={statusText(word.status)} />
+										{/if}
 									{/if}
 								</span>
 							</a>
@@ -480,23 +555,20 @@
 					</div>
 				</div>
 
-				{#if dueCountStatus === 'loading'}
-					<p class="recap-due pending" aria-live="polite">{m.practiceRecapDueCountLoading()}</p>
-				{:else if dueCountStatus === 'error'}
-					<p class="recap-due error" aria-live="polite">{m.practiceRecapDueCountUnavailable()}</p>
-				{:else if dueCount !== null}
-					{#if dueCount > 0}
-						<p class="recap-due" aria-live="polite">{m.practiceRecapDueCount({ count: dueCount })}</p>
-						<p class="recap-prompt">{m.practiceRecapContinuePrompt()}</p>
-					{:else}
-						<p class="recap-prompt">{m.practiceRecapAllCaughtUp()}</p>
-					{/if}
-				{/if}
-
 				<div class="recap-actions">
 					{#if dueCount !== 0}
-						<button type="button" class="button primary" onclick={startAnotherSession}>
+						<button
+							type="button"
+							class="button primary"
+							onclick={startAnotherSession}
+							aria-busy={dueCountStatus === 'loading'}
+						>
 							{m.practiceRecapAgainButton()}
+							{#if dueCountStatus === 'loading'}
+								<span class="badge pending" aria-hidden="true">…</span>
+							{:else if dueCount !== null && dueCount > 0}
+								<span class="badge">{dueCount > 99 ? '99+' : dueCount}</span>
+							{/if}
 						</button>
 					{/if}
 					<a href={returnHref} class="button ghost recap-exit">{m.practiceRecapQuitButton()}</a>
@@ -859,30 +931,11 @@
 		color: var(--text-color);
 	}
 
-	.recap-prompt,
-	.recap-due {
-		margin: 0;
-		font-family: var(--font-body);
-		font-size: 15px;
-		line-height: 1.5;
-		color: var(--sub-color);
-	}
-
 	.reviewed-vocabulary {
 		width: 100%;
 		margin: 10px 0 4px;
-		padding: 16px;
+		padding: 4px;
 		border-block: 1px solid var(--rule);
-	}
-
-	.reviewed-vocabulary-label {
-		margin: 0 0 12px;
-		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.1em;
-		text-align: left;
-		text-transform: uppercase;
-		color: var(--dim);
 	}
 
 	.reviewed-words {
@@ -895,11 +948,11 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 4px;
+		gap: 5px;
 		min-width: 0;
 		padding: 11px 12px;
 		border: 1px solid var(--rule);
-		background: color-mix(in srgb, var(--sub-alt-color) 32%, transparent);
+		background: color-mix(in srgb, var(--tier-color) 4%, transparent);
 		text-align: left;
 		text-decoration: none;
 		transition:
@@ -908,8 +961,8 @@
 	}
 
 	.reviewed-word:hover {
-		border-color: var(--main-color);
-		background: color-mix(in srgb, var(--main-color) 7%, transparent);
+		border-color: var(--tier-color);
+		background: color-mix(in srgb, var(--tier-color) 8%, transparent);
 	}
 
 	.reviewed-lemma {
@@ -934,6 +987,56 @@
 		white-space: nowrap;
 	}
 
+	.progress-stack {
+		display: flex;
+		width: 100%;
+		flex-direction: column;
+		gap: 7px;
+		margin-top: 5px;
+	}
+
+	.progress-row {
+		display: grid;
+		grid-template-columns: 42px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 7px;
+		width: 100%;
+	}
+
+	.progress-label,
+	.progress-value {
+		font-family: var(--font-mono);
+		font-size: 8px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.progress-label {
+		color: var(--dim);
+	}
+
+	.progress-value {
+		color: var(--sub-color);
+		text-align: right;
+	}
+
+	.progress-track {
+		display: flex;
+		width: 100%;
+		height: 5px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--sub-color) 15%, transparent);
+	}
+
+	.mastery-track > span {
+		display: block;
+		min-width: 0;
+		background: var(--tier-color);
+		transition: width 180ms ease;
+	}
+
 	.reviewed-chips {
 		display: flex;
 		align-items: center;
@@ -942,22 +1045,32 @@
 		margin-top: 4px;
 	}
 
-	.recap-due {
-		font-family: var(--font-mono);
-		font-size: 12px;
-		color: var(--text-color);
+	.tier-transition {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 	}
 
-	.recap-due.pending,
-	.recap-due.error {
+	.tier-arrow {
+		font-family: var(--font-mono);
+		font-size: 10px;
+		color: var(--dim);
+	}
+
+	.reviewed-next {
+		width: 100%;
+		margin-top: 1px;
+		padding-top: 6px;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 18%, transparent);
+		font-family: var(--font-mono);
+		font-size: 8px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
-	.recap-prompt {
-		font-family: var(--font-display);
-		font-style: italic;
-		font-size: 18px;
-		color: var(--text-color);
+	.reviewed-next.unscheduled {
+		color: var(--dim);
 	}
 
 	.recap-actions {
@@ -1196,6 +1309,7 @@
 	}
 
 	.button.primary {
+		gap: 8px;
 		color: var(--bg-color);
 		background: var(--main-color);
 		border: 1px solid var(--main-color);
@@ -1204,6 +1318,25 @@
 
 	.button.primary:hover:not(:disabled) {
 		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
+	}
+
+	.badge {
+		display: inline-flex;
+		min-width: 1.125rem;
+		height: 1.125rem;
+		align-items: center;
+		justify-content: center;
+		padding: 0 0.3rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--bg-color) 80%, transparent);
+		color: var(--main-color);
+		font-size: 0.625rem;
+		line-height: 1;
+	}
+
+	.badge.pending {
+		font-family: var(--font-body);
+		font-size: 0.75rem;
 	}
 
 	.button.primary:disabled {

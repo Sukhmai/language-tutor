@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
 	import StudyActions from '$lib/StudyActions.svelte';
+	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import TextReport from '$lib/TextReport.svelte';
 
@@ -13,6 +14,7 @@
 <aside class="study-panel" data-study-panel aria-label={m.studyPanelLabel()}>
 	<StudyActions {dueCount} />
 	<TextReport />
+	<StudyPoolCommit />
 	<StudySettings {hasAccount} />
 </aside>
 

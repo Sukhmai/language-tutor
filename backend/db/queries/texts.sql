@@ -108,3 +108,11 @@ UPDATE texts SET translated_at = NOW() WHERE id = $1;
 UPDATE text_tokens
 SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
 WHERE text_id = $4 AND position = $5;
+
+-- name: UpdateTextTokenLexeme :exec
+-- Backfills the identity on tokens analyzed before dictionary-independent
+-- lexeme materialization was added. This keeps save/unsave/status lookup
+-- stable after a user saves one of those older tokens.
+UPDATE text_tokens
+SET lexeme_id = $1
+WHERE text_id = $2 AND position = $3;

@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { getThreadClient } from '$lib/server/threadClient';
 import { loadTextProgress } from '$lib/server/textProgress';
 import { getComprehensionClient } from '$lib/server/comprehensionClient';
-import { saveWord, unsaveWord } from '$lib/server/wordActions';
+import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -18,4 +18,4 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return { thread: thread.thread, text: progress.text, savedSenses: progress.savedSenses, session: comprehension?.session ?? null };
 };
 
-export const actions: Actions = { saveWord, unsaveWord };
+export const actions: Actions = { saveWord, saveWords, unsaveWord };

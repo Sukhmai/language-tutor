@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
-import { saveWord, unsaveWord } from '$lib/server/wordActions';
+import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
 import { m } from '$lib/paraglide/messages.js';
 import {
 	defaultInputLanguage,
@@ -70,5 +70,6 @@ export const actions: Actions = {
 	},
 
 	saveWord,
+	saveWords,
 	unsaveWord
 };
