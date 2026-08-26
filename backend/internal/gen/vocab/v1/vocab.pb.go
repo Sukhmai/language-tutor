@@ -212,9 +212,8 @@ type UserWord struct {
 	// is graded so the dashboard and practice card agree.
 	NextReviewMode ReviewMode `protobuf:"varint,11,opt,name=next_review_mode,json=nextReviewMode,proto3,enum=vocab.v1.ReviewMode" json:"next_review_mode,omitempty"`
 	Pos            string     `protobuf:"bytes,12,opt,name=pos,proto3" json:"pos,omitempty"` // canonical lexeme POS for this saved sense
-	// The sense this word was first met in -- provenance and the source of
-	// `translation` above, not identity. Empty when that occurrence's meaning
-	// never resolved.
+	// The primary sense used for generic display and review, canonical or
+	// provisional. Empty when no sense enrichment has resolved yet.
 	LexemeSenseId string `protobuf:"bytes,13,opt,name=lexeme_sense_id,json=lexemeSenseId,proto3" json:"lexeme_sense_id,omitempty"`
 	// True when this word was created by the vocabulary assessment and has not
 	// yet received a direct scheduled-review response. Its status still uses
@@ -2754,6 +2753,8 @@ type WordSense struct {
 	SenseRank     int32                  `protobuf:"varint,2,opt,name=sense_rank,json=senseRank,proto3" json:"sense_rank,omitempty"` // 1 = primary/most frequent
 	Translation   string                 `protobuf:"bytes,3,opt,name=translation,proto3" json:"translation,omitempty"`
 	ContextCount  int32                  `protobuf:"varint,4,opt,name=context_count,json=contextCount,proto3" json:"context_count,omitempty"` // occurrences this learner has met in this sense
+	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`                                  // "dictionary" | "llm"
+	Status        string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                                  // "canonical" | "provisional" | "rejected"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2814,6 +2815,20 @@ func (x *WordSense) GetContextCount() int32 {
 		return x.ContextCount
 	}
 	return 0
+}
+
+func (x *WordSense) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *WordSense) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
 }
 
 type GetWordDetailResponse struct {
@@ -3119,13 +3134,15 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x14GetWordDetailRequest\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12 \n" +
 	"\fuser_word_id\x18\x02 \x01(\tR\n" +
-	"userWordId\"\x99\x01\n" +
+	"userWordId\"\xc9\x01\n" +
 	"\tWordSense\x12&\n" +
 	"\x0flexeme_sense_id\x18\x01 \x01(\tR\rlexemeSenseId\x12\x1d\n" +
 	"\n" +
 	"sense_rank\x18\x02 \x01(\x05R\tsenseRank\x12 \n" +
 	"\vtranslation\x18\x03 \x01(\tR\vtranslation\x12#\n" +
-	"\rcontext_count\x18\x04 \x01(\x05R\fcontextCount\"\xed\x02\n" +
+	"\rcontext_count\x18\x04 \x01(\x05R\fcontextCount\x12\x16\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\x12\x16\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\"\xed\x02\n" +
 	"\x15GetWordDetailResponse\x12&\n" +
 	"\x04word\x18\x01 \x01(\v2\x12.vocab.v1.UserWordR\x04word\x124\n" +
 	"\bcontexts\x18\x02 \x03(\v2\x18.vocab.v1.WordContextRefR\bcontexts\x12/\n" +

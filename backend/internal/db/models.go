@@ -305,6 +305,8 @@ type LexemeSense struct {
 	SenseKey    string
 	SenseRank   int32
 	Translation string
+	Source      string
+	Status      string
 }
 
 type ProbeLexeme struct {

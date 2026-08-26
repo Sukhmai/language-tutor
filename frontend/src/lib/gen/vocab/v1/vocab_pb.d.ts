@@ -104,9 +104,8 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
   pos: string;
 
   /**
-   * The sense this word was first met in -- provenance and the source of
-   * `translation` above, not identity. Empty when that occurrence's meaning
-   * never resolved.
+   * The primary sense used for generic display and review, canonical or
+   * provisional. Empty when no sense enrichment has resolved yet.
    *
    * @generated from field: string lexeme_sense_id = 13;
    */
@@ -1378,6 +1377,20 @@ export declare type WordSense = Message<"vocab.v1.WordSense"> & {
    * @generated from field: int32 context_count = 4;
    */
   contextCount: number;
+
+  /**
+   * "dictionary" | "llm"
+   *
+   * @generated from field: string source = 5;
+   */
+  source: string;
+
+  /**
+   * "canonical" | "provisional" | "rejected"
+   *
+   * @generated from field: string status = 6;
+   */
+  status: string;
 };
 
 /**

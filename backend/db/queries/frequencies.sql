@@ -57,7 +57,36 @@ SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY(@lemmas::text[])
+  AND s.source = 'dictionary'
+  AND s.status = 'canonical'
 ORDER BY l.lemma, l.pos, s.sense_rank;
+
+-- name: UpsertProvisionalLexemeSenses :many
+-- LLM-generated senses are keyed by lexeme and rank so retries update the
+-- same provisional rows instead of creating a new sense for every text.
+INSERT INTO lexeme_senses (
+  lexeme_id, sense_key, sense_rank, translation, source, status
+)
+SELECT
+  requested_ids.lexeme_id,
+  requested_keys.sense_key,
+  requested_ranks.sense_rank,
+  requested_translations.translation,
+  'llm',
+  'provisional'
+FROM unnest(sqlc.arg(lexeme_ids)::uuid[]) WITH ORDINALITY AS requested_ids(lexeme_id, ord)
+JOIN unnest(sqlc.arg(sense_keys)::text[]) WITH ORDINALITY AS requested_keys(sense_key, ord)
+  USING (ord)
+JOIN unnest(sqlc.arg(sense_ranks)::int[]) WITH ORDINALITY AS requested_ranks(sense_rank, ord)
+  USING (ord)
+JOIN unnest(sqlc.arg(translations)::text[]) WITH ORDINALITY AS requested_translations(translation, ord)
+  USING (ord)
+WHERE btrim(requested_translations.translation) <> ''
+ON CONFLICT (sense_key) DO UPDATE SET
+  translation = EXCLUDED.translation,
+  source = 'llm',
+  status = 'provisional'
+RETURNING *;
 
 -- name: GetLemmaFrequenciesUpToRank :many
 -- Every real lemma within a completed vocab probe's provisional-confidence
@@ -128,7 +157,11 @@ JOIN unnest(sqlc.arg(next_review_ats)::timestamptz[]) WITH ORDINALITY AS nr(next
 JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
-JOIN lexeme_senses ls ON ls.lexeme_id = lx.id AND ls.sense_rank = 1
+JOIN lexeme_senses ls
+  ON ls.lexeme_id = lx.id
+ AND ls.sense_rank = 1
+ AND ls.source = 'dictionary'
+ AND ls.status = 'canonical'
 WHERE lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8
 ON CONFLICT (user_id, lexeme_id) DO NOTHING
 RETURNING id, lemma, lexeme_id;

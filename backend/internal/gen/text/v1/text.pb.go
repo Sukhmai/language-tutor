@@ -103,8 +103,9 @@ type Token struct {
 	// The dictionary lexeme (lemma + POS) this occurrence belongs to, and the
 	// identity a saved vocabulary item is matched on. Assigned during analysis
 	// from the tagger's own lemma/POS, so it is present well before any
-	// contextual translation. Empty only when the dictionary has no entry for
-	// the tagged (lemma, pos) at all.
+	// contextual translation and does not require a dictionary definition.
+	// Empty only for punctuation or historical tokens created before this
+	// dictionary-independent materialization.
 	LexemeId      string `protobuf:"bytes,16,opt,name=lexeme_id,json=lexemeId,proto3" json:"lexeme_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -240,5 +240,6 @@
 	"vocabTierFilterLabel": "Filter by {tier}",
 	"vocabMeaningsLabel": "Meanings · {count}",
 	"vocabSenseMetLabel": "seen {count}×",
-	"vocabSenseUnmetHint": "Not met in your reading yet."
+	"vocabSenseUnmetHint": "Not met in your reading yet.",
+	"vocabProvisionalSenseLabel": "provisional"
 }

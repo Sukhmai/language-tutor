@@ -31,9 +31,8 @@ message UserWord {
   // is graded so the dashboard and practice card agree.
   ReviewMode next_review_mode = 11;
   string pos = 12; // canonical lexeme POS for this saved sense
-  // The sense this word was first met in -- provenance and the source of
-  // `translation` above, not identity. Empty when that occurrence's meaning
-  // never resolved.
+  // The primary sense used for generic display and review, canonical or
+  // provisional. Empty when no sense enrichment has resolved yet.
   string lexeme_sense_id = 13;
   // True when this word was created by the vocabulary assessment and has not
   // yet received a direct scheduled-review response. Its status still uses
@@ -422,6 +421,8 @@ message WordSense {
   int32  sense_rank      = 2; // 1 = primary/most frequent
   string translation     = 3;
   int32  context_count   = 4; // occurrences this learner has met in this sense
+  string source          = 5; // "dictionary" | "llm"
+  string status          = 6; // "canonical" | "provisional" | "rejected"
 }
 
 message GetWordDetailResponse {

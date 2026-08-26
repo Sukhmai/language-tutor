@@ -47,15 +47,20 @@ func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator Transla
 }
 
 func unmarshalPayload(t *asynq.Task) (pgtype.UUID, error) {
+	id, _, err := unmarshalPayloadWithPosition(t)
+	return id, err
+}
+
+func unmarshalPayloadWithPosition(t *asynq.Task) (pgtype.UUID, *int32, error) {
 	var payload jobs.TextPayload
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
-		return pgtype.UUID{}, fmt.Errorf("unmarshal payload: %w", err)
+		return pgtype.UUID{}, nil, fmt.Errorf("unmarshal payload: %w", err)
 	}
 	var id pgtype.UUID
 	if err := id.Scan(payload.TextID); err != nil {
-		return pgtype.UUID{}, fmt.Errorf("parse text id %q: %w", payload.TextID, err)
+		return pgtype.UUID{}, nil, fmt.Errorf("parse text id %q: %w", payload.TextID, err)
 	}
-	return id, nil
+	return id, payload.TokenPosition, nil
 }
 
 // HandleFetchTranscript prefers audio transcription when configured, because
@@ -456,7 +461,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 // signal" true -- translated_at
 // always ends up set, just not before every retry has had its shot.
 func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
-	id, err := unmarshalPayload(t)
+	id, tokenPosition, err := unmarshalPayloadWithPosition(t)
 	if err != nil {
 		return err
 	}
@@ -469,6 +474,19 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	tokens, err := h.queries.GetTextTokens(ctx, id)
 	if err != nil {
 		return fmt.Errorf("get text tokens %q: %w", id, err)
+	}
+	if tokenPosition != nil {
+		filtered := make([]*db.TextToken, 0, 1)
+		for _, tok := range tokens {
+			if tok.Position == *tokenPosition {
+				filtered = append(filtered, tok)
+				break
+			}
+		}
+		if len(filtered) == 0 {
+			return fmt.Errorf("token position %d not found in text %q", *tokenPosition, id)
+		}
+		tokens = filtered
 	}
 
 	targetLang := row.TargetLanguage
@@ -536,6 +554,39 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		translations = map[int32]TokenTranslation{}
 	}
 
+	// Materialize the LLM's normalized lemma-level senses before updating
+	// tokens. A single provisional row is shared by every occurrence of the
+	// same lexeme/rank, and the deterministic key makes Asynq retries
+	// idempotent.
+	provisionalSenseIDs := make(map[pgtype.UUID]map[int32]pgtype.UUID)
+	provisionalByKey := make(map[string]provisionalSenseCandidate)
+	for _, tok := range tokens {
+		tr, ok := translations[tok.Position]
+		if !ok || !tok.LexemeID.Valid || len(tr.ProvisionalSenses) == 0 {
+			continue
+		}
+		if group, found := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); found && len(group.senses) > 0 {
+			// The model may echo the field for a dictionary-backed token; only
+			// missing dictionary groups create provisional rows.
+			continue
+		}
+		for _, candidate := range tr.ProvisionalSenses {
+			if candidate.Rank <= 0 || strings.TrimSpace(candidate.Translation) == "" {
+				continue
+			}
+			key := fmt.Sprintf("llm:%s:%d", tok.LexemeID.String(), candidate.Rank)
+			if _, exists := provisionalByKey[key]; exists {
+				continue
+			}
+			provisionalByKey[key] = provisionalSenseCandidate{
+				LexemeID:  tok.LexemeID,
+				SenseKey:  key,
+				SenseRank: candidate.Rank,
+				Gloss:     strings.TrimSpace(candidate.Translation),
+			}
+		}
+	}
+
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -543,6 +594,37 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	defer tx.Rollback(ctx)
 
 	qtx := h.queries.WithTx(tx)
+	if len(provisionalByKey) > 0 {
+		candidates := make([]provisionalSenseCandidate, 0, len(provisionalByKey))
+		for _, candidate := range provisionalByKey {
+			candidates = append(candidates, candidate)
+		}
+		lexemeIDs := make([]pgtype.UUID, len(candidates))
+		senseKeys := make([]string, len(candidates))
+		senseRanks := make([]int32, len(candidates))
+		translationsForSense := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			lexemeIDs[i] = candidate.LexemeID
+			senseKeys[i] = candidate.SenseKey
+			senseRanks[i] = candidate.SenseRank
+			translationsForSense[i] = candidate.Gloss
+		}
+		rows, err := qtx.UpsertProvisionalLexemeSenses(ctx, db.UpsertProvisionalLexemeSensesParams{
+			LexemeIds:    lexemeIDs,
+			SenseKeys:    senseKeys,
+			SenseRanks:   senseRanks,
+			Translations: translationsForSense,
+		})
+		if err != nil {
+			return fmt.Errorf("upsert provisional lemma senses for %q: %w", id, err)
+		}
+		for _, sense := range rows {
+			if _, ok := provisionalSenseIDs[sense.LexemeID]; !ok {
+				provisionalSenseIDs[sense.LexemeID] = make(map[int32]pgtype.UUID)
+			}
+			provisionalSenseIDs[sense.LexemeID][sense.SenseRank] = sense.ID
+		}
+	}
 
 	for _, tok := range tokens {
 		tr, ok := translations[tok.Position]
@@ -553,10 +635,17 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		if alts == nil {
 			alts = []string{}
 		}
+		lexemeSenseID := senseIDForRank(senses, tok, tr.SenseRank)
+		if !lexemeSenseID.Valid && tr.ProvisionalSenseRank > 0 && tok.LexemeID.Valid {
+			lexemeSenseID = provisionalSenseIDs[tok.LexemeID][tr.ProvisionalSenseRank]
+		}
+		// Keep the in-memory token aligned with the row being written so
+		// passive reappearance capture below records the resolved sense too.
+		tok.LexemeSenseID = lexemeSenseID
 		if err := qtx.UpdateTokenTranslation(ctx, db.UpdateTokenTranslationParams{
 			Translation:     tr.Primary,
 			AltTranslations: alts,
-			LexemeSenseID:   senseIDForRank(senses, tok, tr.SenseRank),
+			LexemeSenseID:   lexemeSenseID,
 			TextID:          id,
 			Position:        tok.Position,
 		}); err != nil {
@@ -570,9 +659,14 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	if err := qtx.BackfillWordContextTranslations(ctx, id); err != nil {
 		return fmt.Errorf("backfill word context translations %q: %w", id, err)
 	}
+	if err := qtx.BackfillUserWordPrimaryTranslations(ctx, id); err != nil {
+		return fmt.Errorf("backfill saved word translations %q: %w", id, err)
+	}
 
-	if err := qtx.MarkTextTranslated(ctx, id); err != nil {
-		return fmt.Errorf("mark text translated %q: %w", id, err)
+	if tokenPosition == nil {
+		if err := qtx.MarkTextTranslated(ctx, id); err != nil {
+			return fmt.Errorf("mark text translated %q: %w", id, err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -701,6 +795,13 @@ type senseGroup struct {
 	senses    []string
 	ids       []pgtype.UUID
 	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
+}
+
+type provisionalSenseCandidate struct {
+	LexemeID  pgtype.UUID
+	SenseKey  string
+	SenseRank int32
+	Gloss     string
 }
 
 // needsLLM reports whether a (lemma, pos) pair's translation can't be

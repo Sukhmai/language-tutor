@@ -82,6 +82,9 @@
 			{#each senses as sense (sense.lexemeSenseId)}
 				<li class="meaning" class:met={sense.contextCount > 0}>
 					<span class="gloss">{sense.translation}</span>
+					{#if sense.status === 'provisional'}
+						<span class="provisional">{m.vocabProvisionalSenseLabel()}</span>
+					{/if}
 					{#if sense.contextCount > 0}
 						<span class="met-count">{m.vocabSenseMetLabel({ count: sense.contextCount })}</span>
 					{/if}
@@ -195,6 +198,12 @@
 		font-size: 0.9375rem;
 		line-height: 1.45;
 		color: color-mix(in srgb, var(--text-color) 65%, var(--bg-color));
+	}
+
+	.provisional {
+		font-size: 0.7rem;
+		color: var(--sub-color);
+		font-style: italic;
 	}
 
 	.meaning.met {

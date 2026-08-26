@@ -1,16 +1,27 @@
 -- name: UpsertUserWord :one
--- Identity is the lexeme. lexeme_sense_id records the sense the word was
--- first met in and supplies the display snapshot when one exists. A
--- dictionary-less lexeme is still a valid saved word; it simply starts with
--- an empty translation until another enrichment supplies one.
+-- Identity is the lexeme. lexeme_sense_id supplies the stable primary prompt
+-- sense when one exists. The occurrence's actual sense is stored separately
+-- on word_contexts. A dictionary-less lexeme is still a valid saved word; it
+-- starts with an empty translation until LLM sense enrichment supplies one.
 INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
 SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, COALESCE(s.translation, '')
 FROM lexemes l
 LEFT JOIN lexeme_senses s ON s.lexeme_id = l.id AND s.id = COALESCE(
+  -- A provisional rank-one sense is the stable generic prompt for a
+  -- dictionary gap, even when the occurrence being saved resolved to a
+  -- different candidate. The occurrence itself is retained on word_contexts.
+  (SELECT primary_provisional.id FROM lexeme_senses primary_provisional
+   WHERE primary_provisional.lexeme_id = l.id
+     AND primary_provisional.source = 'llm'
+     AND primary_provisional.status = 'provisional'
+     AND primary_provisional.sense_rank = 1),
   (SELECT met.id FROM lexeme_senses met
    WHERE met.id = sqlc.narg(lexeme_sense_id)::uuid AND met.lexeme_id = l.id),
   (SELECT def.id FROM lexeme_senses def
-   WHERE def.lexeme_id = l.id ORDER BY def.sense_rank LIMIT 1)
+   WHERE def.lexeme_id = l.id
+     AND def.source = 'dictionary'
+     AND def.status = 'canonical'
+   ORDER BY def.sense_rank LIMIT 1)
 )
 WHERE l.id = sqlc.arg(lexeme_id)::uuid
 -- Meeting a saved word again in a different sense records a context; it must
@@ -323,6 +334,8 @@ LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = l.language AND lxf.lemma = l.lemma AND lxf.pos = l.pos
 WHERE l.language = $1
   AND ls.sense_rank = 1
+  AND ls.source = 'dictionary'
+  AND ls.status = 'canonical'
   AND btrim(ls.translation) <> ''
 ORDER BY random()
 LIMIT $2;
@@ -344,7 +357,32 @@ WHERE wc.text_id = $1
   AND (btrim(wc.translation) = '' OR wc.translation = '…')
   AND tt.text_id = wc.text_id
   AND tt.position = wc.token_position
-  AND tt.translation != '';
+  AND (tt.translation != '' OR tt.lexeme_sense_id IS NOT NULL);
+
+-- Fills in the stable primary review/display translation on words saved from
+-- a dictionary gap before the sense-enrichment pass finished. Contexts keep
+-- their occurrence-specific sense; the saved word uses provisional rank one
+-- when the LLM supplied one, otherwise the canonical dictionary rank one.
+-- name: BackfillUserWordPrimaryTranslations :exec
+UPDATE user_words uw
+SET lexeme_sense_id = primary_sense.id,
+    translation = primary_sense.translation
+FROM word_contexts wc
+JOIN LATERAL (
+  SELECT s.id, s.translation
+  FROM lexeme_senses s
+  WHERE s.lexeme_id = wc.lexeme_id
+    AND (
+      (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1)
+      OR (s.source = 'dictionary' AND s.status = 'canonical')
+    )
+  ORDER BY (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1) DESC,
+           s.sense_rank
+  LIMIT 1
+) primary_sense ON true
+WHERE wc.text_id = $1
+  AND wc.user_word_id = uw.id
+  AND btrim(uw.translation) = '';
 
 -- name: GetWordContextByID :one
 -- Fetches the exact context a review card was built from (its id is
@@ -451,12 +489,13 @@ WHERE t.id = ANY(@text_ids::uuid[]) AND t.user_id = @user_id;
 -- has met each one in. Drives the vocab page's sense list: senses with a
 -- non-zero count are the ones actually encountered, the rest are the word's
 -- unexplored range.
-SELECT s.id AS lexeme_sense_id, s.sense_rank, s.translation,
+SELECT s.id AS lexeme_sense_id, s.sense_rank, s.translation, s.source, s.status,
        COUNT(wc.id) AS context_count
 FROM user_words uw
 JOIN lexeme_senses s ON s.lexeme_id = uw.lexeme_id
 LEFT JOIN word_contexts wc
   ON wc.user_word_id = uw.id AND wc.lexeme_sense_id = s.id
 WHERE uw.id = $1 AND uw.user_id = $2
-GROUP BY s.id, s.sense_rank, s.translation
+  AND s.status <> 'rejected'
+GROUP BY s.id, s.sense_rank, s.translation, s.source, s.status
 ORDER BY s.sense_rank;

@@ -157,6 +157,18 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	// A text can have completed translation before the learner saves a word
+	// from it. If that translation ran before LLM sense enrichment existed (or
+	// exhausted its retries), there is no later text event to create the
+	// lemma-level primary sense. Requeue the existing text only when this save
+	// still has no usable primary translation; the worker is idempotent and the
+	// task is best-effort so saving never depends on Redis or the LLM.
+	if !usableTranslation(userWord.Translation) {
+		if err := jobs.EnqueueToken(ctx, h.jobsClient, jobs.TypeTranslateText, textID.String(), token.Position, asynq.MaxRetry(6), asynq.TaskID("translate-enrich:"+textID.String()+":"+strconv.Itoa(int(token.Position)))); err != nil {
+			slog.Error("vocab: failed to enqueue sense enrichment", "text_id", textID.String(), "user_word_id", userWord.ID.String(), "err", err)
+		}
+	}
+
 	// Best-effort backfill: pull in a few other occurrences of this lemma
 	// from the user's already-analyzed texts, so recall has more than one
 	// sentence to draw from immediately rather than waiting for the lemma
@@ -699,6 +711,8 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 			SenseRank:     sr.SenseRank,
 			Translation:   sr.Translation,
 			ContextCount:  int32(sr.ContextCount),
+			Source:        sr.Source,
+			Status:        sr.Status,
 		}
 	}
 
@@ -882,15 +896,15 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			continue
 		}
 		wc, hasContext := contextByWord[row.ID]
-		wt := translations[row.ID]
-		if hasContext && usableTranslation(wc.Translation) {
-			wt = wordTranslation{Translation: wc.Translation, AltTranslations: wc.AltTranslations}
-		}
 		promptTranslation := promptTranslations[row.ID]
 
 		card := &vocabv1.ReviewCard{
-			Id:   reviewCard.ID.String(),
-			Word: userWordToProto(row, frequencyRanks[row.ID], wt, assessmentEstimateIDs[row.ID]),
+			Id: reviewCard.ID.String(),
+			// The saved word's primary sense is the generic prompt for every
+			// practice mode. The selected context sense remains available on
+			// the recall context and must not replace this with an inflected or
+			// idiomatic sentence translation.
+			Word: userWordToProto(row, frequencyRanks[row.ID], translations[row.ID], assessmentEstimateIDs[row.ID]),
 			Mode: nextReviewModeForCard(reviewCard),
 		}
 		if hasContext {

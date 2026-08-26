@@ -22,3 +22,16 @@ func TestSenseIDForRankSelectsTheContextualDictionarySense(t *testing.T) {
 		t.Fatalf("senseIDForRank(rank=0) = %v, want unresolved UUID", got)
 	}
 }
+
+func TestSenseGroupNeedsLLMForDictionaryGap(t *testing.T) {
+	if !(senseGroup{}).needsLLM() {
+		t.Fatal("an empty sense group should require LLM enrichment")
+	}
+}
+
+func TestSenseGroupWithOneSenseUsesTheDictionaryFallback(t *testing.T) {
+	group := senseGroup{senses: []string{"to run"}, ids: []pgtype.UUID{{Valid: true}}}
+	if group.needsLLM() {
+		t.Fatal("a single canonical sense should not require LLM enrichment")
+	}
+}

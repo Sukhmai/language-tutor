@@ -646,9 +646,7 @@
 											textId={reviewText?.id ?? ''}
 											{savedSenses}
 										/></span
-									>{:else}{segment.text}{/if}{/each}{#if attempt !== ''}<span class="attempt"
-									>{attempt}</span
-								>{/if}
+									>{:else}{segment.text}{/if}{/each}
 						{:else}<span class="dim">{context?.leadIn ?? ''}</span><span class="focus"
 								>{card.snippetBefore}<span
 									class="blank"
@@ -665,9 +663,7 @@
 											disabled={submitting}
 										/>{/if}</span
 								>{card.snippetAfter}</span
-							><span class="dim">{context?.leadOut ?? ''}</span>{#if done && attempt !== ''}<span
-									class="attempt">{attempt}</span
-								>{/if}
+							><span class="dim">{context?.leadOut ?? ''}</span>
 						{/if}
 					</p>
 				{/if}
@@ -708,6 +704,9 @@
 								{m.practiceCorrectPillFirst()}
 							{/if}
 						</span>
+						{#if feedback === 'wrong' && attempt !== ''}
+							<span class="attempt">{attempt}</span>
+						{/if}
 						{#if tierMove && tierMove.nextReviewAt}
 							<span class="outcome-note">
 								{#if tierMove.to !== tierMove.from}
@@ -1182,7 +1181,6 @@
 	}
 
 	.attempt {
-		margin-left: 10px;
 		font-family: var(--font-mono);
 		font-size: 12px;
 		color: var(--error-color);

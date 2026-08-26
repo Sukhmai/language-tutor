@@ -27,7 +27,8 @@ const (
 // stage re-loads the text row by ID rather than passing content through the
 // queue, so the row in Postgres stays the single source of truth.
 type TextPayload struct {
-	TextID string `json:"text_id"`
+	TextID        string `json:"text_id"`
+	TokenPosition *int32 `json:"token_position,omitempty"`
 }
 
 // WordPayload is the task payload for vocab:embed -- same "reload by ID"
@@ -55,6 +56,21 @@ func Enqueue(ctx context.Context, client *asynq.Client, taskType, textID string,
 	payload, err := json.Marshal(TextPayload{TextID: textID})
 	if err != nil {
 		return fmt.Errorf("jobs: marshal payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)
+	}
+	return nil
+}
+
+// EnqueueToken marshals a token-scoped text task. It is used when a learner
+// saves a word from a text whose document-wide translation already completed:
+// only that occurrence needs sense enrichment, not a second LLM pass over the
+// entire document.
+func EnqueueToken(ctx context.Context, client *asynq.Client, taskType, textID string, tokenPosition int32, opts ...asynq.Option) error {
+	payload, err := json.Marshal(TextPayload{TextID: textID, TokenPosition: &tokenPosition})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal token payload: %w", err)
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)

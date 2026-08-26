@@ -92,6 +92,8 @@ SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY($2::text[])
+  AND s.source = 'dictionary'
+  AND s.status = 'canonical'
 ORDER BY l.lemma, l.pos, s.sense_rank
 `
 
@@ -284,7 +286,11 @@ JOIN unnest($6::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING 
 JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
-JOIN lexeme_senses ls ON ls.lexeme_id = lx.id AND ls.sense_rank = 1
+JOIN lexeme_senses ls
+  ON ls.lexeme_id = lx.id
+ AND ls.sense_rank = 1
+ AND ls.source = 'dictionary'
+ AND ls.status = 'canonical'
 WHERE lx.is_primary_lemma OR lxf.pos_share >= $7::float8
 ON CONFLICT (user_id, lexeme_id) DO NOTHING
 RETURNING id, lemma, lexeme_id
@@ -466,6 +472,74 @@ func (q *Queries) UpsertLexemes(ctx context.Context, arg UpsertLexemesParams) ([
 			&i.Lemma,
 			&i.Pos,
 			&i.IsPrimaryLemma,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertProvisionalLexemeSenses = `-- name: UpsertProvisionalLexemeSenses :many
+INSERT INTO lexeme_senses (
+  lexeme_id, sense_key, sense_rank, translation, source, status
+)
+SELECT
+  requested_ids.lexeme_id,
+  requested_keys.sense_key,
+  requested_ranks.sense_rank,
+  requested_translations.translation,
+  'llm',
+  'provisional'
+FROM unnest($1::uuid[]) WITH ORDINALITY AS requested_ids(lexeme_id, ord)
+JOIN unnest($2::text[]) WITH ORDINALITY AS requested_keys(sense_key, ord)
+  USING (ord)
+JOIN unnest($3::int[]) WITH ORDINALITY AS requested_ranks(sense_rank, ord)
+  USING (ord)
+JOIN unnest($4::text[]) WITH ORDINALITY AS requested_translations(translation, ord)
+  USING (ord)
+WHERE btrim(requested_translations.translation) <> ''
+ON CONFLICT (sense_key) DO UPDATE SET
+  translation = EXCLUDED.translation,
+  source = 'llm',
+  status = 'provisional'
+RETURNING id, lexeme_id, sense_key, sense_rank, translation, source, status
+`
+
+type UpsertProvisionalLexemeSensesParams struct {
+	LexemeIds    []pgtype.UUID
+	SenseKeys    []string
+	SenseRanks   []int32
+	Translations []string
+}
+
+// LLM-generated senses are keyed by lexeme and rank so retries update the
+// same provisional rows instead of creating a new sense for every text.
+func (q *Queries) UpsertProvisionalLexemeSenses(ctx context.Context, arg UpsertProvisionalLexemeSensesParams) ([]*LexemeSense, error) {
+	rows, err := q.db.Query(ctx, upsertProvisionalLexemeSenses,
+		arg.LexemeIds,
+		arg.SenseKeys,
+		arg.SenseRanks,
+		arg.Translations,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*LexemeSense
+	for rows.Next() {
+		var i LexemeSense
+		if err := rows.Scan(
+			&i.ID,
+			&i.LexemeID,
+			&i.SenseKey,
+			&i.SenseRank,
+			&i.Translation,
+			&i.Source,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

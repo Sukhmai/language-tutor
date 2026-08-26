@@ -109,11 +109,13 @@ func main() {
 				SET is_primary_lemma = lexemes.is_primary_lemma OR EXCLUDED.is_primary_lemma
 				RETURNING id
 			)
-			INSERT INTO lexeme_senses (lexeme_id, sense_key, sense_rank, translation)
-			SELECT id, $5, $6, $7 FROM lexeme
+			INSERT INTO lexeme_senses (lexeme_id, sense_key, sense_rank, translation, source, status)
+			SELECT id, $5, $6, $7, 'dictionary', 'canonical' FROM lexeme
 			ON CONFLICT (lexeme_id, sense_rank) DO UPDATE SET
 				sense_key = EXCLUDED.sense_key,
-				translation = EXCLUDED.translation`,
+				translation = EXCLUDED.translation,
+				source = 'dictionary',
+				status = 'canonical'`,
 			language, lemma, pos, primary, senseKey, senseRank, translation,
 		)
 		total++
