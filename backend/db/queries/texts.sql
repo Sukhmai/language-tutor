@@ -64,6 +64,7 @@ SELECT *
 FROM texts
 WHERE
   user_id = @user_id
+  AND source = 'youtube'
   AND (
     sqlc.narg('cursor_time')::timestamptz IS NULL
     OR (created_at, id) < (sqlc.narg('cursor_time')::timestamptz, sqlc.narg('cursor_id')::uuid)
@@ -104,10 +105,30 @@ WHERE id = $1;
 -- name: MarkTextTranslated :exec
 UPDATE texts SET translated_at = NOW() WHERE id = $1;
 
--- name: UpdateTokenTranslation :exec
-UPDATE text_tokens
-SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
-WHERE text_id = $4 AND position = $5;
+-- name: BulkUpdateTokenTranslations :exec
+-- Every token in one translated batch, in a single statement. The
+-- document-wide pass writes hundreds of tokens, and a statement each is
+-- hundreds of round trips inside one transaction. The token-scoped
+-- enrichment job a learner triggers by saving a word goes through here too,
+-- as a batch of one.
+--
+-- The batch arrives as JSONB rather than parallel arrays because
+-- alt_translations is itself TEXT[]: unnest() over a TEXT[][] flattens it,
+-- losing the per-row grouping. Each element is
+-- {"position": int, "translation": text, "alts": [text],
+--  "lexeme_sense_id": uuid-or-empty-string}.
+UPDATE text_tokens t
+SET translation      = v.translation,
+    alt_translations = v.alt_translations,
+    lexeme_sense_id  = v.lexeme_sense_id
+FROM (
+  SELECT (e->>'position')::int AS position,
+         e->>'translation'     AS translation,
+         ARRAY(SELECT jsonb_array_elements_text(e->'alts')) AS alt_translations,
+         NULLIF(e->>'lexeme_sense_id', '')::uuid AS lexeme_sense_id
+  FROM jsonb_array_elements(@updates::jsonb) AS e
+) v
+WHERE t.text_id = @text_id AND t.position = v.position;
 
 -- name: UpdateTextTokenLexeme :exec
 -- Backfills the identity on tokens analyzed before dictionary-independent

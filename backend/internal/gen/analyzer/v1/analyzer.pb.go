@@ -29,7 +29,7 @@ type EmbedMode int32
 
 const (
 	EmbedMode_EMBED_MODE_UNSPECIFIED EmbedMode = 0
-	EmbedMode_EMBED_MODE_QUERY       EmbedMode = 1 // e.g. a user's live chat message
+	EmbedMode_EMBED_MODE_QUERY       EmbedMode = 1 // e.g. a search query
 	EmbedMode_EMBED_MODE_DOCUMENT    EmbedMode = 2 // e.g. a stored vocabulary word/example
 )
 

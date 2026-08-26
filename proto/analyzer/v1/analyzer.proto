@@ -35,7 +35,7 @@ message AnalyzeResponse {
 // quality over using the same embedding for both sides.
 enum EmbedMode {
   EMBED_MODE_UNSPECIFIED = 0;
-  EMBED_MODE_QUERY       = 1; // e.g. a user's live chat message
+  EMBED_MODE_QUERY       = 1; // e.g. a search query
   EMBED_MODE_DOCUMENT    = 2; // e.g. a stored vocabulary word/example
 }
 

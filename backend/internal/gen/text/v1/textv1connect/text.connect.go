@@ -33,8 +33,6 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// TextServiceSubmitTextProcedure is the fully-qualified name of the TextService's SubmitText RPC.
-	TextServiceSubmitTextProcedure = "/text.v1.TextService/SubmitText"
 	// TextServiceSubmitURLProcedure is the fully-qualified name of the TextService's SubmitURL RPC.
 	TextServiceSubmitURLProcedure = "/text.v1.TextService/SubmitURL"
 	// TextServiceGetTextProcedure is the fully-qualified name of the TextService's GetText RPC.
@@ -45,7 +43,6 @@ const (
 
 // TextServiceClient is a client for the text.v1.TextService service.
 type TextServiceClient interface {
-	SubmitText(context.Context, *connect.Request[v1.SubmitTextRequest]) (*connect.Response[v1.SubmitTextResponse], error)
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
@@ -62,12 +59,6 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	textServiceMethods := v1.File_text_v1_text_proto.Services().ByName("TextService").Methods()
 	return &textServiceClient{
-		submitText: connect.NewClient[v1.SubmitTextRequest, v1.SubmitTextResponse](
-			httpClient,
-			baseURL+TextServiceSubmitTextProcedure,
-			connect.WithSchema(textServiceMethods.ByName("SubmitText")),
-			connect.WithClientOptions(opts...),
-		),
 		submitURL: connect.NewClient[v1.SubmitURLRequest, v1.SubmitURLResponse](
 			httpClient,
 			baseURL+TextServiceSubmitURLProcedure,
@@ -91,15 +82,9 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // textServiceClient implements TextServiceClient.
 type textServiceClient struct {
-	submitText *connect.Client[v1.SubmitTextRequest, v1.SubmitTextResponse]
-	submitURL  *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
-	getText    *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
-	listTexts  *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
-}
-
-// SubmitText calls text.v1.TextService.SubmitText.
-func (c *textServiceClient) SubmitText(ctx context.Context, req *connect.Request[v1.SubmitTextRequest]) (*connect.Response[v1.SubmitTextResponse], error) {
-	return c.submitText.CallUnary(ctx, req)
+	submitURL *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
+	getText   *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
+	listTexts *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
 }
 
 // SubmitURL calls text.v1.TextService.SubmitURL.
@@ -119,7 +104,6 @@ func (c *textServiceClient) ListTexts(ctx context.Context, req *connect.Request[
 
 // TextServiceHandler is an implementation of the text.v1.TextService service.
 type TextServiceHandler interface {
-	SubmitText(context.Context, *connect.Request[v1.SubmitTextRequest]) (*connect.Response[v1.SubmitTextResponse], error)
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
@@ -132,12 +116,6 @@ type TextServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	textServiceMethods := v1.File_text_v1_text_proto.Services().ByName("TextService").Methods()
-	textServiceSubmitTextHandler := connect.NewUnaryHandler(
-		TextServiceSubmitTextProcedure,
-		svc.SubmitText,
-		connect.WithSchema(textServiceMethods.ByName("SubmitText")),
-		connect.WithHandlerOptions(opts...),
-	)
 	textServiceSubmitURLHandler := connect.NewUnaryHandler(
 		TextServiceSubmitURLProcedure,
 		svc.SubmitURL,
@@ -158,8 +136,6 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 	)
 	return "/text.v1.TextService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case TextServiceSubmitTextProcedure:
-			textServiceSubmitTextHandler.ServeHTTP(w, r)
 		case TextServiceSubmitURLProcedure:
 			textServiceSubmitURLHandler.ServeHTTP(w, r)
 		case TextServiceGetTextProcedure:
@@ -174,10 +150,6 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 
 // UnimplementedTextServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedTextServiceHandler struct{}
-
-func (UnimplementedTextServiceHandler) SubmitText(context.Context, *connect.Request[v1.SubmitTextRequest]) (*connect.Response[v1.SubmitTextResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.SubmitText is not implemented"))
-}
 
 func (UnimplementedTextServiceHandler) SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.SubmitURL is not implemented"))

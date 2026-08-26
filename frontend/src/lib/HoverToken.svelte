@@ -60,7 +60,7 @@
 	// write is what /practice relies on (it renders HoverToken against its own
 	// map, with no TextProgress and so no registered slot, where this is a
 	// no-op); the registry write is what updates the study panel and any other
-	// chat reply containing the same lemma.
+	// passage containing the same lemma.
 	function mirror(next: string | undefined) {
 		studyReport.applySenseStatus(vocabularyKey(token), next);
 	}

@@ -42,7 +42,7 @@ func (h *ThreadHandler) GetThread(ctx context.Context, req *connect.Request[thre
 			return nil, connect.NewError(connect.CodeNotFound, err)
 		}
 	}
-	return connect.NewResponse(&threadv1.GetThreadResponse{Thread: threadRowToProto(row, source, nil)}), nil
+	return connect.NewResponse(&threadv1.GetThreadResponse{Thread: threadRowToProto(row, source)}), nil
 }
 
 func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[threadv1.ListThreadsRequest]) (*connect.Response[threadv1.ListThreadsResponse], error) {
@@ -91,7 +91,6 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 	}
 
 	latestTextByThread := make(map[pgtype.UUID]*db.Text)
-	latestChatMessageByThread := make(map[pgtype.UUID]*db.ChatMessage)
 	if len(threadIDs) > 0 {
 		texts, err := h.db.GetLatestTextsForThreads(ctx, threadIDs)
 		if err != nil {
@@ -100,19 +99,11 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 		for _, t := range texts {
 			latestTextByThread[t.ThreadID] = t
 		}
-
-		messages, err := h.db.GetLatestChatMessagesForThreads(ctx, threadIDs)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
-		for _, m := range messages {
-			latestChatMessageByThread[m.ThreadID] = m
-		}
 	}
 
 	threads := make([]*threadv1.Thread, len(rows))
 	for i, row := range rows {
-		threads[i] = threadRowToProto(row, latestTextByThread[row.ID], latestChatMessageByThread[row.ID])
+		threads[i] = threadRowToProto(row, latestTextByThread[row.ID])
 	}
 
 	return connect.NewResponse(&threadv1.ListThreadsResponse{
@@ -121,7 +112,7 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 	}), nil
 }
 
-func threadRowToProto(row *db.Thread, latestText *db.Text, latestChatMessage *db.ChatMessage) *threadv1.Thread {
+func threadRowToProto(row *db.Thread, latestText *db.Text) *threadv1.Thread {
 	t := &threadv1.Thread{
 		Id:             row.ID.String(),
 		Kind:           row.Kind,
@@ -137,16 +128,9 @@ func threadRowToProto(row *db.Thread, latestText *db.Text, latestChatMessage *db
 		t.ParentThreadId = row.ParentThreadID.String()
 	}
 
-	switch row.Kind {
-	case "text":
-		if latestText != nil {
-			t.TextId = latestText.ID.String()
-			t.Preview = truncatePreview(latestText.Content)
-		}
-	case "chat":
-		if latestChatMessage != nil {
-			t.Preview = truncatePreview(latestChatMessage.Content)
-		}
+	if latestText != nil {
+		t.TextId = latestText.ID.String()
+		t.Preview = truncatePreview(latestText.Content)
 	}
 
 	return t

@@ -1,7 +1,6 @@
 // embed_frequencies is a one-off backfill that embeds every
 // lemma_frequencies row not yet embedded, via the analyzer service's Embed
-// RPC (DOCUMENT mode), so GetRelevantUnknownLemmas can rank unknown
-// vocabulary suggestions by topical relevance. Run manually after
+// RPC (DOCUMENT mode) for later retrieval use. Run manually after
 // load_frequencies.go and whenever the frequency list changes:
 //
 //	DATABASE_URL=... ANALYZER_URL=... go run ./db/seed/embed_frequencies

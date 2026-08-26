@@ -11,9 +11,8 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_thread_v1_thread: GenFile;
 
 /**
- * Thread is the unit the sidebar lists: a topic/conversation the user can
- * resume, fork, or generate more content from. Every text.v1.Text and
- * chat.v1.ChatMessage belongs to exactly one Thread.
+ * Thread is the unit the sidebar lists: a source lesson the user can resume
+ * or generate more content from. Every text.v1.Text belongs to one Thread.
  *
  * @generated from message thread.v1.Thread
  */
@@ -24,7 +23,7 @@ export declare type Thread = Message<"thread.v1.Thread"> & {
   id: string;
 
   /**
-   * "text" | "chat"
+   * "text"
    *
    * @generated from field: string kind = 2;
    */

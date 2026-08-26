@@ -58,20 +58,9 @@ message Text {
   string         created_at   = 5; // RFC3339
   string         analyzed_at  = 6; // RFC3339; empty string = not yet analyzed
   string         translated_at = 7; // RFC3339; empty string = not yet translated
-  string         source        = 8; // "paste" | "chat" | "youtube"; defaults to "paste"
+  string         source        = 8; // "youtube"
   string         url           = 9; // source URL for "youtube"; empty otherwise
   repeated ProcessingStep processing_steps = 10;
-}
-
-message SubmitTextRequest {
-  string content         = 1;
-  string language        = 2; // defaults to "es" if empty
-  string target_language = 3; // defaults to "en" if empty
-}
-
-message SubmitTextResponse {
-  Text text = 1; // analyzed_at will be empty; tokens will be empty
-  string thread_id = 2;
 }
 
 message SubmitURLRequest {
@@ -107,7 +96,6 @@ message ListTextsResponse {
 }
 
 service TextService {
-  rpc SubmitText(SubmitTextRequest) returns (SubmitTextResponse) {}
   rpc SubmitURL(SubmitURLRequest)   returns (SubmitURLResponse)  {}
   rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
   rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}

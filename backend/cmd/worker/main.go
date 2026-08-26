@@ -14,7 +14,6 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
-	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
@@ -74,7 +73,6 @@ func main() {
 	youtubeClient := youtube.NewClient()
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, jobsClient)
-	vocabHandlers := vocab.NewHandlers(pool, analyzer)
 	comprehensionHandlers := comprehension.NewHandlers(pool, comprehensionClient, anthropicModel)
 
 	mux := asynq.NewServeMux()
@@ -82,9 +80,9 @@ func main() {
 	mux.HandleFunc(jobs.TypeTranslateText, handlers.HandleTranslate)
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
 	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
-	mux.HandleFunc(jobs.TypeEmbedWord, vocabHandlers.HandleEmbedWord)
 	mux.HandleFunc(jobs.TypeGenerateComprehension, comprehensionHandlers.HandleGenerate)
 	mux.HandleFunc(jobs.TypeGradeComprehension, comprehensionHandlers.HandleGrade)
+	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

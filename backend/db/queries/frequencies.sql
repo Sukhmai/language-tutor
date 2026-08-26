@@ -53,17 +53,42 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 --
 -- Only internal/text uses this. Probe-seeded words carry their own
 -- translation snapshot on user_words and do not come back through here.
-SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation
+--
+-- Provisional LLM senses come back alongside the dictionary ones, tagged by
+-- source so the caller can keep them in a separate list. Without them, a
+-- lemma the dictionary doesn't cover pays a fresh LLM call in every text
+-- forever, even though a previous text already generated and stored senses
+-- for it. They cannot collide with dictionary senses within a lexeme --
+-- lexeme_senses is UNIQUE (lexeme_id, sense_rank), so provisional rows only
+-- ever exist for lexemes with no dictionary entry at all.
+SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation, s.source
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
 WHERE l.language = $1 AND l.lemma = ANY(@lemmas::text[])
-  AND s.source = 'dictionary'
-  AND s.status = 'canonical'
-ORDER BY l.lemma, l.pos, s.sense_rank;
+  AND (
+    (s.source = 'dictionary' AND s.status = 'canonical')
+    OR (s.source = 'llm' AND s.status = 'provisional')
+  )
+ORDER BY l.lemma, l.pos, s.source, s.sense_rank;
 
 -- name: UpsertProvisionalLexemeSenses :many
--- LLM-generated senses are keyed by lexeme and rank so retries update the
--- same provisional rows instead of creating a new sense for every text.
+-- LLM-generated senses are keyed by lexeme and rank so retries reuse the same
+-- provisional rows instead of creating a new sense for every text.
+--
+-- An existing row is never rewritten. A sense row is an identity: text_tokens,
+-- word_contexts and user_words all point at it to record which meaning was
+-- read, so changing its translation retroactively changes what a learner is
+-- recorded as having learned. Rank 2 of a lexeme could become a different word
+-- entirely on the next text that mentioned it. The conflict action therefore
+-- assigns the stored translation back to itself -- a no-op write whose only
+-- job is to make the existing row visible to RETURNING, which DO NOTHING would
+-- not. source and status are left alone too, so a row later promoted to
+-- canonical is not demoted back to provisional.
+--
+-- The callers cooperate: a lexeme that already has senses is offered them to
+-- choose from rather than being asked to generate new ones (see
+-- senseGroup.offered), so in the normal path there is nothing to conflict
+-- with. This clause is what makes that a guarantee rather than a convention.
 INSERT INTO lexeme_senses (
   lexeme_id, sense_key, sense_rank, translation, source, status
 )
@@ -83,9 +108,7 @@ JOIN unnest(sqlc.arg(translations)::text[]) WITH ORDINALITY AS requested_transla
   USING (ord)
 WHERE btrim(requested_translations.translation) <> ''
 ON CONFLICT (sense_key) DO UPDATE SET
-  translation = EXCLUDED.translation,
-  source = 'llm',
-  status = 'provisional'
+  translation = lexeme_senses.translation
 RETURNING *;
 
 -- name: GetLemmaFrequenciesUpToRank :many
@@ -143,12 +166,24 @@ ON CONFLICT (user_id, language, lemma) DO UPDATE SET
 -- evidence for them, but they no longer need one: knowing the lexeme covers
 -- every sense of it, and which senses were actually met is recorded per
 -- encounter in word_contexts.
+--
+-- The sense join is LEFT, not INNER, and accepts an llm/provisional sense
+-- alongside a dictionary/canonical one (the same predicate GetLemmaSenses
+-- already uses) -- the offline dictionary systematically under-covers
+-- closed-class/secondary POS readings (a lemma's DET or PRON reading is far
+-- less likely to have a Wiktionary entry than its primary reading), so an
+-- INNER join here was silently dropping high-pos_share lexemes the WHERE
+-- clause above had already decided to credit. A lexeme with no sense at all
+-- still gets seeded, with a blank translation and no lexeme_sense_id --
+-- known/inferred status should not wait on a definition existing, and
+-- GetSeedZoneLexemesMissingSenses identifies exactly this set so a caller
+-- can backfill it asynchronously.
 INSERT INTO user_words (
   user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation,
   status, mastery_score, next_review_at, next_review_mode
 )
 SELECT
-    $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, ls.translation,
+    $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
     st.status, m.mastery_score, nr.next_review_at, 'recognition'
 FROM unnest(sqlc.arg(lemmas)::text[]) WITH ORDINALITY AS l(lemma, ord)
 JOIN unnest(sqlc.arg(statuses)::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
@@ -157,14 +192,51 @@ JOIN unnest(sqlc.arg(next_review_ats)::timestamptz[]) WITH ORDINALITY AS nr(next
 JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
-JOIN lexeme_senses ls
+LEFT JOIN lexeme_senses ls
   ON ls.lexeme_id = lx.id
  AND ls.sense_rank = 1
- AND ls.source = 'dictionary'
- AND ls.status = 'canonical'
+ AND (
+   (ls.source = 'dictionary' AND ls.status = 'canonical')
+   OR (ls.source = 'llm' AND ls.status = 'provisional')
+ )
 WHERE lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8
 ON CONFLICT (user_id, lexeme_id) DO NOTHING
 RETURNING id, lemma, lexeme_id;
+
+-- name: GetSeedZoneLexemesMissingSenses :many
+-- The same eligibility test as SeedProvisionalKnownWords (is_primary_lemma OR
+-- pos_share above the floor), restricted to lexemes with no usable sense at
+-- all. This is exactly the set SeedProvisionalKnownWords will seed with a
+-- blank translation, and what an async lemma-sense-generation pass needs to
+-- fill in.
+SELECT lx.id AS lexeme_id, lx.lemma, lx.pos
+FROM unnest(sqlc.arg(lemmas)::text[]) AS l(lemma)
+JOIN lexemes lx ON lx.language = sqlc.arg(language)::text AND lx.lemma = l.lemma
+LEFT JOIN lexeme_frequencies lxf
+  ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
+WHERE (lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8)
+  AND NOT EXISTS (
+    SELECT 1 FROM lexeme_senses ls
+    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+      AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
+        OR (ls.source = 'llm' AND ls.status = 'provisional'))
+  );
+
+-- name: GetLexemesByIDsMissingSenses :many
+-- Re-checks a specific set of lexeme ids right before spending an LLM call on
+-- them -- insurance against two concurrent probes requesting the same
+-- lexeme, or a retried task re-generating a sense a previous attempt already
+-- wrote. Eligibility (is_primary_lemma/pos_share) was already decided by the
+-- caller when it built this id list; this only asks "is it still missing."
+SELECT lx.id AS lexeme_id, lx.lemma, lx.pos
+FROM lexemes lx
+WHERE lx.id = ANY(sqlc.arg(lexeme_ids)::uuid[])
+  AND NOT EXISTS (
+    SELECT 1 FROM lexeme_senses ls
+    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+      AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
+        OR (ls.source = 'llm' AND ls.status = 'provisional'))
+  );
 
 -- name: ListProbeOwnedWordRanks :many
 -- Every probe-created user_word with the rank its prior should be recomputed

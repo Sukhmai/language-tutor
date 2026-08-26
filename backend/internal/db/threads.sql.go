@@ -48,46 +48,10 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (*Th
 	return &i, err
 }
 
-const getLatestChatMessagesForThreads = `-- name: GetLatestChatMessagesForThreads :many
-SELECT DISTINCT ON (thread_id) id, thread_id, role, content, text_id, created_at
-FROM chat_messages
-WHERE thread_id = ANY($1::uuid[])
-ORDER BY thread_id, created_at DESC
-`
-
-// One row per thread_id: the most recent chat_messages row belonging to it.
-// Used to compute the sidebar preview for kind='chat' threads.
-func (q *Queries) GetLatestChatMessagesForThreads(ctx context.Context, threadIds []pgtype.UUID) ([]*ChatMessage, error) {
-	rows, err := q.db.Query(ctx, getLatestChatMessagesForThreads, threadIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*ChatMessage
-	for rows.Next() {
-		var i ChatMessage
-		if err := rows.Scan(
-			&i.ID,
-			&i.ThreadID,
-			&i.Role,
-			&i.Content,
-			&i.TextID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getLatestTextsForThreads = `-- name: GetLatestTextsForThreads :many
 SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
 FROM texts
-WHERE thread_id = ANY($1::uuid[])
+WHERE thread_id = ANY($1::uuid[]) AND source = 'youtube'
 ORDER BY thread_id, created_at DESC
 `
 
@@ -135,7 +99,7 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 
 const getSourceTextForThread = `-- name: GetSourceTextForThread :one
 SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
-WHERE thread_id = $1 AND user_id = $2 AND source IN ('paste', 'youtube')
+WHERE thread_id = $1 AND user_id = $2 AND source = 'youtube'
 ORDER BY created_at ASC, id ASC
 LIMIT 1
 `
@@ -171,34 +135,6 @@ func (q *Queries) GetSourceTextForThread(ctx context.Context, arg GetSourceTextF
 	return &i, err
 }
 
-const getThread = `-- name: GetThread :one
-SELECT id, user_id, kind, parent_thread_id, title, language, target_language, created_at, last_activity_at FROM threads
-WHERE id = $1 AND user_id = $2 AND kind = $3
-`
-
-type GetThreadParams struct {
-	ID     pgtype.UUID
-	UserID pgtype.UUID
-	Kind   string
-}
-
-func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (*Thread, error) {
-	row := q.db.QueryRow(ctx, getThread, arg.ID, arg.UserID, arg.Kind)
-	var i Thread
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Kind,
-		&i.ParentThreadID,
-		&i.Title,
-		&i.Language,
-		&i.TargetLanguage,
-		&i.CreatedAt,
-		&i.LastActivityAt,
-	)
-	return &i, err
-}
-
 const getThreadByID = `-- name: GetThreadByID :one
 SELECT id, user_id, kind, parent_thread_id, title, language, target_language, created_at, last_activity_at FROM threads
 WHERE id = $1 AND user_id = $2
@@ -230,7 +166,12 @@ const listThreads = `-- name: ListThreads :many
 SELECT id, user_id, kind, parent_thread_id, title, language, target_language, created_at, last_activity_at
 FROM threads
 WHERE
-  user_id = $1
+  threads.user_id = $1
+  AND threads.kind = 'text'
+  AND EXISTS (
+    SELECT 1 FROM texts
+    WHERE texts.thread_id = threads.id AND texts.source = 'youtube'
+  )
   AND (
     $2::timestamptz IS NULL
     OR (last_activity_at, id) < ($2::timestamptz, $3::uuid)

@@ -18,9 +18,9 @@ const (
 	TypeTranslateText         = "text:translate"
 	TypeFetchTranscript       = "text:fetch_transcript"
 	TypeFormatTranscript      = "text:format_transcript"
-	TypeEmbedWord             = "vocab:embed"
 	TypeGenerateComprehension = "comprehension:generate"
 	TypeGradeComprehension    = "comprehension:grade"
+	TypeGenerateLemmaSenses   = "vocab:generate_lemma_senses"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -31,17 +31,22 @@ type TextPayload struct {
 	TokenPosition *int32 `json:"token_position,omitempty"`
 }
 
-// WordPayload is the task payload for vocab:embed -- same "reload by ID"
-// rationale as TextPayload, just against user_words instead of texts.
-type WordPayload struct {
-	UserWordID string `json:"user_word_id"`
-}
-
 // ComprehensionPayload uses exactly one identifier depending on task type.
 // The worker re-loads all source, question, and answer content from Postgres.
 type ComprehensionPayload struct {
 	SessionID string `json:"session_id,omitempty"`
 	AttemptID string `json:"attempt_id,omitempty"`
+}
+
+// LemmaSenseGenerationPayload requests normalized, context-free senses for
+// lexemes that currently have none -- e.g. probe-seeded lexemes whose POS
+// the offline dictionary never covered. There is no text_id here: the
+// worker re-loads lemma/pos from Postgres by lexeme id rather than trusting
+// client-supplied strings, the same "row is the source of truth" convention
+// as TextPayload.
+type LemmaSenseGenerationPayload struct {
+	Language  string   `json:"language"`
+	LexemeIDs []string `json:"lexeme_ids"`
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -78,20 +83,6 @@ func EnqueueToken(ctx context.Context, client *asynq.Client, taskType, textID st
 	return nil
 }
 
-// EnqueueEmbedWord marshals a WordPayload and pushes a TypeEmbedWord task.
-// Separate from Enqueue since its payload shape differs from every other
-// (text-pipeline) job type.
-func EnqueueEmbedWord(ctx context.Context, client *asynq.Client, userWordID string, opts ...asynq.Option) error {
-	payload, err := json.Marshal(WordPayload{UserWordID: userWordID})
-	if err != nil {
-		return fmt.Errorf("jobs: marshal payload: %w", err)
-	}
-	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeEmbedWord, payload), opts...); err != nil {
-		return fmt.Errorf("jobs: enqueue %s: %w", TypeEmbedWord, err)
-	}
-	return nil
-}
-
 func EnqueueComprehension(ctx context.Context, client *asynq.Client, taskType, sessionID, attemptID string, opts ...asynq.Option) error {
 	payload, err := json.Marshal(ComprehensionPayload{SessionID: sessionID, AttemptID: attemptID})
 	if err != nil {
@@ -99,6 +90,21 @@ func EnqueueComprehension(ctx context.Context, client *asynq.Client, taskType, s
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)
+	}
+	return nil
+}
+
+// EnqueueLemmaSenseGeneration marshals a LemmaSenseGenerationPayload and
+// pushes it as TypeGenerateLemmaSenses. Used when a probe seeds lexemes that
+// have no dictionary or LLM sense yet, so their display translation can be
+// filled in without waiting for the word to turn up in a submitted text.
+func EnqueueLemmaSenseGeneration(ctx context.Context, client *asynq.Client, language string, lexemeIDs []string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(LemmaSenseGenerationPayload{Language: language, LexemeIDs: lexemeIDs})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal lemma sense generation payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeGenerateLemmaSenses, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeGenerateLemmaSenses, err)
 	}
 	return nil
 }

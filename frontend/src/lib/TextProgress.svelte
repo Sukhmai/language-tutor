@@ -4,7 +4,6 @@
 	import { page } from '$app/state';
 	import HoverToken from '$lib/HoverToken.svelte';
 	import { buildSegments } from '$lib/segments';
-	import TextProcessingChecklist from '$lib/TextProcessingChecklist.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { type Text } from '$lib/gen/text/v1/text_pb';
@@ -12,23 +11,13 @@
 	type Props = {
 		textId: string;
 		initialText?: Text | null;
-		initialContent?: string;
 		initialSavedSenses?: Record<string, string>;
-		compact?: boolean;
-		/** Render the pipeline checklist here instead of leaving it to the
-		 *  study panel. Off by default: the panel covers every route that
-		 *  mounts this component, and two checklists for one text is worse
-		 *  than none. Kept as a prop so a chat bubble can opt back in. */
-		inlineChecklist?: boolean;
 	};
 
 	let {
 		textId,
 		initialText = null,
-		initialContent = '',
-		initialSavedSenses = {},
-		compact = false,
-		inlineChecklist = false
+		initialSavedSenses = {}
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -44,13 +33,13 @@
 	const steps = $derived(currentText?.processingSteps ?? []);
 	const pipelineComplete = $derived(isPipelineComplete(steps));
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
-	const content = $derived(currentText?.content || initialContent);
+	const content = $derived(currentText?.content ?? '');
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
 	let passageEl = $state<HTMLParagraphElement | undefined>();
 
 	// /vocab/[id]'s contexts use the legacy `#token-<position>` hash. Report
-	// chips use `#token-<textId>-<position>` so identical positions in chat
-	// replies remain unambiguous. The browser cannot honour either hash on its
+	// chips use `#token-<textId>-<position>` so identical positions across
+	// passages remain unambiguous. The browser cannot honour either hash on its
 	// own when a text is still analyzing, so resolve them after the passage
 	// renders and focus the token to open its existing HoverToken card.
 	let scrolledToHash = $state('');
@@ -88,7 +77,7 @@
 		if (initialized) return;
 		text = initialText;
 		savedSenses = { ...initialSavedSenses };
-		previousContent = initialText?.content ?? initialContent;
+		previousContent = initialText?.content ?? '';
 		initialized = true;
 	});
 
@@ -152,11 +141,7 @@
 	});
 </script>
 
-{#if inlineChecklist && currentText}
-	<TextProcessingChecklist steps={currentText.processingSteps} />
-{/if}
-
-<p bind:this={passageEl} class="passage" class:compact data-text-id={textId}>
+<p bind:this={passageEl} class="passage" data-text-id={textId}>
 	{#if analyzed && currentText && currentText.tokens.length > 0}
 		{#each segments as segment, i (i)}
 			{#if segment.type === 'token'}
@@ -183,10 +168,6 @@
 		line-height: 1.85;
 		color: var(--text-color);
 		white-space: pre-wrap;
-	}
-
-	.passage.compact {
-		line-height: 1.7;
 	}
 
 </style>

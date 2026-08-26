@@ -1,10 +1,9 @@
 // Registry of the texts currently on screen, so the study panel in
 // +layout.svelte can report on data that lives inside TextProgress.
 //
-// Why a registry rather than props: on `/` there is one TextProgress, but on
-// /chat/[id] and /submit ChatPanel renders one per assistant reply, buried
-// where the layout cannot reach it. Registering makes `/` the N=1 case of
-// the same code path. A server endpoint was the other option and was
+// Why a registry rather than props: TextProgress is buried inside the reading
+// route where the layout cannot reach it. Registering keeps `/` the N=1 case
+// of the same code path. A server endpoint was the other option and was
 // rejected -- it cannot reflect HoverToken's optimistic save/unsave without
 // a round trip, and the chips shrinking the instant you save a word is the
 // point of the panel.
@@ -17,7 +16,7 @@
 //     reference and TextReport's $derived subscribes by reading its keys.
 //     Copying or spreading savedSenses anywhere in here kills live coverage
 //     updates. $state.raw also avoids deep-proxying `tokens`, which in a long
-//     chat thread is thousands of proto messages re-proxied on every publish.
+//     source thread is thousands of proto messages re-proxied on every publish.
 //
 //  2. #raw is a plain, non-reactive mirror. publish() and release() are
 //     called from an $effect; if they read the reactive field they also
@@ -87,7 +86,7 @@ class StudyReportStore {
 
 	/**
 	 * Mirror a save/unsave into every registered text's live map, so the same
-	 * exact sense updates in every chat reply it appears in, not just the one that
+	 * exact sense updates in every passage it appears in, not just the one that
 	 * was clicked. A no-op when nothing is registered, which is what keeps
 	 * /practice (HoverToken with its own local map, no TextProgress) working.
 	 */

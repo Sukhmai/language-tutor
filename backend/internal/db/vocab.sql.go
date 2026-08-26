@@ -42,6 +42,49 @@ func (q *Queries) BackfillUserWordPrimaryTranslations(ctx context.Context, textI
 	return err
 }
 
+const backfillUserWordPrimaryTranslationsByLexeme = `-- name: BackfillUserWordPrimaryTranslationsByLexeme :execrows
+UPDATE user_words uw
+SET lexeme_sense_id = ranked.id,
+    translation = ranked.translation
+FROM (
+  SELECT DISTINCT ON (s.lexeme_id) s.lexeme_id, s.id, s.translation
+  FROM lexeme_senses s
+  WHERE s.lexeme_id = ANY($1::uuid[])
+    AND (
+      (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1)
+      OR (s.source = 'dictionary' AND s.status = 'canonical')
+    )
+  ORDER BY s.lexeme_id,
+           (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1) DESC,
+           s.sense_rank
+) ranked
+WHERE uw.lexeme_id = ranked.lexeme_id
+  AND btrim(uw.translation) = ''
+`
+
+// Same shape as BackfillUserWordPrimaryTranslations, but not scoped through
+// word_contexts -- a probe-seeded user_words row has no text occurrence to
+// backfill from, only a lexeme_id. Deliberately unscoped by user_id: a
+// lexeme's senses are shared, global state, so once one gets generated,
+// every user whose user_words row references it -- not just whoever's
+// probe/text triggered generation -- should have its blank translation
+// filled in.
+//
+// The FROM-list subquery here cannot reference uw.lexeme_id the way
+// BackfillUserWordPrimaryTranslations' LATERAL join references wc.lexeme_id
+// -- LATERAL lets a FROM-list item see an *earlier* FROM-list item, but the
+// UPDATE target (uw) is never itself a FROM-list item, so nothing can be
+// lateral to it. DISTINCT ON picks one best sense per lexeme_id in a
+// self-contained subquery instead, and the correlation to uw happens only in
+// the outer WHERE, same as any ordinary UPDATE ... FROM.
+func (q *Queries) BackfillUserWordPrimaryTranslationsByLexeme(ctx context.Context, lexemeIds []pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillUserWordPrimaryTranslationsByLexeme, lexemeIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const backfillWordContextTranslations = `-- name: BackfillWordContextTranslations :exec
 UPDATE word_contexts wc
 SET translation = tt.translation,
@@ -225,32 +268,6 @@ func (q *Queries) FindOtherSenseOccurrences(ctx context.Context, arg FindOtherSe
 	return items, nil
 }
 
-const getKnownFrequencyCeiling = `-- name: GetKnownFrequencyCeiling :one
-SELECT COALESCE(MAX(lf.rank), 0)::int AS ceiling_rank
-FROM user_words uw
-JOIN lemma_frequencies lf ON lf.language = uw.language AND lf.lemma = uw.lemma
-WHERE uw.user_id = $1 AND uw.language = $2 AND uw.status = 'known'
-`
-
-type GetKnownFrequencyCeilingParams struct {
-	UserID   pgtype.UUID
-	Language string
-}
-
-// Soft frequency-rank ceiling: the rank of the least-frequent (highest
-// rank number) lemma the user currently knows, used to steer chat
-// vocabulary difficulty. status = 'known' is the top internal/review.
-// MasteryTiers band (mastery_score >= 0.9), not literal 100% mastery.
-// 0 when the user has no known words yet (brand-new user, or no
-// known-word ranks found), same "unranked" convention as
-// Token.frequency_rank; callers fall back to a fixed baseline rank.
-func (q *Queries) GetKnownFrequencyCeiling(ctx context.Context, arg GetKnownFrequencyCeilingParams) (int32, error) {
-	row := q.db.QueryRow(ctx, getKnownFrequencyCeiling, arg.UserID, arg.Language)
-	var ceiling_rank int32
-	err := row.Scan(&ceiling_rank)
-	return ceiling_rank, err
-}
-
 const getLatestWordContexts = `-- name: GetLatestWordContexts :many
 SELECT DISTINCT ON (user_word_id) id, user_id, lexeme_id, lexeme_sense_id, user_word_id, text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations, created_at
 FROM word_contexts
@@ -292,92 +309,6 @@ func (q *Queries) GetLatestWordContexts(ctx context.Context, userWordIds []pgtyp
 			return nil, err
 		}
 		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getLearningLemmas = `-- name: GetLearningLemmas :many
-SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
-ORDER BY created_at DESC
-LIMIT $3
-`
-
-type GetLearningLemmasParams struct {
-	UserID   pgtype.UUID
-	Language string
-	Limit    int32
-}
-
-// Target words to weave into a generated chat reply: lemmas the user has
-// explicitly saved and hasn't fully mastered yet, most recent first.
-// status is anything but 'new' (never reviewed -- nothing to reinforce
-// yet) or 'known' (mastery_score >= review.MasteryTiers' top band --
-// already solid, not a target) -- see internal/review.MasteryTiers for
-// the full breakdown of what falls in between. Kept as a fallback for
-// GetLearningLemmasByRelevance below (used when the analyzer/embedding
-// call fails -- chat must never fail because of that).
-func (q *Queries) GetLearningLemmas(ctx context.Context, arg GetLearningLemmasParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, getLearningLemmas, arg.UserID, arg.Language, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var lemma string
-		if err := rows.Scan(&lemma); err != nil {
-			return nil, err
-		}
-		items = append(items, lemma)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getLearningLemmasByRelevance = `-- name: GetLearningLemmasByRelevance :many
-SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
-ORDER BY (embedding IS NULL) ASC, embedding <=> $3, created_at DESC
-LIMIT $4
-`
-
-type GetLearningLemmasByRelevanceParams struct {
-	UserID    pgtype.UUID
-	Language  string
-	Embedding NullVector
-	Limit     int32
-}
-
-// Same candidate set as GetLearningLemmas, but ranked by embedding
-// similarity to the user's current chat message so target words match
-// what they're actually talking about, not just recency. Rows without an
-// embedding yet (backfill lag) sort after embedded ones and fall back to
-// recency, so a freshly-saved word can still appear before its embed job
-// runs.
-func (q *Queries) GetLearningLemmasByRelevance(ctx context.Context, arg GetLearningLemmasByRelevanceParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, getLearningLemmasByRelevance,
-		arg.UserID,
-		arg.Language,
-		arg.Embedding,
-		arg.Limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var lemma string
-		if err := rows.Scan(&lemma); err != nil {
-			return nil, err
-		}
-		items = append(items, lemma)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -598,61 +529,6 @@ func (q *Queries) GetRecognitionCandidates(ctx context.Context, arg GetRecogniti
 	return items, nil
 }
 
-const getRelevantUnknownLemmas = `-- name: GetRelevantUnknownLemmas :many
-SELECT lf.lemma FROM lemma_frequencies lf
-WHERE lf.language = $1
-  AND lf.rank > $2::int
-  AND lf.rank <= $2::int + $3::int
-  AND lf.embedding IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM user_words uw
-    WHERE uw.user_id = $4 AND uw.language = $1 AND uw.lemma = lf.lemma
-  )
-ORDER BY lf.embedding <=> $5
-LIMIT $6::int
-`
-
-type GetRelevantUnknownLemmasParams struct {
-	Language       string
-	CeilingRank    int32
-	RankWindow     int32
-	UserID         pgtype.UUID
-	QueryEmbedding NullVector
-	ResultLimit    int32
-}
-
-// Words the user hasn't saved yet, just above their known-frequency
-// ceiling and topically relevant to their current chat message -- lets
-// chat introduce new vocabulary beyond the tracked "learning" pool. The
-// rank window keeps suggestions near the user's level rather than
-// surfacing obscure vocabulary just because it's topically close.
-func (q *Queries) GetRelevantUnknownLemmas(ctx context.Context, arg GetRelevantUnknownLemmasParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, getRelevantUnknownLemmas,
-		arg.Language,
-		arg.CeilingRank,
-		arg.RankWindow,
-		arg.UserID,
-		arg.QueryEmbedding,
-		arg.ResultLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var lemma string
-		if err := rows.Scan(&lemma); err != nil {
-			return nil, err
-		}
-		items = append(items, lemma)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getReviewContextTokens = `-- name: GetReviewContextTokens :many
 SELECT wc.id AS word_context_id, tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_id, tt.lexeme_sense_id, tt.start_offset, tt.end_offset
 FROM word_contexts wc
@@ -812,37 +688,6 @@ type GetUserWordParams struct {
 
 func (q *Queries) GetUserWord(ctx context.Context, arg GetUserWordParams) (*UserWord, error) {
 	row := q.db.QueryRow(ctx, getUserWord, arg.ID, arg.UserID)
-	var i UserWord
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.LexemeID,
-		&i.LexemeSenseID,
-		&i.Language,
-		&i.Lemma,
-		&i.Pos,
-		&i.Translation,
-		&i.Status,
-		&i.CreatedAt,
-		&i.NextReviewAt,
-		&i.MasteryScore,
-		&i.NextReviewMode,
-		&i.Embedding,
-	)
-	return &i, err
-}
-
-const getUserWordByID = `-- name: GetUserWordByID :one
-SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding FROM user_words
-WHERE id = $1
-`
-
-// Used by the vocab:embed worker job, which only has a user_word_id in its
-// payload (see internal/jobs.WordPayload) -- no user_id to check ownership
-// against, but that's fine, this is an internal system job, not a
-// user-facing lookup.
-func (q *Queries) GetUserWordByID(ctx context.Context, id pgtype.UUID) (*UserWord, error) {
-	row := q.db.QueryRow(ctx, getUserWordByID, id)
 	var i UserWord
 	err := row.Scan(
 		&i.ID,
@@ -1631,22 +1476,6 @@ type UpdateLemmaFrequencyEmbeddingParams struct {
 
 func (q *Queries) UpdateLemmaFrequencyEmbedding(ctx context.Context, arg UpdateLemmaFrequencyEmbeddingParams) error {
 	_, err := q.db.Exec(ctx, updateLemmaFrequencyEmbedding, arg.Language, arg.Lemma, arg.Embedding)
-	return err
-}
-
-const updateUserWordEmbedding = `-- name: UpdateUserWordEmbedding :exec
-UPDATE user_words SET embedding = $3
-WHERE id = $1 AND user_id = $2
-`
-
-type UpdateUserWordEmbeddingParams struct {
-	ID        pgtype.UUID
-	UserID    pgtype.UUID
-	Embedding NullVector
-}
-
-func (q *Queries) UpdateUserWordEmbedding(ctx context.Context, arg UpdateUserWordEmbeddingParams) error {
-	_, err := q.db.Exec(ctx, updateUserWordEmbedding, arg.ID, arg.UserID, arg.Embedding)
 	return err
 }
 

@@ -162,7 +162,7 @@ export enum EmbedMode {
   UNSPECIFIED = 0,
 
   /**
-   * e.g. a user's live chat message
+   * e.g. a search query
    *
    * @generated from enum value: EMBED_MODE_QUERY = 1;
    */

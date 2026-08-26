@@ -19,9 +19,8 @@ _ThreadFields: TypeAlias = Literal["id", "kind", "title", "preview", "language",
 
 class Thread(Message[_ThreadFields]):
     """
-    Thread is the unit the sidebar lists: a topic/conversation the user can
-    resume, fork, or generate more content from. Every text.v1.Text and
-    chat.v1.ChatMessage belongs to exactly one Thread.
+    Thread is the unit the sidebar lists: a source lesson the user can resume
+    or generate more content from. Every text.v1.Text belongs to one Thread.
 
     ```proto
     message thread.v1.Thread
@@ -33,7 +32,7 @@ class Thread(Message[_ThreadFields]):
             string id = 1;
             ```
         kind:
-            "text" | "chat"
+            "text"
 
             ```proto
             string kind = 2;

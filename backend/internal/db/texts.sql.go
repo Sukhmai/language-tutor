@@ -11,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bulkUpdateTokenTranslations = `-- name: BulkUpdateTokenTranslations :exec
+UPDATE text_tokens t
+SET translation      = v.translation,
+    alt_translations = v.alt_translations,
+    lexeme_sense_id  = v.lexeme_sense_id
+FROM (
+  SELECT (e->>'position')::int AS position,
+         e->>'translation'     AS translation,
+         ARRAY(SELECT jsonb_array_elements_text(e->'alts')) AS alt_translations,
+         NULLIF(e->>'lexeme_sense_id', '')::uuid AS lexeme_sense_id
+  FROM jsonb_array_elements($2::jsonb) AS e
+) v
+WHERE t.text_id = $1 AND t.position = v.position
+`
+
+type BulkUpdateTokenTranslationsParams struct {
+	TextID  pgtype.UUID
+	Updates []byte
+}
+
+// Every token in one translated batch, in a single statement. The
+// document-wide pass writes hundreds of tokens, and a statement each is
+// hundreds of round trips inside one transaction. The token-scoped
+// enrichment job a learner triggers by saving a word goes through here too,
+// as a batch of one.
+//
+// The batch arrives as JSONB rather than parallel arrays because
+// alt_translations is itself TEXT[]: unnest() over a TEXT[][] flattens it,
+// losing the per-row grouping. Each element is
+// {"position": int, "translation": text, "alts": [text],
+//
+//	"lexeme_sense_id": uuid-or-empty-string}.
+func (q *Queries) BulkUpdateTokenTranslations(ctx context.Context, arg BulkUpdateTokenTranslationsParams) error {
+	_, err := q.db.Exec(ctx, bulkUpdateTokenTranslations, arg.TextID, arg.Updates)
+	return err
+}
+
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -364,6 +401,7 @@ SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, 
 FROM texts
 WHERE
   user_id = $1
+  AND source = 'youtube'
   AND (
     $2::timestamptz IS NULL
     OR (created_at, id) < ($2::timestamptz, $3::uuid)
@@ -538,30 +576,5 @@ type UpdateTextTokenLexemeParams struct {
 // stable after a user saves one of those older tokens.
 func (q *Queries) UpdateTextTokenLexeme(ctx context.Context, arg UpdateTextTokenLexemeParams) error {
 	_, err := q.db.Exec(ctx, updateTextTokenLexeme, arg.LexemeID, arg.TextID, arg.Position)
-	return err
-}
-
-const updateTokenTranslation = `-- name: UpdateTokenTranslation :exec
-UPDATE text_tokens
-SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
-WHERE text_id = $4 AND position = $5
-`
-
-type UpdateTokenTranslationParams struct {
-	Translation     string
-	AltTranslations []string
-	LexemeSenseID   pgtype.UUID
-	TextID          pgtype.UUID
-	Position        int32
-}
-
-func (q *Queries) UpdateTokenTranslation(ctx context.Context, arg UpdateTokenTranslationParams) error {
-	_, err := q.db.Exec(ctx, updateTokenTranslation,
-		arg.Translation,
-		arg.AltTranslations,
-		arg.LexemeSenseID,
-		arg.TextID,
-		arg.Position,
-	)
 	return err
 }

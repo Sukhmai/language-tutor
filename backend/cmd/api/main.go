@@ -8,10 +8,8 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 	"github.com/sukhmai/language-tutor/internal/api"
-	"github.com/sukhmai/language-tutor/internal/chat"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/postgres"
-	"github.com/sukhmai/language-tutor/internal/text"
 )
 
 func main() {
@@ -46,22 +44,6 @@ func main() {
 		log.Fatal("JWT_SECRET is not set")
 	}
 
-	anthropicAPIKey := os.Getenv("ANTHROPIC_API_KEY")
-	if anthropicAPIKey == "" {
-		log.Fatal("ANTHROPIC_API_KEY is not set")
-	}
-	anthropicModel := os.Getenv("ANTHROPIC_MODEL")
-	if anthropicModel == "" {
-		anthropicModel = "claude-haiku-4-5"
-	}
-	chatClient := chat.NewAnthropicChatClient(anthropicAPIKey, anthropicModel)
-
-	analyzerURL := os.Getenv("ANALYZER_URL")
-	if analyzerURL == "" {
-		log.Fatal("ANALYZER_URL is not set")
-	}
-	analyzer := text.NewAnalyzerClient(analyzerURL)
-
-	srv := api.NewServer(pool, jobsClient, []byte(jwtSecret), chatClient, analyzer)
+	srv := api.NewServer(pool, jobsClient, []byte(jwtSecret))
 	log.Fatal(srv.Start(":8080"))
 }

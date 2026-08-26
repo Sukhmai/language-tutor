@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"golang.org/x/sync/errgroup"
 )
 
 // TranslateToken is the subset of a text_tokens row the translator needs:
@@ -36,8 +39,38 @@ type DictionarySense struct {
 // using the full text for context. The returned map is keyed by each
 // token's Position; a missing key means no translation was produced for
 // that token (e.g. the response was partial).
+//
+// onChunk, when non-nil, is called with each batch's translations as that
+// batch lands, before the whole set is complete, so the caller can persist
+// incrementally instead of leaving the reader on placeholder glosses until
+// the last batch returns. It is invoked serially (never concurrently with
+// itself) but in completion order, and its map is the caller's to keep.
 type TranslatorClient interface {
-	Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string) (map[int32]TokenTranslation, error)
+	Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string, onChunk func(map[int32]TokenTranslation)) (map[int32]TokenTranslation, error)
+
+	// GenerateLemmaSenses produces normalized, context-free senses for
+	// lemmas that have no sense at all yet -- lemma+POS in, ranked
+	// lemma-level senses out. Unlike Translate, there is no document or
+	// occurrence to disambiguate against, so there is no contextual gloss
+	// in the result, only the normalized senses a dictionary entry would
+	// carry. The returned map is keyed by each input's index in lemmas; a
+	// missing key means no senses were produced for that entry (e.g. the
+	// model judged it a name/typo, or the response was partial).
+	GenerateLemmaSenses(ctx context.Context, lemmas []LemmaPOS, sourceLang, targetLang string) (map[int]LemmaSenseResult, error)
+}
+
+// LemmaPOS identifies a lexeme by its lemma and part of speech, with no
+// document context attached -- the input shape GenerateLemmaSenses needs.
+type LemmaPOS struct {
+	Lemma string
+	Pos   string
+}
+
+// LemmaSenseResult is one lexeme's generated senses, ranked most to least
+// common. Empty when the model judged the lemma untranslatable (a name,
+// typo, etc.).
+type LemmaSenseResult struct {
+	Senses []DictionarySense
 }
 
 // TokenTranslation is a single token's contextual gloss plus any short
@@ -47,7 +80,6 @@ type TranslatorClient interface {
 // sense that fits this occurrence.
 type TokenTranslation struct {
 	Primary              string
-	Alts                 []string
 	SenseRank            int32 // rank in supplied dictionary senses; 0 means unresolved
 	ProvisionalSenses    []DictionarySense
 	ProvisionalSenseRank int32 // rank in ProvisionalSenses; 0 means unresolved
@@ -56,20 +88,41 @@ type TokenTranslation struct {
 type anthropicTranslatorClient struct {
 	client anthropic.Client
 	model  anthropic.Model
+	// sem caps in-flight Anthropic calls across the whole process, not per
+	// Translate call. asynq runs up to jobs.NewServerConfig's Concurrency
+	// translate jobs at once, so a per-call limit would multiply out to that
+	// many times translateConcurrency simultaneous requests. The client is
+	// built once in cmd/worker and shared by every handler invocation, so
+	// holding the semaphore here is what makes the cap real.
+	sem chan struct{}
 }
 
 // NewAnthropicTranslatorClient creates a TranslatorClient backed by the
 // Anthropic API (Claude Haiku by default), mirroring segmenter_client.go's
-// client setup. No in-call retry -- HandleTranslate returns errors to Asynq
-// for retry until its last attempt, matching how the segmenter/chat clients
-// rely on Asynq/the caller rather than retrying inside the client.
+// client setup.
+//
+// Unlike the segmenter, this client does retry in-call: it fans chunks out
+// concurrently, which makes 429/529 rejections a normal occurrence rather
+// than a sign of a real outage. Leaving those to Asynq would re-run the
+// whole document -- every chunk, including the ones that succeeded -- to
+// recover from one rate-limited batch. Errors that survive the SDK's backoff
+// still propagate to Asynq as before.
 func NewAnthropicTranslatorClient(apiKey, model string) TranslatorClient {
-	client := anthropic.NewClient(option.WithAPIKey(apiKey))
-	return &anthropicTranslatorClient{client: client, model: anthropic.Model(model)}
+	client := anthropic.NewClient(
+		option.WithAPIKey(apiKey),
+		option.WithMaxRetries(4),
+	)
+	return &anthropicTranslatorClient{
+		client: client,
+		model:  anthropic.Model(model),
+		sem:    make(chan struct{}, translateConcurrency),
+	}
 }
 
 // translateTokenRequest is the compact per-token payload sent to the model.
-type translateTokenRequest struct {
+// dictTokenRequest is the per-token payload for a dictionary-backed batch.
+// The senses are the whole point of the batch: the model's job is to pick one.
+type dictTokenRequest struct {
 	I       int32             `json:"i"`
 	Surface string            `json:"surface"`
 	Lemma   string            `json:"lemma"`
@@ -77,36 +130,113 @@ type translateTokenRequest struct {
 	Senses  []DictionarySense `json:"senses"`
 }
 
-// translateTokenResponse is one entry of the JSON array the model is asked
-// to return.
+// gapTokenRequest is the per-token payload for a dictionary-gap batch. There
+// is no senses field at all rather than an empty one -- these tokens are only
+// in this batch because the dictionary has nothing for them, so repeating
+// "senses": [] on every entry is input tokens spent restating the batch's own
+// premise.
+type gapTokenRequest struct {
+	I       int32  `json:"i"`
+	Surface string `json:"surface"`
+	Lemma   string `json:"lemma"`
+	Pos     string `json:"pos"`
+}
+
+// translateTokenResponse is one entry of the JSON array the model is asked to
+// return. It covers both batch shapes; the fields the batch's schema does not
+// ask for simply stay at their zero values.
 type translateTokenResponse struct {
 	I              int32             `json:"i"`
 	Translation    string            `json:"translation"`
-	Alts           []string          `json:"alts"`
 	SenseRank      int32             `json:"sense_rank"`
 	LemmaSenses    []DictionarySense `json:"lemma_senses"`
 	LemmaSenseRank int32             `json:"lemma_sense_rank"`
 }
 
-const translateSystemPrompt = `You are translating individual words from a %s sentence into %s, using the full sentence for context to pick the correct sense.
+// batchKind selects a batch's prompt and response schema.
+//
+// The two shapes were one prompt handling both cases, which meant every
+// dictionary-backed entry carried "lemma_senses": [] and "lemma_sense_rank": 0
+// -- around 19 output tokens each, on the large majority of tokens, always
+// empty. Output is both the bulk of this stage's cost and what sets its
+// latency, so the split is worth the second prompt.
+type batchKind int
 
-For each token given (identified by its index i), return its contextual translation as it functions in this specific sentence. This value may be inflected or idiomatic because it describes this occurrence.
+const (
+	// batchDictionary: the dictionary has senses for these tokens and the
+	// model only has to choose among them.
+	batchDictionary batchKind = iota
+	// batchGap: the dictionary has no entry, so the model must generate
+	// normalized lemma senses as well as the contextual gloss.
+	batchGap
+)
 
-When "senses" is present, choose the one supplied dictionary sense rank that matches this occurrence; use 0 only when none is a safe match. If the word has other common senses in different contexts, include up to 2 short alternates in "alts"; omit "alts" or leave it empty if there are none.
+type translateBatch struct {
+	kind   batchKind
+	tokens []TranslateToken
+}
 
-When "senses" is empty, also return "lemma_senses": one to three short, normalized translations of the lemma in its base form, not the surface form. For example, return "book" for "libros" and "to go" for "fueron". Rank those generated senses from most likely to less likely for the lemma and POS, and put the sense that matches this occurrence in "lemma_sense_rank". Return an empty "lemma_senses" array and rank 0 when the proposed lemma is a name, typo, or cannot be translated reliably. Do not put definitions, conjugated forms, plurals, or sentence fragments in "lemma_senses".
+// Neither prompt asks for "alts". The alternates a learner sees come from the
+// dictionary (or, for a gap token, from the lemma senses generated right here)
+// and are already written by HandleAnalyze -- asking the model to restate them
+// spent output tokens to overwrite curated data with generated data, and when
+// it returned none it blanked the alternates entirely.
+const translateDictPrompt = `You are translating individual words from a %s document into %s, using the surrounding sentence for context to pick the correct sense.
 
-Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "sense_rank": <int>, "alts": [<string>, ...], "lemma_senses": [{"rank": <int>, "translation": "<string>"}, ...], "lemma_sense_rank": <int>}. For dictionary-backed tokens, lemma_senses should be empty and lemma_sense_rank should be 0. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+For each token given (identified by its index i), choose the one supplied sense rank that matches this occurrence, and return its contextual translation as it functions in its sentence. The translation may be inflected or idiomatic because it describes this occurrence. Use sense_rank 0 only when none of the supplied senses is a safe match.
 
-// translateChunkSize caps how many tokens go into a single Translate call.
-// HandleTranslate sends ambiguous and dictionary-gap tokens here, so a text
-// unusually dense with polysemous words or unknown vocabulary can produce a
-// response that truncates against MaxTokens. Keep the batch comfortably below
-// that ceiling: each entry may include a primary gloss, alternates, and up to
-// three provisional lemma senses.
-const translateChunkSize = 50
+Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "sense_rank": <int>}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
-func (c *anthropicTranslatorClient) Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string) (map[int32]TokenTranslation, error) {
+const translateGapPrompt = `You are translating individual words from a %s document into %s, using the surrounding sentence for context to pick the correct sense.
+
+The dictionary has no entry for any of these tokens. For each token given (identified by its index i), return its contextual translation as it functions in its sentence -- which may be inflected or idiomatic because it describes this occurrence -- and also return "lemma_senses": one to three short, normalized translations of the lemma in its base form, not the surface form. For example, return "book" for "libros" and "to go" for "fueron". Rank those generated senses from most likely to less likely for the lemma and POS, and put the sense that matches this occurrence in "lemma_sense_rank". Return an empty "lemma_senses" array and rank 0 when the proposed lemma is a name, typo, or cannot be translated reliably. Do not put definitions, conjugated forms, plurals, or sentence fragments in "lemma_senses".
+
+Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "lemma_senses": [{"rank": <int>, "translation": "<string>"}, ...], "lemma_sense_rank": <int>}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+
+// generateLemmaSensesPrompt is deliberately its own prompt rather than a
+// reuse of translateGapPrompt: that prompt is built around "the surrounding
+// sentence for context" and a per-occurrence contextual translation, neither
+// of which exists here -- these lemmas have no source document at all.
+// Fabricating a fake sentence to satisfy that framing would ask the model to
+// hallucinate context it doesn't have; this prompt only asks for the
+// normalized, base-form senses a dictionary entry would carry.
+const generateLemmaSensesPrompt = `You are generating dictionary-style senses for words in %s, to be translated into %s. No sentence or document is available -- these are lemmas in their base form with no occurrence to disambiguate against.
+
+For each entry (identified by its index i, given as a lemma and its part of speech), return 1 to 3 short, normalized translations of the lemma as commonly used in that part of speech, ranked from most to least common. Return an empty array when the lemma is a name, typo, or cannot be translated reliably. Do not put full definitions, conjugated forms, plurals, or sentence fragments in the translations.
+
+Respond with only a JSON array, one entry per input in the same order, shaped exactly like {"i": <int>, "senses": [{"rank": <int>, "translation": "<string>"}, ...]}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+
+const (
+	// translateChunkSize caps how many dictionary-backed tokens go into one
+	// call. Their entries are now three short fields, so this is nowhere near
+	// the MaxTokens ceiling.
+	//
+	// Measured, not guessed: halving this to 25 bought about 8% of wall time
+	// (three waves of shorter calls instead of two longer ones) and cost 31%
+	// more input tokens, because the instructions and the document are re-sent
+	// on every chunk. Latency is already dominated by the widest wave, so
+	// spend the budget on concurrency below rather than on more chunks.
+	translateChunkSize = 50
+
+	// translateGapChunkSize is smaller because a gap entry carries up to three
+	// generated lemma senses -- several times a dictionary entry's output. A
+	// text dense with unknown vocabulary would otherwise risk truncating
+	// against MaxTokens, which surfaces as a JSON unmarshal failure and costs
+	// the batch its contextual senses.
+	translateGapChunkSize = 25
+
+	// translateConcurrency caps simultaneous in-flight chunks process-wide.
+	// See anthropicTranslatorClient.sem.
+	translateConcurrency = 8
+
+	// generateLemmaSensesChunkSize can run larger than translateGapChunkSize:
+	// there is no document being re-sent on every chunk here (nothing to
+	// cache against), and each entry is tiny -- a lemma, a POS, and up to
+	// three short generated strings back.
+	generateLemmaSensesChunkSize = 50
+)
+
+func (c *anthropicTranslatorClient) Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string, onChunk func(map[int32]TokenTranslation)) (map[int32]TokenTranslation, error) {
 	filtered := make([]TranslateToken, 0, len(tokens))
 	for _, tok := range tokens {
 		if tok.Pos == "PUNCT" || tok.Pos == "SYM" || tok.Pos == "X" || tok.Surface == "" {
@@ -118,61 +248,189 @@ func (c *anthropicTranslatorClient) Translate(ctx context.Context, content strin
 		return map[int32]TokenTranslation{}, nil
 	}
 
-	// One failing chunk must not discard the chunks that succeeded. Each
-	// chunk is an independent call over a disjoint token set, so a failure
-	// costs only its own tokens -- those keep their dictionary fallback,
-	// exactly as if they had never been ambiguous. Returning an error here
-	// instead would throw away every other chunk's work and, because the
-	// caller retries the whole text, re-pay for all of them on each attempt.
-	result := make(map[int32]TokenTranslation, len(filtered))
-	var chunks, failed int
-	var lastErr error
-	for start := 0; start < len(filtered); start += translateChunkSize {
-		end := min(start+translateChunkSize, len(filtered))
-		chunks++
-		chunk, err := c.translateChunk(ctx, content, filtered[start:end], sourceLang, targetLang)
-		if err != nil {
-			failed++
-			lastErr = err
-			slog.Error("translator: chunk failed, continuing with the rest",
-				"chunk_start", start, "chunk_size", end-start, "err", err)
-			continue
+	// Partition before chunking so a batch is entirely one shape. Both lists
+	// keep the input's position order, and dictionary-backed tokens are the
+	// large majority, so the first waves still resolve the top of the text.
+	var dictTokens, gapTokens []TranslateToken
+	for _, tok := range filtered {
+		if len(tok.Senses) > 0 {
+			dictTokens = append(dictTokens, tok)
+		} else {
+			gapTokens = append(gapTokens, tok)
 		}
+	}
+
+	var batches []translateBatch
+	for start := 0; start < len(dictTokens); start += translateChunkSize {
+		end := min(start+translateChunkSize, len(dictTokens))
+		batches = append(batches, translateBatch{kind: batchDictionary, tokens: dictTokens[start:end]})
+	}
+	for start := 0; start < len(gapTokens); start += translateGapChunkSize {
+		end := min(start+translateGapChunkSize, len(gapTokens))
+		batches = append(batches, translateBatch{kind: batchGap, tokens: gapTokens[start:end]})
+	}
+
+	// Usage is accumulated across batches and reported once, not per call:
+	// the number worth watching is whether the batches after the first are
+	// reading the cached document rather than re-prefilling it. A run where
+	// cache_read stays at zero means the prefix stopped being identical
+	// across batches, which is a silent cost regression, not an error.
+	var uncached, cacheWrite, cacheRead, output atomic.Int64
+	result, err := translateBatches(ctx, batches, c.sem, func(ctx context.Context, batch translateBatch) (map[int32]TokenTranslation, error) {
+		chunk, usage, err := c.translateChunk(ctx, content, batch, sourceLang, targetLang)
+		uncached.Add(usage.InputTokens)
+		cacheWrite.Add(usage.CacheCreationInputTokens)
+		cacheRead.Add(usage.CacheReadInputTokens)
+		output.Add(usage.OutputTokens)
+		return chunk, err
+	}, onChunk)
+
+	slog.Info("translator: document complete",
+		"chunks", len(batches),
+		"tokens", len(filtered),
+		"dictionary_tokens", len(dictTokens),
+		"gap_tokens", len(gapTokens),
+		"input_tokens", uncached.Load(),
+		"cache_write_tokens", cacheWrite.Load(),
+		"cache_read_tokens", cacheRead.Load(),
+		"output_tokens", output.Load())
+
+	return result, err
+}
+
+// translateBatches runs every batch through run concurrently, bounded by sem,
+// and merges what comes back. Split out from Translate so the fan-out --
+// which is where this stage's wall time now lives -- can be exercised without
+// an API client.
+//
+// One failing batch must not discard the batches that succeeded. Each batch is
+// an independent call over a disjoint token set, so a failure costs only its
+// own tokens -- those keep their dictionary fallback, exactly as if they had
+// never been ambiguous. Returning early instead would throw away every other
+// batch's work and, because the caller retries the whole text, re-pay for all
+// of them on each attempt. That is also why the group is a bare errgroup
+// rather than errgroup.WithContext: a cancelling group would tear down every
+// sibling the moment one failed, which is the precise behavior being avoided.
+func translateBatches(
+	ctx context.Context,
+	batches []translateBatch,
+	sem chan struct{},
+	run func(context.Context, translateBatch) (map[int32]TokenTranslation, error),
+	onChunk func(map[int32]TokenTranslation),
+) (map[int32]TokenTranslation, error) {
+	var (
+		g        errgroup.Group
+		failed   atomic.Int32
+		emitMu   sync.Mutex
+		lastErrM sync.Mutex
+		lastErr  error
+	)
+	// Each goroutine owns its own slot, so merging afterwards needs no lock.
+	results := make([]map[int32]TokenTranslation, len(batches))
+
+	// Batches are dispatched in reading order and the pool releases them in
+	// waves, so the top of the text resolves first -- which is what makes the
+	// caller's incremental persistence worth doing.
+	for i, batch := range batches {
+		g.Go(func() error {
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				failed.Add(1)
+				lastErrM.Lock()
+				lastErr = ctx.Err()
+				lastErrM.Unlock()
+				return nil
+			}
+			defer func() { <-sem }()
+
+			chunk, err := run(ctx, batch)
+			if err != nil {
+				failed.Add(1)
+				lastErrM.Lock()
+				lastErr = err
+				lastErrM.Unlock()
+				slog.Error("translator: chunk failed, continuing with the rest",
+					"chunk_index", i, "chunk_size", len(batch.tokens), "err", err)
+				return nil
+			}
+			results[i] = chunk
+			if onChunk != nil && len(chunk) > 0 {
+				// Serialized so the caller never sees two batches at once,
+				// but still delivered as each lands rather than at the end.
+				emitMu.Lock()
+				onChunk(chunk)
+				emitMu.Unlock()
+			}
+			return nil
+		})
+	}
+	// Nothing above returns a non-nil error; failures are counted instead.
+	_ = g.Wait()
+
+	// Every batch failing is a real outage (auth, quota, the API being down),
+	// not one bad batch -- surface it so the job's retry budget and its final
+	// degrade-to-dictionary path still apply.
+	if int(failed.Load()) == len(batches) {
+		return nil, fmt.Errorf("translator: all %d chunk(s) failed, last error: %w", len(batches), lastErr)
+	}
+
+	merged := make(map[int32]TokenTranslation)
+	for _, chunk := range results {
 		for pos, tr := range chunk {
-			result[pos] = tr
+			merged[pos] = tr
 		}
 	}
-	// Every chunk failing is a real outage (auth, quota, the API being
-	// down), not one bad batch -- surface it so the job's retry budget and
-	// its final degrade-to-dictionary path still apply.
-	if failed == chunks {
-		return nil, fmt.Errorf("translator: all %d chunk(s) failed, last error: %w", chunks, lastErr)
-	}
-	return result, nil
+	return merged, nil
 }
 
 // translateChunk sends one bounded batch of tokens in a single Anthropic
 // call. content is the full text (sent on every chunk) so the model always
 // has complete sentence context to disambiguate from, even though tokens
 // itself may be a small subset of the text's total tokens.
-func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string) (map[int32]TokenTranslation, error) {
-	reqTokens := make([]translateTokenRequest, len(tokens))
-	for i, tok := range tokens {
-		reqTokens[i] = translateTokenRequest{
-			I:       tok.Position,
-			Surface: tok.Surface,
-			Lemma:   tok.Lemma,
-			Pos:     tok.Pos,
-			Senses:  tok.Senses,
+//
+// The instructions and the document live in the system blocks, and only the
+// token list varies per chunk. That ordering is deliberate: it makes the
+// prefix byte-identical across every chunk of a text, so the cache
+// breakpoint below lets the later chunks read the document instead of
+// re-prefilling it.
+//
+// The breakpoint is inert below the model's minimum cacheable prefix, which
+// for Haiku 4.5 sits between 2080 and 4134 tokens (measured; the documented
+// figure is 4096). Instructions plus document run about 2500 tokens for a
+// 1300-token passage, so short and mid-length texts get no caching at all and
+// only long transcripts clear the bar. It costs nothing when it does not
+// fire, but do not count on it: the document is roughly a third of this
+// stage's input tokens, and the per-token sense payload in the user message
+// -- which can never be cached, since it differs per chunk -- is the rest.
+func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content string, batch translateBatch, sourceLang, targetLang string) (map[int32]TokenTranslation, anthropic.Usage, error) {
+	var (
+		prompt  string
+		payload any
+	)
+	switch batch.kind {
+	case batchGap:
+		prompt = translateGapPrompt
+		reqTokens := make([]gapTokenRequest, len(batch.tokens))
+		for i, tok := range batch.tokens {
+			reqTokens[i] = gapTokenRequest{I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos}
 		}
+		payload = reqTokens
+	default:
+		prompt = translateDictPrompt
+		reqTokens := make([]dictTokenRequest, len(batch.tokens))
+		for i, tok := range batch.tokens {
+			reqTokens[i] = dictTokenRequest{
+				I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos, Senses: tok.Senses,
+			}
+		}
+		payload = reqTokens
 	}
 
-	tokensJSON, err := json.Marshal(reqTokens)
+	tokensJSON, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("translator: marshal tokens: %w", err)
+		return nil, anthropic.Usage{}, fmt.Errorf("translator: marshal tokens: %w", err)
 	}
-
-	userMsg := fmt.Sprintf("Sentence: %q\n\nTokens:\n%s", content, string(tokensJSON))
 
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     c.model,
@@ -181,8 +439,197 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 		// malformed JSON less likely without changing the dictionary-backed
 		// fallback used when a chunk still fails.
 		Temperature: anthropic.Float(0),
-		System:      []anthropic.TextBlockParam{{Text: fmt.Sprintf(translateSystemPrompt, sourceLang, targetLang)}},
-		Messages:    []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(userMsg))},
+		System: []anthropic.TextBlockParam{
+			{Text: fmt.Sprintf(prompt, sourceLang, targetLang)},
+			{
+				Text:         fmt.Sprintf("Document:\n%s", content),
+				CacheControl: anthropic.NewCacheControlEphemeralParam(),
+			},
+		},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(fmt.Sprintf("Tokens:\n%s", string(tokensJSON)))),
+		},
+	})
+	if err != nil {
+		return nil, anthropic.Usage{}, fmt.Errorf("translator: anthropic messages.new: %w", err)
+	}
+
+	var text strings.Builder
+	for _, block := range resp.Content {
+		if b := block.AsText(); b.Text != "" {
+			text.WriteString(b.Text)
+		}
+	}
+
+	responseText := strings.TrimSpace(stripCodeFence(text.String()))
+	if responseText == "" {
+		return nil, resp.Usage, fmt.Errorf(
+			"translator: empty response (stop_reason=%s, input_tokens=%d, output_tokens=%d)",
+			resp.StopReason,
+			resp.Usage.InputTokens,
+			resp.Usage.OutputTokens,
+		)
+	}
+
+	var entries []translateTokenResponse
+	if err := json.Unmarshal([]byte(responseText), &entries); err != nil {
+		return nil, resp.Usage, fmt.Errorf(
+			"translator: unmarshal response (stop_reason=%s, input_tokens=%d, output_tokens=%d, response_chars=%d): %w",
+			resp.StopReason,
+			resp.Usage.InputTokens,
+			resp.Usage.OutputTokens,
+			len(responseText),
+			err,
+		)
+	}
+
+	expected := make(map[int32]struct{}, len(batch.tokens))
+	for _, tok := range batch.tokens {
+		expected[tok.Position] = struct{}{}
+	}
+	seen := make(map[int32]struct{}, len(entries))
+	result := make(map[int32]TokenTranslation, len(entries))
+	for _, e := range entries {
+		if _, ok := expected[e.I]; !ok {
+			return nil, resp.Usage, fmt.Errorf("translator: response contains unexpected token index %d", e.I)
+		}
+		if _, duplicate := seen[e.I]; duplicate {
+			return nil, resp.Usage, fmt.Errorf("translator: response contains duplicate token index %d", e.I)
+		}
+		seen[e.I] = struct{}{}
+		result[e.I] = TokenTranslation{
+			Primary:              e.Translation,
+			SenseRank:            e.SenseRank,
+			ProvisionalSenses:    e.LemmaSenses,
+			ProvisionalSenseRank: e.LemmaSenseRank,
+		}
+	}
+	// A model that simply omits a token is answered with a partial result,
+	// not an error. Temperature is 0, so the omission is deterministic and
+	// retrying produces the identical short response -- erroring here burns
+	// the whole retry budget and then discards the translations that did
+	// come back. The caller already treats an absent position as "no
+	// translation" (HandleTranslate skips tokens missing from the map), so
+	// those tokens degrade to their dictionary fallback while every other
+	// token in the batch keeps its contextual sense.
+	if len(result) != len(expected) {
+		slog.Warn("translator: partial response, missing tokens keep their dictionary fallback",
+			"returned", len(result), "expected", len(expected))
+	}
+	return result, resp.Usage, nil
+}
+
+// lemmaSenseRequest is the per-entry payload sent to the model for
+// GenerateLemmaSenses. There is no surface form or senses field -- unlike
+// TranslateToken, this has no occurrence and no dictionary to choose from.
+type lemmaSenseRequest struct {
+	I     int    `json:"i"`
+	Lemma string `json:"lemma"`
+	Pos   string `json:"pos"`
+}
+
+// lemmaSenseResponse is one entry of the JSON array generateLemmaSensesPrompt
+// asks the model to return.
+type lemmaSenseResponse struct {
+	I      int               `json:"i"`
+	Senses []DictionarySense `json:"senses"`
+}
+
+func (c *anthropicTranslatorClient) GenerateLemmaSenses(ctx context.Context, lemmas []LemmaPOS, sourceLang, targetLang string) (map[int]LemmaSenseResult, error) {
+	if len(lemmas) == 0 {
+		return map[int]LemmaSenseResult{}, nil
+	}
+
+	type indexedBatch struct {
+		start int
+		items []LemmaPOS
+	}
+	var batches []indexedBatch
+	for start := 0; start < len(lemmas); start += generateLemmaSensesChunkSize {
+		end := min(start+generateLemmaSensesChunkSize, len(lemmas))
+		batches = append(batches, indexedBatch{start: start, items: lemmas[start:end]})
+	}
+
+	// Same fan-out shape as translateBatches -- bounded by the same
+	// process-wide semaphore, one failing chunk doesn't discard the rest --
+	// but kept as its own loop rather than generalizing translateBatches,
+	// since the result type differs and the existing helper is trusted,
+	// exercised code that a generic rewrite has no reason to touch here.
+	var (
+		g       errgroup.Group
+		failed  atomic.Int32
+		lastMu  sync.Mutex
+		lastErr error
+	)
+	results := make([]map[int]LemmaSenseResult, len(batches))
+	for i, batch := range batches {
+		g.Go(func() error {
+			select {
+			case c.sem <- struct{}{}:
+			case <-ctx.Done():
+				failed.Add(1)
+				lastMu.Lock()
+				lastErr = ctx.Err()
+				lastMu.Unlock()
+				return nil
+			}
+			defer func() { <-c.sem }()
+
+			chunk, err := c.generateLemmaSensesChunk(ctx, batch.start, batch.items, sourceLang, targetLang)
+			if err != nil {
+				failed.Add(1)
+				lastMu.Lock()
+				lastErr = err
+				lastMu.Unlock()
+				slog.Error("translator: lemma-sense chunk failed, continuing with the rest",
+					"chunk_index", i, "chunk_size", len(batch.items), "err", err)
+				return nil
+			}
+			results[i] = chunk
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	if int(failed.Load()) == len(batches) {
+		return nil, fmt.Errorf("translator: all %d lemma-sense chunk(s) failed, last error: %w", len(batches), lastErr)
+	}
+
+	merged := make(map[int]LemmaSenseResult)
+	for _, chunk := range results {
+		for i, r := range chunk {
+			merged[i] = r
+		}
+	}
+	return merged, nil
+}
+
+// generateLemmaSensesChunk sends one bounded batch of lemma+POS pairs in a
+// single Anthropic call. start is the batch's offset into the caller's
+// original lemmas slice, so the returned map is keyed by the caller's
+// indices rather than this chunk's local 0-based positions.
+func (c *anthropicTranslatorClient) generateLemmaSensesChunk(ctx context.Context, start int, items []LemmaPOS, sourceLang, targetLang string) (map[int]LemmaSenseResult, error) {
+	reqItems := make([]lemmaSenseRequest, len(items))
+	for i, item := range items {
+		reqItems[i] = lemmaSenseRequest{I: start + i, Lemma: item.Lemma, Pos: item.Pos}
+	}
+	itemsJSON, err := json.Marshal(reqItems)
+	if err != nil {
+		return nil, fmt.Errorf("translator: marshal lemmas: %w", err)
+	}
+
+	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:     c.model,
+		MaxTokens: 2048,
+		// Same rationale as translateChunk: a constrained data-extraction
+		// call, low temperature to keep the JSON well-formed.
+		Temperature: anthropic.Float(0),
+		System: []anthropic.TextBlockParam{
+			{Text: fmt.Sprintf(generateLemmaSensesPrompt, sourceLang, targetLang)},
+		},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(fmt.Sprintf("Words:\n%s", string(itemsJSON)))),
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("translator: anthropic messages.new: %w", err)
@@ -199,56 +646,34 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 	if responseText == "" {
 		return nil, fmt.Errorf(
 			"translator: empty response (stop_reason=%s, input_tokens=%d, output_tokens=%d)",
-			resp.StopReason,
-			resp.Usage.InputTokens,
-			resp.Usage.OutputTokens,
-		)
+			resp.StopReason, resp.Usage.InputTokens, resp.Usage.OutputTokens)
 	}
 
-	var entries []translateTokenResponse
+	var entries []lemmaSenseResponse
 	if err := json.Unmarshal([]byte(responseText), &entries); err != nil {
 		return nil, fmt.Errorf(
-			"translator: unmarshal response (stop_reason=%s, input_tokens=%d, output_tokens=%d, response_chars=%d): %w",
-			resp.StopReason,
-			resp.Usage.InputTokens,
-			resp.Usage.OutputTokens,
-			len(responseText),
-			err,
-		)
+			"translator: unmarshal lemma-sense response (stop_reason=%s, input_tokens=%d, output_tokens=%d, response_chars=%d): %w",
+			resp.StopReason, resp.Usage.InputTokens, resp.Usage.OutputTokens, len(responseText), err)
 	}
 
-	expected := make(map[int32]struct{}, len(tokens))
-	for _, tok := range tokens {
-		expected[tok.Position] = struct{}{}
+	expected := make(map[int]struct{}, len(items))
+	for i := range items {
+		expected[start+i] = struct{}{}
 	}
-	seen := make(map[int32]struct{}, len(entries))
-	result := make(map[int32]TokenTranslation, len(entries))
+	seen := make(map[int]struct{}, len(entries))
+	result := make(map[int]LemmaSenseResult, len(entries))
 	for _, e := range entries {
 		if _, ok := expected[e.I]; !ok {
-			return nil, fmt.Errorf("translator: response contains unexpected token index %d", e.I)
+			return nil, fmt.Errorf("translator: response contains unexpected lemma index %d", e.I)
 		}
 		if _, duplicate := seen[e.I]; duplicate {
-			return nil, fmt.Errorf("translator: response contains duplicate token index %d", e.I)
+			return nil, fmt.Errorf("translator: response contains duplicate lemma index %d", e.I)
 		}
 		seen[e.I] = struct{}{}
-		result[e.I] = TokenTranslation{
-			Primary:              e.Translation,
-			Alts:                 e.Alts,
-			SenseRank:            e.SenseRank,
-			ProvisionalSenses:    e.LemmaSenses,
-			ProvisionalSenseRank: e.LemmaSenseRank,
-		}
+		result[e.I] = LemmaSenseResult{Senses: e.Senses}
 	}
-	// A model that simply omits a token is answered with a partial result,
-	// not an error. Temperature is 0, so the omission is deterministic and
-	// retrying produces the identical short response -- erroring here burns
-	// the whole retry budget and then discards the translations that did
-	// come back. The caller already treats an absent position as "no
-	// translation" (HandleTranslate skips tokens missing from the map), so
-	// those tokens degrade to their dictionary fallback while every other
-	// token in the batch keeps its contextual sense.
 	if len(result) != len(expected) {
-		slog.Warn("translator: partial response, missing tokens keep their dictionary fallback",
+		slog.Warn("translator: partial lemma-sense response",
 			"returned", len(result), "expected", len(expected))
 	}
 	return result, nil

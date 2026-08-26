@@ -3,10 +3,9 @@
 // own, and keeping them out of a .svelte.ts module keeps the reactive
 // surface in TextReport.svelte down to a handful of $deriveds.
 //
-// Everything here works over a *set* of texts, not one. On `/` that set has
-// exactly one member; on /chat/[id] and /submit it has one per analyzed
-// assistant reply. Making the single-text case the N=1 case of the same
-// code path is the whole reason the study registry exists.
+// Everything here works over a *set* of texts, not one. On the reading route
+// that set normally has exactly one member. Making the single-text case the
+// N=1 case of the same code path is the whole reason the study registry exists.
 
 import { ProcessingStepStatus, type ProcessingStep, type Token } from './gen/text/v1/text_pb';
 
@@ -112,7 +111,7 @@ export type StudyChip = {
 	locations: TokenLocation[];
 };
 
-/** A source-aware DOM id so identical token positions in chat replies do not collide. */
+/** A source-aware DOM id so identical token positions across passages do not collide. */
 export function tokenAnchorId(textId: string, tokenPosition: number): string {
 	return `token-${textId}-${tokenPosition}`;
 }

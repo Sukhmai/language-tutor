@@ -67,44 +67,6 @@ CREATE TABLE texts (
 CREATE INDEX ON texts (user_id, created_at, id);
 CREATE INDEX ON texts (thread_id);
 
--- One row per analyzed token. Populated once by the worker when analysis
--- completes; texts.analyzed_at is set in the same transaction as the last
--- insert here so "analyzed" is atomic from the API's point of view.
-CREATE TABLE text_tokens (
-    id           UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
-    text_id      UUID             NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
-    position     INT              NOT NULL,
-    surface      TEXT             NOT NULL,
-    lemma        TEXT             NOT NULL,
-    pos          TEXT             NOT NULL,
-    tense        TEXT             NOT NULL DEFAULT '',
-    mood         TEXT             NOT NULL DEFAULT '',
-    person       TEXT             NOT NULL DEFAULT '',
-    number       TEXT             NOT NULL DEFAULT '',
-    frequency    DOUBLE PRECISION NOT NULL DEFAULT 0,
-    frequency_rank INT            NOT NULL DEFAULT 0,
-    translation      TEXT             NOT NULL DEFAULT '',
-    alt_translations TEXT[]           NOT NULL DEFAULT '{}',
-    -- The dictionary lexeme (lemma + POS) this occurrence belongs to. Written
-    -- by HandleAnalyze from the tagger's own lemma/POS, so it is known before
-    -- any LLM runs -- which is what lets a token be recognised as saved
-    -- vocabulary even when its contextual sense never resolves. Nullable only
-    -- when the dictionary has no entry for the tagged (lemma, pos) at all,
-    -- e.g. a mis-tagged transcript token.
-    lexeme_id    UUID             REFERENCES lexemes(id) ON DELETE SET NULL,
-    -- The canonical sense selected for this occurrence. It is nullable when
-    -- the contextual resolver cannot safely ground its gloss in the seeded
-    -- dictionary; the contextual translation remains useful in that case.
-    -- This is per-occurrence meaning, NOT vocabulary identity -- see user_words.
-    lexeme_sense_id UUID,
-    start_offset INT              NOT NULL,
-    end_offset   INT              NOT NULL
-);
-
-CREATE INDEX ON text_tokens (text_id, position);
--- Backs the save-time backfill: finding every other occurrence of a lemma
--- across a user's already-analyzed texts (see word_contexts above).
-CREATE INDEX ON text_tokens (LOWER(lemma));
 
 -- Lemma-level frequency dictionary, seeded offline from a preprocessing
 -- script (see analyzer/scripts/build_frequency_dict.py). One row per
@@ -198,13 +160,60 @@ CREATE TABLE lexeme_senses (
     sense_key   TEXT NOT NULL UNIQUE,
     sense_rank  INT  NOT NULL CHECK (sense_rank > 0),
     translation TEXT NOT NULL,
+    -- Dictionary-backed and LLM-generated senses share one relation so
+    -- text_tokens, word_contexts, and user_words can keep a single FK
+    -- target. The lifecycle pair below is what keeps provisional model
+    -- output out of canonical-only consumers until it is reviewed or
+    -- promoted; a seeded row is ('dictionary', 'canonical') by default.
+    source      TEXT NOT NULL DEFAULT 'dictionary'
+                CHECK (source IN ('dictionary', 'llm')),
+    status      TEXT NOT NULL DEFAULT 'canonical'
+                CHECK (status IN ('canonical', 'provisional', 'rejected')),
     UNIQUE (lexeme_id, sense_rank)
 );
 
 CREATE INDEX ON lexeme_senses (lexeme_id, sense_rank);
-ALTER TABLE text_tokens
-    ADD CONSTRAINT text_tokens_lexeme_sense_id_fkey
-    FOREIGN KEY (lexeme_sense_id) REFERENCES lexeme_senses(id) ON DELETE SET NULL;
+CREATE INDEX lexeme_senses_lexeme_status_rank_idx
+    ON lexeme_senses (lexeme_id, status, sense_rank);
+
+-- One row per analyzed token. Populated once by the worker when analysis
+-- completes; texts.analyzed_at is set in the same transaction as the last
+-- insert here so "analyzed" is atomic from the API's point of view.
+CREATE TABLE text_tokens (
+    id           UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+    text_id      UUID             NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    position     INT              NOT NULL,
+    surface      TEXT             NOT NULL,
+    lemma        TEXT             NOT NULL,
+    pos          TEXT             NOT NULL,
+    tense        TEXT             NOT NULL DEFAULT '',
+    mood         TEXT             NOT NULL DEFAULT '',
+    person       TEXT             NOT NULL DEFAULT '',
+    number       TEXT             NOT NULL DEFAULT '',
+    frequency    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    frequency_rank INT            NOT NULL DEFAULT 0,
+    translation      TEXT             NOT NULL DEFAULT '',
+    alt_translations TEXT[]           NOT NULL DEFAULT '{}',
+    -- The dictionary lexeme (lemma + POS) this occurrence belongs to. Written
+    -- by HandleAnalyze from the tagger's own lemma/POS, so it is known before
+    -- any LLM runs -- which is what lets a token be recognised as saved
+    -- vocabulary even when its contextual sense never resolves. Nullable only
+    -- when the dictionary has no entry for the tagged (lemma, pos) at all,
+    -- e.g. a mis-tagged transcript token.
+    lexeme_id    UUID             REFERENCES lexemes(id) ON DELETE SET NULL,
+    -- The canonical sense selected for this occurrence. It is nullable when
+    -- the contextual resolver cannot safely ground its gloss in the seeded
+    -- dictionary; the contextual translation remains useful in that case.
+    -- This is per-occurrence meaning, NOT vocabulary identity -- see user_words.
+    lexeme_sense_id UUID             REFERENCES lexeme_senses(id) ON DELETE SET NULL,
+    start_offset INT              NOT NULL,
+    end_offset   INT              NOT NULL
+);
+
+CREATE INDEX ON text_tokens (text_id, position);
+-- Backs the save-time backfill: finding every other occurrence of a lemma
+-- across a user's already-analyzed texts (see word_contexts above).
+CREATE INDEX ON text_tokens (LOWER(lemma));
 
 -- Generated non-words used as the "catch" items in the Yes/No vocabulary
 -- probe (see internal/vocab/probe.go): a user claiming to know a

@@ -239,7 +239,7 @@ class EmbedMode(Enum):
             EMBED_MODE_UNSPECIFIED = 0
             ```
         QUERY:
-            e.g. a user's live chat message
+            e.g. a search query
 
             ```proto
             EMBED_MODE_QUERY = 1

@@ -32,20 +32,6 @@ func TestProcessingStepsForYouTubeText(t *testing.T) {
 	}
 }
 
-func TestProcessingStepsSkipTranscriptStagesForNormalText(t *testing.T) {
-	row := &db.Text{Source: "paste"}
-	steps := processingSteps(row)
-
-	for _, step := range steps[:2] {
-		if step.Status != textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_SKIPPED {
-			t.Errorf("step %q status = %v, want skipped", step.Key, step.Status)
-		}
-	}
-	if got, want := steps[2].Status, textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_IN_PROGRESS; got != want {
-		t.Errorf("analyze status = %v, want %v", got, want)
-	}
-}
-
 func TestProcessingStepsForAudioTranscript(t *testing.T) {
 	completed := pgtype.Timestamptz{Time: time.Date(2026, 8, 19, 12, 0, 0, 0, time.UTC), Valid: true}
 	row := &db.Text{Source: "youtube", TranscriptSource: pgtype.Text{String: "audio_stt", Valid: true}, AudioDownloadedAt: completed, TranscribedAt: completed}

@@ -130,67 +130,6 @@ ORDER BY language, rank;
 SELECT * FROM text_tokens
 WHERE text_id = $1 AND position = $2;
 
--- name: GetLearningLemmas :many
--- Target words to weave into a generated chat reply: lemmas the user has
--- explicitly saved and hasn't fully mastered yet, most recent first.
--- status is anything but 'new' (never reviewed -- nothing to reinforce
--- yet) or 'known' (mastery_score >= review.MasteryTiers' top band --
--- already solid, not a target) -- see internal/review.MasteryTiers for
--- the full breakdown of what falls in between. Kept as a fallback for
--- GetLearningLemmasByRelevance below (used when the analyzer/embedding
--- call fails -- chat must never fail because of that).
-SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
-ORDER BY created_at DESC
-LIMIT $3;
-
--- name: GetLearningLemmasByRelevance :many
--- Same candidate set as GetLearningLemmas, but ranked by embedding
--- similarity to the user's current chat message so target words match
--- what they're actually talking about, not just recency. Rows without an
--- embedding yet (backfill lag) sort after embedded ones and fall back to
--- recency, so a freshly-saved word can still appear before its embed job
--- runs.
-SELECT lemma FROM user_words
-WHERE user_id = $1 AND language = $2 AND status NOT IN ('new', 'known')
-ORDER BY (embedding IS NULL) ASC, embedding <=> $3, created_at DESC
-LIMIT $4;
-
--- name: UpdateUserWordEmbedding :exec
-UPDATE user_words SET embedding = $3
-WHERE id = $1 AND user_id = $2;
-
--- name: GetRelevantUnknownLemmas :many
--- Words the user hasn't saved yet, just above their known-frequency
--- ceiling and topically relevant to their current chat message -- lets
--- chat introduce new vocabulary beyond the tracked "learning" pool. The
--- rank window keeps suggestions near the user's level rather than
--- surfacing obscure vocabulary just because it's topically close.
-SELECT lf.lemma FROM lemma_frequencies lf
-WHERE lf.language = sqlc.arg(language)
-  AND lf.rank > sqlc.arg(ceiling_rank)::int
-  AND lf.rank <= sqlc.arg(ceiling_rank)::int + sqlc.arg(rank_window)::int
-  AND lf.embedding IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM user_words uw
-    WHERE uw.user_id = sqlc.arg(user_id) AND uw.language = sqlc.arg(language) AND uw.lemma = lf.lemma
-  )
-ORDER BY lf.embedding <=> sqlc.arg(query_embedding)
-LIMIT sqlc.arg(result_limit)::int;
-
--- name: GetKnownFrequencyCeiling :one
--- Soft frequency-rank ceiling: the rank of the least-frequent (highest
--- rank number) lemma the user currently knows, used to steer chat
--- vocabulary difficulty. status = 'known' is the top internal/review.
--- MasteryTiers band (mastery_score >= 0.9), not literal 100% mastery.
--- 0 when the user has no known words yet (brand-new user, or no
--- known-word ranks found), same "unranked" convention as
--- Token.frequency_rank; callers fall back to a fixed baseline rank.
-SELECT COALESCE(MAX(lf.rank), 0)::int AS ceiling_rank
-FROM user_words uw
-JOIN lemma_frequencies lf ON lf.language = uw.language AND lf.lemma = uw.lemma
-WHERE uw.user_id = $1 AND uw.language = $2 AND uw.status = 'known';
-
 -- Dashboard word-list queries (see internal/api/vocab.go's ListUserWords),
 -- one per WordSort mode rather than a single dynamic ORDER BY -- each
 -- sort needs its own keyset predicate over a different column, and
@@ -384,6 +323,40 @@ WHERE wc.text_id = $1
   AND wc.user_word_id = uw.id
   AND btrim(uw.translation) = '';
 
+-- Same shape as BackfillUserWordPrimaryTranslations, but not scoped through
+-- word_contexts -- a probe-seeded user_words row has no text occurrence to
+-- backfill from, only a lexeme_id. Deliberately unscoped by user_id: a
+-- lexeme's senses are shared, global state, so once one gets generated,
+-- every user whose user_words row references it -- not just whoever's
+-- probe/text triggered generation -- should have its blank translation
+-- filled in.
+-- name: BackfillUserWordPrimaryTranslationsByLexeme :execrows
+--
+-- The FROM-list subquery here cannot reference uw.lexeme_id the way
+-- BackfillUserWordPrimaryTranslations' LATERAL join references wc.lexeme_id
+-- -- LATERAL lets a FROM-list item see an *earlier* FROM-list item, but the
+-- UPDATE target (uw) is never itself a FROM-list item, so nothing can be
+-- lateral to it. DISTINCT ON picks one best sense per lexeme_id in a
+-- self-contained subquery instead, and the correlation to uw happens only in
+-- the outer WHERE, same as any ordinary UPDATE ... FROM.
+UPDATE user_words uw
+SET lexeme_sense_id = ranked.id,
+    translation = ranked.translation
+FROM (
+  SELECT DISTINCT ON (s.lexeme_id) s.lexeme_id, s.id, s.translation
+  FROM lexeme_senses s
+  WHERE s.lexeme_id = ANY(sqlc.arg(lexeme_ids)::uuid[])
+    AND (
+      (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1)
+      OR (s.source = 'dictionary' AND s.status = 'canonical')
+    )
+  ORDER BY s.lexeme_id,
+           (s.source = 'llm' AND s.status = 'provisional' AND s.sense_rank = 1) DESC,
+           s.sense_rank
+) ranked
+WHERE uw.lexeme_id = ranked.lexeme_id
+  AND btrim(uw.translation) = '';
+
 -- name: GetWordContextByID :one
 -- Fetches the exact context a review card was built from (its id is
 -- round-tripped through SubmitAnswer) so grading matches what was shown,
@@ -394,14 +367,6 @@ WHERE id = $1 AND user_word_id = $2;
 -- name: GetUserWord :one
 SELECT * FROM user_words
 WHERE id = $1 AND user_id = $2;
-
--- name: GetUserWordByID :one
--- Used by the vocab:embed worker job, which only has a user_word_id in its
--- payload (see internal/jobs.WordPayload) -- no user_id to check ownership
--- against, but that's fine, this is an internal system job, not a
--- user-facing lookup.
-SELECT * FROM user_words
-WHERE id = $1;
 
 -- name: GetReviewContextTokens :many
 -- The target token behind each of a page's word_contexts, for the practice

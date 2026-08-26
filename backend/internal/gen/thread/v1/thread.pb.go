@@ -21,13 +21,12 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Thread is the unit the sidebar lists: a topic/conversation the user can
-// resume, fork, or generate more content from. Every text.v1.Text and
-// chat.v1.ChatMessage belongs to exactly one Thread.
+// Thread is the unit the sidebar lists: a source lesson the user can resume
+// or generate more content from. Every text.v1.Text belongs to one Thread.
 type Thread struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Kind           string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`       // "text" | "chat"
+	Kind           string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`       // "text"
 	Title          string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`     // empty if unset
 	Preview        string                 `protobuf:"bytes,4,opt,name=preview,proto3" json:"preview,omitempty"` // server-computed preview of the latest content
 	Language       string                 `protobuf:"bytes,5,opt,name=language,proto3" json:"language,omitempty"`

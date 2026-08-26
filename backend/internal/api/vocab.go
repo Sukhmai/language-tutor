@@ -182,11 +182,6 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		h.backfillContexts(ctx, userWord.ID, userID, text.Language, senseID, textID)
 	}
 
-	// Fire-and-forget: embeds the word (lemma + an example sentence) so
-	// chat can later retrieve it by topical relevance instead of only
-	// recency. Never blocks the save; error intentionally discarded.
-	_ = jobs.EnqueueEmbedWord(ctx, h.jobsClient, userWord.ID.String(), asynq.MaxRetry(6))
-
 	// Best-effort: not every lemma is in the frequency dictionary.
 	var frequencyRank int32
 	if freq, err := h.db.GetLexemeFrequency(ctx, db.GetLexemeFrequencyParams{Language: text.Language, Lemma: lemma, Pos: userWord.Pos}); err == nil {
@@ -1652,6 +1647,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	}
 
 	var newlyKnown int32
+	var missingSenseLexemeIDs []string
 	if falseAlarmRate <= vocab.MaxAcceptableFalseAlarmRate {
 		zone := vocab.ComputeSeedZone(theta, thetaSE, maxProbeRank)
 		if zone.MidpointRank > 0 {
@@ -1695,6 +1691,25 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 					Strengths:     priorStrengths,
 				}); err != nil {
 					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+
+				// Seed-zone lexemes with no dictionary or LLM sense at all
+				// yet -- SeedProvisionalKnownWords below still seeds them
+				// (known/inferred status shouldn't wait on a definition
+				// existing), but with a blank translation. Collected here so
+				// an async pass can generate and backfill one after this
+				// transaction commits.
+				missingSenses, err := qtx.GetSeedZoneLexemesMissingSenses(ctx, db.GetSeedZoneLexemesMissingSensesParams{
+					Lemmas:      lemmas,
+					Language:    req.Msg.Language,
+					MinPosShare: vocab.MinSeedPosShare,
+				})
+				if err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				missingSenseLexemeIDs = make([]string, len(missingSenses))
+				for i, row := range missingSenses {
+					missingSenseLexemeIDs[i] = row.LexemeID.String()
 				}
 
 				// One lemma can now seed several lexemes: spaCy tags "que"
@@ -1781,6 +1796,19 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	// Best-effort, after commit: the seeded words above already carry
+	// "known" status regardless of whether a definition exists yet. Enqueue
+	// failure never fails the probe submission -- the words stay seeded with
+	// a blank translation and pick up a definition whenever this lemma next
+	// gets translated some other way (e.g. HandleTranslate, if it shows up
+	// in a submitted text).
+	if len(missingSenseLexemeIDs) > 0 {
+		if err := jobs.EnqueueLemmaSenseGeneration(ctx, h.jobsClient, req.Msg.Language, missingSenseLexemeIDs,
+			asynq.MaxRetry(6), asynq.TaskID("generate-lemma-senses:"+sessionID.String())); err != nil {
+			slog.Error("vocab: failed to enqueue lemma sense generation", "session_id", sessionID.String(), "err", err)
+		}
 	}
 
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{

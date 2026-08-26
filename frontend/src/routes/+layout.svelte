@@ -39,7 +39,7 @@
 
 	function threadActive(t: { id: string }) {
 		if (onSubmitRoute) return false;
-		return page.url.pathname === `/thread/${t.id}` || page.url.pathname === `/chat/${t.id}`;
+		return page.url.pathname === `/thread/${t.id}`;
 	}
 </script>
 

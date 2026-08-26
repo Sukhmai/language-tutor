@@ -322,7 +322,7 @@ type Text struct {
 	CreatedAt       string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`          // RFC3339
 	AnalyzedAt      string                 `protobuf:"bytes,6,opt,name=analyzed_at,json=analyzedAt,proto3" json:"analyzed_at,omitempty"`       // RFC3339; empty string = not yet analyzed
 	TranslatedAt    string                 `protobuf:"bytes,7,opt,name=translated_at,json=translatedAt,proto3" json:"translated_at,omitempty"` // RFC3339; empty string = not yet translated
-	Source          string                 `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`                                 // "paste" | "chat" | "youtube"; defaults to "paste"
+	Source          string                 `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`                                 // "youtube"
 	Url             string                 `protobuf:"bytes,9,opt,name=url,proto3" json:"url,omitempty"`                                       // source URL for "youtube"; empty otherwise
 	ProcessingSteps []*ProcessingStep      `protobuf:"bytes,10,rep,name=processing_steps,json=processingSteps,proto3" json:"processing_steps,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -429,118 +429,6 @@ func (x *Text) GetProcessingSteps() []*ProcessingStep {
 	return nil
 }
 
-type SubmitTextRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Content        string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`                                   // defaults to "es" if empty
-	TargetLanguage string                 `protobuf:"bytes,3,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"` // defaults to "en" if empty
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *SubmitTextRequest) Reset() {
-	*x = SubmitTextRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SubmitTextRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SubmitTextRequest) ProtoMessage() {}
-
-func (x *SubmitTextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SubmitTextRequest.ProtoReflect.Descriptor instead.
-func (*SubmitTextRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *SubmitTextRequest) GetContent() string {
-	if x != nil {
-		return x.Content
-	}
-	return ""
-}
-
-func (x *SubmitTextRequest) GetLanguage() string {
-	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *SubmitTextRequest) GetTargetLanguage() string {
-	if x != nil {
-		return x.TargetLanguage
-	}
-	return ""
-}
-
-type SubmitTextResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          *Text                  `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // analyzed_at will be empty; tokens will be empty
-	ThreadId      string                 `protobuf:"bytes,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SubmitTextResponse) Reset() {
-	*x = SubmitTextResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SubmitTextResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SubmitTextResponse) ProtoMessage() {}
-
-func (x *SubmitTextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SubmitTextResponse.ProtoReflect.Descriptor instead.
-func (*SubmitTextResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *SubmitTextResponse) GetText() *Text {
-	if x != nil {
-		return x.Text
-	}
-	return nil
-}
-
-func (x *SubmitTextResponse) GetThreadId() string {
-	if x != nil {
-		return x.ThreadId
-	}
-	return ""
-}
-
 type SubmitURLRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Url            string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
@@ -552,7 +440,7 @@ type SubmitURLRequest struct {
 
 func (x *SubmitURLRequest) Reset() {
 	*x = SubmitURLRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[5]
+	mi := &file_text_v1_text_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +452,7 @@ func (x *SubmitURLRequest) String() string {
 func (*SubmitURLRequest) ProtoMessage() {}
 
 func (x *SubmitURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[5]
+	mi := &file_text_v1_text_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +465,7 @@ func (x *SubmitURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitURLRequest.ProtoReflect.Descriptor instead.
 func (*SubmitURLRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{5}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SubmitURLRequest) GetUrl() string {
@@ -611,7 +499,7 @@ type SubmitURLResponse struct {
 
 func (x *SubmitURLResponse) Reset() {
 	*x = SubmitURLResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[6]
+	mi := &file_text_v1_text_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +511,7 @@ func (x *SubmitURLResponse) String() string {
 func (*SubmitURLResponse) ProtoMessage() {}
 
 func (x *SubmitURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[6]
+	mi := &file_text_v1_text_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +524,7 @@ func (x *SubmitURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitURLResponse.ProtoReflect.Descriptor instead.
 func (*SubmitURLResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{6}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SubmitURLResponse) GetText() *Text {
@@ -662,7 +550,7 @@ type GetTextRequest struct {
 
 func (x *GetTextRequest) Reset() {
 	*x = GetTextRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +562,7 @@ func (x *GetTextRequest) String() string {
 func (*GetTextRequest) ProtoMessage() {}
 
 func (x *GetTextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +575,7 @@ func (x *GetTextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTextRequest.ProtoReflect.Descriptor instead.
 func (*GetTextRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetTextRequest) GetTextId() string {
@@ -706,7 +594,7 @@ type GetTextResponse struct {
 
 func (x *GetTextResponse) Reset() {
 	*x = GetTextResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +606,7 @@ func (x *GetTextResponse) String() string {
 func (*GetTextResponse) ProtoMessage() {}
 
 func (x *GetTextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +619,7 @@ func (x *GetTextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTextResponse.ProtoReflect.Descriptor instead.
 func (*GetTextResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetTextResponse) GetText() *Text {
@@ -754,7 +642,7 @@ type ListTextsRequest struct {
 
 func (x *ListTextsRequest) Reset() {
 	*x = ListTextsRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[9]
+	mi := &file_text_v1_text_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +654,7 @@ func (x *ListTextsRequest) String() string {
 func (*ListTextsRequest) ProtoMessage() {}
 
 func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[9]
+	mi := &file_text_v1_text_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +667,7 @@ func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsRequest.ProtoReflect.Descriptor instead.
 func (*ListTextsRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{9}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListTextsRequest) GetCursorTime() string {
@@ -813,7 +701,7 @@ type ListTextsResponse struct {
 
 func (x *ListTextsResponse) Reset() {
 	*x = ListTextsResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[10]
+	mi := &file_text_v1_text_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -825,7 +713,7 @@ func (x *ListTextsResponse) String() string {
 func (*ListTextsResponse) ProtoMessage() {}
 
 func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[10]
+	mi := &file_text_v1_text_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -838,7 +726,7 @@ func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsResponse.ProtoReflect.Descriptor instead.
 func (*ListTextsResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{10}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListTextsResponse) GetTexts() []*Text {
@@ -895,14 +783,7 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x06source\x18\b \x01(\tR\x06source\x12\x10\n" +
 	"\x03url\x18\t \x01(\tR\x03url\x12B\n" +
 	"\x10processing_steps\x18\n" +
-	" \x03(\v2\x17.text.v1.ProcessingStepR\x0fprocessingSteps\"r\n" +
-	"\x11SubmitTextRequest\x12\x18\n" +
-	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
-	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\"T\n" +
-	"\x12SubmitTextResponse\x12!\n" +
-	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\x12\x1b\n" +
-	"\tthread_id\x18\x02 \x01(\tR\bthreadId\"i\n" +
+	" \x03(\v2\x17.text.v1.ProcessingStepR\x0fprocessingSteps\"i\n" +
 	"\x10SubmitURLRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
@@ -927,10 +808,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n" +
 	"\"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n" +
 	"\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12\"\n" +
-	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xa2\x02\n" +
-	"\vTextService\x12G\n" +
-	"\n" +
-	"SubmitText\x12\x1a.text.v1.SubmitTextRequest\x1a\x1b.text.v1.SubmitTextResponse\"\x00\x12D\n" +
+	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xd9\x01\n" +
+	"\vTextService\x12D\n" +
 	"\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse\"\x00\x12>\n" +
 	"\aGetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse\"\x00\x12D\n" +
 	"\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3"
@@ -948,42 +827,37 @@ func file_text_v1_text_proto_rawDescGZIP() []byte {
 }
 
 var file_text_v1_text_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_text_v1_text_proto_goTypes = []any{
-	(ProcessingStepStatus)(0),  // 0: text.v1.ProcessingStepStatus
-	(*Token)(nil),              // 1: text.v1.Token
-	(*ProcessingStep)(nil),     // 2: text.v1.ProcessingStep
-	(*Text)(nil),               // 3: text.v1.Text
-	(*SubmitTextRequest)(nil),  // 4: text.v1.SubmitTextRequest
-	(*SubmitTextResponse)(nil), // 5: text.v1.SubmitTextResponse
-	(*SubmitURLRequest)(nil),   // 6: text.v1.SubmitURLRequest
-	(*SubmitURLResponse)(nil),  // 7: text.v1.SubmitURLResponse
-	(*GetTextRequest)(nil),     // 8: text.v1.GetTextRequest
-	(*GetTextResponse)(nil),    // 9: text.v1.GetTextResponse
-	(*ListTextsRequest)(nil),   // 10: text.v1.ListTextsRequest
-	(*ListTextsResponse)(nil),  // 11: text.v1.ListTextsResponse
+	(ProcessingStepStatus)(0), // 0: text.v1.ProcessingStepStatus
+	(*Token)(nil),             // 1: text.v1.Token
+	(*ProcessingStep)(nil),    // 2: text.v1.ProcessingStep
+	(*Text)(nil),              // 3: text.v1.Text
+	(*SubmitURLRequest)(nil),  // 4: text.v1.SubmitURLRequest
+	(*SubmitURLResponse)(nil), // 5: text.v1.SubmitURLResponse
+	(*GetTextRequest)(nil),    // 6: text.v1.GetTextRequest
+	(*GetTextResponse)(nil),   // 7: text.v1.GetTextResponse
+	(*ListTextsRequest)(nil),  // 8: text.v1.ListTextsRequest
+	(*ListTextsResponse)(nil), // 9: text.v1.ListTextsResponse
 }
 var file_text_v1_text_proto_depIdxs = []int32{
-	0,  // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
-	1,  // 1: text.v1.Text.tokens:type_name -> text.v1.Token
-	2,  // 2: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
-	3,  // 3: text.v1.SubmitTextResponse.text:type_name -> text.v1.Text
-	3,  // 4: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
-	3,  // 5: text.v1.GetTextResponse.text:type_name -> text.v1.Text
-	3,  // 6: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
-	4,  // 7: text.v1.TextService.SubmitText:input_type -> text.v1.SubmitTextRequest
-	6,  // 8: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
-	8,  // 9: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
-	10, // 10: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
-	5,  // 11: text.v1.TextService.SubmitText:output_type -> text.v1.SubmitTextResponse
-	7,  // 12: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
-	9,  // 13: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
-	11, // 14: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	0, // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
+	1, // 1: text.v1.Text.tokens:type_name -> text.v1.Token
+	2, // 2: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
+	3, // 3: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
+	3, // 4: text.v1.GetTextResponse.text:type_name -> text.v1.Text
+	3, // 5: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
+	4, // 6: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
+	6, // 7: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
+	8, // 8: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
+	5, // 9: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
+	7, // 10: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
+	9, // 11: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
+	9, // [9:12] is the sub-list for method output_type
+	6, // [6:9] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_text_v1_text_proto_init() }
@@ -997,7 +871,7 @@ func file_text_v1_text_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_text_v1_text_proto_rawDesc), len(file_text_v1_text_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

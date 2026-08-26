@@ -225,7 +225,7 @@ export declare type Text = Message<"text.v1.Text"> & {
   translatedAt: string;
 
   /**
-   * "paste" | "chat" | "youtube"; defaults to "paste"
+   * "youtube"
    *
    * @generated from field: string source = 8;
    */
@@ -249,59 +249,6 @@ export declare type Text = Message<"text.v1.Text"> & {
  * Use `create(TextSchema)` to create a new message.
  */
 export declare const TextSchema: GenMessage<Text>;
-
-/**
- * @generated from message text.v1.SubmitTextRequest
- */
-export declare type SubmitTextRequest = Message<"text.v1.SubmitTextRequest"> & {
-  /**
-   * @generated from field: string content = 1;
-   */
-  content: string;
-
-  /**
-   * defaults to "es" if empty
-   *
-   * @generated from field: string language = 2;
-   */
-  language: string;
-
-  /**
-   * defaults to "en" if empty
-   *
-   * @generated from field: string target_language = 3;
-   */
-  targetLanguage: string;
-};
-
-/**
- * Describes the message text.v1.SubmitTextRequest.
- * Use `create(SubmitTextRequestSchema)` to create a new message.
- */
-export declare const SubmitTextRequestSchema: GenMessage<SubmitTextRequest>;
-
-/**
- * @generated from message text.v1.SubmitTextResponse
- */
-export declare type SubmitTextResponse = Message<"text.v1.SubmitTextResponse"> & {
-  /**
-   * analyzed_at will be empty; tokens will be empty
-   *
-   * @generated from field: text.v1.Text text = 1;
-   */
-  text?: Text | undefined;
-
-  /**
-   * @generated from field: string thread_id = 2;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message text.v1.SubmitTextResponse.
- * Use `create(SubmitTextResponseSchema)` to create a new message.
- */
-export declare const SubmitTextResponseSchema: GenMessage<SubmitTextResponse>;
 
 /**
  * @generated from message text.v1.SubmitURLRequest
@@ -483,14 +430,6 @@ export declare const ProcessingStepStatusSchema: GenEnum<ProcessingStepStatus>;
  * @generated from service text.v1.TextService
  */
 export declare const TextService: GenService<{
-  /**
-   * @generated from rpc text.v1.TextService.SubmitText
-   */
-  submitText: {
-    methodKind: "unary";
-    input: typeof SubmitTextRequestSchema;
-    output: typeof SubmitTextResponseSchema;
-  },
   /**
    * @generated from rpc text.v1.TextService.SubmitURL
    */

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -31,61 +30,6 @@ type TextHandler struct {
 }
 
 var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
-
-func (h *TextHandler) SubmitText(ctx context.Context, req *connect.Request[textv1.SubmitTextRequest]) (*connect.Response[textv1.SubmitTextResponse], error) {
-	userID, err := auth.RequiredUserID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if req.Msg.Content == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("content is required"))
-	}
-
-	language := req.Msg.Language
-	if language == "" {
-		language = defaultLanguage
-	}
-
-	targetLanguage := req.Msg.TargetLanguage
-	if targetLanguage == "" {
-		targetLanguage = defaultTargetLanguage
-	}
-
-	// Every text belongs to a thread -- pasted text gets a fresh one-off
-	// thread (kind="text") so it appears as its own sidebar item, same as
-	// today's behavior before threads existed.
-	thread, err := h.db.CreateThread(ctx, db.CreateThreadParams{
-		UserID:         userID,
-		Kind:           "text",
-		Language:       language,
-		TargetLanguage: targetLanguage,
-	})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if err := h.db.SetThreadTitle(ctx, db.SetThreadTitleParams{ID: thread.ID, Title: pgtype.Text{String: sourceTitle(req.Msg.Content), Valid: true}}); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	// Enqueue failure doesn't fail text submission -- the text row still
-	// exists and can be re-analyzed later.
-	row, err := text.SubmitAndEnqueue(ctx, h.db, h.jobsClient, db.CreateTextParams{
-		UserID:         userID,
-		ThreadID:       thread.ID,
-		Content:        req.Msg.Content,
-		Language:       language,
-		TargetLanguage: targetLanguage,
-		Source:         "paste",
-	})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	return connect.NewResponse(&textv1.SubmitTextResponse{
-		Text: textRowToProto(row, nil), ThreadId: thread.ID.String(),
-	}), nil
-}
 
 func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1.SubmitURLRequest]) (*connect.Response[textv1.SubmitURLResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
@@ -130,8 +74,8 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	}
 
 	// Content starts empty -- the fetch-transcript job fills it in before
-	// handing off to the same analyze/translate stages a pasted text goes
-	// through. Enqueue failure doesn't fail submission, matching SubmitText.
+	// handing off to the same analyze/translate stages used for submitted text.
+	// Enqueue failure doesn't fail submission.
 	row, err := text.SubmitURLAndEnqueue(ctx, h.db, h.jobsClient, db.CreateTextParams{
 		UserID:         userID,
 		ThreadID:       thread.ID,
@@ -148,18 +92,6 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	return connect.NewResponse(&textv1.SubmitURLResponse{
 		Text: textRowToProto(row, nil), ThreadId: thread.ID.String(),
 	}), nil
-}
-
-func sourceTitle(content string) string {
-	firstLine := strings.TrimSpace(strings.SplitN(content, "\n", 2)[0])
-	runes := []rune(firstLine)
-	if len(runes) > 72 {
-		return string(runes[:72]) + "…"
-	}
-	if firstLine == "" {
-		return "Untitled lesson"
-	}
-	return firstLine
 }
 
 func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.GetTextRequest]) (*connect.Response[textv1.GetTextResponse], error) {
@@ -317,7 +249,6 @@ func processingSteps(row *db.Text) []*textv1.ProcessingStep {
 		return buildProcessingSteps(
 			[]string{"download_audio", "transcribe", "format", "analyze", "translate"},
 			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt},
-			nil,
 		)
 	}
 	keys := []string{"download", "format", "analyze", "translate"}
@@ -328,18 +259,13 @@ func processingSteps(row *db.Text) []*textv1.ProcessingStep {
 		row.TranslatedAt,
 	}
 
-	return buildProcessingSteps(keys, completed, func(i int) bool { return row.Source != "youtube" && i < 2 })
+	return buildProcessingSteps(keys, completed)
 }
 
-func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz, skipped func(int) bool) []*textv1.ProcessingStep {
+func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz) []*textv1.ProcessingStep {
 	steps := make([]*textv1.ProcessingStep, len(keys))
 	active := false
 	for i, key := range keys {
-		if skipped != nil && skipped(i) {
-			steps[i] = &textv1.ProcessingStep{Key: key, Status: textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_SKIPPED}
-			continue
-		}
-
 		status := textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_PENDING
 		completedAt := ""
 		if completed[i].Valid {

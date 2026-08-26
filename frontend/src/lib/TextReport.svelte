@@ -47,9 +47,8 @@
 	const withSteps = $derived(slots.filter((slot) => slot.steps.length > 0));
 	const incomplete = $derived(withSteps.filter((slot) => !isPipelineComplete(slot.steps)));
 	const processing = $derived(incomplete.length > 0);
-	// Newest, not oldest: in a chat thread the reply you're waiting on is the
-	// one you just triggered. On `/` there is only ever one, so the rule is
-	// degenerate there.
+	// Newest, not oldest: when multiple passages are mounted, the newest one is
+	// the one currently being processed. On the reading route there is only one.
 	const checklistSlot = $derived(processing ? incomplete.at(-1) : withSteps.at(-1));
 
 	// Skipped stages are intentionally absent from the checklist, so they must

@@ -391,16 +391,23 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 			// forever waiting for an LLM call that would only ever answer
 			// with nothing (see the matching skip in HandleTranslate).
 			translation = ""
-		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok && len(group.senses) > 0 {
-			translation = group.senses[0]
-			// A one-sense lexeme is safe immediately. An ambiguous occurrence
-			// keeps its UI gloss while its canonical sense id remains NULL until
-			// the contextual translator chooses a supplied sense rank.
-			if len(group.senses) == 1 {
-				lexemeSenseID = group.ids[0]
-			}
-			if len(group.senses) > 1 {
-				altTranslations = group.senses[1:]
+		} else if group, ok := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); ok {
+			// One branch over whichever list the contextual pass will offer --
+			// the dictionary's senses, or the provisional ones an earlier text
+			// generated for a lexeme the dictionary misses. Sharing offered()
+			// with needsLLM is what keeps the two stages from disagreeing
+			// about which tokens are still open.
+			offered, ids := group.offered()
+			if len(offered) > 0 {
+				translation = offered[0]
+				// A one-sense lexeme is safe immediately. An ambiguous
+				// occurrence keeps its UI gloss while its canonical sense id
+				// remains NULL until the contextual translator chooses a rank.
+				if len(offered) == 1 {
+					lexemeSenseID = ids[0]
+				} else {
+					altTranslations = offered[1:]
+				}
 			}
 		}
 
@@ -527,8 +534,12 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 		group, _ := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos)
 		if group.needsLLM() {
-			options := make([]DictionarySense, len(group.senses))
-			for i, gloss := range group.senses {
+			// An empty list routes the token to the generative batch; a
+			// non-empty one to the cheaper "pick a rank" batch, whether those
+			// senses came from the dictionary or from an earlier text.
+			offered, _ := group.offered()
+			options := make([]DictionarySense, len(offered))
+			for i, gloss := range offered {
 				options[i] = DictionarySense{Rank: int32(i + 1), Translation: gloss}
 			}
 			needsLLMTokens = append(needsLLMTokens, TranslateToken{
@@ -541,10 +552,32 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
+	byPosition := make(map[int32]*db.TextToken, len(tokens))
+	for _, tok := range tokens {
+		byPosition[tok.Position] = tok
+	}
+
+	// Each batch is persisted and committed as it lands rather than being
+	// held until the whole document is done. The reading view polls GetText
+	// and re-renders from whatever tokens carry, so glosses resolve from the
+	// top of the passage downward instead of every placeholder flipping at
+	// once minutes later. translated_at is still only set at the end, so
+	// "translated" remains an all-or-nothing signal for everything that
+	// gates on it.
+	var persistErr error
+	onChunk := func(chunk map[int32]TokenTranslation) {
+		if persistErr != nil {
+			return
+		}
+		if err := h.persistTranslations(ctx, id, byPosition, senses, chunk); err != nil {
+			persistErr = err
+		}
+	}
+
 	translations := map[int32]TokenTranslation{}
 	if len(needsLLMTokens) == 0 {
 		slog.Info("text worker: no tokens need an LLM call, skipping translation", "text_id", row.ID.String())
-	} else if translations, err = h.translator.Translate(ctx, row.Content, needsLLMTokens, row.Language, targetLang); err != nil {
+	} else if translations, err = h.translator.Translate(ctx, row.Content, needsLLMTokens, row.Language, targetLang, onChunk); err != nil {
 		retried, _ := asynq.GetRetryCount(ctx)
 		maxRetry, _ := asynq.GetMaxRetry(ctx)
 		if retried < maxRetry {
@@ -553,22 +586,142 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		slog.Error("text worker: translation failed after final retry, continuing without translations", "text_id", row.ID.String(), "err", err)
 		translations = map[int32]TokenTranslation{}
 	}
+	// A write failure is the job's failure, not a degradable enrichment miss
+	// like a refused API call -- retrying re-runs the batches that did not
+	// land. The batches already committed stay committed and are simply
+	// rewritten with identical values.
+	if persistErr != nil {
+		return fmt.Errorf("persist translations for %q: %w", id, persistErr)
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := h.queries.WithTx(tx)
+
+	// Any word already saved from this text before this job ran (SaveWord
+	// reads the token's translation at save time) got written with an empty
+	// translation -- fill those in now that the tokens have one.
+	if err := qtx.BackfillWordContextTranslations(ctx, id); err != nil {
+		return fmt.Errorf("backfill word context translations %q: %w", id, err)
+	}
+	if err := qtx.BackfillUserWordPrimaryTranslations(ctx, id); err != nil {
+		return fmt.Errorf("backfill saved word translations %q: %w", id, err)
+	}
+
+	if tokenPosition == nil {
+		if err := qtx.MarkTextTranslated(ctx, id); err != nil {
+			return fmt.Errorf("mark text translated %q: %w", id, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+
+	slog.Info("text worker: translation complete", "text_id", row.ID.String(), "translated_count", len(translations))
+
+	h.captureReappearedContexts(ctx, row, tokens)
+
+	return nil
+}
+
+// alternatesFor decides what a token's "also means" list should say once the
+// contextual pass has run.
+//
+// A token that was given a list to choose from keeps that list, minus the
+// sense chosen for this occurrence -- which is already the primary gloss.
+// HandleAnalyze could only guess that rank 1 was primary, so it wrote ranks
+// 2+; now the real answer is known. The model is never asked to restate
+// alternates: doing so spent output tokens on every entry to replace curated
+// glosses with generated ones, and a response that omitted the field blanked
+// the list outright -- a four-sense word like "banco" lost "bank, pew, school
+// of fish" the moment its contextual gloss arrived.
+//
+// A token with nothing on offer had its senses generated by this very call, so
+// those become the alternates instead, again minus the chosen one.
+func alternatesFor(tok *db.TextToken, tr TokenTranslation, senses senseIndex) []string {
+	group, found := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos)
+	if offered, _ := group.offered(); found && len(offered) > 0 {
+		// An unresolved rank means the model declined every option, so there
+		// is no chosen sense to exclude and no reason to disturb the list.
+		if tr.SenseRank <= 0 || int(tr.SenseRank) > len(offered) {
+			return tok.AltTranslations
+		}
+		alts := make([]string, 0, len(offered)-1)
+		for i, gloss := range offered {
+			if int32(i+1) == tr.SenseRank {
+				continue
+			}
+			alts = append(alts, gloss)
+		}
+		return alts
+	}
+	if len(tr.ProvisionalSenses) == 0 {
+		return tok.AltTranslations
+	}
+	alts := make([]string, 0, len(tr.ProvisionalSenses))
+	for _, sense := range tr.ProvisionalSenses {
+		gloss := strings.TrimSpace(sense.Translation)
+		if gloss == "" || sense.Rank == tr.ProvisionalSenseRank {
+			continue
+		}
+		alts = append(alts, gloss)
+	}
+	return alts
+}
+
+// tokenTranslationUpdate is one element of BulkUpdateTokenTranslations' JSONB
+// payload. LexemeSenseID is the empty string when unresolved -- the query
+// NULLIFs it back to SQL NULL.
+type tokenTranslationUpdate struct {
+	Position      int32    `json:"position"`
+	Translation   string   `json:"translation"`
+	Alts          []string `json:"alts"`
+	LexemeSenseID string   `json:"lexeme_sense_id"`
+}
+
+// persistTranslations writes one batch of contextual translations in its own
+// transaction: the LLM's generated lemma senses first, then the tokens that
+// reference them. The ordering is a foreign key, not a preference --
+// text_tokens.lexeme_sense_id cannot point at a provisional sense row that
+// does not exist yet.
+//
+// byPosition is indexed by token position and is mutated in place so the
+// resolved sense id is visible to captureReappearedContexts, which runs after
+// every batch has landed.
+func (h *Handlers) persistTranslations(
+	ctx context.Context,
+	id pgtype.UUID,
+	byPosition map[int32]*db.TextToken,
+	senses senseIndex,
+	translations map[int32]TokenTranslation,
+) error {
+	if len(translations) == 0 {
+		return nil
+	}
 
 	// Materialize the LLM's normalized lemma-level senses before updating
 	// tokens. A single provisional row is shared by every occurrence of the
 	// same lexeme/rank, and the deterministic key makes Asynq retries
 	// idempotent.
-	provisionalSenseIDs := make(map[pgtype.UUID]map[int32]pgtype.UUID)
 	provisionalByKey := make(map[string]provisionalSenseCandidate)
-	for _, tok := range tokens {
-		tr, ok := translations[tok.Position]
+	for position, tr := range translations {
+		tok, ok := byPosition[position]
 		if !ok || !tok.LexemeID.Valid || len(tr.ProvisionalSenses) == 0 {
 			continue
 		}
-		if group, found := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); found && len(group.senses) > 0 {
-			// The model may echo the field for a dictionary-backed token; only
-			// missing dictionary groups create provisional rows.
-			continue
+		if group, found := senses.lookup(strings.ToLower(tok.Lemma), tok.Pos); found {
+			// Only a lexeme with nothing on offer yet may create sense rows.
+			// A model that echoes lemma_senses for a token that was given a
+			// list to choose from must not be allowed to rewrite that list --
+			// those rows are already referenced by saved vocabulary.
+			if offered, _ := group.offered(); len(offered) > 0 {
+				continue
+			}
 		}
 		for _, candidate := range tr.ProvisionalSenses {
 			if candidate.Rank <= 0 || strings.TrimSpace(candidate.Translation) == "" {
@@ -594,6 +747,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	defer tx.Rollback(ctx)
 
 	qtx := h.queries.WithTx(tx)
+	provisionalSenseIDs := make(map[pgtype.UUID]map[int32]pgtype.UUID)
 	if len(provisionalByKey) > 0 {
 		candidates := make([]provisionalSenseCandidate, 0, len(provisionalByKey))
 		for _, candidate := range provisionalByKey {
@@ -626,12 +780,13 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
-	for _, tok := range tokens {
-		tr, ok := translations[tok.Position]
+	updates := make([]tokenTranslationUpdate, 0, len(translations))
+	for position, tr := range translations {
+		tok, ok := byPosition[position]
 		if !ok {
 			continue
 		}
-		alts := tr.Alts
+		alts := alternatesFor(tok, tr, senses)
 		if alts == nil {
 			alts = []string{}
 		}
@@ -640,43 +795,40 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 			lexemeSenseID = provisionalSenseIDs[tok.LexemeID][tr.ProvisionalSenseRank]
 		}
 		// Keep the in-memory token aligned with the row being written so
-		// passive reappearance capture below records the resolved sense too.
+		// passive reappearance capture, which runs once every batch has
+		// landed, records the resolved sense and gloss rather than the
+		// dictionary defaults HandleAnalyze wrote.
 		tok.LexemeSenseID = lexemeSenseID
-		if err := qtx.UpdateTokenTranslation(ctx, db.UpdateTokenTranslationParams{
-			Translation:     tr.Primary,
-			AltTranslations: alts,
-			LexemeSenseID:   lexemeSenseID,
-			TextID:          id,
-			Position:        tok.Position,
-		}); err != nil {
-			return fmt.Errorf("update translation for token %d of %q: %w", tok.Position, id, err)
+		tok.Translation = tr.Primary
+		tok.AltTranslations = alts
+		senseIDText := ""
+		if lexemeSenseID.Valid {
+			senseIDText = lexemeSenseID.String()
 		}
+		updates = append(updates, tokenTranslationUpdate{
+			Position:      position,
+			Translation:   tr.Primary,
+			Alts:          alts,
+			LexemeSenseID: senseIDText,
+		})
 	}
 
-	// Any word already saved from this text before this job ran (SaveWord
-	// reads the token's translation at save time) got written with an empty
-	// translation -- fill those in now that the tokens have one.
-	if err := qtx.BackfillWordContextTranslations(ctx, id); err != nil {
-		return fmt.Errorf("backfill word context translations %q: %w", id, err)
-	}
-	if err := qtx.BackfillUserWordPrimaryTranslations(ctx, id); err != nil {
-		return fmt.Errorf("backfill saved word translations %q: %w", id, err)
-	}
-
-	if tokenPosition == nil {
-		if err := qtx.MarkTextTranslated(ctx, id); err != nil {
-			return fmt.Errorf("mark text translated %q: %w", id, err)
+	if len(updates) > 0 {
+		payload, err := json.Marshal(updates)
+		if err != nil {
+			return fmt.Errorf("marshal token translations for %q: %w", id, err)
+		}
+		if err := qtx.BulkUpdateTokenTranslations(ctx, db.BulkUpdateTokenTranslationsParams{
+			TextID:  id,
+			Updates: payload,
+		}); err != nil {
+			return fmt.Errorf("update translations for %q: %w", id, err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit tx: %w", err)
 	}
-
-	slog.Info("text worker: translation complete", "text_id", row.ID.String(), "translated_count", len(translations))
-
-	h.captureReappearedContexts(ctx, row, tokens, translations)
-
 	return nil
 }
 
@@ -687,7 +839,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 // runs after the translation transaction commits (translations must exist
 // first) and never fails the job -- mirrors this handler's existing
 // tolerance for translation failures.
-func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, tokens []*db.TextToken, translations map[int32]TokenTranslation) {
+func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, tokens []*db.TextToken) {
 	// Keyed by lexeme, matching vocabulary identity: a word reappearing in a
 	// different sense than the one it was saved from is still the same word,
 	// and its new context is exactly what makes the sense list on the vocab
@@ -720,10 +872,9 @@ func (h *Handlers) captureReappearedContexts(ctx context.Context, row *db.Text, 
 		if tok == nil {
 			continue
 		}
+		// persistTranslations updates these in place as each batch commits,
+		// so the token already carries its contextual gloss and alternates.
 		translation, altTranslations := tok.Translation, tok.AltTranslations
-		if tr, ok := translations[tok.Position]; ok {
-			translation, altTranslations = tr.Primary, tr.Alts
-		}
 		if altTranslations == nil {
 			altTranslations = []string{}
 		}
@@ -789,12 +940,38 @@ func canonicalLexemePOS(pos string) string {
 	return pos
 }
 
-// senseGroup is every dictionary sense for one (lemma, pos) pair, ordered
-// primary-first (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
+// senseGroup is every sense for one (lemma, pos) pair, ordered primary-first
+// (sense_rank=1 first, per GetLemmaSenses' ORDER BY).
+//
+// Provisional LLM senses are kept in their own fields rather than appended to
+// senses: rank is an index into the dictionary list everywhere it is used --
+// senseIDForRank maps the model's answer back through it, and HandleAnalyze
+// fills alt_translations from its tail -- so mixing the two sources into one
+// slice would silently shift both. The two lists are naturally disjoint per
+// lexeme (see GetLemmaSenses), so a group has one or the other, never both.
 type senseGroup struct {
-	senses    []string
-	ids       []pgtype.UUID
-	ambiguous bool // more than one sense -- sense_rank=1 might be wrong for a given occurrence
+	senses []string
+	ids    []pgtype.UUID
+
+	provisional    []string // LLM-generated, only ever set when senses is empty
+	provisionalIDs []pgtype.UUID
+}
+
+// offered is the sense list actually presented to the contextual resolver,
+// with the ids the returned rank maps back to.
+//
+// The dictionary comes first when it has anything to say. Otherwise the
+// provisional senses an earlier text already generated for this lexeme stand
+// in for it: having the model choose among them is both far cheaper than
+// regenerating (a choice is three short fields; a generation is up to three
+// more senses) and the only way the stored inventory stays stable, since a
+// regenerated sense would overwrite the meaning that existing text_tokens,
+// word_contexts and user_words rows already point at.
+func (g senseGroup) offered() ([]string, []pgtype.UUID) {
+	if len(g.senses) > 0 {
+		return g.senses, g.ids
+	}
+	return g.provisional, g.provisionalIDs
 }
 
 type provisionalSenseCandidate struct {
@@ -804,13 +981,18 @@ type provisionalSenseCandidate struct {
 	Gloss     string
 }
 
-// needsLLM reports whether a (lemma, pos) pair's translation can't be
-// trusted from the dictionary alone: either it has more than one sense (the
-// dictionary can't say which one fits this occurrence), or the dictionary
-// has no entry for it at all (a zero-value senseGroup, e.g. a missing map
-// key -- ambiguous is false but there's still nothing to trust).
+// needsLLM reports whether a (lemma, pos) pair's translation can't be settled
+// without a contextual call.
+//
+// Exactly one offered sense is the only case that can be: there is nothing to
+// choose between, so the answer is already known. Two or more means the
+// occurrence has to be disambiguated from its sentence, and zero means nothing
+// exists for this lexeme yet and the senses themselves have to be generated.
+// Which of those two the caller does is decided by whether it has senses to
+// send, so this single predicate covers both.
 func (g senseGroup) needsLLM() bool {
-	return g.ambiguous || len(g.senses) == 0
+	offered, _ := g.offered()
+	return len(offered) != 1
 }
 
 // senseIndex is every dictionary sense group, keyed by (lemma, pos).
@@ -849,10 +1031,16 @@ func senseIDForRank(idx senseIndex, token *db.TextToken, rank int32) pgtype.UUID
 		return pgtype.UUID{}
 	}
 	group, ok := idx.lookup(strings.ToLower(token.Lemma), token.Pos)
-	if !ok || int(rank) > len(group.ids) {
+	if !ok {
 		return pgtype.UUID{}
 	}
-	return group.ids[rank-1]
+	// The rank indexes whatever list was sent, which for a lexeme the
+	// dictionary does not cover is its provisional senses.
+	_, ids := group.offered()
+	if int(rank) > len(ids) {
+		return pgtype.UUID{}
+	}
+	return ids[rank-1]
 }
 
 // lookupSenses batches a dictionary sense lookup for every distinct lemma
@@ -887,12 +1075,13 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 	for _, r := range rows {
 		key := lemmaPosKey{lemma: r.Lemma, pos: r.Pos}
 		g := groups[key]
-		g.senses = append(g.senses, r.Translation)
-		g.ids = append(g.ids, r.LexemeSenseID)
-		groups[key] = g
-	}
-	for key, g := range groups {
-		g.ambiguous = len(g.senses) > 1
+		if r.Source == "llm" {
+			g.provisional = append(g.provisional, r.Translation)
+			g.provisionalIDs = append(g.provisionalIDs, r.LexemeSenseID)
+		} else {
+			g.senses = append(g.senses, r.Translation)
+			g.ids = append(g.ids, r.LexemeSenseID)
+		}
 		groups[key] = g
 	}
 	return groups, nil

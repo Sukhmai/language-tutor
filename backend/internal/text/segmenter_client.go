@@ -24,7 +24,7 @@ type anthropicSegmenterClient struct {
 }
 
 // NewAnthropicSegmenterClient creates a TranscriptSegmenter backed by the
-// Anthropic API, mirroring anthropic_client.go's chat client setup.
+// Anthropic API, mirroring the other text-enrichment clients' setup.
 func NewAnthropicSegmenterClient(apiKey, model string) TranscriptSegmenter {
 	client := anthropic.NewClient(option.WithAPIKey(apiKey))
 	return &anthropicSegmenterClient{client: client, model: anthropic.Model(model)}
