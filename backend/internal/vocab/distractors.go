@@ -12,6 +12,12 @@ import (
 // both enforce the same cap.
 const MaxContextsPerWord = 10
 
+// BackfillContextLimit is how many other occurrences of a word get pulled
+// into word_contexts per backfill pass -- shared between the API (SaveWord's
+// single-word backfillContexts) and the worker (the bulk probe-seeded
+// context backfill) so both pull the same amount of evidence.
+const BackfillContextLimit = 5
+
 // DistractorCandidate is one entry in the pool a recognition-mode
 // (multiple-choice meaning check) card draws its wrong options from.
 type DistractorCandidate struct {

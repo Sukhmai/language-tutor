@@ -14,13 +14,14 @@ import (
 )
 
 const (
-	TypeAnalyzeText           = "text:analyze"
-	TypeTranslateText         = "text:translate"
-	TypeFetchTranscript       = "text:fetch_transcript"
-	TypeFormatTranscript      = "text:format_transcript"
-	TypeGenerateComprehension = "comprehension:generate"
-	TypeGradeComprehension    = "comprehension:grade"
-	TypeGenerateLemmaSenses   = "vocab:generate_lemma_senses"
+	TypeAnalyzeText               = "text:analyze"
+	TypeTranslateText             = "text:translate"
+	TypeFetchTranscript           = "text:fetch_transcript"
+	TypeFormatTranscript          = "text:format_transcript"
+	TypeGenerateComprehension     = "comprehension:generate"
+	TypeGradeComprehension        = "comprehension:grade"
+	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
+	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -47,6 +48,19 @@ type ComprehensionPayload struct {
 type LemmaSenseGenerationPayload struct {
 	Language  string   `json:"language"`
 	LexemeIDs []string `json:"lexeme_ids"`
+}
+
+// ProbeContextBackfillPayload requests a linear-time context backfill for
+// words a vocab probe just seeded via SeedProvisionalKnownWords. The
+// lexeme_id -> user_word_id pairing travels in the payload (as two
+// index-aligned slices) because it's the RETURNING result of an
+// already-committed ON CONFLICT DO NOTHING insert, not re-derivable from a
+// stable lookup the way LemmaSenseGenerationPayload's lexeme_ids are.
+type ProbeContextBackfillPayload struct {
+	UserID      string   `json:"user_id"`
+	Language    string   `json:"language"`
+	LexemeIDs   []string `json:"lexeme_ids"`
+	UserWordIDs []string `json:"user_word_ids"`
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -105,6 +119,23 @@ func EnqueueLemmaSenseGeneration(ctx context.Context, client *asynq.Client, lang
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeGenerateLemmaSenses, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", TypeGenerateLemmaSenses, err)
+	}
+	return nil
+}
+
+// EnqueueProbeWordContextBackfill marshals a ProbeContextBackfillPayload and
+// pushes it as TypeBackfillProbeWordContexts. Used after a probe bulk-seeds
+// words, so any that already appear in the user's analyzed texts pick up a
+// real example-sentence context instead of waiting to be met again later.
+func EnqueueProbeWordContextBackfill(ctx context.Context, client *asynq.Client, userID, language string, lexemeIDs, userWordIDs []string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(ProbeContextBackfillPayload{
+		UserID: userID, Language: language, LexemeIDs: lexemeIDs, UserWordIDs: userWordIDs,
+	})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal probe context backfill payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeBackfillProbeWordContexts, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeBackfillProbeWordContexts, err)
 	}
 	return nil
 }

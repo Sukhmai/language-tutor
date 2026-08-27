@@ -453,6 +453,7 @@ type VocabProbeItem struct {
 	LemmaOrForm  string
 	Difficulty   float64
 	DisplayOrder int32
+	Round        int32
 }
 
 type VocabProbeResponse struct {
@@ -476,6 +477,8 @@ type VocabProbeSession struct {
 	ThetaSe        pgtype.Float8
 	FalseAlarmRate pgtype.Float8
 	ModelVersion   string
+	Round          int32
+	BatchSize      int32
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
 }

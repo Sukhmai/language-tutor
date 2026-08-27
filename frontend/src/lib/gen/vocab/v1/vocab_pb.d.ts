@@ -969,7 +969,7 @@ export declare type StartVocabProbeRequest = Message<"vocab.v1.StartVocabProbeRe
   language: string;
 
   /**
-   * defaults server-side (e.g. 30) if 0
+   * defaults server-side (vocab.DefaultProbeBatchSize) if 0
    *
    * @generated from field: int32 batch_size = 2;
    */
@@ -1095,6 +1095,12 @@ export declare type SubmitVocabProbeRequest = Message<"vocab.v1.SubmitVocabProbe
 export declare const SubmitVocabProbeRequestSchema: GenMessage<SubmitVocabProbeRequest>;
 
 /**
+ * SubmitVocabProbeResponse is either an interim result (next_round_items
+ * set, everything else empty) or a final result (ability/newly_known_words
+ * set, next_round_items empty) -- see internal/vocab/probe.go's multi-round
+ * design. A client should keep answering and resubmitting with the same
+ * session_id while next_round_items is non-empty.
+ *
  * @generated from message vocab.v1.SubmitVocabProbeResponse
  */
 export declare type SubmitVocabProbeResponse = Message<"vocab.v1.SubmitVocabProbeResponse"> & {
@@ -1109,6 +1115,15 @@ export declare type SubmitVocabProbeResponse = Message<"vocab.v1.SubmitVocabProb
    * @generated from field: int32 newly_known_words = 2;
    */
   newlyKnownWords: number;
+
+  /**
+   * Set only when this submission completed a non-final round: the next
+   * round's items, to answer and submit with the same session_id. Empty
+   * once the session is finalized.
+   *
+   * @generated from field: repeated vocab.v1.ProbeItem next_round_items = 3;
+   */
+  nextRoundItems: ProbeItem[];
 };
 
 /**

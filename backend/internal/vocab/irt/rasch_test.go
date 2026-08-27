@@ -98,6 +98,70 @@ func TestFitTheta_Degenerate(t *testing.T) {
 	}
 }
 
+func TestPosterior_RecoversKnownAbility(t *testing.T) {
+	trueTheta := math.Log(3000)
+	difficulties := evenlySpaced(math.Log(1), math.Log(20000), 200)
+	responses := syntheticResponses(trueTheta, difficulties, 3)
+
+	theta, se, ok := Posterior(math.Log(1000), 3.0, responses)
+	if !ok {
+		t.Fatalf("Posterior returned ok=false for well-mixed responses")
+	}
+	if math.Abs(theta-trueTheta) > 0.6 {
+		t.Errorf("theta = %v, want within 0.6 of %v", theta, trueTheta)
+	}
+	if se <= 0 {
+		t.Errorf("se = %v, want > 0", se)
+	}
+}
+
+// TestPosterior_HomogeneousResponsesStayBounded exercises a batch whose
+// real-word responses are all the same relative to a wide prior -- e.g. a
+// true beginner answering "unknown" to every sampled word, or a very
+// advanced learner answering "known" to all of them. Before maxNewtonStep
+// damping, this pushed every item's P(know) toward 0 or 1, collapsing the
+// Hessian toward just the prior's curvature and sending the unclamped
+// Newton-Raphson step wildly past the optimum -- oscillating between
+// extreme highs and lows instead of converging (observed in practice as a
+// fitted theta around -155 for a session that should have landed well
+// within the 1-20000 rank scale). A damped fit should land on the correct
+// side of the prior and stay within a sane multiple of the actual
+// difficulty range, never blowing up like that.
+func TestPosterior_HomogeneousResponsesStayBounded(t *testing.T) {
+	difficulties := evenlySpaced(math.Log(1), math.Log(20000), 20)
+	priorMean, priorSE := math.Log(1000), 3.0
+
+	allUnknown := make([]Response, len(difficulties))
+	for i, d := range difficulties {
+		allUnknown[i] = Response{Difficulty: d, Known: false}
+	}
+	theta, _, ok := Posterior(priorMean, priorSE, allUnknown)
+	if !ok {
+		t.Fatalf("Posterior(all unknown) returned ok=false")
+	}
+	if theta >= priorMean {
+		t.Errorf("all-unknown theta = %v, want below the prior (%v)", theta, priorMean)
+	}
+	if math.Abs(theta) > 20 {
+		t.Errorf("all-unknown theta = %v, want a bounded estimate (|theta| <= 20), not a diverged/oscillated value", theta)
+	}
+
+	allKnown := make([]Response, len(difficulties))
+	for i, d := range difficulties {
+		allKnown[i] = Response{Difficulty: d, Known: true}
+	}
+	theta, _, ok = Posterior(priorMean, priorSE, allKnown)
+	if !ok {
+		t.Fatalf("Posterior(all known) returned ok=false")
+	}
+	if theta <= priorMean {
+		t.Errorf("all-known theta = %v, want above the prior (%v)", theta, priorMean)
+	}
+	if math.Abs(theta) > 20 {
+		t.Errorf("all-known theta = %v, want a bounded estimate (|theta| <= 20), not a diverged/oscillated value", theta)
+	}
+}
+
 func TestFalseAlarmRate(t *testing.T) {
 	cases := []struct {
 		name  string

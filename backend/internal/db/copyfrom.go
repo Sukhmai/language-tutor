@@ -34,6 +34,7 @@ func (r iteratorForCreateVocabProbeItems) Values() ([]interface{}, error) {
 		r.rows[0].LemmaOrForm,
 		r.rows[0].Difficulty,
 		r.rows[0].DisplayOrder,
+		r.rows[0].Round,
 	}, nil
 }
 
@@ -42,7 +43,7 @@ func (r iteratorForCreateVocabProbeItems) Err() error {
 }
 
 func (q *Queries) CreateVocabProbeItems(ctx context.Context, arg []CreateVocabProbeItemsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"vocab_probe_items"}, []string{"session_id", "item_type", "lemma_or_form", "difficulty", "display_order"}, &iteratorForCreateVocabProbeItems{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"vocab_probe_items"}, []string{"session_id", "item_type", "lemma_or_form", "difficulty", "display_order", "round"}, &iteratorForCreateVocabProbeItems{rows: arg})
 }
 
 // iteratorForInsertVocabProbeResponses implements pgx.CopyFromSource.

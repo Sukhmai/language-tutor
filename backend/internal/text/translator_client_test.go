@@ -3,6 +3,7 @@ package text
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -136,5 +137,76 @@ func TestTranslateBatchesSerializesOnChunk(t *testing.T) {
 	// batches at once.
 	if peak.Load() > 1 {
 		t.Fatalf("onChunk ran %d-way concurrent, want serialized", peak.Load())
+	}
+}
+
+func TestContextBatchesBoundAndDeduplicateLocalContext(t *testing.T) {
+	// Twenty local windows, five ambiguous tokens each. This represents a
+	// transcript whose full 6,000-rune body used to be sent once for each of
+	// the two 50-token requests.
+	const fullDocumentRunes = 6000
+	tokens := make([]TranslateToken, 0, 100)
+	for contextID := 0; contextID < 20; contextID++ {
+		window := strings.Repeat(string(rune('a'+contextID)), 60)
+		for i := 0; i < 5; i++ {
+			tokens = append(tokens, TranslateToken{
+				Position: int32(len(tokens)), Surface: "x", Lemma: "x", Pos: "NOUN", Context: window,
+			})
+		}
+	}
+
+	batches := contextBatches(batchDictionary, tokens, translateChunkSize)
+	if len(batches) != 2 {
+		t.Fatalf("batches = %d, want 2", len(batches))
+	}
+
+	localRunes := 0
+	for _, batch := range batches {
+		if len(batch.tokens) != translateChunkSize {
+			t.Fatalf("batch token count = %d, want %d", len(batch.tokens), translateChunkSize)
+		}
+		for _, window := range batch.contexts {
+			localRunes += len([]rune(window))
+		}
+	}
+	oldRunes := fullDocumentRunes * len(batches)
+	if localRunes != 1200 {
+		t.Fatalf("local context runes = %d, want 1200", localRunes)
+	}
+	if avoided := oldRunes - localRunes; avoided != 10800 {
+		t.Fatalf("avoided context runes = %d, want 10800", avoided)
+	}
+}
+
+func TestShortSourceKeepsFullDocumentBatches(t *testing.T) {
+	// The source is shorter than the overlapping local windows. The former
+	// two-request full-document shape is cheaper than splitting contexts into
+	// multiple bounded local-window requests.
+	content := strings.Repeat("x", 1038)
+	dictTokens := make([]TranslateToken, 49)
+	for i := range dictTokens {
+		dictTokens[i] = TranslateToken{
+			Position: int32(i), Surface: "x", Lemma: "x", Pos: "NOUN",
+			Context: strings.Repeat(string(rune('a'+i/10)), 600),
+		}
+	}
+	gapTokens := make([]TranslateToken, 14)
+	for i := range gapTokens {
+		gapTokens[i] = TranslateToken{
+			Position: int32(49 + i), Surface: "x", Lemma: "x", Pos: "NOUN",
+			Context: strings.Repeat(string(rune('f'+i/4)), 600),
+		}
+	}
+
+	local := append(contextBatches(batchDictionary, dictTokens, translateChunkSize),
+		contextBatches(batchGap, gapTokens, translateGapChunkSize)...)
+	full := append(fullDocumentBatches(batchDictionary, dictTokens, translateChunkSize, content),
+		fullDocumentBatches(batchGap, gapTokens, translateGapChunkSize, content)...)
+	selected, mode := selectTranslationBatches(local, full)
+	if mode != "full_document" {
+		t.Fatalf("context mode = %q, want full_document", mode)
+	}
+	if len(selected) != 2 || !selected[0].fullDocument || !selected[1].fullDocument {
+		t.Fatalf("full-document fallback = %#v, want two full-document batches", selected)
 	}
 }

@@ -62,7 +62,18 @@
 			const payload = result.data as {
 				ability?: VocabAbility;
 				newlyKnownWords: number;
+				nextRoundItems?: ProbeItem[];
 			};
+
+			// A non-final round returns the next batch instead of a result --
+			// keep tapping through the same session rather than showing recap.
+			if (payload.nextRoundItems && payload.nextRoundItems.length > 0) {
+				items = payload.nextRoundItems;
+				index = 0;
+				responses = [];
+				return;
+			}
+
 			ability = payload.ability;
 			newlyKnownWords = payload.newlyKnownWords;
 			sessionDone = true;

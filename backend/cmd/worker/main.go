@@ -83,6 +83,7 @@ func main() {
 	mux.HandleFunc(jobs.TypeGenerateComprehension, comprehensionHandlers.HandleGenerate)
 	mux.HandleFunc(jobs.TypeGradeComprehension, comprehensionHandlers.HandleGrade)
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
+	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

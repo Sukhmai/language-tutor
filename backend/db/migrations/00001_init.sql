@@ -214,6 +214,11 @@ CREATE INDEX ON text_tokens (text_id, position);
 -- Backs the save-time backfill: finding every other occurrence of a lemma
 -- across a user's already-analyzed texts (see word_contexts above).
 CREATE INDEX ON text_tokens (LOWER(lemma));
+-- Backs the bulk probe-seeded context backfill (FindOtherLexemeOccurrencesBulk):
+-- a WHERE lexeme_id = ANY(...) scan across up to thousands of newly-seeded
+-- lexemes at once. Partial since lexeme_id is nullable and only resolved
+-- tokens are ever useful for this lookup.
+CREATE INDEX ON text_tokens (lexeme_id) WHERE lexeme_id IS NOT NULL;
 
 -- Generated non-words used as the "catch" items in the Yes/No vocabulary
 -- probe (see internal/vocab/probe.go): a user claiming to know a
@@ -271,6 +276,15 @@ CREATE TABLE vocab_probe_sessions (
     theta_se          DOUBLE PRECISION,
     false_alarm_rate  DOUBLE PRECISION,
     model_version     TEXT             NOT NULL DEFAULT 'rasch-v1',
+    -- Multi-round adaptive probing (see internal/vocab/probe.go,
+    -- SubmitVocabProbe): round 1 samples broadly across the whole rank
+    -- range, then the server refits an interim (never-persisted) estimate
+    -- from round 1's responses alone and uses it to pick round 2's bands,
+    -- concentrating the second half of the item budget where it's actually
+    -- informative for this user. batch_size is snapshotted at creation so
+    -- a later round's item count can be derived consistently with round 1's.
+    round             INT              NOT NULL DEFAULT 1 CHECK (round > 0),
+    batch_size        INT              NOT NULL DEFAULT 80 CHECK (batch_size > 0),
     created_at        TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
     completed_at      TIMESTAMPTZ
 );
@@ -284,6 +298,10 @@ CREATE TABLE vocab_probe_items (
     lemma_or_form TEXT NOT NULL,
     difficulty    DOUBLE PRECISION NOT NULL,
     display_order INT NOT NULL CHECK (display_order >= 0),
+    -- Which probing round this item belongs to (see vocab_probe_sessions.round
+    -- above) -- lets a session's later round add more items without
+    -- colliding with round 1's display_order/lemma_or_form uniqueness.
+    round         INT NOT NULL DEFAULT 1 CHECK (round > 0),
     UNIQUE (session_id, display_order),
     UNIQUE (session_id, lemma_or_form)
 );
@@ -478,6 +496,14 @@ CREATE TABLE word_contexts (
 CREATE INDEX ON word_contexts (user_id, lexeme_id);
 CREATE INDEX ON word_contexts (user_id, lexeme_sense_id);
 CREATE INDEX ON word_contexts (text_id);
+-- Lets the bulk probe-seeded context backfill (InsertWordContexts) use
+-- ON CONFLICT DO NOTHING: a retried job, or overlap with the per-word
+-- save-time backfill, must not duplicate a context row for the same
+-- (word, text, token) occurrence. NULLs in user_word_id are already
+-- distinct from each other under a unique index, so no partial WHERE
+-- is needed.
+CREATE UNIQUE INDEX word_contexts_user_word_text_position_key
+  ON word_contexts (user_word_id, text_id, token_position);
 
 CREATE TABLE text_transcript_turns (
     text_id UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,

@@ -311,7 +311,7 @@ message ProbeItem {
 
 message StartVocabProbeRequest {
   string language   = 1;
-  int32  batch_size = 2; // defaults server-side (e.g. 30) if 0
+  int32  batch_size = 2; // defaults server-side (vocab.DefaultProbeBatchSize) if 0
 }
 
 message StartVocabProbeResponse {
@@ -341,9 +341,18 @@ message SubmitVocabProbeRequest {
   repeated ProbeResponseItem  responses  = 3;
 }
 
+// SubmitVocabProbeResponse is either an interim result (next_round_items
+// set, everything else empty) or a final result (ability/newly_known_words
+// set, next_round_items empty) -- see internal/vocab/probe.go's multi-round
+// design. A client should keep answering and resubmitting with the same
+// session_id while next_round_items is non-empty.
 message SubmitVocabProbeResponse {
   VocabAbility ability           = 1;
   int32        newly_known_words = 2; // count bulk-seeded this round, for recap UI
+  // Set only when this submission completed a non-final round: the next
+  // round's items, to answer and submit with the same session_id. Empty
+  // once the session is finalized.
+  repeated ProbeItem next_round_items = 3;
 }
 
 message GetVocabAbilityRequest {

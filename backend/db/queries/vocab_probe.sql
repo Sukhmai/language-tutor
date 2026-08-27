@@ -3,8 +3,23 @@
 -- those files scoped to their existing concerns.
 
 -- name: CreateVocabProbeSession :one
-INSERT INTO vocab_probe_sessions (user_id, language)
-VALUES ($1, $2)
+INSERT INTO vocab_probe_sessions (user_id, language, batch_size)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: GetVocabProbeSessionForUpdate :one
+-- Locks the session row so a round's interim fit and item allocation can't
+-- race a concurrent submission of the same session.
+SELECT * FROM vocab_probe_sessions
+WHERE id = $1 AND user_id = $2 AND language = $3 AND completed_at IS NULL
+FOR UPDATE;
+
+-- name: AdvanceVocabProbeSessionRound :one
+-- Moves a session to its next round after an interim (non-final) round's
+-- responses have been recorded and the next round's items allocated.
+UPDATE vocab_probe_sessions
+SET round = round + 1
+WHERE id = $1 AND user_id = $2 AND completed_at IS NULL
 RETURNING *;
 
 -- name: CompleteVocabProbeSession :one
@@ -18,8 +33,8 @@ WHERE id = $1 AND user_id = $5 AND completed_at IS NULL
 RETURNING *;
 
 -- name: CreateVocabProbeItems :copyfrom
-INSERT INTO vocab_probe_items (session_id, item_type, lemma_or_form, difficulty, display_order)
-VALUES ($1, $2, $3, $4, $5);
+INSERT INTO vocab_probe_items (session_id, item_type, lemma_or_form, difficulty, display_order, round)
+VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: ListVocabProbeItems :many
 SELECT id, item_type, lemma_or_form, difficulty, display_order
@@ -27,23 +42,44 @@ FROM vocab_probe_items
 WHERE session_id = $1
 ORDER BY display_order;
 
+-- name: ListVocabProbeItemsForRound :many
+-- Fetches the manifest rows (with server-assigned ids) for one round's
+-- just-inserted items, to return to the client as the next batch to answer.
+SELECT id, item_type, lemma_or_form, difficulty, display_order
+FROM vocab_probe_items
+WHERE session_id = $1 AND round = $2
+ORDER BY display_order;
+
 -- name: GetPendingVocabProbeItemsForSubmit :many
--- Locks the owning session and its immutable item manifest so only one
--- complete, user-owned submission can be accepted.
+-- Locks the owning session and one round's immutable item manifest so only
+-- one complete, user-owned submission of that round can be accepted.
 SELECT pi.id, pi.item_type, pi.lemma_or_form, pi.difficulty, pi.display_order
 FROM vocab_probe_items pi
 JOIN vocab_probe_sessions ps ON ps.id = pi.session_id
-WHERE ps.id = $1 AND ps.user_id = $2 AND ps.language = $3 AND ps.completed_at IS NULL
+WHERE ps.id = $1 AND ps.user_id = $2 AND ps.language = $3 AND ps.completed_at IS NULL AND pi.round = $4
 ORDER BY pi.display_order
 FOR UPDATE OF ps, pi;
+
+-- name: GetVocabProbeResponsesForSession :many
+-- All persisted responses across every round of a session, used to fit the
+-- final ability estimate and false-alarm rate against the complete evidence
+-- rather than just the last round's.
+SELECT item_type, difficulty, known
+FROM vocab_probe_responses
+WHERE session_id = $1 AND user_id = $2;
 
 -- name: SampleProbeLexemesInRankRange :many
 -- Stratified real-word items for one probe batch band: a random sample of
 -- probe-eligible lemmas within [min_rank, max_rank), used as the "real word"
 -- half of a Yes/No probe batch. probe_lexemes has its own dense rank, so
 -- names/subtitle noise cannot distort the shared IRT difficulty axis.
+-- exclude_lemmas keeps a later round from re-sampling a lemma round 1
+-- already asked about in this same session (vocab_probe_items has a
+-- per-session uniqueness constraint on lemma_or_form); pass an empty (not
+-- nil) slice when there's nothing to exclude.
 SELECT lemma, rank FROM probe_lexemes
 WHERE language = $1 AND rank >= @min_rank::int AND rank < @max_rank::int
+  AND lemma <> ALL(@exclude_lemmas::text[])
 ORDER BY random()
 LIMIT $2;
 
@@ -72,8 +108,11 @@ WHERE language = $1;
 -- Stratified pseudoword items for one probe batch band, matched to the
 -- same difficulty range as the real words sampled for that band (see
 -- SampleLemmasInRankRange) so the two item types sit on one shared axis.
+-- exclude_forms mirrors SampleProbeLexemesInRankRange's exclude_lemmas --
+-- pass an empty (not nil) slice when there's nothing to exclude.
 SELECT form, difficulty FROM lemma_pseudowords
 WHERE language = $1 AND difficulty >= @min_difficulty::float8 AND difficulty < @max_difficulty::float8
+  AND form <> ALL(@exclude_forms::text[])
 ORDER BY random()
 LIMIT $2;
 

@@ -59,6 +59,15 @@ WHERE id = $1 AND user_id = $2;
 SELECT * FROM texts
 WHERE id = $1;
 
+-- name: GetTextsByIDs :many
+-- Batch text-content loader for the probe context backfill worker:
+-- FindOtherLexemeOccurrencesBulk can return matches across many of a user's
+-- texts, so this loads each distinct one once instead of looping GetText
+-- per match. Unscoped, like GetTextByID -- ownership was already
+-- established by that query's own user_id filter.
+SELECT * FROM texts
+WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: ListTexts :many
 SELECT *
 FROM texts

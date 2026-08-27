@@ -25,6 +25,10 @@ type TranslateToken struct {
 	Lemma    string
 	Pos      string
 	Senses   []DictionarySense
+	// Context is the small sentence-centred window for this occurrence. It is
+	// built by HandleTranslate from the persisted token offsets, rather than
+	// making every model request carry the whole source document.
+	Context string
 }
 
 // DictionarySense is one canonical sense offered to the contextual resolver.
@@ -128,6 +132,7 @@ type dictTokenRequest struct {
 	Lemma   string            `json:"lemma"`
 	Pos     string            `json:"pos"`
 	Senses  []DictionarySense `json:"senses"`
+	Context *int              `json:"c,omitempty"`
 }
 
 // gapTokenRequest is the per-token payload for a dictionary-gap batch. There
@@ -140,6 +145,7 @@ type gapTokenRequest struct {
 	Surface string `json:"surface"`
 	Lemma   string `json:"lemma"`
 	Pos     string `json:"pos"`
+	Context *int   `json:"c,omitempty"`
 }
 
 // translateTokenResponse is one entry of the JSON array the model is asked to
@@ -172,8 +178,10 @@ const (
 )
 
 type translateBatch struct {
-	kind   batchKind
-	tokens []TranslateToken
+	kind         batchKind
+	tokens       []TranslateToken
+	contexts     []string
+	fullDocument bool
 }
 
 // Neither prompt asks for "alts". The alternates a learner sees come from the
@@ -181,17 +189,19 @@ type translateBatch struct {
 // and are already written by HandleAnalyze -- asking the model to restate them
 // spent output tokens to overwrite curated data with generated data, and when
 // it returned none it blanked the alternates entirely.
-const translateDictPrompt = `You are translating individual words from a %s document into %s, using the surrounding sentence for context to pick the correct sense.
+const translateDictPrompt = `You are translating individual words from a %s document into %s, using the nearby text for context to pick the correct sense.
 
 For each token given (identified by its index i), choose the one supplied sense rank that matches this occurrence, and return its contextual translation as it functions in its sentence. The translation may be inflected or idiomatic because it describes this occurrence. Use sense_rank 0 only when none of the supplied senses is a safe match.
 
 Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "sense_rank": <int>}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
-const translateGapPrompt = `You are translating individual words from a %s document into %s, using the surrounding sentence for context to pick the correct sense.
+const translateGapPrompt = `You are translating individual words from a %s document into %s, using the nearby text for context to pick the correct sense.
 
 The dictionary has no entry for any of these tokens. For each token given (identified by its index i), return its contextual translation as it functions in its sentence -- which may be inflected or idiomatic because it describes this occurrence -- and also return "lemma_senses": one to three short, normalized translations of the lemma in its base form, not the surface form. For example, return "book" for "libros" and "to go" for "fueron". Rank those generated senses from most likely to less likely for the lemma and POS, and put the sense that matches this occurrence in "lemma_sense_rank". Return an empty "lemma_senses" array and rank 0 when the proposed lemma is a name, typo, or cannot be translated reliably. Do not put definitions, conjugated forms, plurals, or sentence fragments in "lemma_senses".
 
 Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "lemma_senses": [{"rank": <int>, "translation": "<string>"}, ...], "lemma_sense_rank": <int>}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+
+const localContextInstruction = `The user JSON contains nearby-text windows in contexts. Each token's c field selects its zero-indexed context entry; use that entry, not unrelated entries, to resolve the token.`
 
 // generateLemmaSensesPrompt is deliberately its own prompt rather than a
 // reuse of translateGapPrompt: that prompt is built around "the surrounding
@@ -234,6 +244,17 @@ const (
 	// cache against), and each entry is tiny -- a lemma, a POS, and up to
 	// three short generated strings back.
 	generateLemmaSensesChunkSize = 50
+
+	// localContextBatchRunes bounds the unique sentence-centred text in one
+	// model call. It keeps sparse ambiguous words from assembling a disguised
+	// full-document context while still allowing nearby tokens to share a
+	// request.
+	localContextBatchRunes = 1200
+
+	// Local context is a quality/cost tradeoff, not an unconditional win:
+	// small documents have overlapping sentence windows. Avoid changing the
+	// request shape unless it removes a meaningful share of repeated context.
+	minLocalContextSavingsPercent = 20
 )
 
 func (c *anthropicTranslatorClient) Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string, onChunk func(map[int32]TokenTranslation)) (map[int32]TokenTranslation, error) {
@@ -260,24 +281,27 @@ func (c *anthropicTranslatorClient) Translate(ctx context.Context, content strin
 		}
 	}
 
-	var batches []translateBatch
-	for start := 0; start < len(dictTokens); start += translateChunkSize {
-		end := min(start+translateChunkSize, len(dictTokens))
-		batches = append(batches, translateBatch{kind: batchDictionary, tokens: dictTokens[start:end]})
-	}
-	for start := 0; start < len(gapTokens); start += translateGapChunkSize {
-		end := min(start+translateGapChunkSize, len(gapTokens))
-		batches = append(batches, translateBatch{kind: batchGap, tokens: gapTokens[start:end]})
-	}
+	// A contextual gloss almost always depends on its sentence, occasionally
+	// its neighbour, and rarely the rest of a transcript. Pack local windows
+	// once per batch instead of re-sending the entire source document for
+	// every 50 tokens.
+	localBatches := append(contextBatches(batchDictionary, dictTokens, translateChunkSize),
+		contextBatches(batchGap, gapTokens, translateGapChunkSize)...)
+	fullDocumentBatches := append(fullDocumentBatches(batchDictionary, dictTokens, translateChunkSize, content),
+		fullDocumentBatches(batchGap, gapTokens, translateGapChunkSize, content)...)
 
-	// Usage is accumulated across batches and reported once, not per call:
-	// the number worth watching is whether the batches after the first are
-	// reading the cached document rather than re-prefilling it. A run where
-	// cache_read stays at zero means the prefix stopped being identical
-	// across batches, which is a silent cost regression, not an error.
+	localContextRunes := batchContextRunes(localBatches)
+	fullDocumentContextRunes := batchContextRunes(fullDocumentBatches)
+	batches, contextMode := selectTranslationBatches(localBatches, fullDocumentBatches)
+
+	// Usage is accumulated across batches and reported once, not per call.
+	// Short and mid-length transcripts cannot clear Haiku's prompt-cache
+	// threshold, so the relevant cost measure is now the local context sent
+	// compared with the old full-document-per-batch baseline.
 	var uncached, cacheWrite, cacheRead, output atomic.Int64
+	contextRunes := batchContextRunes(batches)
 	result, err := translateBatches(ctx, batches, c.sem, func(ctx context.Context, batch translateBatch) (map[int32]TokenTranslation, error) {
-		chunk, usage, err := c.translateChunk(ctx, content, batch, sourceLang, targetLang)
+		chunk, usage, err := c.translateChunk(ctx, batch, sourceLang, targetLang)
 		uncached.Add(usage.InputTokens)
 		cacheWrite.Add(usage.CacheCreationInputTokens)
 		cacheRead.Add(usage.CacheReadInputTokens)
@@ -293,9 +317,87 @@ func (c *anthropicTranslatorClient) Translate(ctx context.Context, content strin
 		"input_tokens", uncached.Load(),
 		"cache_write_tokens", cacheWrite.Load(),
 		"cache_read_tokens", cacheRead.Load(),
-		"output_tokens", output.Load())
+		"output_tokens", output.Load(),
+		"context_mode", contextMode,
+		"context_runes_sent", contextRunes,
+		"full_document_context_runes", fullDocumentContextRunes,
+		"local_window_context_runes", localContextRunes,
+		"context_runes_avoided", fullDocumentContextRunes-contextRunes)
 
 	return result, err
+}
+
+func selectTranslationBatches(localBatches, fullDocumentBatches []translateBatch) ([]translateBatch, string) {
+	if batchContextRunes(localBatches)*100 <= batchContextRunes(fullDocumentBatches)*(100-minLocalContextSavingsPercent) {
+		return localBatches, "local_windows"
+	}
+	return fullDocumentBatches, "full_document"
+}
+
+func batchContextRunes(batches []translateBatch) int64 {
+	var total int64
+	for _, batch := range batches {
+		for _, context := range batch.contexts {
+			total += int64(len([]rune(context)))
+		}
+	}
+	return total
+}
+
+// fullDocumentBatches preserves the former batching shape for sources where
+// sentence windows overlap enough to cost more than the original document.
+func fullDocumentBatches(kind batchKind, tokens []TranslateToken, chunkSize int, content string) []translateBatch {
+	var batches []translateBatch
+	for start := 0; start < len(tokens); start += chunkSize {
+		end := min(start+chunkSize, len(tokens))
+		batches = append(batches, translateBatch{
+			kind:         kind,
+			tokens:       tokens[start:end],
+			contexts:     []string{content},
+			fullDocument: true,
+		})
+	}
+	return batches
+}
+
+// contextBatches preserves token order while placing each unique
+// sentence-centred context once in a request. Both the token count and total
+// context are bounded: the latter prevents sparse ambiguous words from
+// quietly recreating a full-transcript prompt.
+func contextBatches(kind batchKind, tokens []TranslateToken, chunkSize int) []translateBatch {
+	if len(tokens) == 0 {
+		return nil
+	}
+
+	var batches []translateBatch
+	batch := translateBatch{kind: kind}
+	byContext := make(map[string]struct{})
+	contextRunes := 0
+	flush := func() {
+		if len(batch.tokens) > 0 {
+			batches = append(batches, batch)
+		}
+		batch = translateBatch{kind: kind}
+		byContext = make(map[string]struct{})
+		contextRunes = 0
+	}
+
+	for _, tok := range tokens {
+		_, seen := byContext[tok.Context]
+		tokContextRunes := len([]rune(tok.Context))
+		if len(batch.tokens) == chunkSize || (!seen && len(batch.tokens) > 0 && contextRunes+tokContextRunes > localContextBatchRunes) {
+			flush()
+			seen = false
+		}
+		if !seen {
+			byContext[tok.Context] = struct{}{}
+			batch.contexts = append(batch.contexts, tok.Context)
+			contextRunes += tokContextRunes
+		}
+		batch.tokens = append(batch.tokens, tok)
+	}
+	flush()
+	return batches
 }
 
 // translateBatches runs every batch through run concurrently, bounded by sem,
@@ -384,52 +486,56 @@ func translateBatches(
 	return merged, nil
 }
 
-// translateChunk sends one bounded batch of tokens in a single Anthropic
-// call. content is the full text (sent on every chunk) so the model always
-// has complete sentence context to disambiguate from, even though tokens
-// itself may be a small subset of the text's total tokens.
-//
-// The instructions and the document live in the system blocks, and only the
-// token list varies per chunk. That ordering is deliberate: it makes the
-// prefix byte-identical across every chunk of a text, so the cache
-// breakpoint below lets the later chunks read the document instead of
-// re-prefilling it.
-//
-// The breakpoint is inert below the model's minimum cacheable prefix, which
-// for Haiku 4.5 sits between 2080 and 4134 tokens (measured; the documented
-// figure is 4096). Instructions plus document run about 2500 tokens for a
-// 1300-token passage, so short and mid-length texts get no caching at all and
-// only long transcripts clear the bar. It costs nothing when it does not
-// fire, but do not count on it: the document is roughly a third of this
-// stage's input tokens, and the per-token sense payload in the user message
-// -- which can never be cached, since it differs per chunk -- is the rest.
-func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content string, batch translateBatch, sourceLang, targetLang string) (map[int32]TokenTranslation, anthropic.Usage, error) {
+// translateChunk sends one bounded batch of tokens alongside the nearby source
+// windows those tokens reference. This is intentionally not cached: local
+// windows are below Haiku's cache threshold and distinct from batch to batch,
+// so caching would be inert for the normal transcript path.
+func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, batch translateBatch, sourceLang, targetLang string) (map[int32]TokenTranslation, anthropic.Usage, error) {
 	var (
 		prompt  string
 		payload any
 	)
 	switch batch.kind {
 	case batchGap:
+		contextIndex := batchContextIndex(batch.contexts)
 		prompt = translateGapPrompt
 		reqTokens := make([]gapTokenRequest, len(batch.tokens))
 		for i, tok := range batch.tokens {
-			reqTokens[i] = gapTokenRequest{I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos}
+			var context *int
+			if !batch.fullDocument {
+				index := contextIndex[tok.Context]
+				context = &index
+			}
+			reqTokens[i] = gapTokenRequest{I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos, Context: context}
 		}
 		payload = reqTokens
 	default:
+		contextIndex := batchContextIndex(batch.contexts)
 		prompt = translateDictPrompt
 		reqTokens := make([]dictTokenRequest, len(batch.tokens))
 		for i, tok := range batch.tokens {
+			var context *int
+			if !batch.fullDocument {
+				index := contextIndex[tok.Context]
+				context = &index
+			}
 			reqTokens[i] = dictTokenRequest{
-				I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos, Senses: tok.Senses,
+				I: tok.Position, Surface: tok.Surface, Lemma: tok.Lemma, Pos: tok.Pos, Senses: tok.Senses, Context: context,
 			}
 		}
 		payload = reqTokens
 	}
 
-	tokensJSON, err := json.Marshal(payload)
+	requestPayload := payload
+	if !batch.fullDocument {
+		requestPayload = struct {
+			Contexts []string `json:"contexts"`
+			Tokens   any      `json:"tokens"`
+		}{Contexts: batch.contexts, Tokens: payload}
+	}
+	requestJSON, err := json.Marshal(requestPayload)
 	if err != nil {
-		return nil, anthropic.Usage{}, fmt.Errorf("translator: marshal tokens: %w", err)
+		return nil, anthropic.Usage{}, fmt.Errorf("translator: marshal request: %w", err)
 	}
 
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
@@ -439,15 +545,9 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 		// malformed JSON less likely without changing the dictionary-backed
 		// fallback used when a chunk still fails.
 		Temperature: anthropic.Float(0),
-		System: []anthropic.TextBlockParam{
-			{Text: fmt.Sprintf(prompt, sourceLang, targetLang)},
-			{
-				Text:         fmt.Sprintf("Document:\n%s", content),
-				CacheControl: anthropic.NewCacheControlEphemeralParam(),
-			},
-		},
+		System:      translateSystemBlocks(prompt, sourceLang, targetLang, batch),
 		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock(fmt.Sprintf("Tokens:\n%s", string(tokensJSON)))),
+			anthropic.NewUserMessage(anthropic.NewTextBlock(string(requestJSON))),
 		},
 	})
 	if err != nil {
@@ -517,6 +617,25 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, content 
 			"returned", len(result), "expected", len(expected))
 	}
 	return result, resp.Usage, nil
+}
+
+func translateSystemBlocks(prompt, sourceLang, targetLang string, batch translateBatch) []anthropic.TextBlockParam {
+	blocks := []anthropic.TextBlockParam{{Text: fmt.Sprintf(prompt, sourceLang, targetLang)}}
+	if batch.fullDocument {
+		return append(blocks, anthropic.TextBlockParam{
+			Text:         fmt.Sprintf("Document:\n%s", batch.contexts[0]),
+			CacheControl: anthropic.NewCacheControlEphemeralParam(),
+		})
+	}
+	return append(blocks, anthropic.TextBlockParam{Text: localContextInstruction})
+}
+
+func batchContextIndex(contexts []string) map[string]int {
+	index := make(map[string]int, len(contexts))
+	for i, context := range contexts {
+		index[context] = i
+	}
+	return index
 }
 
 // lemmaSenseRequest is the per-entry payload sent to the model for

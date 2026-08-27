@@ -1981,7 +1981,7 @@ func (x *ProbeItem) GetItemId() string {
 type StartVocabProbeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	BatchSize     int32                  `protobuf:"varint,2,opt,name=batch_size,json=batchSize,proto3" json:"batch_size,omitempty"` // defaults server-side (e.g. 30) if 0
+	BatchSize     int32                  `protobuf:"varint,2,opt,name=batch_size,json=batchSize,proto3" json:"batch_size,omitempty"` // defaults server-side (vocab.DefaultProbeBatchSize) if 0
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2273,12 +2273,21 @@ func (x *SubmitVocabProbeRequest) GetResponses() []*ProbeResponseItem {
 	return nil
 }
 
+// SubmitVocabProbeResponse is either an interim result (next_round_items
+// set, everything else empty) or a final result (ability/newly_known_words
+// set, next_round_items empty) -- see internal/vocab/probe.go's multi-round
+// design. A client should keep answering and resubmitting with the same
+// session_id while next_round_items is non-empty.
 type SubmitVocabProbeResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Ability         *VocabAbility          `protobuf:"bytes,1,opt,name=ability,proto3" json:"ability,omitempty"`
 	NewlyKnownWords int32                  `protobuf:"varint,2,opt,name=newly_known_words,json=newlyKnownWords,proto3" json:"newly_known_words,omitempty"` // count bulk-seeded this round, for recap UI
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set only when this submission completed a non-final round: the next
+	// round's items, to answer and submit with the same session_id. Empty
+	// once the session is finalized.
+	NextRoundItems []*ProbeItem `protobuf:"bytes,3,rep,name=next_round_items,json=nextRoundItems,proto3" json:"next_round_items,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SubmitVocabProbeResponse) Reset() {
@@ -2323,6 +2332,13 @@ func (x *SubmitVocabProbeResponse) GetNewlyKnownWords() int32 {
 		return x.NewlyKnownWords
 	}
 	return 0
+}
+
+func (x *SubmitVocabProbeResponse) GetNextRoundItems() []*ProbeItem {
+	if x != nil {
+		return x.NextRoundItems
+	}
+	return nil
 }
 
 type GetVocabAbilityRequest struct {
@@ -3099,10 +3115,11 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x129\n" +
-	"\tresponses\x18\x03 \x03(\v2\x1b.vocab.v1.ProbeResponseItemR\tresponses\"x\n" +
+	"\tresponses\x18\x03 \x03(\v2\x1b.vocab.v1.ProbeResponseItemR\tresponses\"\xb7\x01\n" +
 	"\x18SubmitVocabProbeResponse\x120\n" +
 	"\aability\x18\x01 \x01(\v2\x16.vocab.v1.VocabAbilityR\aability\x12*\n" +
-	"\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords\"4\n" +
+	"\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords\x12=\n" +
+	"\x10next_round_items\x18\x03 \x03(\v2\x13.vocab.v1.ProbeItemR\x0enextRoundItems\"4\n" +
 	"\x16GetVocabAbilityRequest\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\"n\n" +
 	"\x17GetVocabAbilityResponse\x120\n" +
@@ -3268,44 +3285,45 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	28, // 19: vocab.v1.StartVocabProbeResponse.items:type_name -> vocab.v1.ProbeItem
 	31, // 20: vocab.v1.SubmitVocabProbeRequest.responses:type_name -> vocab.v1.ProbeResponseItem
 	32, // 21: vocab.v1.SubmitVocabProbeResponse.ability:type_name -> vocab.v1.VocabAbility
-	32, // 22: vocab.v1.GetVocabAbilityResponse.ability:type_name -> vocab.v1.VocabAbility
-	1,  // 23: vocab.v1.ReviewEvent.mode:type_name -> vocab.v1.ReviewMode
-	3,  // 24: vocab.v1.GetWordDetailResponse.word:type_name -> vocab.v1.UserWord
-	37, // 25: vocab.v1.GetWordDetailResponse.contexts:type_name -> vocab.v1.WordContextRef
-	38, // 26: vocab.v1.GetWordDetailResponse.history:type_name -> vocab.v1.ReviewEvent
-	39, // 27: vocab.v1.GetWordDetailResponse.tiers:type_name -> vocab.v1.MasteryTier
-	41, // 28: vocab.v1.GetWordDetailResponse.senses:type_name -> vocab.v1.WordSense
-	4,  // 29: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	16, // 30: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 31: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	18, // 32: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
-	22, // 33: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	24, // 34: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	26, // 35: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	29, // 36: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	33, // 37: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	35, // 38: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	10, // 39: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	14, // 40: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
-	40, // 41: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
-	5,  // 42: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	17, // 43: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 44: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	19, // 45: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
-	23, // 46: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	25, // 47: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	27, // 48: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	30, // 49: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	34, // 50: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	36, // 51: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	11, // 52: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	15, // 53: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
-	42, // 54: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
-	42, // [42:55] is the sub-list for method output_type
-	29, // [29:42] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	28, // 22: vocab.v1.SubmitVocabProbeResponse.next_round_items:type_name -> vocab.v1.ProbeItem
+	32, // 23: vocab.v1.GetVocabAbilityResponse.ability:type_name -> vocab.v1.VocabAbility
+	1,  // 24: vocab.v1.ReviewEvent.mode:type_name -> vocab.v1.ReviewMode
+	3,  // 25: vocab.v1.GetWordDetailResponse.word:type_name -> vocab.v1.UserWord
+	37, // 26: vocab.v1.GetWordDetailResponse.contexts:type_name -> vocab.v1.WordContextRef
+	38, // 27: vocab.v1.GetWordDetailResponse.history:type_name -> vocab.v1.ReviewEvent
+	39, // 28: vocab.v1.GetWordDetailResponse.tiers:type_name -> vocab.v1.MasteryTier
+	41, // 29: vocab.v1.GetWordDetailResponse.senses:type_name -> vocab.v1.WordSense
+	4,  // 30: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	16, // 31: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 32: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	18, // 33: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
+	22, // 34: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	24, // 35: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	26, // 36: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	29, // 37: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	33, // 38: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	35, // 39: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	10, // 40: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	14, // 41: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
+	40, // 42: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	5,  // 43: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	17, // 44: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 45: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	19, // 46: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
+	23, // 47: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	25, // 48: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	27, // 49: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	30, // 50: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	34, // 51: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	36, // 52: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	11, // 53: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	15, // 54: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
+	42, // 55: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	43, // [43:56] is the sub-list for method output_type
+	30, // [30:43] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }

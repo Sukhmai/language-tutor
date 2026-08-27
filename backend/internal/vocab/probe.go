@@ -20,21 +20,56 @@ const (
 	probeNumBands = 10
 
 	// DefaultProbeBatchSize is used when the client doesn't specify one.
-	DefaultProbeBatchSize = 50
+	// Sized to keep the single-session standard error (and so the run-to-run
+	// swing in the seeded count for a cold start) down -- thetaSE shrinks
+	// with 1/sqrt(items), split across ProbeTotalRounds.
+	DefaultProbeBatchSize = 80
+
+	// ProbeTotalRounds: a probe session is split into this many
+	// server-orchestrated rounds (see SplitProbeRounds). Round 1 samples
+	// broadly across the whole rank range; the server then fits an interim,
+	// never-persisted estimate from round 1's responses alone and uses it to
+	// center round 2's bands, concentrating the second half of the item
+	// budget where it's actually informative for this user instead of
+	// spreading the whole budget thinly across the full range in one shot.
+	ProbeTotalRounds = 2
 
 	// probePseudowordFraction is the target share of a batch spent on
 	// pseudowords -- the overclaiming-detection items (see irt.FalseAlarmRate).
 	probePseudowordFraction = 0.4
 
-	// SeedZoneCertaintyThreshold is the fitted P(know) required, at theta's
-	// lower confidence bound, before a rank is included in the provisional
-	// confidence zone (see ComputeSeedZone).
+	// SeedZoneCertaintyThreshold is the fitted P(know) required, evaluated at
+	// theta's lower confidence bound (theta - certaintySeedZScore*thetaSE),
+	// before a rank enters the confidently-known zone (ComputeSeedZone's
+	// LowerBoundRank), whose words are seeded with mastery floored to 1.
 	SeedZoneCertaintyThreshold = 0.95
 
-	// seedZoneZScore sets how conservative the lower confidence bound is.
-	// Each seeded rank still keeps its raw Rasch probability for evidence and
-	// scheduling; this bound only controls how far the zone extends.
-	seedZoneZScore = 1.96
+	// ProvisionalSeedThreshold is the fitted P(know) required, evaluated at
+	// theta's lower confidence bound (theta - provisionalSeedZScore*thetaSE),
+	// before a rank enters the *provisional* bulk-seed zone (ComputeSeedZone's
+	// ProvisionalBoundaryRank). Set well above a 50/50 coin flip so a
+	// bulk-seeded word is genuinely more likely known than not, but
+	// deliberately below review.MasteryTiers' "strong" floor: a provisional
+	// seed only ever adds a vocabulary row plus a verification card, never
+	// asserts mastery, so the verification pass -- not this threshold -- is
+	// the real guard against a false positive. The lower bar keeps repeat
+	// probes growing the seeded set instead of plateauing a factor of
+	// logit(threshold) below the ability estimate.
+	ProvisionalSeedThreshold = 0.60
+
+	// provisionalSeedZScore discounts the provisional boundary by this many
+	// standard errors of the ability estimate: a noisy session (a cold first
+	// probe, or an overclaiming-penalized one) bulk-seeds a conservative
+	// lower bound rather than the point-estimate zone, and repeat sessions
+	// that shrink thetaSE unlock more of it. ~1.3 is roughly a one-sided 90%
+	// bound -- the seeded count should exceed the learner's true known
+	// vocabulary no more than ~10% of the time.
+	provisionalSeedZScore = 1.3
+
+	// certaintySeedZScore is the stricter discount for the mastery-floored
+	// LowerBoundRank tier -- a ~95% one-sided bound, since those words are
+	// seeded as known outright rather than as a verification prompt.
+	certaintySeedZScore = 1.96
 
 	// MinSeedPosShare is how much of a lemma's corpus occurrences a pos must
 	// account for before a Yes/No answer is credited to that lexeme too.
@@ -73,11 +108,22 @@ const (
 	// a false positive here adds a vocabulary row, never a practice prompt.
 	MinSeedPosShare = 0.05
 
-	// MaxAcceptableFalseAlarmRate: probe sessions whose pseudoword
-	// false-alarm rate exceeds this are treated as low-confidence and skip
-	// bulk seeding entirely, rather than trying to algebraically de-bias
-	// theta from a handful of pseudoword responses.
-	MaxAcceptableFalseAlarmRate = 0.30
+	// FalseAlarmBaselineRate is the false-alarm rate treated as ordinary
+	// guessing noise, below which a session's fit is trusted as-is.
+	FalseAlarmBaselineRate = 0.10
+
+	// FalseAlarmHardRejectRate: above this, overclaiming is severe enough
+	// (essentially random tapping) that the fit is discarded outright and
+	// the prior is kept unchanged, rather than merely down-weighted.
+	FalseAlarmHardRejectRate = 0.50
+
+	// falseAlarmSEInflationFactor scales how much a false-alarm rate between
+	// the baseline and the hard-reject ceiling inflates thetaSE (see
+	// AdjustForFalseAlarmRate). Widening thetaSE -- rather than discarding
+	// the fit outright -- lets ComputeSeedZone's confidence-scaled boundary
+	// naturally shrink what gets bulk-seeded, proportional to how much this
+	// session's evidence should actually be trusted.
+	falseAlarmSEInflationFactor = 3.0
 
 	// probeCenterWindow bounds how far (on the log-rank scale) a repeat
 	// probe's bands are narrowed around the persisted theta -- roughly a
@@ -199,24 +245,71 @@ func BandItemCounts(numBands int, batchSize int32) (realPerBand, pseudoPerBand i
 }
 
 // SeedZone bounds the provisional-confidence range derived from a fitted
-// ability estimate. LowerBoundRank is the conservative confidence boundary;
-// MidpointRank is theta's point-estimate rank (P(know)=0.5). The caller seeds
-// up to MidpointRank, retains each word's raw probability as a bounded prior,
-// and maps that probability to its own verification interval. Beyond
-// MidpointRank the model gives better-than-even odds the word is unknown, so
-// those words are left for organic reading-encounter saves.
+// ability estimate. LowerBoundRank is the conservative confidence boundary
+// (SeedZoneCertaintyThreshold); ProvisionalBoundaryRank is a second,
+// less-strict confidence boundary (ProvisionalSeedThreshold) -- each is the
+// rank at which the fitted P(know) hits its threshold when evaluated at a
+// lower confidence bound of theta (see ComputeSeedZone), so both shrink
+// automatically when thetaSE is large (a short or overclaiming-penalized
+// session) and expand back toward the point-estimate boundary as repeat
+// probes tighten thetaSE. The caller seeds up to ProvisionalBoundaryRank,
+// retains each word's raw probability as a bounded prior, and maps that
+// probability to its own verification interval. Beyond ProvisionalBoundaryRank
+// the model isn't even confident to ProvisionalSeedThreshold that the word
+// is known, so those words are left for organic reading-encounter saves.
 type SeedZone struct {
-	LowerBoundRank int32 // 0 if even rank 1 doesn't clear the certainty threshold
-	MidpointRank   int32 // 0 if theta is at or below rank 1's difficulty
+	LowerBoundRank          int32 // 0 if even rank 1 doesn't clear the certainty threshold
+	ProvisionalBoundaryRank int32 // 0 if even rank 1 doesn't clear the provisional threshold
 }
 
 // ComputeSeedZone derives the seeding range from a fitted ability estimate
-// (theta, thetaSE), capped to the populated dense probe rank scale.
+// (theta, thetaSE), capped to the populated dense probe rank scale. Both
+// boundaries are evaluated at a lower confidence bound of theta rather than
+// its point estimate -- provisionalSeedZScore / certaintySeedZScore standard
+// errors below -- so a noisy estimate seeds conservatively and accumulated
+// sessions that shrink thetaSE expand the zone toward the point-estimate
+// boundary. Each seeded word still keeps its own raw Rasch probability (via
+// ProbePosteriorConfidenceForRank) for its mastery prior and verification
+// interval; this only sets how far the zone extends.
 func ComputeSeedZone(theta, thetaSE float64, maxRank int32) SeedZone {
-	lowerBoundDifficulty := irt.DifficultyAtProbability(theta-seedZoneZScore*thetaSE, SeedZoneCertaintyThreshold)
+	lowerBoundDifficulty := irt.DifficultyAtProbability(theta-certaintySeedZScore*thetaSE, SeedZoneCertaintyThreshold)
+	provisionalDifficulty := irt.DifficultyAtProbability(theta-provisionalSeedZScore*thetaSE, ProvisionalSeedThreshold)
 	return SeedZone{
-		LowerBoundRank: rankAtDifficulty(lowerBoundDifficulty, maxRank),
-		MidpointRank:   rankAtDifficulty(theta, maxRank),
+		LowerBoundRank:          rankAtDifficulty(lowerBoundDifficulty, maxRank),
+		ProvisionalBoundaryRank: rankAtDifficulty(provisionalDifficulty, maxRank),
+	}
+}
+
+// SplitProbeRounds divides a session's total item budget across
+// ProbeTotalRounds rounds, as evenly as possible (any remainder goes to the
+// later round, which is sampled with more targeted information from the
+// earlier round's interim fit and so benefits more from the extra item).
+func SplitProbeRounds(totalBatchSize int32) (round1, round2 int32) {
+	round1 = totalBatchSize / 2
+	round2 = totalBatchSize - round1
+	return round1, round2
+}
+
+// AdjustForFalseAlarmRate replaces a hard accept/discard cliff on pseudoword
+// overclaiming with a proportional confidence penalty: ordinary noise below
+// FalseAlarmBaselineRate is untouched, moderate overclaiming inflates
+// thetaSE (which ComputeSeedZone's confidence-scaled boundary then
+// automatically shrinks bulk-seeding around), and only severe overclaiming
+// (above FalseAlarmHardRejectRate, essentially random tapping) discards the
+// fit outright and keeps the prior. Unlike the old cliff, the prior is still
+// always returned as a valid (theta, thetaSE) pair -- callers should persist
+// it regardless of branch, so a session always leaves behind an ability
+// estimate for the next session to refine rather than resetting to no
+// estimate at all.
+func AdjustForFalseAlarmRate(theta, thetaSE, falseAlarmRate, priorTheta, priorSE float64) (float64, float64) {
+	switch {
+	case falseAlarmRate > FalseAlarmHardRejectRate:
+		return priorTheta, priorSE
+	case falseAlarmRate > FalseAlarmBaselineRate:
+		inflation := 1 + falseAlarmSEInflationFactor*(falseAlarmRate-FalseAlarmBaselineRate)
+		return theta, thetaSE * inflation
+	default:
+		return theta, thetaSE
 	}
 }
 
@@ -281,8 +374,13 @@ func ProbeVerificationIntervalDays(probability float64) int32 {
 
 // ProbeVerificationScheduleDays turns the confidence-derived verification
 // intervals into a learner-friendly first-pass schedule. The confidence
-// interval still controls the relative timing, but its two-day floor is
-// shifted to today and cards are spilled into later days when a day reaches
+// interval sets the relative spacing between words; its absolute floor is
+// re-anchored to the least-confident word actually in this batch so that
+// word starts today rather than its raw multi-day interval. ComputeSeedZone's
+// lower-confidence-bound cutoff means the weakest seeded word sits well above
+// ProvisionalSeedThreshold on a noisy (cold) session and only approaches it
+// as thetaSE shrinks, so a fixed floor would strand the weakest words days
+// out. Cards are spilled into later days when a day reaches
 // ProbeInitialReviewDailyLimit.
 //
 // probabilities must be in the same order as the probe lexemes being seeded
@@ -294,13 +392,17 @@ func ProbeVerificationScheduleDays(probabilities []float64) []int32 {
 		return nil
 	}
 
+	floor := int(ProbeVerificationIntervalDays(probabilities[0]))
+	for _, p := range probabilities[1:] {
+		if d := int(ProbeVerificationIntervalDays(p)); d < floor {
+			floor = d
+		}
+	}
+
 	result := make([]int32, len(probabilities))
 	countsByDay := make(map[int]int)
 	for i, probability := range probabilities {
-		baseDay := int(ProbeVerificationIntervalDays(probability) - probeVerificationMinDays)
-		if baseDay < 0 {
-			baseDay = 0
-		}
+		baseDay := max(int(ProbeVerificationIntervalDays(probability))-floor, 0)
 
 		day := baseDay
 		for countsByDay[day] >= ProbeInitialReviewDailyLimit {

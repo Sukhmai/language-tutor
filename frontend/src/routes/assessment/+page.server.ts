@@ -33,7 +33,8 @@ export const actions: Actions = {
 			});
 			return {
 				ability: response.ability,
-				newlyKnownWords: response.newlyKnownWords
+				newlyKnownWords: response.newlyKnownWords,
+				nextRoundItems: response.nextRoundItems
 			};
 		} catch {
 			return fail(502, { message: m.assessmentErrorGeneric() });

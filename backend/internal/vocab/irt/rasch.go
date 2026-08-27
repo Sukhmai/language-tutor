@@ -25,6 +25,20 @@ const (
 	// well clear of exp() overflow.
 	bisectionBound      = 50.0
 	bisectionIterations = 60
+
+	// maxNewtonStep damps Posterior's Newton-Raphson iteration. Far from the
+	// optimum -- e.g. a batch whose real-word responses are almost all
+	// "known" or almost all "unknown" relative to the prior, which pushes
+	// every item's P(know) toward 0 or 1 and collapses the Hessian toward
+	// just the prior's curvature -- an unclamped step can wildly overshoot,
+	// landing somewhere that flips every item's P(know) the other way and
+	// overshoots back, oscillating rather than converging (the same
+	// steep-likelihood failure mode documented on scoreAt below, which is
+	// why FitTheta uses bisection instead). Clamping the per-iteration step
+	// turns that into ordinary damped Newton-Raphson: still concave, still
+	// converges to the same MAP estimate, just possibly over more of the 25
+	// iterations when the prior and evidence disagree sharply.
+	maxNewtonStep = 4.0
 )
 
 // Posterior updates a normal ability prior with a batch of Rasch responses.
@@ -49,6 +63,7 @@ func Posterior(priorMean, priorSE float64, responses []Response) (mean, se float
 			hessian -= p * (1 - p)
 		}
 		step := gradient / hessian
+		step = math.Max(-maxNewtonStep, math.Min(maxNewtonStep, step))
 		theta -= step
 		if math.Abs(step) < 1e-8 {
 			break

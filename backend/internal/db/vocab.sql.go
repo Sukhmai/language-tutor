@@ -204,6 +204,98 @@ func (q *Queries) DeleteUserWordByLexeme(ctx context.Context, arg DeleteUserWord
 	return result.RowsAffected(), nil
 }
 
+const findOtherLexemeOccurrencesBulk = `-- name: FindOtherLexemeOccurrencesBulk :many
+SELECT tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_id, tt.lexeme_sense_id, tt.start_offset, tt.end_offset, tt.rn FROM (
+  SELECT tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_id, tt.lexeme_sense_id, tt.start_offset, tt.end_offset,
+         ROW_NUMBER() OVER (PARTITION BY tt.lexeme_id ORDER BY t.created_at DESC) AS rn
+  FROM text_tokens tt
+  JOIN texts t ON t.id = tt.text_id
+  WHERE t.user_id = $1::uuid
+    AND t.language = $2::text
+    AND tt.lexeme_id = ANY($3::uuid[])
+) tt
+WHERE tt.rn <= $4::int
+`
+
+type FindOtherLexemeOccurrencesBulkParams struct {
+	UserID         pgtype.UUID
+	Language       string
+	LexemeIds      []pgtype.UUID
+	PerLexemeLimit int32
+}
+
+type FindOtherLexemeOccurrencesBulkRow struct {
+	ID              pgtype.UUID
+	TextID          pgtype.UUID
+	Position        int32
+	Surface         string
+	Lemma           string
+	Pos             string
+	Tense           string
+	Mood            string
+	Person          string
+	Number          string
+	Frequency       float64
+	FrequencyRank   int32
+	Translation     string
+	AltTranslations []string
+	LexemeID        pgtype.UUID
+	LexemeSenseID   pgtype.UUID
+	StartOffset     int32
+	EndOffset       int32
+	Rn              int64
+}
+
+// Bulk sibling of FindOtherSenseOccurrences for probe-seeded words: scoped
+// by lexeme (a probe-seeded word has no occurrence to pin a sense to, unlike
+// a manual save) and by a whole array of newly-seeded lexemes at once,
+// capped per-lexeme via ROW_NUMBER so this is one indexed pass over the
+// user's tokens rather than one query per word.
+func (q *Queries) FindOtherLexemeOccurrencesBulk(ctx context.Context, arg FindOtherLexemeOccurrencesBulkParams) ([]*FindOtherLexemeOccurrencesBulkRow, error) {
+	rows, err := q.db.Query(ctx, findOtherLexemeOccurrencesBulk,
+		arg.UserID,
+		arg.Language,
+		arg.LexemeIds,
+		arg.PerLexemeLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*FindOtherLexemeOccurrencesBulkRow
+	for rows.Next() {
+		var i FindOtherLexemeOccurrencesBulkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TextID,
+			&i.Position,
+			&i.Surface,
+			&i.Lemma,
+			&i.Pos,
+			&i.Tense,
+			&i.Mood,
+			&i.Person,
+			&i.Number,
+			&i.Frequency,
+			&i.FrequencyRank,
+			&i.Translation,
+			&i.AltTranslations,
+			&i.LexemeID,
+			&i.LexemeSenseID,
+			&i.StartOffset,
+			&i.EndOffset,
+			&i.Rn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findOtherSenseOccurrences = `-- name: FindOtherSenseOccurrences :many
 SELECT tt.id, tt.text_id, tt.position, tt.surface, tt.lemma, tt.pos, tt.tense, tt.mood, tt.person, tt.number, tt.frequency, tt.frequency_rank, tt.translation, tt.alt_translations, tt.lexeme_id, tt.lexeme_sense_id, tt.start_offset, tt.end_offset FROM text_tokens tt
 JOIN texts t ON t.id = tt.text_id
@@ -833,6 +925,24 @@ func (q *Queries) GetWordContextByID(ctx context.Context, arg GetWordContextByID
 	return &i, err
 }
 
+const hasWordContext = `-- name: HasWordContext :one
+SELECT EXISTS(
+  SELECT 1
+  FROM word_contexts
+  WHERE user_word_id = $1
+) AS has_context
+`
+
+// Recall requires a sentence to blank. Probe-seeded words can have a
+// dictionary definition before they have appeared in any of the learner's
+// texts, so scheduling must check this separately from translation presence.
+func (q *Queries) HasWordContext(ctx context.Context, userWordID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasWordContext, userWordID)
+	var has_context bool
+	err := row.Scan(&has_context)
+	return has_context, err
+}
+
 const insertWordContext = `-- name: InsertWordContext :exec
 INSERT INTO word_contexts (
   user_id, lexeme_id, lexeme_sense_id, user_word_id,
@@ -875,6 +985,47 @@ func (q *Queries) InsertWordContext(ctx context.Context, arg InsertWordContextPa
 		arg.LexemeSenseID,
 	)
 	return err
+}
+
+const insertWordContexts = `-- name: InsertWordContexts :execrows
+INSERT INTO word_contexts (
+  user_id, lexeme_id, lexeme_sense_id, user_word_id,
+  text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations
+)
+SELECT us.user_id, us.lexeme_id, v.lexeme_sense_id, v.user_word_id,
+       v.text_id, v.start_offset, v.end_offset, v.token_position, v.snippet, v.pos, v.translation, v.alt_translations
+FROM (
+  SELECT (e->>'user_word_id')::uuid AS user_word_id,
+         (e->>'text_id')::uuid AS text_id,
+         (e->>'start_offset')::int AS start_offset,
+         (e->>'end_offset')::int AS end_offset,
+         (e->>'token_position')::int AS token_position,
+         e->>'snippet' AS snippet,
+         e->>'pos' AS pos,
+         e->>'translation' AS translation,
+         ARRAY(SELECT jsonb_array_elements_text(e->'alts')) AS alt_translations,
+         NULLIF(e->>'lexeme_sense_id', '')::uuid AS lexeme_sense_id
+  FROM jsonb_array_elements($1::jsonb) AS e
+) v
+JOIN user_words us ON us.id = v.user_word_id
+ON CONFLICT (user_word_id, text_id, token_position) DO NOTHING
+`
+
+// Bulk sibling of InsertWordContext for probe-seeded backfill. JSONB rather
+// than parallel unnest arrays for the same reason as
+// BulkUpdateTokenTranslations: alt_translations is itself TEXT[], and
+// unnest() over a TEXT[][] flattens it, losing the per-row grouping. Each
+// element is {"user_word_id": uuid, "text_id": uuid, "start_offset": int,
+// "end_offset": int, "token_position": int, "snippet": text, "pos": text,
+// "translation": text, "alts": [text], "lexeme_sense_id": uuid-or-empty}.
+// lexeme_id/user_id are pulled from user_words, not carried per-element,
+// since every context here is for a specific already-known saved word.
+func (q *Queries) InsertWordContexts(ctx context.Context, contexts []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, insertWordContexts, contexts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listAssessmentEstimateWordIDs = `-- name: ListAssessmentEstimateWordIDs :many

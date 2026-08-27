@@ -548,6 +548,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 				Lemma:    tok.Lemma,
 				Pos:      tok.Pos,
 				Senses:   options,
+				Context:  translationContext(row.Content, tok.StartOffset, tok.EndOffset),
 			})
 		}
 	}
@@ -627,6 +628,22 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	h.captureReappearedContexts(ctx, row, tokens)
 
 	return nil
+}
+
+// translationContext keeps the evidence needed for a contextual gloss local:
+// the token's full sentence plus one neighbour on either side. This is enough
+// for idioms and nearby pronouns without repeatedly sending an entire
+// transcript for each translation batch. The rune cap prevents a malformed
+// caption from creating an unbounded request; the target sentence itself is
+// always retained by ExtractPassage.
+func translationContext(content string, start, end int32) string {
+	sentenceStart, sentenceEnd := vocab.SentenceBounds(content, start, end)
+	_, _, passageStart, passageEnd := vocab.ExtractPassage(content, sentenceStart, sentenceEnd, vocab.PassageOptions{
+		SentencesBefore: 1,
+		SentencesAfter:  1,
+		MaxRunes:        600,
+	})
+	return string([]rune(content)[passageStart:passageEnd])
 }
 
 // alternatesFor decides what a token's "also means" list should say once the

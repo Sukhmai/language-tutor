@@ -56,6 +56,16 @@ WHERE wc.user_word_id = $1 AND wc.id NOT IN (
   LIMIT $2
 );
 
+-- name: HasWordContext :one
+-- Recall requires a sentence to blank. Probe-seeded words can have a
+-- dictionary definition before they have appeared in any of the learner's
+-- texts, so scheduling must check this separately from translation presence.
+SELECT EXISTS(
+  SELECT 1
+  FROM word_contexts
+  WHERE user_word_id = $1
+) AS has_context;
+
 -- name: FindOtherSenseOccurrences :many
 -- Save-time backfill is sense-scoped, not lemma-scoped: a noun homograph or
 -- a different verb meaning must never become recall context for this card.
@@ -65,6 +75,55 @@ WHERE t.user_id = $1 AND t.language = $2
   AND tt.lexeme_sense_id = $3 AND tt.text_id != $4
 ORDER BY t.created_at DESC
 LIMIT $5;
+
+-- name: FindOtherLexemeOccurrencesBulk :many
+-- Bulk sibling of FindOtherSenseOccurrences for probe-seeded words: scoped
+-- by lexeme (a probe-seeded word has no occurrence to pin a sense to, unlike
+-- a manual save) and by a whole array of newly-seeded lexemes at once,
+-- capped per-lexeme via ROW_NUMBER so this is one indexed pass over the
+-- user's tokens rather than one query per word.
+SELECT tt.* FROM (
+  SELECT tt.*,
+         ROW_NUMBER() OVER (PARTITION BY tt.lexeme_id ORDER BY t.created_at DESC) AS rn
+  FROM text_tokens tt
+  JOIN texts t ON t.id = tt.text_id
+  WHERE t.user_id = sqlc.arg(user_id)::uuid
+    AND t.language = sqlc.arg(language)::text
+    AND tt.lexeme_id = ANY(sqlc.arg(lexeme_ids)::uuid[])
+) tt
+WHERE tt.rn <= sqlc.arg(per_lexeme_limit)::int;
+
+-- name: InsertWordContexts :execrows
+-- Bulk sibling of InsertWordContext for probe-seeded backfill. JSONB rather
+-- than parallel unnest arrays for the same reason as
+-- BulkUpdateTokenTranslations: alt_translations is itself TEXT[], and
+-- unnest() over a TEXT[][] flattens it, losing the per-row grouping. Each
+-- element is {"user_word_id": uuid, "text_id": uuid, "start_offset": int,
+-- "end_offset": int, "token_position": int, "snippet": text, "pos": text,
+-- "translation": text, "alts": [text], "lexeme_sense_id": uuid-or-empty}.
+-- lexeme_id/user_id are pulled from user_words, not carried per-element,
+-- since every context here is for a specific already-known saved word.
+INSERT INTO word_contexts (
+  user_id, lexeme_id, lexeme_sense_id, user_word_id,
+  text_id, start_offset, end_offset, token_position, snippet, pos, translation, alt_translations
+)
+SELECT us.user_id, us.lexeme_id, v.lexeme_sense_id, v.user_word_id,
+       v.text_id, v.start_offset, v.end_offset, v.token_position, v.snippet, v.pos, v.translation, v.alt_translations
+FROM (
+  SELECT (e->>'user_word_id')::uuid AS user_word_id,
+         (e->>'text_id')::uuid AS text_id,
+         (e->>'start_offset')::int AS start_offset,
+         (e->>'end_offset')::int AS end_offset,
+         (e->>'token_position')::int AS token_position,
+         e->>'snippet' AS snippet,
+         e->>'pos' AS pos,
+         e->>'translation' AS translation,
+         ARRAY(SELECT jsonb_array_elements_text(e->'alts')) AS alt_translations,
+         NULLIF(e->>'lexeme_sense_id', '')::uuid AS lexeme_sense_id
+  FROM jsonb_array_elements(sqlc.arg(contexts)::jsonb) AS e
+) v
+JOIN user_words us ON us.id = v.user_word_id
+ON CONFLICT (user_word_id, text_id, token_position) DO NOTHING;
 
 -- name: DeleteUserWordByLexeme :execrows
 DELETE FROM user_words

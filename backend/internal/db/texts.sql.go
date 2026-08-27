@@ -314,6 +314,55 @@ func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID
 	return items, nil
 }
 
+const getTextsByIDs = `-- name: GetTextsByIDs :many
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
+WHERE id = ANY($1::uuid[])
+`
+
+// Batch text-content loader for the probe context backfill worker:
+// FindOtherLexemeOccurrencesBulk can return matches across many of a user's
+// texts, so this loads each distinct one once instead of looping GetText
+// per match. Unscoped, like GetTextByID -- ownership was already
+// established by that query's own user_id filter.
+func (q *Queries) GetTextsByIDs(ctx context.Context, ids []pgtype.UUID) ([]*Text, error) {
+	rows, err := q.db.Query(ctx, getTextsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Text
+	for rows.Next() {
+		var i Text
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ThreadID,
+			&i.Content,
+			&i.Language,
+			&i.TargetLanguage,
+			&i.AnalyzedAt,
+			&i.TranslatedAt,
+			&i.TranscriptDownloadedAt,
+			&i.TranscriptFormattedAt,
+			&i.Source,
+			&i.Url,
+			&i.TranscriptSource,
+			&i.TranscriptProvider,
+			&i.TranscriptModel,
+			&i.AudioDownloadedAt,
+			&i.TranscribedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,

@@ -77,6 +77,17 @@ func TestReviewModeProbabilitiesAtMasteryBoundaries(t *testing.T) {
 	}
 }
 
+func TestChooseNextReviewModeWithoutContextNeverSchedulesRecall(t *testing.T) {
+	for _, mastery := range []float64{0, 0.5, 1} {
+		for i := 0; i < 100; i++ {
+			mode := chooseNextReviewMode(mastery, false)
+			if mode == "recall" {
+				t.Fatalf("chooseNextReviewMode(%v, false) scheduled recall", mastery)
+			}
+		}
+	}
+}
+
 func TestPassageTitleFallsBackToContentPreview(t *testing.T) {
 	long := "La casa de mis abuelos olía a sal y a madera vieja, y nadie nos esperaba nunca con prisa."
 
