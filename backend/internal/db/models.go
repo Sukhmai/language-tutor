@@ -234,12 +234,14 @@ type Text struct {
 }
 
 type TextAudioTrack struct {
-	ID           pgtype.UUID
-	TextID       pgtype.UUID
-	AudioAssetID pgtype.UUID
-	Kind         string
-	Language     string
-	CreatedAt    pgtype.Timestamptz
+	ID             pgtype.UUID
+	TextID         pgtype.UUID
+	AudioAssetID   pgtype.UUID
+	Kind           string
+	Language       string
+	CreatedAt      pgtype.Timestamptz
+	WaveformPeaks  []byte
+	WaveformPeakHz pgtype.Int4
 }
 
 type TextToken struct {

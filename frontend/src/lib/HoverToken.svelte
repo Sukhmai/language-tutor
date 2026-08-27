@@ -13,6 +13,7 @@
 		statusLabel
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
+	import { selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { vocabularyKey } from '$lib/textReport';
 	import WordCard from '$lib/WordCard.svelte';
@@ -109,6 +110,12 @@
 		// tracks the word), so a click anywhere in the read-only card would
 		// otherwise bubble up as a click on the word itself.
 		if (event.target !== wrapperEl) return;
+		// The mouseup that ends a multi-word drag also lands here as a click;
+		// the selection store flags it so it does not toggle a save.
+		if (selection.suppressNextClick) {
+			selection.suppressNextClick = false;
+			return;
+		}
 		if (token.pos === 'PUNCT' || saving) return;
 
 		if (isSaved) {
@@ -187,11 +194,22 @@
 	});
 
 	function show() {
+		// A drag in progress or a resolved multi-word selection owns the
+		// passage; the single-word gloss must stay out of the way.
+		if (selection.dragging || selection.range) return;
 		active = true;
 	}
 	function hide() {
 		active = false;
 	}
+
+	$effect(() => {
+		if (selection.dragging || selection.range) active = false;
+	});
+
+	const inSelection = $derived(
+		selection.textId === textId && selection.contains(token.position)
+	);
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -204,6 +222,7 @@
 	class:active
 	class:pooled
 	class:under-drag={underDrag}
+	class:in-selection={inSelection}
 	style={`--underline-opacity: ${underlineOpacity}`}
 	tabindex="0"
 	role="button"
@@ -335,6 +354,12 @@
 	.token.pooled.under-drag,
 	.token.under-drag {
 		box-shadow: 0 0 0 1px color-mix(in srgb, var(--tier-learning) 75%, transparent);
+	}
+
+	/* Multi-word selection tint. Background-only so it composes with the
+	   mastery underline and the pool tint, the same discipline .pooled uses. */
+	.token.in-selection {
+		background: color-mix(in srgb, var(--main-color) 15%, transparent);
 	}
 
 	.token:hover,

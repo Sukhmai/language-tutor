@@ -28,7 +28,9 @@ FROM base AS worker
 # which pins an old release -- YouTube's anti-bot/client-versioning churns
 # fast enough that a stale yt-dlp reliably breaks transcript fetching (this
 # is exactly what happened during development), so this stays on latest.
-RUN apk add --no-cache python3 py3-pip && \
+# ffmpeg decodes the downloaded audio to PCM for waveform peak generation
+# (see internal/text/waveform.go).
+RUN apk add --no-cache python3 py3-pip ffmpeg && \
     pip install --no-cache-dir --break-system-packages --root-user-action=ignore yt-dlp
 COPY --from=builder /out/worker .
 CMD ["./worker"]

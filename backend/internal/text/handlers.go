@@ -150,6 +150,19 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		return err
 	}
 	slog.Info("text worker: YouTube audio downloaded", "text_id", row.ID.String(), "video_id", videoID, "yt_dlp_path", audio.YtDlpPath, "yt_dlp_version", audio.YtDlpVersion, "player_client", audio.PlayerClient, "site_required_delay", audio.SiteRequiredDelay)
+
+	// Precompute the waveform envelope while the downloaded file is still on
+	// disk. Best-effort: a failure here only costs the Listen card its
+	// waveform, so it must never fail transcription.
+	if peaks, hz, werr := computeWaveformPeaks(ctx, audio.Path); werr != nil {
+		slog.Warn("text worker: waveform peak generation failed; Listen card will show a flat bar row", "text_id", row.ID.String(), "err", werr)
+	} else if err := h.queries.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
+		ID:             track.ID,
+		WaveformPeaks:  peaks,
+		WaveformPeakHz: pgtype.Int4{Int32: hz, Valid: true},
+	}); err != nil {
+		slog.Warn("text worker: storing waveform peaks failed", "text_id", row.ID.String(), "err", err)
+	}
 	if h.transcriber == nil {
 		return errAudioTranscriberNotConfigured
 	}

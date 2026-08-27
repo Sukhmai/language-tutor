@@ -34,6 +34,7 @@
 	type Outcome = 'pending' | 'correct' | 'wrong';
 	type TierMove = { lemma: string; from: string; to: string; nextReviewAt: string };
 	type TierTransition = { from: string; to: string };
+	type MasteryTransition = { from: number; to: number };
 	type PassageView = { content: string; tokens: Token[] };
 
 	// The streak meter is a shape, not a counter -- past a handful of bars it
@@ -53,6 +54,7 @@
 	let latencies = $state<number[]>([]);
 	let sourceTextIds = $state<string[]>([]);
 	let recapTierTransitions = $state<Record<string, TierTransition>>({});
+	let recapMasteryTransitions = $state<Record<string, MasteryTransition>>({});
 	let dueCount = $state<number | null>(null);
 	let dueCountStatus = $state<'idle' | 'loading' | 'loaded' | 'error'>('idle');
 
@@ -69,6 +71,7 @@
 		latencies = [];
 		sourceTextIds = [];
 		recapTierTransitions = {};
+		recapMasteryTransitions = {};
 		dueCount = null;
 		dueCountStatus = 'idle';
 	});
@@ -392,6 +395,7 @@
 			// recap agrees with the outcome message above it.
 			if (updatedWord?.id) {
 				const reviewedWordId = card.word?.id ?? updatedWord.id;
+				const previousMastery = recapMasteryTransitions[reviewedWordId]?.from ?? card.word?.masteryScore ?? 0;
 				originalCards = originalCards.map((reviewCard) =>
 					reviewCard.word?.id === reviewedWordId
 						? { ...reviewCard, word: updatedWord }
@@ -403,6 +407,10 @@
 						from: card.word?.status ?? '',
 						to: updatedWord.status
 					}
+				};
+				recapMasteryTransitions = {
+					...recapMasteryTransitions,
+					[reviewedWordId]: { from: previousMastery, to: updatedWord.masteryScore }
 				};
 			}
 
@@ -493,9 +501,14 @@
 				<h1 id="practice-recap-title" class="recap-title">{m.practiceRecapTitle()}</h1>
 				<div class="reviewed-vocabulary" aria-label={m.vocabLabel()}>
 					<div class="reviewed-words">
-						{#each reviewedWords as word (word.id || word.lemma)}
-							{@const transition = recapTierTransitions[word.id]}
-							<a
+					{#each reviewedWords as word (word.id || word.lemma)}
+						{@const transition = recapTierTransitions[word.id]}
+						{@const masteryTransition = recapMasteryTransitions[word.id]}
+						{@const previousMastery = masteryPercent(masteryTransition?.from ?? word.masteryScore)}
+						{@const currentMastery = masteryPercent(masteryTransition?.to ?? word.masteryScore)}
+						{@const masteryDeltaStart = Math.min(previousMastery, currentMastery)}
+						{@const masteryDeltaWidth = Math.abs(currentMastery - previousMastery)}
+						<a
 								class="reviewed-word"
 								href={`/vocab/${encodeURIComponent(word.id)}`}
 								style={`--tier-color: var(${statusColorVar(word.status)})`}
@@ -510,14 +523,21 @@
 										<span
 											class="progress-track mastery-track"
 											role="progressbar"
-											aria-valuenow={masteryPercent(word.masteryScore)}
+											aria-valuenow={currentMastery}
 											aria-valuemin="0"
 											aria-valuemax="100"
-											aria-label={`${m.vocabMasteryLabel()} ${masteryPercent(word.masteryScore)}%`}
+											aria-label={`${m.vocabMasteryLabel()} ${previousMastery}% → ${currentMastery}%`}
 										>
-											<span style={`width: ${masteryPercent(word.masteryScore)}%`}></span>
+											<span class="mastery-baseline" style={`width: ${previousMastery}%`}></span>
+											{#if masteryDeltaWidth > 0}
+												<span
+													class="mastery-delta"
+													class:declined={currentMastery < previousMastery}
+													style={`left: ${masteryDeltaStart}%; width: ${masteryDeltaWidth}%`}
+												></span>
+											{/if}
 										</span>
-										<span class="progress-value">{masteryPercent(word.masteryScore)}%</span>
+										<span class="progress-value">{currentMastery}%</span>
 									</div>
 								</div>
 								<span class="reviewed-next" class:unscheduled={word.nextReviewAt === ''}>
@@ -1032,6 +1052,7 @@
 
 	.progress-track {
 		display: flex;
+		position: relative;
 		width: 100%;
 		height: 5px;
 		overflow: hidden;
@@ -1039,11 +1060,32 @@
 		background: color-mix(in srgb, var(--sub-color) 15%, transparent);
 	}
 
-	.mastery-track > span {
+	.mastery-baseline {
 		display: block;
 		min-width: 0;
+		height: 100%;
 		background: var(--tier-color);
 		transition: width 180ms ease;
+	}
+
+	.mastery-delta {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		min-width: 0;
+		background: repeating-linear-gradient(
+			90deg,
+			var(--tier-color) 0 3px,
+			transparent 3px 5px
+		);
+	}
+
+	.mastery-delta.declined {
+		background: repeating-linear-gradient(
+			90deg,
+			var(--error-color) 0 3px,
+			transparent 3px 5px
+		);
 	}
 
 	.reviewed-chips {

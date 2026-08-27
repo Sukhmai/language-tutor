@@ -394,6 +394,22 @@ export declare type GetAudioPlaybackResponse = Message<"text.v1.GetAudioPlayback
    * @generated from field: string expires_at = 5;
    */
   expiresAt: string;
+
+  /**
+   * Amplitude envelope for the returned [start_millis, end_millis] window, one
+   * uint8 per bucket (0..255). Precomputed at ingest so the client renders a
+   * waveform without decoding audio. Empty when unavailable.
+   *
+   * @generated from field: bytes waveform_peaks = 6;
+   */
+  waveformPeaks: Uint8Array;
+
+  /**
+   * buckets per second; 0 when unavailable
+   *
+   * @generated from field: int32 waveform_peak_hz = 7;
+   */
+  waveformPeakHz: number;
 };
 
 /**

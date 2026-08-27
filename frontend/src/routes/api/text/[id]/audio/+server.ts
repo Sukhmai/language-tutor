@@ -17,7 +17,21 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			tokenStart,
 			tokenEnd
 		});
-		return json(playback, { headers: { 'Cache-Control': 'no-store' } });
+		// Shape the response by hand: waveformPeaks is a Uint8Array, which does
+		// not survive JSON.stringify as an array. The selection ribbon's Listen
+		// card reads `peaks` / `peakHz`; AudioContextPlayer ignores them.
+		return json(
+			{
+				url: playback.url,
+				startMillis: playback.startMillis,
+				endMillis: playback.endMillis,
+				contentType: playback.contentType,
+				expiresAt: playback.expiresAt,
+				peaks: Array.from(playback.waveformPeaks),
+				peakHz: playback.waveformPeakHz
+			},
+			{ headers: { 'Cache-Control': 'no-store' } }
+		);
 	} catch {
 		error(404, 'Audio is not ready for this passage');
 	}

@@ -55,12 +55,19 @@
 	<h1>{data.thread.title || data.thread.preview}</h1>
 	<hr />
 	{#key data.thread.id}
-		<TextProgress textId={data.text.id} initialText={data.text} initialSavedSenses={data.savedSenses} />
+		<TextProgress
+			textId={data.text.id}
+			initialText={data.text}
+			initialSavedSenses={data.savedSenses}
+			threadTitle={data.thread.title || data.thread.preview}
+		/>
 	{/key}
 </main>
 
 <style>
-	main { flex: 1 1 auto; min-width: 0; max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem 6rem; }
+	/* position: relative is the containing block for the selection ribbon and
+	   the Shadow / Ask column takeovers rendered inside TextProgress. */
+	main { position: relative; flex: 1 1 auto; min-width: 0; max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem 6rem; }
 	.video-frame { position: relative; aspect-ratio: 16 / 9; margin-bottom: 2rem; overflow: hidden; background: var(--sub-alt-color); }
 	.video-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
 	.eyebrow { margin: 0 0 .6rem; font-family: var(--font-mono); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--sub-color); }

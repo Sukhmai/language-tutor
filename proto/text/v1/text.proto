@@ -96,6 +96,12 @@ message GetAudioPlaybackResponse {
   int32 end_millis = 3;
   string content_type = 4;
   string expires_at = 5; // RFC3339
+
+  // Amplitude envelope for the returned [start_millis, end_millis] window, one
+  // uint8 per bucket (0..255). Precomputed at ingest so the client renders a
+  // waveform without decoding audio. Empty when unavailable.
+  bytes waveform_peaks = 6;
+  int32 waveform_peak_hz = 7; // buckets per second; 0 when unavailable
 }
 
 message ListTextsRequest {

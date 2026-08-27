@@ -67,6 +67,11 @@ FROM text_audio_tracks tat
 JOIN audio_assets aa ON aa.id = tat.audio_asset_id
 WHERE tat.text_id = $1 AND tat.kind = 'original';
 
+-- name: SetTextAudioTrackWaveform :exec
+UPDATE text_audio_tracks
+SET waveform_peaks = $2, waveform_peak_hz = $3
+WHERE id = $1;
+
 -- name: DeleteAudioTranscriptWords :exec
 DELETE FROM audio_transcript_words WHERE track_id = $1;
 
@@ -87,6 +92,7 @@ VALUES ($1, $2, $3, $4, $5);
 
 -- name: GetTextAudioPlayback :one
 SELECT aa.storage_key, aa.content_type,
+       tat.waveform_peaks, tat.waveform_peak_hz,
        MIN(ttat.start_millis)::int AS start_millis,
        MAX(ttat.end_millis)::int AS end_millis
 FROM texts t
@@ -95,7 +101,7 @@ JOIN audio_assets aa ON aa.id = tat.audio_asset_id
 JOIN text_tokens tt ON tt.text_id = t.id
 JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
 WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
-GROUP BY aa.storage_key, aa.content_type;
+GROUP BY aa.storage_key, aa.content_type, tat.waveform_peaks, tat.waveform_peak_hz;
 
 -- name: GetText :one
 SELECT * FROM texts

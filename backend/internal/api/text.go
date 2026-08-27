@@ -158,12 +158,29 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 	const leadInMillis int32 = 350
 	const leadOutMillis int32 = 500
 	start := max(playback.StartMillis-leadInMillis, 0)
+	end := playback.EndMillis + leadOutMillis
+
+	// The stored envelope spans the whole track; hand back only the slice that
+	// covers this playback window so the response stays small.
+	var peaks []byte
+	var peakHz int32
+	if playback.WaveformPeakHz.Valid && playback.WaveformPeakHz.Int32 > 0 && len(playback.WaveformPeaks) > 0 {
+		peakHz = playback.WaveformPeakHz.Int32
+		lo := int(start) * int(peakHz) / 1000
+		hi := int(end)*int(peakHz)/1000 + 1
+		lo = min(max(lo, 0), len(playback.WaveformPeaks))
+		hi = min(max(hi, lo), len(playback.WaveformPeaks))
+		peaks = playback.WaveformPeaks[lo:hi]
+	}
+
 	return connect.NewResponse(&textv1.GetAudioPlaybackResponse{
-		Url:         url,
-		StartMillis: start,
-		EndMillis:   playback.EndMillis + leadOutMillis,
-		ContentType: playback.ContentType,
-		ExpiresAt:   expiresAt.UTC().Format(time.RFC3339),
+		Url:            url,
+		StartMillis:    start,
+		EndMillis:      end,
+		ContentType:    playback.ContentType,
+		ExpiresAt:      expiresAt.UTC().Format(time.RFC3339),
+		WaveformPeaks:  peaks,
+		WaveformPeakHz: peakHz,
 	}), nil
 }
 

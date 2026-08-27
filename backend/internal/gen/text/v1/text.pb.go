@@ -692,14 +692,19 @@ func (x *GetAudioPlaybackRequest) GetTokenEnd() int32 {
 }
 
 type GetAudioPlaybackResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	StartMillis   int32                  `protobuf:"varint,2,opt,name=start_millis,json=startMillis,proto3" json:"start_millis,omitempty"`
-	EndMillis     int32                  `protobuf:"varint,3,opt,name=end_millis,json=endMillis,proto3" json:"end_millis,omitempty"`
-	ContentType   string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	ExpiresAt     string                 `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // RFC3339
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Url         string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	StartMillis int32                  `protobuf:"varint,2,opt,name=start_millis,json=startMillis,proto3" json:"start_millis,omitempty"`
+	EndMillis   int32                  `protobuf:"varint,3,opt,name=end_millis,json=endMillis,proto3" json:"end_millis,omitempty"`
+	ContentType string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	ExpiresAt   string                 `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // RFC3339
+	// Amplitude envelope for the returned [start_millis, end_millis] window, one
+	// uint8 per bucket (0..255). Precomputed at ingest so the client renders a
+	// waveform without decoding audio. Empty when unavailable.
+	WaveformPeaks  []byte `protobuf:"bytes,6,opt,name=waveform_peaks,json=waveformPeaks,proto3" json:"waveform_peaks,omitempty"`
+	WaveformPeakHz int32  `protobuf:"varint,7,opt,name=waveform_peak_hz,json=waveformPeakHz,proto3" json:"waveform_peak_hz,omitempty"` // buckets per second; 0 when unavailable
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetAudioPlaybackResponse) Reset() {
@@ -765,6 +770,20 @@ func (x *GetAudioPlaybackResponse) GetExpiresAt() string {
 		return x.ExpiresAt
 	}
 	return ""
+}
+
+func (x *GetAudioPlaybackResponse) GetWaveformPeaks() []byte {
+	if x != nil {
+		return x.WaveformPeaks
+	}
+	return nil
+}
+
+func (x *GetAudioPlaybackResponse) GetWaveformPeakHz() int32 {
+	if x != nil {
+		return x.WaveformPeakHz
+	}
+	return 0
 }
 
 type ListTextsRequest struct {
@@ -937,7 +956,7 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n" +
 	"\vtoken_start\x18\x02 \x01(\x05R\n" +
 	"tokenStart\x12\x1b\n" +
-	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"\xb0\x01\n" +
+	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"\x81\x02\n" +
 	"\x18GetAudioPlaybackResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12!\n" +
 	"\fstart_millis\x18\x02 \x01(\x05R\vstartMillis\x12\x1d\n" +
@@ -945,7 +964,9 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"end_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n" +
 	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x05 \x01(\tR\texpiresAt\"m\n" +
+	"expires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n" +
+	"\x0ewaveform_peaks\x18\x06 \x01(\fR\rwaveformPeaks\x12(\n" +
+	"\x10waveform_peak_hz\x18\a \x01(\x05R\x0ewaveformPeakHz\"m\n" +
 	"\x10ListTextsRequest\x12\x1f\n" +
 	"\vcursor_time\x18\x01 \x01(\tR\n" +
 	"cursorTime\x12\x1b\n" +

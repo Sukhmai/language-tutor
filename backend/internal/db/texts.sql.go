@@ -138,7 +138,7 @@ const createTextAudioTrack = `-- name: CreateTextAudioTrack :one
 INSERT INTO text_audio_tracks (text_id, audio_asset_id, kind, language)
 VALUES ($1, $2, 'original', $3)
 ON CONFLICT (text_id, kind) DO UPDATE SET audio_asset_id = EXCLUDED.audio_asset_id
-RETURNING id, text_id, audio_asset_id, kind, language, created_at
+RETURNING id, text_id, audio_asset_id, kind, language, created_at, waveform_peaks, waveform_peak_hz
 `
 
 type CreateTextAudioTrackParams struct {
@@ -157,6 +157,8 @@ func (q *Queries) CreateTextAudioTrack(ctx context.Context, arg CreateTextAudioT
 		&i.Kind,
 		&i.Language,
 		&i.CreatedAt,
+		&i.WaveformPeaks,
+		&i.WaveformPeakHz,
 	)
 	return &i, err
 }
@@ -269,6 +271,7 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 
 const getTextAudioPlayback = `-- name: GetTextAudioPlayback :one
 SELECT aa.storage_key, aa.content_type,
+       tat.waveform_peaks, tat.waveform_peak_hz,
        MIN(ttat.start_millis)::int AS start_millis,
        MAX(ttat.end_millis)::int AS end_millis
 FROM texts t
@@ -277,7 +280,7 @@ JOIN audio_assets aa ON aa.id = tat.audio_asset_id
 JOIN text_tokens tt ON tt.text_id = t.id
 JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
 WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
-GROUP BY aa.storage_key, aa.content_type
+GROUP BY aa.storage_key, aa.content_type, tat.waveform_peaks, tat.waveform_peak_hz
 `
 
 type GetTextAudioPlaybackParams struct {
@@ -288,10 +291,12 @@ type GetTextAudioPlaybackParams struct {
 }
 
 type GetTextAudioPlaybackRow struct {
-	StorageKey  string
-	ContentType string
-	StartMillis int32
-	EndMillis   int32
+	StorageKey     string
+	ContentType    string
+	WaveformPeaks  []byte
+	WaveformPeakHz pgtype.Int4
+	StartMillis    int32
+	EndMillis      int32
 }
 
 func (q *Queries) GetTextAudioPlayback(ctx context.Context, arg GetTextAudioPlaybackParams) (*GetTextAudioPlaybackRow, error) {
@@ -305,6 +310,8 @@ func (q *Queries) GetTextAudioPlayback(ctx context.Context, arg GetTextAudioPlay
 	err := row.Scan(
 		&i.StorageKey,
 		&i.ContentType,
+		&i.WaveformPeaks,
+		&i.WaveformPeakHz,
 		&i.StartMillis,
 		&i.EndMillis,
 	)
@@ -312,21 +319,23 @@ func (q *Queries) GetTextAudioPlayback(ctx context.Context, arg GetTextAudioPlay
 }
 
 const getTextAudioTrack = `-- name: GetTextAudioTrack :one
-SELECT tat.id, tat.text_id, tat.audio_asset_id, tat.kind, tat.language, tat.created_at, aa.storage_key, aa.content_type
+SELECT tat.id, tat.text_id, tat.audio_asset_id, tat.kind, tat.language, tat.created_at, tat.waveform_peaks, tat.waveform_peak_hz, aa.storage_key, aa.content_type
 FROM text_audio_tracks tat
 JOIN audio_assets aa ON aa.id = tat.audio_asset_id
 WHERE tat.text_id = $1 AND tat.kind = 'original'
 `
 
 type GetTextAudioTrackRow struct {
-	ID           pgtype.UUID
-	TextID       pgtype.UUID
-	AudioAssetID pgtype.UUID
-	Kind         string
-	Language     string
-	CreatedAt    pgtype.Timestamptz
-	StorageKey   string
-	ContentType  string
+	ID             pgtype.UUID
+	TextID         pgtype.UUID
+	AudioAssetID   pgtype.UUID
+	Kind           string
+	Language       string
+	CreatedAt      pgtype.Timestamptz
+	WaveformPeaks  []byte
+	WaveformPeakHz pgtype.Int4
+	StorageKey     string
+	ContentType    string
 }
 
 func (q *Queries) GetTextAudioTrack(ctx context.Context, textID pgtype.UUID) (*GetTextAudioTrackRow, error) {
@@ -339,6 +348,8 @@ func (q *Queries) GetTextAudioTrack(ctx context.Context, textID pgtype.UUID) (*G
 		&i.Kind,
 		&i.Language,
 		&i.CreatedAt,
+		&i.WaveformPeaks,
+		&i.WaveformPeakHz,
 		&i.StorageKey,
 		&i.ContentType,
 	)
@@ -808,6 +819,23 @@ UPDATE texts SET translated_at = NOW() WHERE id = $1
 
 func (q *Queries) MarkTextTranslated(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextTranslated, id)
+	return err
+}
+
+const setTextAudioTrackWaveform = `-- name: SetTextAudioTrackWaveform :exec
+UPDATE text_audio_tracks
+SET waveform_peaks = $2, waveform_peak_hz = $3
+WHERE id = $1
+`
+
+type SetTextAudioTrackWaveformParams struct {
+	ID             pgtype.UUID
+	WaveformPeaks  []byte
+	WaveformPeakHz pgtype.Int4
+}
+
+func (q *Queries) SetTextAudioTrackWaveform(ctx context.Context, arg SetTextAudioTrackWaveformParams) error {
+	_, err := q.db.Exec(ctx, setTextAudioTrackWaveform, arg.ID, arg.WaveformPeaks, arg.WaveformPeakHz)
 	return err
 }
 
