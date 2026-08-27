@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import HoverToken from '$lib/HoverToken.svelte';
+	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
 	import PosChip from '$lib/PosChip.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
@@ -189,7 +190,6 @@
 	const passageSegments = $derived(
 		passageView ? buildSegments(passageView.content, passageView.tokens) : []
 	);
-
 	const accuracy = $derived(
 		answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : null
 	);
@@ -683,6 +683,16 @@
 							<span class="grammar-form">{grammarLine}</span>
 						{/if}
 					</p>
+				{/if}
+
+				{#if done && context && card.mode === ReviewMode.RECALL}
+					<div class="audio-context">
+						<AudioContextPlayer
+							textId={context.textId}
+							tokenStart={context.audioStartToken}
+							tokenEnd={context.audioEndToken}
+						/>
+					</div>
 				{/if}
 
 				{#if feedback === 'close'}

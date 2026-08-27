@@ -182,7 +182,11 @@ func (c *Client) DownloadAudio(ctx context.Context, videoID string) (*Audio, err
 		// not require a GVS PO token. yt-dlp honors any server-required delay
 		// itself; do not add a fixed sleep around this invocation.
 		"--extractor-args", "youtube:player_client=web_embedded",
-		"--format", "bestaudio/best",
+		// M4A/AAC is seekable in every browser we support, including Safari.
+		// Keep a best-audio fallback for sources that do not expose an M4A
+		// rendition; a later media-transcode stage can normalize those if the
+		// product adds a strict cross-browser playback requirement.
+		"--format", "bestaudio[ext=m4a]/bestaudio[acodec*=mp4a]/bestaudio/best",
 		"--no-warnings",
 		"-o", outputTemplate,
 		videoURL,

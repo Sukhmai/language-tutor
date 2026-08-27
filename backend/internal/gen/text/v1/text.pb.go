@@ -629,6 +629,144 @@ func (x *GetTextResponse) GetText() *Text {
 	return nil
 }
 
+// A seekable interval on the original source track. The URL is short-lived
+// and only issued after the TextService has checked ownership of the text.
+type GetAudioPlaybackRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TextId        string                 `protobuf:"bytes,1,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`
+	TokenStart    int32                  `protobuf:"varint,2,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
+	TokenEnd      int32                  `protobuf:"varint,3,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAudioPlaybackRequest) Reset() {
+	*x = GetAudioPlaybackRequest{}
+	mi := &file_text_v1_text_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAudioPlaybackRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAudioPlaybackRequest) ProtoMessage() {}
+
+func (x *GetAudioPlaybackRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAudioPlaybackRequest.ProtoReflect.Descriptor instead.
+func (*GetAudioPlaybackRequest) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetAudioPlaybackRequest) GetTextId() string {
+	if x != nil {
+		return x.TextId
+	}
+	return ""
+}
+
+func (x *GetAudioPlaybackRequest) GetTokenStart() int32 {
+	if x != nil {
+		return x.TokenStart
+	}
+	return 0
+}
+
+func (x *GetAudioPlaybackRequest) GetTokenEnd() int32 {
+	if x != nil {
+		return x.TokenEnd
+	}
+	return 0
+}
+
+type GetAudioPlaybackResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	StartMillis   int32                  `protobuf:"varint,2,opt,name=start_millis,json=startMillis,proto3" json:"start_millis,omitempty"`
+	EndMillis     int32                  `protobuf:"varint,3,opt,name=end_millis,json=endMillis,proto3" json:"end_millis,omitempty"`
+	ContentType   string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	ExpiresAt     string                 `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // RFC3339
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAudioPlaybackResponse) Reset() {
+	*x = GetAudioPlaybackResponse{}
+	mi := &file_text_v1_text_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAudioPlaybackResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAudioPlaybackResponse) ProtoMessage() {}
+
+func (x *GetAudioPlaybackResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAudioPlaybackResponse.ProtoReflect.Descriptor instead.
+func (*GetAudioPlaybackResponse) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GetAudioPlaybackResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *GetAudioPlaybackResponse) GetStartMillis() int32 {
+	if x != nil {
+		return x.StartMillis
+	}
+	return 0
+}
+
+func (x *GetAudioPlaybackResponse) GetEndMillis() int32 {
+	if x != nil {
+		return x.EndMillis
+	}
+	return 0
+}
+
+func (x *GetAudioPlaybackResponse) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *GetAudioPlaybackResponse) GetExpiresAt() string {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return ""
+}
+
 type ListTextsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Cursor fields from the last text in the previous page. Omit on the
@@ -642,7 +780,7 @@ type ListTextsRequest struct {
 
 func (x *ListTextsRequest) Reset() {
 	*x = ListTextsRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -654,7 +792,7 @@ func (x *ListTextsRequest) String() string {
 func (*ListTextsRequest) ProtoMessage() {}
 
 func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -667,7 +805,7 @@ func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsRequest.ProtoReflect.Descriptor instead.
 func (*ListTextsRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListTextsRequest) GetCursorTime() string {
@@ -701,7 +839,7 @@ type ListTextsResponse struct {
 
 func (x *ListTextsResponse) Reset() {
 	*x = ListTextsResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +851,7 @@ func (x *ListTextsResponse) String() string {
 func (*ListTextsResponse) ProtoMessage() {}
 
 func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +864,7 @@ func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsResponse.ProtoReflect.Descriptor instead.
 func (*ListTextsResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListTextsResponse) GetTexts() []*Text {
@@ -794,7 +932,20 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x0eGetTextRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\"4\n" +
 	"\x0fGetTextResponse\x12!\n" +
-	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\"m\n" +
+	"\x04text\x18\x01 \x01(\v2\r.text.v1.TextR\x04text\"p\n" +
+	"\x17GetAudioPlaybackRequest\x12\x17\n" +
+	"\atext_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n" +
+	"\vtoken_start\x18\x02 \x01(\x05R\n" +
+	"tokenStart\x12\x1b\n" +
+	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"\xb0\x01\n" +
+	"\x18GetAudioPlaybackResponse\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12!\n" +
+	"\fstart_millis\x18\x02 \x01(\x05R\vstartMillis\x12\x1d\n" +
+	"\n" +
+	"end_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n" +
+	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\tR\texpiresAt\"m\n" +
 	"\x10ListTextsRequest\x12\x1f\n" +
 	"\vcursor_time\x18\x01 \x01(\tR\n" +
 	"cursorTime\x12\x1b\n" +
@@ -808,10 +959,11 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n" +
 	"\"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n" +
 	"\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12\"\n" +
-	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xd9\x01\n" +
+	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xb4\x02\n" +
 	"\vTextService\x12D\n" +
 	"\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse\"\x00\x12>\n" +
-	"\aGetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse\"\x00\x12D\n" +
+	"\aGetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse\"\x00\x12Y\n" +
+	"\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse\"\x00\x12D\n" +
 	"\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3"
 
 var (
@@ -827,37 +979,41 @@ func file_text_v1_text_proto_rawDescGZIP() []byte {
 }
 
 var file_text_v1_text_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_text_v1_text_proto_goTypes = []any{
-	(ProcessingStepStatus)(0), // 0: text.v1.ProcessingStepStatus
-	(*Token)(nil),             // 1: text.v1.Token
-	(*ProcessingStep)(nil),    // 2: text.v1.ProcessingStep
-	(*Text)(nil),              // 3: text.v1.Text
-	(*SubmitURLRequest)(nil),  // 4: text.v1.SubmitURLRequest
-	(*SubmitURLResponse)(nil), // 5: text.v1.SubmitURLResponse
-	(*GetTextRequest)(nil),    // 6: text.v1.GetTextRequest
-	(*GetTextResponse)(nil),   // 7: text.v1.GetTextResponse
-	(*ListTextsRequest)(nil),  // 8: text.v1.ListTextsRequest
-	(*ListTextsResponse)(nil), // 9: text.v1.ListTextsResponse
+	(ProcessingStepStatus)(0),        // 0: text.v1.ProcessingStepStatus
+	(*Token)(nil),                    // 1: text.v1.Token
+	(*ProcessingStep)(nil),           // 2: text.v1.ProcessingStep
+	(*Text)(nil),                     // 3: text.v1.Text
+	(*SubmitURLRequest)(nil),         // 4: text.v1.SubmitURLRequest
+	(*SubmitURLResponse)(nil),        // 5: text.v1.SubmitURLResponse
+	(*GetTextRequest)(nil),           // 6: text.v1.GetTextRequest
+	(*GetTextResponse)(nil),          // 7: text.v1.GetTextResponse
+	(*GetAudioPlaybackRequest)(nil),  // 8: text.v1.GetAudioPlaybackRequest
+	(*GetAudioPlaybackResponse)(nil), // 9: text.v1.GetAudioPlaybackResponse
+	(*ListTextsRequest)(nil),         // 10: text.v1.ListTextsRequest
+	(*ListTextsResponse)(nil),        // 11: text.v1.ListTextsResponse
 }
 var file_text_v1_text_proto_depIdxs = []int32{
-	0, // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
-	1, // 1: text.v1.Text.tokens:type_name -> text.v1.Token
-	2, // 2: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
-	3, // 3: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
-	3, // 4: text.v1.GetTextResponse.text:type_name -> text.v1.Text
-	3, // 5: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
-	4, // 6: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
-	6, // 7: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
-	8, // 8: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
-	5, // 9: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
-	7, // 10: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
-	9, // 11: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0,  // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
+	1,  // 1: text.v1.Text.tokens:type_name -> text.v1.Token
+	2,  // 2: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
+	3,  // 3: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
+	3,  // 4: text.v1.GetTextResponse.text:type_name -> text.v1.Text
+	3,  // 5: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
+	4,  // 6: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
+	6,  // 7: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
+	8,  // 8: text.v1.TextService.GetAudioPlayback:input_type -> text.v1.GetAudioPlaybackRequest
+	10, // 9: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
+	5,  // 10: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
+	7,  // 11: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
+	9,  // 12: text.v1.TextService.GetAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
+	11, // 13: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_text_v1_text_proto_init() }
@@ -871,7 +1027,7 @@ func file_text_v1_text_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_text_v1_text_proto_rawDesc), len(file_text_v1_text_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

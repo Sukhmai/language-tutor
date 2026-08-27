@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,15 @@ export declare const TextService: {
       readonly name: "GetText",
       readonly I: typeof GetTextRequest,
       readonly O: typeof GetTextResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.GetAudioPlayback
+     */
+    readonly getAudioPlayback: {
+      readonly name: "GetAudioPlayback",
+      readonly I: typeof GetAudioPlaybackRequest,
+      readonly O: typeof GetAudioPlaybackResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

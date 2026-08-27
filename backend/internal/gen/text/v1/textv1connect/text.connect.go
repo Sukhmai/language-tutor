@@ -37,6 +37,9 @@ const (
 	TextServiceSubmitURLProcedure = "/text.v1.TextService/SubmitURL"
 	// TextServiceGetTextProcedure is the fully-qualified name of the TextService's GetText RPC.
 	TextServiceGetTextProcedure = "/text.v1.TextService/GetText"
+	// TextServiceGetAudioPlaybackProcedure is the fully-qualified name of the TextService's
+	// GetAudioPlayback RPC.
+	TextServiceGetAudioPlaybackProcedure = "/text.v1.TextService/GetAudioPlayback"
 	// TextServiceListTextsProcedure is the fully-qualified name of the TextService's ListTexts RPC.
 	TextServiceListTextsProcedure = "/text.v1.TextService/ListTexts"
 )
@@ -45,6 +48,7 @@ const (
 type TextServiceClient interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
+	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 }
 
@@ -71,6 +75,12 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(textServiceMethods.ByName("GetText")),
 			connect.WithClientOptions(opts...),
 		),
+		getAudioPlayback: connect.NewClient[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse](
+			httpClient,
+			baseURL+TextServiceGetAudioPlaybackProcedure,
+			connect.WithSchema(textServiceMethods.ByName("GetAudioPlayback")),
+			connect.WithClientOptions(opts...),
+		),
 		listTexts: connect.NewClient[v1.ListTextsRequest, v1.ListTextsResponse](
 			httpClient,
 			baseURL+TextServiceListTextsProcedure,
@@ -82,9 +92,10 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // textServiceClient implements TextServiceClient.
 type textServiceClient struct {
-	submitURL *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
-	getText   *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
-	listTexts *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
+	submitURL        *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
+	getText          *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
+	getAudioPlayback *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
+	listTexts        *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
 }
 
 // SubmitURL calls text.v1.TextService.SubmitURL.
@@ -97,6 +108,11 @@ func (c *textServiceClient) GetText(ctx context.Context, req *connect.Request[v1
 	return c.getText.CallUnary(ctx, req)
 }
 
+// GetAudioPlayback calls text.v1.TextService.GetAudioPlayback.
+func (c *textServiceClient) GetAudioPlayback(ctx context.Context, req *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error) {
+	return c.getAudioPlayback.CallUnary(ctx, req)
+}
+
 // ListTexts calls text.v1.TextService.ListTexts.
 func (c *textServiceClient) ListTexts(ctx context.Context, req *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error) {
 	return c.listTexts.CallUnary(ctx, req)
@@ -106,6 +122,7 @@ func (c *textServiceClient) ListTexts(ctx context.Context, req *connect.Request[
 type TextServiceHandler interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
+	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 }
 
@@ -128,6 +145,12 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(textServiceMethods.ByName("GetText")),
 		connect.WithHandlerOptions(opts...),
 	)
+	textServiceGetAudioPlaybackHandler := connect.NewUnaryHandler(
+		TextServiceGetAudioPlaybackProcedure,
+		svc.GetAudioPlayback,
+		connect.WithSchema(textServiceMethods.ByName("GetAudioPlayback")),
+		connect.WithHandlerOptions(opts...),
+	)
 	textServiceListTextsHandler := connect.NewUnaryHandler(
 		TextServiceListTextsProcedure,
 		svc.ListTexts,
@@ -140,6 +163,8 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 			textServiceSubmitURLHandler.ServeHTTP(w, r)
 		case TextServiceGetTextProcedure:
 			textServiceGetTextHandler.ServeHTTP(w, r)
+		case TextServiceGetAudioPlaybackProcedure:
+			textServiceGetAudioPlaybackHandler.ServeHTTP(w, r)
 		case TextServiceListTextsProcedure:
 			textServiceListTextsHandler.ServeHTTP(w, r)
 		default:
@@ -157,6 +182,10 @@ func (UnimplementedTextServiceHandler) SubmitURL(context.Context, *connect.Reque
 
 func (UnimplementedTextServiceHandler) GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetText is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetAudioPlayback is not implemented"))
 }
 
 func (UnimplementedTextServiceHandler) ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error) {

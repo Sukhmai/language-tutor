@@ -336,6 +336,73 @@ export declare type GetTextResponse = Message<"text.v1.GetTextResponse"> & {
 export declare const GetTextResponseSchema: GenMessage<GetTextResponse>;
 
 /**
+ * A seekable interval on the original source track. The URL is short-lived
+ * and only issued after the TextService has checked ownership of the text.
+ *
+ * @generated from message text.v1.GetAudioPlaybackRequest
+ */
+export declare type GetAudioPlaybackRequest = Message<"text.v1.GetAudioPlaybackRequest"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+
+  /**
+   * @generated from field: int32 token_start = 2;
+   */
+  tokenStart: number;
+
+  /**
+   * @generated from field: int32 token_end = 3;
+   */
+  tokenEnd: number;
+};
+
+/**
+ * Describes the message text.v1.GetAudioPlaybackRequest.
+ * Use `create(GetAudioPlaybackRequestSchema)` to create a new message.
+ */
+export declare const GetAudioPlaybackRequestSchema: GenMessage<GetAudioPlaybackRequest>;
+
+/**
+ * @generated from message text.v1.GetAudioPlaybackResponse
+ */
+export declare type GetAudioPlaybackResponse = Message<"text.v1.GetAudioPlaybackResponse"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: int32 start_millis = 2;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 end_millis = 3;
+   */
+  endMillis: number;
+
+  /**
+   * @generated from field: string content_type = 4;
+   */
+  contentType: string;
+
+  /**
+   * RFC3339
+   *
+   * @generated from field: string expires_at = 5;
+   */
+  expiresAt: string;
+};
+
+/**
+ * Describes the message text.v1.GetAudioPlaybackResponse.
+ * Use `create(GetAudioPlaybackResponseSchema)` to create a new message.
+ */
+export declare const GetAudioPlaybackResponseSchema: GenMessage<GetAudioPlaybackResponse>;
+
+/**
  * @generated from message text.v1.ListTextsRequest
  */
 export declare type ListTextsRequest = Message<"text.v1.ListTextsRequest"> & {
@@ -445,6 +512,14 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof GetTextRequestSchema;
     output: typeof GetTextResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.GetAudioPlayback
+   */
+  getAudioPlayback: {
+    methodKind: "unary";
+    input: typeof GetAudioPlaybackRequestSchema;
+    output: typeof GetAudioPlaybackResponseSchema;
   },
   /**
    * @generated from rpc text.v1.TextService.ListTexts

@@ -1265,13 +1265,17 @@ type ReviewContext struct {
 	PassageEnd   int32 `protobuf:"varint,8,opt,name=passage_end,json=passageEnd,proto3" json:"passage_end,omitempty"`
 	// Target token morphology, for the "what form is wanted" line. Safe to
 	// send pre-answer in any mode: these identify a form, not the word.
-	Pos           string `protobuf:"bytes,9,opt,name=pos,proto3" json:"pos,omitempty"`
-	Tense         string `protobuf:"bytes,10,opt,name=tense,proto3" json:"tense,omitempty"`
-	Mood          string `protobuf:"bytes,11,opt,name=mood,proto3" json:"mood,omitempty"`
-	Person        string `protobuf:"bytes,12,opt,name=person,proto3" json:"person,omitempty"`
-	Number        string `protobuf:"bytes,13,opt,name=number,proto3" json:"number,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Pos    string `protobuf:"bytes,9,opt,name=pos,proto3" json:"pos,omitempty"`
+	Tense  string `protobuf:"bytes,10,opt,name=tense,proto3" json:"tense,omitempty"`
+	Mood   string `protobuf:"bytes,11,opt,name=mood,proto3" json:"mood,omitempty"`
+	Person string `protobuf:"bytes,12,opt,name=person,proto3" json:"person,omitempty"`
+	Number string `protobuf:"bytes,13,opt,name=number,proto3" json:"number,omitempty"`
+	// Inclusive token positions of the complete displayed passage on the source
+	// audio timeline: lead-in, target sentence, and lead-out.
+	AudioStartToken int32 `protobuf:"varint,14,opt,name=audio_start_token,json=audioStartToken,proto3" json:"audio_start_token,omitempty"`
+	AudioEndToken   int32 `protobuf:"varint,15,opt,name=audio_end_token,json=audioEndToken,proto3" json:"audio_end_token,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ReviewContext) Reset() {
@@ -1393,6 +1397,20 @@ func (x *ReviewContext) GetNumber() string {
 		return x.Number
 	}
 	return ""
+}
+
+func (x *ReviewContext) GetAudioStartToken() int32 {
+	if x != nil {
+		return x.AudioStartToken
+	}
+	return 0
+}
+
+func (x *ReviewContext) GetAudioEndToken() int32 {
+	if x != nil {
+		return x.AudioEndToken
+	}
+	return 0
 }
 
 // ReviewCard is one word queued for practice. snippet_before/snippet_after
@@ -3035,7 +3053,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\bstatuses\x18\x01 \x03(\v2/.vocab.v1.GetSavedLexemesResponse.StatusesEntryR\bstatuses\x1a;\n" +
 	"\rStatusesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x03\n" +
 	"\rReviewContext\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -3051,7 +3069,9 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	" \x01(\tR\x05tense\x12\x12\n" +
 	"\x04mood\x18\v \x01(\tR\x04mood\x12\x16\n" +
 	"\x06person\x18\f \x01(\tR\x06person\x12\x16\n" +
-	"\x06number\x18\r \x01(\tR\x06number\"\xde\x02\n" +
+	"\x06number\x18\r \x01(\tR\x06number\x12*\n" +
+	"\x11audio_start_token\x18\x0e \x01(\x05R\x0faudioStartToken\x12&\n" +
+	"\x0faudio_end_token\x18\x0f \x01(\x05R\raudioEndToken\"\xde\x02\n" +
 	"\n" +
 	"ReviewCard\x12&\n" +
 	"\x04word\x18\x01 \x01(\v2\x12.vocab.v1.UserWordR\x04word\x12%\n" +

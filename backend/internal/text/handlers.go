@@ -3,19 +3,24 @@ package text
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 
 	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sukhmai/language-tutor/internal/db"
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
+
+var errAudioTranscriberNotConfigured = errors.New("audio transcriber is not configured")
 
 // Handlers holds the Asynq task handlers for the text pipeline: fetching and
 // formatting a YouTube transcript, running local spaCy analysis, and
@@ -30,10 +35,11 @@ type Handlers struct {
 	segmenter   TranscriptSegmenter
 	transcriber AudioTranscriber
 	youtube     *youtube.Client
+	media       media.Store
 	jobsClient  *asynq.Client
 }
 
-func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, jobsClient *asynq.Client) *Handlers {
+func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, mediaStore media.Store, jobsClient *asynq.Client) *Handlers {
 	return &Handlers{
 		pool:        pool,
 		queries:     db.New(pool),
@@ -42,6 +48,7 @@ func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator Transla
 		segmenter:   segmenter,
 		transcriber: transcriber,
 		youtube:     yt,
+		media:       mediaStore,
 		jobsClient:  jobsClient,
 	}
 }
@@ -84,11 +91,11 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 		// time, so this would indicate a bug, not transient flakiness.
 		return fmt.Errorf("extract video id from %q: %w", row.Url.String, err)
 	}
-	if h.transcriber != nil {
+	if h.media != nil {
 		if err := h.fetchDiarizedTranscript(ctx, id, row, videoID); err == nil {
 			return nil
 		} else {
-			slog.Error("text worker: audio transcription failed; falling back to captions", "text_id", row.ID.String(), "video_id", videoID, "err", err)
+			slog.Error("text worker: audio transcript unavailable; falling back to captions", "text_id", row.ID.String(), "video_id", videoID, "err", err)
 		}
 	}
 
@@ -126,15 +133,26 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 }
 
 func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, row *db.Text, videoID string) error {
+	if h.media == nil {
+		return fmt.Errorf("durable audio storage is not configured")
+	}
 	audio, err := h.youtube.DownloadAudio(ctx, videoID)
 	if err != nil {
 		return err
 	}
 	defer audio.Cleanup()
-	if err := h.queries.MarkTextAudioDownloaded(ctx, id); err != nil {
-		return fmt.Errorf("mark audio downloaded: %w", err)
+	stored, err := h.media.StoreFile(ctx, audio.Path, "texts/"+row.ID.String()+"/audio")
+	if err != nil {
+		return err
+	}
+	track, err := h.persistAudioAsset(ctx, id, row.Language, stored)
+	if err != nil {
+		return err
 	}
 	slog.Info("text worker: YouTube audio downloaded", "text_id", row.ID.String(), "video_id", videoID, "yt_dlp_path", audio.YtDlpPath, "yt_dlp_version", audio.YtDlpVersion, "player_client", audio.PlayerClient, "site_required_delay", audio.SiteRequiredDelay)
+	if h.transcriber == nil {
+		return errAudioTranscriberNotConfigured
+	}
 
 	transcript, err := h.transcriber.Transcribe(ctx, audio.Path, row.Language)
 	if err != nil {
@@ -176,6 +194,18 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 			return fmt.Errorf("store transcript turn %d: %w", position, err)
 		}
 	}
+	if err := qtx.DeleteAudioTranscriptWords(ctx, track.ID); err != nil {
+		return fmt.Errorf("delete old word timings: %w", err)
+	}
+	for position, word := range transcript.Words {
+		if err := qtx.InsertAudioTranscriptWord(ctx, db.InsertAudioTranscriptWordParams{
+			TrackID: track.ID, Position: int32(position), Surface: word.Surface,
+			StartMillis: int32(word.StartMilli), EndMillis: int32(word.EndMilli),
+			Confidence: word.Confidence, Speaker: int32(word.Speaker),
+		}); err != nil {
+			return fmt.Errorf("store transcript word %d: %w", position, err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit diarized transcript: %w", err)
 	}
@@ -185,6 +215,35 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
 	}
 	return nil
+}
+
+func (h *Handlers) persistAudioAsset(ctx context.Context, textID pgtype.UUID, language string, stored *media.StoredObject) (*db.TextAudioTrack, error) {
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin persist audio asset tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := h.queries.WithTx(tx)
+	asset, err := qtx.CreateAudioAsset(ctx, db.CreateAudioAssetParams{
+		StorageProvider: "r2", StorageKey: stored.Key, ContentType: stored.ContentType,
+		ByteSize: stored.ByteSize, Sha256: stored.SHA256,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create audio asset: %w", err)
+	}
+	track, err := qtx.CreateTextAudioTrack(ctx, db.CreateTextAudioTrackParams{
+		TextID: textID, AudioAssetID: asset.ID, Language: language,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create audio track: %w", err)
+	}
+	if err := qtx.MarkTextAudioDownloaded(ctx, textID); err != nil {
+		return nil, fmt.Errorf("mark audio persisted: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit persisted audio asset: %w", err)
+	}
+	return track, nil
 }
 
 // HandleFormatTranscript reformats the raw YouTube transcript and then hands
@@ -453,7 +512,64 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		// translation job itself, which gets its own long retry budget.
 		slog.Error("text worker: failed to enqueue translate job", "text_id", row.ID.String(), "err", err)
 	}
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeAlignTextAudio, row.ID.String(), asynq.MaxRetry(6)); err != nil {
+		// Alignment enriches playback only; analysis remains usable if Redis is
+		// briefly unavailable while scheduling this follow-up task.
+		slog.Error("text worker: failed to enqueue audio alignment", "text_id", row.ID.String(), "err", err)
+	}
 
+	return nil
+}
+
+// HandleAlignTextAudio maps provider word timing evidence onto the freshly
+// written linguistic tokens. It is safe to retry: the track's prior timing
+// rows are replaced atomically in the same transaction.
+func (h *Handlers) HandleAlignTextAudio(ctx context.Context, t *asynq.Task) error {
+	id, err := unmarshalPayload(t)
+	if err != nil {
+		return err
+	}
+	track, err := h.queries.GetTextAudioTrack(ctx, id)
+	if err != nil {
+		// Pasted text and caption-fallback YouTube rows simply have no audio.
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("get text audio track: %w", err)
+	}
+	tokens, err := h.queries.GetTextTokens(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get text tokens: %w", err)
+	}
+	words, err := h.queries.GetAudioTranscriptWords(ctx, track.ID)
+	if err != nil {
+		return fmt.Errorf("get transcript word timings: %w", err)
+	}
+	timings := alignTranscriptWords(tokens, words)
+	if len(timings) == 0 {
+		return fmt.Errorf("no audio word timings aligned for text %q", id)
+	}
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin audio alignment tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := h.queries.WithTx(tx)
+	if err := qtx.DeleteTextTokenAudioTimingsForTrack(ctx, track.ID); err != nil {
+		return fmt.Errorf("delete previous token timings: %w", err)
+	}
+	for _, timing := range timings {
+		if err := qtx.InsertTextTokenAudioTiming(ctx, db.InsertTextTokenAudioTimingParams{
+			TrackID: track.ID, TextTokenID: timing.TokenID, StartMillis: timing.StartMillis,
+			EndMillis: timing.EndMillis, Confidence: timing.Confidence,
+		}); err != nil {
+			return fmt.Errorf("insert token timing: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit audio alignment: %w", err)
+	}
+	slog.Info("text worker: audio alignment complete", "text_id", id.String(), "aligned_tokens", len(timings))
 	return nil
 }
 

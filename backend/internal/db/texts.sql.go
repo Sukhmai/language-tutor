@@ -48,6 +48,42 @@ func (q *Queries) BulkUpdateTokenTranslations(ctx context.Context, arg BulkUpdat
 	return err
 }
 
+const createAudioAsset = `-- name: CreateAudioAsset :one
+INSERT INTO audio_assets (storage_provider, storage_key, content_type, byte_size, sha256)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (storage_key) DO UPDATE SET storage_key = EXCLUDED.storage_key
+RETURNING id, storage_provider, storage_key, content_type, byte_size, sha256, created_at
+`
+
+type CreateAudioAssetParams struct {
+	StorageProvider string
+	StorageKey      string
+	ContentType     string
+	ByteSize        int64
+	Sha256          string
+}
+
+func (q *Queries) CreateAudioAsset(ctx context.Context, arg CreateAudioAssetParams) (*AudioAsset, error) {
+	row := q.db.QueryRow(ctx, createAudioAsset,
+		arg.StorageProvider,
+		arg.StorageKey,
+		arg.ContentType,
+		arg.ByteSize,
+		arg.Sha256,
+	)
+	var i AudioAsset
+	err := row.Scan(
+		&i.ID,
+		&i.StorageProvider,
+		&i.StorageKey,
+		&i.ContentType,
+		&i.ByteSize,
+		&i.Sha256,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -98,6 +134,51 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 	return &i, err
 }
 
+const createTextAudioTrack = `-- name: CreateTextAudioTrack :one
+INSERT INTO text_audio_tracks (text_id, audio_asset_id, kind, language)
+VALUES ($1, $2, 'original', $3)
+ON CONFLICT (text_id, kind) DO UPDATE SET audio_asset_id = EXCLUDED.audio_asset_id
+RETURNING id, text_id, audio_asset_id, kind, language, created_at
+`
+
+type CreateTextAudioTrackParams struct {
+	TextID       pgtype.UUID
+	AudioAssetID pgtype.UUID
+	Language     string
+}
+
+func (q *Queries) CreateTextAudioTrack(ctx context.Context, arg CreateTextAudioTrackParams) (*TextAudioTrack, error) {
+	row := q.db.QueryRow(ctx, createTextAudioTrack, arg.TextID, arg.AudioAssetID, arg.Language)
+	var i TextAudioTrack
+	err := row.Scan(
+		&i.ID,
+		&i.TextID,
+		&i.AudioAssetID,
+		&i.Kind,
+		&i.Language,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
+const deleteAudioTranscriptWords = `-- name: DeleteAudioTranscriptWords :exec
+DELETE FROM audio_transcript_words WHERE track_id = $1
+`
+
+func (q *Queries) DeleteAudioTranscriptWords(ctx context.Context, trackID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAudioTranscriptWords, trackID)
+	return err
+}
+
+const deleteTextTokenAudioTimingsForTrack = `-- name: DeleteTextTokenAudioTimingsForTrack :exec
+DELETE FROM text_token_audio_timings WHERE track_id = $1
+`
+
+func (q *Queries) DeleteTextTokenAudioTimingsForTrack(ctx context.Context, trackID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTextTokenAudioTimingsForTrack, trackID)
+	return err
+}
+
 const deleteTextTokens = `-- name: DeleteTextTokens :exec
 DELETE FROM text_tokens
 WHERE text_id = $1
@@ -116,6 +197,38 @@ WHERE text_id = $1
 func (q *Queries) DeleteTextTranscriptTurns(ctx context.Context, textID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTextTranscriptTurns, textID)
 	return err
+}
+
+const getAudioTranscriptWords = `-- name: GetAudioTranscriptWords :many
+SELECT track_id, position, surface, start_millis, end_millis, confidence, speaker FROM audio_transcript_words WHERE track_id = $1 ORDER BY position ASC
+`
+
+func (q *Queries) GetAudioTranscriptWords(ctx context.Context, trackID pgtype.UUID) ([]*AudioTranscriptWord, error) {
+	rows, err := q.db.Query(ctx, getAudioTranscriptWords, trackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*AudioTranscriptWord
+	for rows.Next() {
+		var i AudioTranscriptWord
+		if err := rows.Scan(
+			&i.TrackID,
+			&i.Position,
+			&i.Surface,
+			&i.StartMillis,
+			&i.EndMillis,
+			&i.Confidence,
+			&i.Speaker,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getText = `-- name: GetText :one
@@ -150,6 +263,84 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+	)
+	return &i, err
+}
+
+const getTextAudioPlayback = `-- name: GetTextAudioPlayback :one
+SELECT aa.storage_key, aa.content_type,
+       MIN(ttat.start_millis)::int AS start_millis,
+       MAX(ttat.end_millis)::int AS end_millis
+FROM texts t
+JOIN text_audio_tracks tat ON tat.text_id = t.id AND tat.kind = 'original'
+JOIN audio_assets aa ON aa.id = tat.audio_asset_id
+JOIN text_tokens tt ON tt.text_id = t.id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
+GROUP BY aa.storage_key, aa.content_type
+`
+
+type GetTextAudioPlaybackParams struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	Position   int32
+	Position_2 int32
+}
+
+type GetTextAudioPlaybackRow struct {
+	StorageKey  string
+	ContentType string
+	StartMillis int32
+	EndMillis   int32
+}
+
+func (q *Queries) GetTextAudioPlayback(ctx context.Context, arg GetTextAudioPlaybackParams) (*GetTextAudioPlaybackRow, error) {
+	row := q.db.QueryRow(ctx, getTextAudioPlayback,
+		arg.ID,
+		arg.UserID,
+		arg.Position,
+		arg.Position_2,
+	)
+	var i GetTextAudioPlaybackRow
+	err := row.Scan(
+		&i.StorageKey,
+		&i.ContentType,
+		&i.StartMillis,
+		&i.EndMillis,
+	)
+	return &i, err
+}
+
+const getTextAudioTrack = `-- name: GetTextAudioTrack :one
+SELECT tat.id, tat.text_id, tat.audio_asset_id, tat.kind, tat.language, tat.created_at, aa.storage_key, aa.content_type
+FROM text_audio_tracks tat
+JOIN audio_assets aa ON aa.id = tat.audio_asset_id
+WHERE tat.text_id = $1 AND tat.kind = 'original'
+`
+
+type GetTextAudioTrackRow struct {
+	ID           pgtype.UUID
+	TextID       pgtype.UUID
+	AudioAssetID pgtype.UUID
+	Kind         string
+	Language     string
+	CreatedAt    pgtype.Timestamptz
+	StorageKey   string
+	ContentType  string
+}
+
+func (q *Queries) GetTextAudioTrack(ctx context.Context, textID pgtype.UUID) (*GetTextAudioTrackRow, error) {
+	row := q.db.QueryRow(ctx, getTextAudioTrack, textID)
+	var i GetTextAudioTrackRow
+	err := row.Scan(
+		&i.ID,
+		&i.TextID,
+		&i.AudioAssetID,
+		&i.Kind,
+		&i.Language,
+		&i.CreatedAt,
+		&i.StorageKey,
+		&i.ContentType,
 	)
 	return &i, err
 }
@@ -363,6 +554,35 @@ func (q *Queries) GetTextsByIDs(ctx context.Context, ids []pgtype.UUID) ([]*Text
 	return items, nil
 }
 
+const insertAudioTranscriptWord = `-- name: InsertAudioTranscriptWord :exec
+INSERT INTO audio_transcript_words (
+  track_id, position, surface, start_millis, end_millis, confidence, speaker
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertAudioTranscriptWordParams struct {
+	TrackID     pgtype.UUID
+	Position    int32
+	Surface     string
+	StartMillis int32
+	EndMillis   int32
+	Confidence  float64
+	Speaker     int32
+}
+
+func (q *Queries) InsertAudioTranscriptWord(ctx context.Context, arg InsertAudioTranscriptWordParams) error {
+	_, err := q.db.Exec(ctx, insertAudioTranscriptWord,
+		arg.TrackID,
+		arg.Position,
+		arg.Surface,
+		arg.StartMillis,
+		arg.EndMillis,
+		arg.Confidence,
+		arg.Speaker,
+	)
+	return err
+}
+
 const insertTextToken = `-- name: InsertTextToken :exec
 INSERT INTO text_tokens (
   text_id, position, surface, lemma, pos, tense, mood, person, number,
@@ -412,6 +632,30 @@ func (q *Queries) InsertTextToken(ctx context.Context, arg InsertTextTokenParams
 		arg.LexemeSenseID,
 		arg.StartOffset,
 		arg.EndOffset,
+	)
+	return err
+}
+
+const insertTextTokenAudioTiming = `-- name: InsertTextTokenAudioTiming :exec
+INSERT INTO text_token_audio_timings (track_id, text_token_id, start_millis, end_millis, confidence)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertTextTokenAudioTimingParams struct {
+	TrackID     pgtype.UUID
+	TextTokenID pgtype.UUID
+	StartMillis int32
+	EndMillis   int32
+	Confidence  float64
+}
+
+func (q *Queries) InsertTextTokenAudioTiming(ctx context.Context, arg InsertTextTokenAudioTimingParams) error {
+	_, err := q.db.Exec(ctx, insertTextTokenAudioTiming,
+		arg.TrackID,
+		arg.TextTokenID,
+		arg.StartMillis,
+		arg.EndMillis,
+		arg.Confidence,
 	)
 	return err
 }

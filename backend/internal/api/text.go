@@ -14,6 +14,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
+	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
@@ -27,6 +28,7 @@ const defaultTargetLanguage = "en"
 type TextHandler struct {
 	db         *db.Queries
 	jobsClient *asynq.Client
+	media      media.Store
 }
 
 var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
@@ -121,6 +123,47 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 
 	return connect.NewResponse(&textv1.GetTextResponse{
 		Text: textRowToProto(row, tokens),
+	}), nil
+}
+
+// GetAudioPlayback resolves a text-token interval to a private, seekable R2
+// object URL. The browser seeks within that single asset; it never receives a
+// separately materialized sentence clip.
+func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request[textv1.GetAudioPlaybackRequest]) (*connect.Response[textv1.GetAudioPlaybackResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if h.media == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("audio playback is not configured"))
+	}
+	if req.Msg.TextId == "" || req.Msg.TokenStart < 0 || req.Msg.TokenEnd < req.Msg.TokenStart {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id and a valid token range are required"))
+	}
+	id, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+	playback, err := h.db.GetTextAudioPlayback(ctx, db.GetTextAudioPlaybackParams{
+		ID: id, UserID: userID, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("audio timing is not available for this passage"))
+	}
+	expiresAt := time.Now().Add(10 * time.Minute)
+	url, err := h.media.PresignGet(ctx, playback.StorageKey, time.Until(expiresAt))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	const leadInMillis int32 = 350
+	const leadOutMillis int32 = 500
+	start := max(playback.StartMillis-leadInMillis, 0)
+	return connect.NewResponse(&textv1.GetAudioPlaybackResponse{
+		Url:         url,
+		StartMillis: start,
+		EndMillis:   playback.EndMillis + leadOutMillis,
+		ContentType: playback.ContentType,
+		ExpiresAt:   expiresAt.UTC().Format(time.RFC3339),
 	}), nil
 }
 

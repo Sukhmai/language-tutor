@@ -10,8 +10,8 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
-	"github.com/sukhmai/language-tutor/internal/comprehension"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/youtube"
@@ -62,7 +62,6 @@ func main() {
 	}
 	translator := text.NewAnthropicTranslatorClient(anthropicAPIKey, anthropicModel)
 	segmenter := text.NewAnthropicSegmenterClient(anthropicAPIKey, anthropicModel)
-	comprehensionClient := comprehension.NewAnthropicClient(anthropicAPIKey, anthropicModel)
 	var transcriber text.AudioTranscriber
 	if assemblyAIAPIKey := os.Getenv("ASSEMBLYAI_API_KEY"); assemblyAIAPIKey != "" {
 		transcriber = text.NewAssemblyAITranscriber(assemblyAIAPIKey)
@@ -71,17 +70,25 @@ func main() {
 	}
 
 	youtubeClient := youtube.NewClient()
+	var mediaStore media.Store
+	r2Config := media.ConfigFromEnv(os.Getenv)
+	if r2Config.Enabled() {
+		mediaStore, err = media.NewR2Store(ctx, r2Config)
+		if err != nil {
+			log.Fatalf("R2: %v", err)
+		}
+	} else {
+		slog.Warn("R2 is not configured; YouTube submissions will use caption fallback")
+	}
 
-	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, jobsClient)
-	comprehensionHandlers := comprehension.NewHandlers(pool, comprehensionClient, anthropicModel)
+	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
 	mux.HandleFunc(jobs.TypeTranslateText, handlers.HandleTranslate)
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
 	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
-	mux.HandleFunc(jobs.TypeGenerateComprehension, comprehensionHandlers.HandleGenerate)
-	mux.HandleFunc(jobs.TypeGradeComprehension, comprehensionHandlers.HandleGrade)
+	mux.HandleFunc(jobs.TypeAlignTextAudio, handlers.HandleAlignTextAudio)
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
 	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts)
 

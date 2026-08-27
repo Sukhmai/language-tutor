@@ -18,8 +18,7 @@ const (
 	TypeTranslateText             = "text:translate"
 	TypeFetchTranscript           = "text:fetch_transcript"
 	TypeFormatTranscript          = "text:format_transcript"
-	TypeGenerateComprehension     = "comprehension:generate"
-	TypeGradeComprehension        = "comprehension:grade"
+	TypeAlignTextAudio            = "audio:align_text_tokens"
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 )
@@ -30,13 +29,6 @@ const (
 type TextPayload struct {
 	TextID        string `json:"text_id"`
 	TokenPosition *int32 `json:"token_position,omitempty"`
-}
-
-// ComprehensionPayload uses exactly one identifier depending on task type.
-// The worker re-loads all source, question, and answer content from Postgres.
-type ComprehensionPayload struct {
-	SessionID string `json:"session_id,omitempty"`
-	AttemptID string `json:"attempt_id,omitempty"`
 }
 
 // LemmaSenseGenerationPayload requests normalized, context-free senses for
@@ -90,17 +82,6 @@ func EnqueueToken(ctx context.Context, client *asynq.Client, taskType, textID st
 	payload, err := json.Marshal(TextPayload{TextID: textID, TokenPosition: &tokenPosition})
 	if err != nil {
 		return fmt.Errorf("jobs: marshal token payload: %w", err)
-	}
-	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
-		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)
-	}
-	return nil
-}
-
-func EnqueueComprehension(ctx context.Context, client *asynq.Client, taskType, sessionID, attemptID string, opts ...asynq.Option) error {
-	payload, err := json.Marshal(ComprehensionPayload{SessionID: sessionID, AttemptID: attemptID})
-	if err != nil {
-		return fmt.Errorf("jobs: marshal comprehension payload: %w", err)
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(taskType, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", taskType, err)

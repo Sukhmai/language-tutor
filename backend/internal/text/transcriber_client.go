@@ -21,10 +21,21 @@ type TranscriptTurn struct {
 	Text       string
 }
 
+// TranscriptWord is a provider-timed spoken word. It is retained verbatim as
+// alignment evidence; analyzed text tokens are derived separately later.
+type TranscriptWord struct {
+	Surface    string
+	StartMilli int
+	EndMilli   int
+	Confidence float64
+	Speaker    int
+}
+
 type DiarizedTranscript struct {
 	Provider string
 	Model    string
 	Turns    []TranscriptTurn
+	Words    []TranscriptWord
 }
 
 // AudioTranscriber is intentionally provider-neutral so quality benchmarks
@@ -146,6 +157,13 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string) (*DiarizedT
 				Confidence float64 `json:"confidence"`
 				Text       string  `json:"text"`
 			} `json:"utterances"`
+			Words []struct {
+				Text       string  `json:"text"`
+				Start      int     `json:"start"`
+				End        int     `json:"end"`
+				Confidence float64 `json:"confidence"`
+				Speaker    string  `json:"speaker"`
+			} `json:"words"`
 		}
 		err = json.NewDecoder(resp.Body).Decode(&result)
 		resp.Body.Close()
@@ -170,7 +188,20 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string) (*DiarizedT
 			if len(turns) == 0 {
 				return nil, fmt.Errorf("AssemblyAI returned no diarized utterances")
 			}
-			return &DiarizedTranscript{Provider: "assemblyai", Model: "universal-3-5-pro", Turns: turns}, nil
+			words := make([]TranscriptWord, 0, len(result.Words))
+			for _, word := range result.Words {
+				if word.Text == "" {
+					continue
+				}
+				words = append(words, TranscriptWord{
+					Surface: word.Text, StartMilli: word.Start, EndMilli: word.End, Confidence: word.Confidence,
+					Speaker: speakers[word.Speaker],
+				})
+			}
+			if len(words) == 0 {
+				return nil, fmt.Errorf("AssemblyAI returned no word timestamps")
+			}
+			return &DiarizedTranscript{Provider: "assemblyai", Model: "universal-3-5-pro", Turns: turns, Words: words}, nil
 		case "error":
 			return nil, fmt.Errorf("AssemblyAI transcription failed: %s", result.Error)
 		}

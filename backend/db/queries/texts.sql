@@ -49,6 +49,54 @@ FROM text_transcript_turns
 WHERE text_id = $1
 ORDER BY position ASC;
 
+-- name: CreateAudioAsset :one
+INSERT INTO audio_assets (storage_provider, storage_key, content_type, byte_size, sha256)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (storage_key) DO UPDATE SET storage_key = EXCLUDED.storage_key
+RETURNING *;
+
+-- name: CreateTextAudioTrack :one
+INSERT INTO text_audio_tracks (text_id, audio_asset_id, kind, language)
+VALUES ($1, $2, 'original', $3)
+ON CONFLICT (text_id, kind) DO UPDATE SET audio_asset_id = EXCLUDED.audio_asset_id
+RETURNING *;
+
+-- name: GetTextAudioTrack :one
+SELECT tat.*, aa.storage_key, aa.content_type
+FROM text_audio_tracks tat
+JOIN audio_assets aa ON aa.id = tat.audio_asset_id
+WHERE tat.text_id = $1 AND tat.kind = 'original';
+
+-- name: DeleteAudioTranscriptWords :exec
+DELETE FROM audio_transcript_words WHERE track_id = $1;
+
+-- name: InsertAudioTranscriptWord :exec
+INSERT INTO audio_transcript_words (
+  track_id, position, surface, start_millis, end_millis, confidence, speaker
+) VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: GetAudioTranscriptWords :many
+SELECT * FROM audio_transcript_words WHERE track_id = $1 ORDER BY position ASC;
+
+-- name: DeleteTextTokenAudioTimingsForTrack :exec
+DELETE FROM text_token_audio_timings WHERE track_id = $1;
+
+-- name: InsertTextTokenAudioTiming :exec
+INSERT INTO text_token_audio_timings (track_id, text_token_id, start_millis, end_millis, confidence)
+VALUES ($1, $2, $3, $4, $5);
+
+-- name: GetTextAudioPlayback :one
+SELECT aa.storage_key, aa.content_type,
+       MIN(ttat.start_millis)::int AS start_millis,
+       MAX(ttat.end_millis)::int AS end_millis
+FROM texts t
+JOIN text_audio_tracks tat ON tat.text_id = t.id AND tat.kind = 'original'
+JOIN audio_assets aa ON aa.id = tat.audio_asset_id
+JOIN text_tokens tt ON tt.text_id = t.id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
+GROUP BY aa.storage_key, aa.content_type;
+
 -- name: GetText :one
 SELECT * FROM texts
 WHERE id = $1 AND user_id = $2;

@@ -629,6 +629,19 @@ export declare type ReviewContext = Message<"vocab.v1.ReviewContext"> & {
    * @generated from field: string number = 13;
    */
   number: string;
+
+  /**
+   * Inclusive token positions of the complete displayed passage on the source
+   * audio timeline: lead-in, target sentence, and lead-out.
+   *
+   * @generated from field: int32 audio_start_token = 14;
+   */
+  audioStartToken: number;
+
+  /**
+   * @generated from field: int32 audio_end_token = 15;
+   */
+  audioEndToken: number;
 };
 
 /**

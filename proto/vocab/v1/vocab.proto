@@ -198,6 +198,10 @@ message ReviewContext {
   string mood   = 11;
   string person = 12;
   string number = 13;
+  // Inclusive token positions of the complete displayed passage on the source
+  // audio timeline: lead-in, target sentence, and lead-out.
+  int32 audio_start_token = 14;
+  int32 audio_end_token   = 15;
 }
 
 // ReviewCard is one word queued for practice. snippet_before/snippet_after

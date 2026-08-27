@@ -1,6 +1,5 @@
 <script lang="ts">
 	import TextProgress from '$lib/TextProgress.svelte';
-	import ComprehensionPanel from '$lib/ComprehensionPanel.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -57,7 +56,6 @@
 	<hr />
 	{#key data.thread.id}
 		<TextProgress textId={data.text.id} initialText={data.text} initialSavedSenses={data.savedSenses} />
-		<ComprehensionPanel threadId={data.thread.id} initialSession={data.session} />
 	{/key}
 </main>
 

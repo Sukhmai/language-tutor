@@ -1053,6 +1053,14 @@ func (h *VocabHandler) attachReviewContexts(ctx context.Context, userID pgtype.U
 	for _, row := range sourceRows {
 		sourceByText[row.ID] = row
 	}
+	allTokens, err := h.db.GetTextTokensForTexts(ctx, textIDs)
+	if err != nil {
+		return err
+	}
+	tokensByText := make(map[pgtype.UUID][]*db.TextToken, len(textIDs))
+	for _, textToken := range allTokens {
+		tokensByText[textToken.TextID] = append(tokensByText[textToken.TextID], textToken)
+	}
 
 	for card, wc := range byCard {
 		token, ok := tokenByContext[wc.ID]
@@ -1071,25 +1079,45 @@ func (h *VocabHandler) attachReviewContexts(ctx context.Context, userID pgtype.U
 			MaxRunes:        passageMaxRunes,
 			Answer:          token.Surface,
 		})
+		audioStart, audioEnd := tokenRangeForOffsets(tokensByText[wc.TextID], passageStart, passageEnd, wc.TokenPosition)
 
 		card.Context = &vocabv1.ReviewContext{
-			TextId:        wc.TextID.String(),
-			Title:         passageTitle(source),
-			TokenPosition: wc.TokenPosition,
-			SavedAt:       wc.CreatedAt.Time.Format(time.RFC3339Nano),
-			LeadIn:        leadIn,
-			LeadOut:       leadOut,
-			PassageStart:  passageStart,
-			PassageEnd:    passageEnd,
-			Pos:           token.Pos,
-			Tense:         token.Tense,
-			Mood:          token.Mood,
-			Person:        token.Person,
-			Number:        token.Number,
+			TextId:          wc.TextID.String(),
+			Title:           passageTitle(source),
+			TokenPosition:   wc.TokenPosition,
+			SavedAt:         wc.CreatedAt.Time.Format(time.RFC3339Nano),
+			LeadIn:          leadIn,
+			LeadOut:         leadOut,
+			PassageStart:    passageStart,
+			PassageEnd:      passageEnd,
+			Pos:             token.Pos,
+			Tense:           token.Tense,
+			Mood:            token.Mood,
+			Person:          token.Person,
+			Number:          token.Number,
+			AudioStartToken: audioStart,
+			AudioEndToken:   audioEnd,
 		}
 	}
 
 	return nil
+}
+
+func tokenRangeForOffsets(tokens []*db.TextToken, start, end, fallback int32) (int32, int32) {
+	first, last := int32(-1), int32(-1)
+	for _, token := range tokens {
+		if token.StartOffset < start || token.EndOffset > end {
+			continue
+		}
+		if first < 0 {
+			first = token.Position
+		}
+		last = token.Position
+	}
+	if first < 0 {
+		return fallback, fallback
+	}
+	return first, last
 }
 
 // passageTitle names the source text on the practice screen, falling back to

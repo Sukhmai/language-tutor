@@ -9,11 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
-	comprehensionv1connect "github.com/sukhmai/language-tutor/internal/gen/comprehension/v1/comprehensionv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
+	"github.com/sukhmai/language-tutor/internal/media"
 )
 
 type Server struct {
@@ -21,7 +21,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, jwtSecret []byte) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -31,6 +31,7 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte) *
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
 		db:         queries,
 		jobsClient: jobsClient,
+		media:      mediaStore,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(vocabv1connect.NewVocabServiceHandler(&VocabHandler{
 		db:         queries,
@@ -39,9 +40,6 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, jwtSecret []byte) *
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
 		db: queries,
-	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
-	mux.Handle(comprehensionv1connect.NewComprehensionServiceHandler(&ComprehensionHandler{
-		db: queries, jobsClient: jobsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	// UserService has no auth interceptor: UpsertOAuthUser must be reachable
 	// before a session/JWT exists.

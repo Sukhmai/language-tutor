@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .text_pb import GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
+from .text_pb import GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -30,6 +30,9 @@ class TextService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse]) -> GetTextResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse]) -> GetAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
@@ -68,6 +71,16 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_text,
+                ),
+                "/text.v1.TextService/GetAudioPlayback": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetAudioPlayback",
+                        service_name="text.v1.TextService",
+                        input=GetAudioPlaybackRequest,
+                        output=GetAudioPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_audio_playback,
                 ),
                 "/text.v1.TextService/ListTexts": Endpoint.unary(
                     method=MethodInfo(
@@ -133,6 +146,26 @@ class TextServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_audio_playback(
+        self,
+        request: GetAudioPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetAudioPlaybackResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetAudioPlayback",
+                service_name="text.v1.TextService",
+                input=GetAudioPlaybackRequest,
+                output=GetAudioPlaybackResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def list_texts(
         self,
         request: ListTextsRequest,
@@ -158,6 +191,9 @@ class TextServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse]) -> GetTextResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse]) -> GetAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
@@ -194,6 +230,16 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_text,
+                ),
+                "/text.v1.TextService/GetAudioPlayback": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetAudioPlayback",
+                        service_name="text.v1.TextService",
+                        input=GetAudioPlaybackRequest,
+                        output=GetAudioPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_audio_playback,
                 ),
                 "/text.v1.TextService/ListTexts": EndpointSync.unary(
                     method=MethodInfo(
@@ -252,6 +298,25 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=GetTextRequest,
                 output=GetTextResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_audio_playback(
+        self,
+        request: GetAudioPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetAudioPlaybackResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetAudioPlayback",
+                service_name="text.v1.TextService",
+                input=GetAudioPlaybackRequest,
+                output=GetAudioPlaybackResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
