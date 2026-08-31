@@ -30,8 +30,10 @@ bare local venv. From the repo root, after `docker compose build analyzer`:
         language-tutor-analyzer python scripts/build_frequency_dict.py
 
 Only needs to be re-run if the source corpus, spaCy model, or Apertium
-dictionary version changes. The output CSV is checked into git; nothing at
-runtime depends on this script.
+dictionary version changes. When data/es_spelling_variants.csv exists (built
+by build_spelling_variant_dict.py after the first sense build), its safe
+dictionary-backed mappings are applied before tagging. The output CSV is
+checked into git; nothing at runtime depends on this script.
 """
 
 import csv
@@ -45,10 +47,12 @@ import spacy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lemma_correction import correct_annotations, is_correction_candidate  # noqa: E402
+from spelling_variants import load_variants  # noqa: E402
 
 SOURCE_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/es/es_50k.txt"
 MONODIX_URL = "https://raw.githubusercontent.com/apertium/apertium-eng-spa/master/apertium-eng-spa.spa.dix"
 OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
+VARIANT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_spelling_variants.csv"
 
 
 def load_valid_lemmas() -> set[str]:
@@ -86,7 +90,16 @@ def main() -> None:
     print("Loading es_core_news_md ...")
     nlp = spacy.load("es_core_news_md", disable=["parser", "ner"])
 
-    words = [w for w, _ in word_counts]
+    variants = load_variants(VARIANT_PATH)
+    if variants:
+        print(f"Normalizing {len(variants)} dictionary-backed spelling variants")
+    else:
+        print("No spelling-variant map found; building unnormalized bootstrap frequencies")
+
+    # Normalize only the analysis input. The source count remains attached to
+    # the entry, so a variant's occurrences aggregate into the canonical
+    # lemma rather than being discarded.
+    words = [variants.get(w.lower(), w) for w, _ in word_counts]
     counts = [c for _, c in word_counts]
 
     print("Tagging with spaCy ...")

@@ -48,6 +48,7 @@ please credit http://www.opensubtitles.org/ in anything published from it.
 import argparse
 import csv
 import gzip
+import hashlib
 import os
 import sys
 import urllib.request
@@ -58,12 +59,14 @@ import spacy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lemma_correction import correct_annotations  # noqa: E402
+from spelling_variants import load_variants, normalize_text  # noqa: E402
 
 SOURCE_URL = "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/es.txt.gz"
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 FREQ_CSV_PATH = DATA_DIR / "es_lemma_freq.csv"
 SENSES_CSV_PATH = DATA_DIR / "es_lemma_senses.csv"
 OUTPUT_PATH = DATA_DIR / "es_lexeme_freq.csv"
+VARIANT_PATH = DATA_DIR / "es_spelling_variants.csv"
 
 # Tags that carry no lexical content and are never dictionary headwords.
 # Mirrors needsTranslation in backend/internal/text/handlers.go and the
@@ -104,7 +107,7 @@ def load_known_lexemes() -> set[tuple[str, str]]:
         return {(r["lemma"], r["pos"]) for r in csv.DictReader(f)}
 
 
-def stream_lines(stride: int, stop: list[bool]):
+def stream_lines(stride: int, stop: list[bool], variants: dict[str, str]):
     """Yields every `stride`-th line of the corpus. Striding rather than
     truncating matters: the mono file is grouped by film, so the head of it
     is a few thousand titles, not a sample of Spanish.
@@ -121,7 +124,7 @@ def stream_lines(stride: int, stop: list[bool]):
                 continue
             line = raw.decode("utf-8", errors="replace").strip()
             if line:
-                yield line
+                yield normalize_text(line, variants)
 
 
 def tag(nlp, lines, target_tokens: int, stop: list[bool], processes: int) -> tuple[Counter, int, bool]:
@@ -153,7 +156,13 @@ def tag(nlp, lines, target_tokens: int, stop: list[bool], processes: int) -> tup
     return types, total, budget_hit
 
 
-def save_raw_types(path: Path, types: Counter, total: int) -> None:
+def variant_fingerprint(variants: dict[str, str]) -> str:
+    """Stable cache key for the normalization rules used before tagging."""
+    content = "\n".join(f"{variant}\0{canonical}" for variant, canonical in sorted(variants.items()))
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def save_raw_types(path: Path, types: Counter, total: int, variants: dict[str, str]) -> None:
     """Checkpoints the tagging stage. Tagging is ~an hour; everything after
     it is seconds. Without this, a failure in a later stage throws the whole
     run away -- which is exactly what an unescaped Apertium metacharacter
@@ -162,20 +171,29 @@ def save_raw_types(path: Path, types: Counter, total: int) -> None:
         writer = csv.writer(f)
         writer.writerow(["surface", "spacy_lemma", "pos", "count"])
         writer.writerow(["", "", "__total__", total])
+        writer.writerow(["", "", "__variant_map__", variant_fingerprint(variants)])
         for (surface, lemma, pos), count in types.items():
             writer.writerow([surface, lemma, pos, count])
     print(f"Checkpointed {len(types):,} types to {path}")
 
 
-def load_raw_types(path: Path) -> tuple[Counter, int]:
+def load_raw_types(path: Path, variants: dict[str, str]) -> tuple[Counter, int]:
     types: Counter = Counter()
     total = 0
+    cached_fingerprint = ""
     with path.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row["pos"] == "__total__":
                 total = int(row["count"])
                 continue
+            if row["pos"] == "__variant_map__":
+                cached_fingerprint = row["count"]
+                continue
             types[(row["surface"], row["spacy_lemma"], row["pos"])] = int(row["count"])
+    if cached_fingerprint != variant_fingerprint(variants):
+        raise ValueError(
+            f"{path} was tagged with a different spelling-variant map; delete it or use a new cache path"
+        )
     print(f"Resumed {len(types):,} types ({total:,} tokens) from {path}")
     return types, total
 
@@ -217,9 +235,11 @@ def main() -> None:
 
     target_lemmas = load_target_lemmas()
     print(f"Loaded {len(target_lemmas):,} target lemmas from {FREQ_CSV_PATH}")
+    variants = load_variants(VARIANT_PATH)
+    print(f"Normalizing {len(variants)} dictionary-backed spelling variants")
 
     if args.raw_cache and args.raw_cache.exists():
-        types, total = load_raw_types(args.raw_cache)
+        types, total = load_raw_types(args.raw_cache, variants)
     else:
         print("Loading es_core_news_md ...")
         nlp = spacy.load("es_core_news_md", disable=["parser", "ner"])
@@ -227,14 +247,14 @@ def main() -> None:
         print(f"Tagging with {args.processes} process(es) ...")
         stop = [False]
         types, total, budget_hit = tag(
-            nlp, stream_lines(args.stride, stop), args.target_tokens, stop, args.processes
+            nlp, stream_lines(args.stride, stop, variants), args.target_tokens, stop, args.processes
         )
         print(f"Tagged {total:,} tokens into {len(types):,} distinct (surface, lemma, pos) types")
         if not budget_hit:
             print(f"WARNING: corpus exhausted at {total:,} tokens, below the "
                   f"{args.target_tokens:,} budget -- lower --stride for a larger sample")
         if args.raw_cache:
-            save_raw_types(args.raw_cache, types, total)
+            save_raw_types(args.raw_cache, types, total, variants)
 
     resolved = resolve_lemmas(types)
 

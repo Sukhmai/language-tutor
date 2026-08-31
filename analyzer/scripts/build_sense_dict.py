@@ -424,6 +424,29 @@ def load_existing_output() -> tuple[dict[tuple[str, str], list[str]], dict[str, 
     return senses_by_key, first_pos_by_lemma
 
 
+def restrict_to_target_lemmas(
+    senses_by_key: dict[tuple[str, str], list[str]],
+    first_pos_by_lemma: dict[str, str],
+    target_lemmas: set[str],
+) -> None:
+    """Drops stale rows after the frequency universe has been rebuilt.
+
+    The inexpensive ``--from-csv`` route normally only recomputes primary
+    flags. It also needs this restriction after spelling-variant
+    normalization: a variant such as ``tí`` is intentionally no longer in
+    es_lemma_freq.csv, so retaining its old sense row would let it be seeded
+    as a dictionary lexeme despite having no frequency entry.
+    """
+    stale = [key for key in senses_by_key if key[0] not in target_lemmas]
+    for key in stale:
+        del senses_by_key[key]
+    for lemma in list(first_pos_by_lemma):
+        if lemma not in target_lemmas:
+            del first_pos_by_lemma[lemma]
+    if stale:
+        print(f"Dropped {len(stale)} stale (lemma, pos) pairs outside the frequency universe")
+
+
 def apply_closed_class_overrides(
     senses_by_key: dict[tuple[str, str], list[str]], target_lemmas: set[str]
 ) -> None:
@@ -497,6 +520,7 @@ def main() -> None:
 
     if args.from_csv:
         senses_by_key, first_pos_by_lemma = load_existing_output()
+        restrict_to_target_lemmas(senses_by_key, first_pos_by_lemma, target_lemmas)
         apply_closed_class_overrides(senses_by_key, target_lemmas)
         write_output(senses_by_key, first_pos_by_lemma, shares)
         return

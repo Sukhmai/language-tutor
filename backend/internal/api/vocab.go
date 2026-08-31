@@ -1025,9 +1025,11 @@ const (
 // the sentence alone, so an enrichment miss never costs the learner a card.
 func (h *VocabHandler) attachReviewContexts(ctx context.Context, userID pgtype.UUID, byCard map[*vocabv1.ReviewCard]*db.WordContext) error {
 	contextIDs := make([]pgtype.UUID, 0, len(byCard))
+	contextByID := make(map[pgtype.UUID]*db.WordContext, len(byCard))
 	textIDSet := make(map[pgtype.UUID]struct{}, len(byCard))
 	for _, wc := range byCard {
 		contextIDs = append(contextIDs, wc.ID)
+		contextByID[wc.ID] = wc
 		textIDSet[wc.TextID] = struct{}{}
 	}
 	textIDs := make([]pgtype.UUID, 0, len(textIDSet))
@@ -1042,7 +1044,15 @@ func (h *VocabHandler) attachReviewContexts(ctx context.Context, userID pgtype.U
 	tokenByContext := make(map[pgtype.UUID]*db.TextToken, len(tokenRows))
 	for _, row := range tokenRows {
 		token := row.TextToken
-		tokenByContext[row.WordContextID] = &token
+		// word_contexts preserves the target sentence, while text_tokens is
+		// replaceable whenever a text is analyzed again. A position can therefore
+		// become stale even though the saved snippet remains correct. Never use a
+		// live token to construct a review passage unless it still identifies the
+		// target captured by that context; an absent passage safely falls back to
+		// the saved sentence on the client.
+		if wc, ok := contextByID[row.WordContextID]; ok && wordContextMatchesToken(wc, &token) {
+			tokenByContext[row.WordContextID] = &token
+		}
 	}
 
 	sourceRows, err := h.db.GetPassageSourcesByIDs(ctx, db.GetPassageSourcesByIDsParams{TextIds: textIDs, UserID: userID})
@@ -1118,6 +1128,25 @@ func tokenRangeForOffsets(tokens []*db.TextToken, start, end, fallback int32) (i
 		return fallback, fallback
 	}
 	return first, last
+}
+
+// wordContextMatchesToken verifies that a replaceable text token still points
+// to the exact surface captured in a durable review context. token_position is
+// only an ordinal, so it is insufficient on its own after a re-analysis.
+func wordContextMatchesToken(wc *db.WordContext, token *db.TextToken) bool {
+	if wc == nil || token == nil {
+		return false
+	}
+	runes := []rune(wc.Snippet)
+	if wc.StartOffset < 0 || wc.EndOffset < wc.StartOffset || int(wc.EndOffset) > len(runes) {
+		return false
+	}
+	if token.Surface != string(runes[wc.StartOffset:wc.EndOffset]) {
+		return false
+	}
+	// Legacy tokens can lack a lexeme id; surface equality is the compatible
+	// fallback for them. When both ids are present, require identity as well.
+	return !wc.LexemeID.Valid || !token.LexemeID.Valid || wc.LexemeID == token.LexemeID
 }
 
 // passageTitle names the source text on the practice screen, falling back to
@@ -1486,8 +1515,19 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID], false),
 	}
 	if wordContext != nil {
-		resp.ContextTextId = wordContext.TextID.String()
-		resp.ContextTokenPosition = wordContext.TokenPosition
+		// Do not send a stale ordinal back to the post-answer renderer. The
+		// answer was graded from wordContext.Snippet and remains valid either
+		// way; the source-passage enrichment is optional.
+		if token, lookupErr := h.db.GetTextToken(ctx, db.GetTextTokenParams{
+			TextID: wordContext.TextID, Position: wordContext.TokenPosition,
+		}); lookupErr == nil && wordContextMatchesToken(wordContext, token) {
+			resp.ContextTextId = wordContext.TextID.String()
+			resp.ContextTokenPosition = wordContext.TokenPosition
+		} else if lookupErr != nil {
+			slog.Warn("vocab: review context token unavailable after answer", "word_context_id", wordContext.ID.String(), "err", lookupErr)
+		} else {
+			slog.Warn("vocab: review context token no longer matches saved target", "word_context_id", wordContext.ID.String(), "token_position", wordContext.TokenPosition)
+		}
 	}
 	if result != review.Exact {
 		resp.CorrectAnswer = correctAnswer

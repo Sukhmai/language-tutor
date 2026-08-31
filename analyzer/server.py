@@ -2,6 +2,8 @@ import spacy
 from sentence_transformers import SentenceTransformer
 
 from lemma_correction import correct_annotations
+from es_spelling_variants import VARIANTS as ES_SPELLING_VARIANTS
+from spelling_variants import normalize_text
 from gen.analyzer.v1.analyzer_connect import AnalyzerService, AnalyzerServiceASGIApplication
 from gen.analyzer.v1.analyzer_pb import (
     AnalyzeRequest,
@@ -17,6 +19,13 @@ from gen.analyzer.v1.analyzer_pb import (
 # more languages are supported.
 _MODELS = {
     "es": spacy.load("es_core_news_md"),
+}
+
+# These maps are generated from the dictionary-backed sense artifact. They
+# run before spaCy so a typo such as "tí" gets the same lemma/POS as "ti",
+# while AnalyzerToken.surface continues to reflect the user's original text.
+_SPELLING_VARIANTS = {
+    "es": ES_SPELLING_VARIANTS,
 }
 
 # A single multilingual model covers every language the product supports
@@ -40,7 +49,8 @@ class Analyzer(AnalyzerService):
         if nlp is None:
             return AnalyzeResponse(tokens=[])
 
-        doc = nlp(request.text)
+        normalized_text = normalize_text(request.text, _SPELLING_VARIANTS.get(language, {}))
+        doc = nlp(normalized_text)
         words = [tok for tok in doc if not tok.is_space]
 
         # Uses Apertium readings to repair invalid lemmas, compounds, and
@@ -58,7 +68,9 @@ class Analyzer(AnalyzerService):
             morph = tok.morph.to_dict()
             tokens.append(
                 AnalyzerToken(
-                    surface=tok.text,
+                    # Variant normalization changes only individual word
+                    # spellings, never their character length or boundaries.
+                    surface=request.text[tok.idx : tok.idx + len(tok.text)],
                     lemma=lemma,
                     pos=pos,
                     tense=morph.get("Tense", ""),
