@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse } from "./analyzer_pb.js";
+import { AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse, ScoreProsodyRequest, ScoreProsodyResponse } from "./analyzer_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,15 @@ export declare const AnalyzerService: {
       readonly name: "Embed",
       readonly I: typeof EmbedRequest,
       readonly O: typeof EmbedResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc analyzer.v1.AnalyzerService.ScoreProsody
+     */
+    readonly scoreProsody: {
+      readonly name: "ScoreProsody",
+      readonly I: typeof ScoreProsodyRequest,
+      readonly O: typeof ScoreProsodyResponse,
       readonly kind: MethodKind.Unary,
     },
   }

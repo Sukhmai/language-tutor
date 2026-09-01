@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .text_pb import GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
+from .text_pb import AssessShadowingRequest, AssessShadowingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -36,6 +36,12 @@ class TextService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def assess_shadowing(self, request: AssessShadowingRequest, ctx: RequestContext[AssessShadowingRequest, AssessShadowingResponse]) -> AssessShadowingResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_shadowing_attempt(self, request: GetShadowingAttemptRequest, ctx: RequestContext[GetShadowingAttemptRequest, GetShadowingAttemptResponse]) -> GetShadowingAttemptResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -91,6 +97,26 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.list_texts,
+                ),
+                "/text.v1.TextService/AssessShadowing": Endpoint.unary(
+                    method=MethodInfo(
+                        name="AssessShadowing",
+                        service_name="text.v1.TextService",
+                        input=AssessShadowingRequest,
+                        output=AssessShadowingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.assess_shadowing,
+                ),
+                "/text.v1.TextService/GetShadowingAttempt": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetShadowingAttempt",
+                        service_name="text.v1.TextService",
+                        input=GetShadowingAttemptRequest,
+                        output=GetShadowingAttemptResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_shadowing_attempt,
                 ),
             },
             interceptors=interceptors,
@@ -186,6 +212,46 @@ class TextServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def assess_shadowing(
+        self,
+        request: AssessShadowingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> AssessShadowingResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="AssessShadowing",
+                service_name="text.v1.TextService",
+                input=AssessShadowingRequest,
+                output=AssessShadowingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def get_shadowing_attempt(
+        self,
+        request: GetShadowingAttemptRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetShadowingAttemptResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetShadowingAttempt",
+                service_name="text.v1.TextService",
+                input=GetShadowingAttemptRequest,
+                output=GetShadowingAttemptResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class TextServiceSync(Protocol):
     def submit_url(self, request: SubmitURLRequest, ctx: RequestContext[SubmitURLRequest, SubmitURLResponse]) -> SubmitURLResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
@@ -197,6 +263,12 @@ class TextServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def assess_shadowing(self, request: AssessShadowingRequest, ctx: RequestContext[AssessShadowingRequest, AssessShadowingResponse]) -> AssessShadowingResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_shadowing_attempt(self, request: GetShadowingAttemptRequest, ctx: RequestContext[GetShadowingAttemptRequest, GetShadowingAttemptResponse]) -> GetShadowingAttemptResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -250,6 +322,26 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.list_texts,
+                ),
+                "/text.v1.TextService/AssessShadowing": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="AssessShadowing",
+                        service_name="text.v1.TextService",
+                        input=AssessShadowingRequest,
+                        output=AssessShadowingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.assess_shadowing,
+                ),
+                "/text.v1.TextService/GetShadowingAttempt": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetShadowingAttempt",
+                        service_name="text.v1.TextService",
+                        input=GetShadowingAttemptRequest,
+                        output=GetShadowingAttemptResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_shadowing_attempt,
                 ),
             },
             interceptors=interceptors,
@@ -336,6 +428,44 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=ListTextsRequest,
                 output=ListTextsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def assess_shadowing(
+        self,
+        request: AssessShadowingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> AssessShadowingResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="AssessShadowing",
+                service_name="text.v1.TextService",
+                input=AssessShadowingRequest,
+                output=AssessShadowingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_shadowing_attempt(
+        self,
+        request: GetShadowingAttemptRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetShadowingAttemptResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetShadowingAttempt",
+                service_name="text.v1.TextService",
+                input=GetShadowingAttemptRequest,
+                output=GetShadowingAttemptResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

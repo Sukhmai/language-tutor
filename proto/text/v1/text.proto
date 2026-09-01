@@ -90,6 +90,16 @@ message GetAudioPlaybackRequest {
   int32 token_end = 3;
 }
 
+// One native word's boundaries within the returned playback window. start/end
+// are milliseconds relative to GetAudioPlaybackResponse.start_millis (the same
+// shift applied to waveform_peaks), so the client can draw word tick marks on
+// the native envelope without a second timing call.
+message AudioWord {
+  string surface = 1;
+  int32 start_millis = 2;
+  int32 end_millis = 3;
+}
+
 message GetAudioPlaybackResponse {
   string url = 1;
   int32 start_millis = 2;
@@ -102,6 +112,11 @@ message GetAudioPlaybackResponse {
   // waveform without decoding audio. Empty when unavailable.
   bytes waveform_peaks = 6;
   int32 waveform_peak_hz = 7; // buckets per second; 0 when unavailable
+
+  // Native per-word boundaries within this window, in the same shifted
+  // timeline as waveform_peaks. Empty when the text has no per-token audio
+  // timings (caption-only or pasted text).
+  repeated AudioWord words = 8;
 }
 
 message ListTextsRequest {
@@ -117,9 +132,76 @@ message ListTextsResponse {
   bool          has_next_page = 2;
 }
 
+// AssessShadowing scores one recorded attempt at speaking a selected phrase.
+// The token range identifies the phrase; the reference text is rebuilt
+// server-side from the stored tokens, never taken from the client. audio is a
+// single utterance, 16 kHz mono PCM WAV, kept under 30 seconds so the
+// segmental scorer (Azure) accepts it in one request.
+message AssessShadowingRequest {
+  string text_id = 1;
+  int32  token_start = 2;
+  int32  token_end = 3;
+  bytes  audio = 4;
+  string audio_content_type = 5; // "audio/wav"
+}
+
+// One phoneme within a scored word. accuracy_score is 0..100; there is no IPA
+// label for Spanish, only the scorer's own phoneme symbol.
+message ShadowPhonemeScore {
+  string phoneme = 1;
+  double accuracy_score = 2;
+}
+
+// One reference word as the scorer heard it. error_type is normalized across
+// providers to one of: "none", "mispronunciation", "omission", "insertion".
+message ShadowWordScore {
+  string surface = 1;
+  double accuracy_score = 2;
+  string error_type = 3;
+  repeated ShadowPhonemeScore phonemes = 4;
+}
+
+// Rhythm and intonation, scored by comparing the learner's delivery against
+// this text's native audio for the same words (not against a generic native
+// distribution). Populated by a background job after the segmental scores are
+// already returned; all-zero until prosody_status is "complete".
+message ShadowProsody {
+  double pace_ratio = 1;       // learner clip duration / native clip duration
+  double rhythm_score = 2;     // 0..100 match of the per-word duration profile
+  double intonation_score = 3; // 0..100 match of the pitch contour
+}
+
+message AssessShadowingResponse {
+  string attempt_id = 1;
+  double pron_score = 2;         // overall, 0..100
+  double accuracy_score = 3;
+  double fluency_score = 4;
+  double completeness_score = 5;
+  repeated ShadowWordScore words = 6;
+
+  // "pending"   -- the prosody job is still running (poll GetShadowingAttempt)
+  // "complete"  -- prosody is populated
+  // "unavailable" -- no native audio timings, or the job could not run
+  string prosody_status = 7;
+  ShadowProsody prosody = 8;
+}
+
+// Polled by the client after AssessShadowing until prosody_status leaves
+// "pending". Scoped to the calling user via the attempt's owner.
+message GetShadowingAttemptRequest {
+  string attempt_id = 1;
+}
+
+message GetShadowingAttemptResponse {
+  string prosody_status = 1;
+  ShadowProsody prosody = 2;
+}
+
 service TextService {
   rpc SubmitURL(SubmitURLRequest)   returns (SubmitURLResponse)  {}
   rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
   rpc GetAudioPlayback(GetAudioPlaybackRequest) returns (GetAudioPlaybackResponse) {}
   rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}
+  rpc AssessShadowing(AssessShadowingRequest) returns (AssessShadowingResponse) {}
+  rpc GetShadowingAttempt(GetShadowingAttemptRequest) returns (GetShadowingAttemptResponse) {}
 }

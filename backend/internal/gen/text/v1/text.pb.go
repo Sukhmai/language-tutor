@@ -900,6 +900,476 @@ func (x *ListTextsResponse) GetHasNextPage() bool {
 	return false
 }
 
+// AssessShadowing scores one recorded attempt at speaking a selected phrase.
+// The token range identifies the phrase; the reference text is rebuilt
+// server-side from the stored tokens, never taken from the client. audio is a
+// single utterance, 16 kHz mono PCM WAV, kept under 30 seconds so the
+// segmental scorer (Azure) accepts it in one request.
+type AssessShadowingRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	TextId           string                 `protobuf:"bytes,1,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`
+	TokenStart       int32                  `protobuf:"varint,2,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
+	TokenEnd         int32                  `protobuf:"varint,3,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
+	Audio            []byte                 `protobuf:"bytes,4,opt,name=audio,proto3" json:"audio,omitempty"`
+	AudioContentType string                 `protobuf:"bytes,5,opt,name=audio_content_type,json=audioContentType,proto3" json:"audio_content_type,omitempty"` // "audio/wav"
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AssessShadowingRequest) Reset() {
+	*x = AssessShadowingRequest{}
+	mi := &file_text_v1_text_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssessShadowingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssessShadowingRequest) ProtoMessage() {}
+
+func (x *AssessShadowingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssessShadowingRequest.ProtoReflect.Descriptor instead.
+func (*AssessShadowingRequest) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AssessShadowingRequest) GetTextId() string {
+	if x != nil {
+		return x.TextId
+	}
+	return ""
+}
+
+func (x *AssessShadowingRequest) GetTokenStart() int32 {
+	if x != nil {
+		return x.TokenStart
+	}
+	return 0
+}
+
+func (x *AssessShadowingRequest) GetTokenEnd() int32 {
+	if x != nil {
+		return x.TokenEnd
+	}
+	return 0
+}
+
+func (x *AssessShadowingRequest) GetAudio() []byte {
+	if x != nil {
+		return x.Audio
+	}
+	return nil
+}
+
+func (x *AssessShadowingRequest) GetAudioContentType() string {
+	if x != nil {
+		return x.AudioContentType
+	}
+	return ""
+}
+
+// One phoneme within a scored word. accuracy_score is 0..100; there is no IPA
+// label for Spanish, only the scorer's own phoneme symbol.
+type ShadowPhonemeScore struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Phoneme       string                 `protobuf:"bytes,1,opt,name=phoneme,proto3" json:"phoneme,omitempty"`
+	AccuracyScore float64                `protobuf:"fixed64,2,opt,name=accuracy_score,json=accuracyScore,proto3" json:"accuracy_score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ShadowPhonemeScore) Reset() {
+	*x = ShadowPhonemeScore{}
+	mi := &file_text_v1_text_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShadowPhonemeScore) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShadowPhonemeScore) ProtoMessage() {}
+
+func (x *ShadowPhonemeScore) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShadowPhonemeScore.ProtoReflect.Descriptor instead.
+func (*ShadowPhonemeScore) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ShadowPhonemeScore) GetPhoneme() string {
+	if x != nil {
+		return x.Phoneme
+	}
+	return ""
+}
+
+func (x *ShadowPhonemeScore) GetAccuracyScore() float64 {
+	if x != nil {
+		return x.AccuracyScore
+	}
+	return 0
+}
+
+// One reference word as the scorer heard it. error_type is normalized across
+// providers to one of: "none", "mispronunciation", "omission", "insertion".
+type ShadowWordScore struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Surface       string                 `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`
+	AccuracyScore float64                `protobuf:"fixed64,2,opt,name=accuracy_score,json=accuracyScore,proto3" json:"accuracy_score,omitempty"`
+	ErrorType     string                 `protobuf:"bytes,3,opt,name=error_type,json=errorType,proto3" json:"error_type,omitempty"`
+	Phonemes      []*ShadowPhonemeScore  `protobuf:"bytes,4,rep,name=phonemes,proto3" json:"phonemes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ShadowWordScore) Reset() {
+	*x = ShadowWordScore{}
+	mi := &file_text_v1_text_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShadowWordScore) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShadowWordScore) ProtoMessage() {}
+
+func (x *ShadowWordScore) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShadowWordScore.ProtoReflect.Descriptor instead.
+func (*ShadowWordScore) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ShadowWordScore) GetSurface() string {
+	if x != nil {
+		return x.Surface
+	}
+	return ""
+}
+
+func (x *ShadowWordScore) GetAccuracyScore() float64 {
+	if x != nil {
+		return x.AccuracyScore
+	}
+	return 0
+}
+
+func (x *ShadowWordScore) GetErrorType() string {
+	if x != nil {
+		return x.ErrorType
+	}
+	return ""
+}
+
+func (x *ShadowWordScore) GetPhonemes() []*ShadowPhonemeScore {
+	if x != nil {
+		return x.Phonemes
+	}
+	return nil
+}
+
+// Rhythm and intonation, scored by comparing the learner's delivery against
+// this text's native audio for the same words (not against a generic native
+// distribution). Populated by a background job after the segmental scores are
+// already returned; all-zero until prosody_status is "complete".
+type ShadowProsody struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	PaceRatio       float64                `protobuf:"fixed64,1,opt,name=pace_ratio,json=paceRatio,proto3" json:"pace_ratio,omitempty"`                   // learner clip duration / native clip duration
+	RhythmScore     float64                `protobuf:"fixed64,2,opt,name=rhythm_score,json=rhythmScore,proto3" json:"rhythm_score,omitempty"`             // 0..100 match of the per-word duration profile
+	IntonationScore float64                `protobuf:"fixed64,3,opt,name=intonation_score,json=intonationScore,proto3" json:"intonation_score,omitempty"` // 0..100 match of the pitch contour
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ShadowProsody) Reset() {
+	*x = ShadowProsody{}
+	mi := &file_text_v1_text_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShadowProsody) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShadowProsody) ProtoMessage() {}
+
+func (x *ShadowProsody) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShadowProsody.ProtoReflect.Descriptor instead.
+func (*ShadowProsody) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ShadowProsody) GetPaceRatio() float64 {
+	if x != nil {
+		return x.PaceRatio
+	}
+	return 0
+}
+
+func (x *ShadowProsody) GetRhythmScore() float64 {
+	if x != nil {
+		return x.RhythmScore
+	}
+	return 0
+}
+
+func (x *ShadowProsody) GetIntonationScore() float64 {
+	if x != nil {
+		return x.IntonationScore
+	}
+	return 0
+}
+
+type AssessShadowingResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId         string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	PronScore         float64                `protobuf:"fixed64,2,opt,name=pron_score,json=pronScore,proto3" json:"pron_score,omitempty"` // overall, 0..100
+	AccuracyScore     float64                `protobuf:"fixed64,3,opt,name=accuracy_score,json=accuracyScore,proto3" json:"accuracy_score,omitempty"`
+	FluencyScore      float64                `protobuf:"fixed64,4,opt,name=fluency_score,json=fluencyScore,proto3" json:"fluency_score,omitempty"`
+	CompletenessScore float64                `protobuf:"fixed64,5,opt,name=completeness_score,json=completenessScore,proto3" json:"completeness_score,omitempty"`
+	Words             []*ShadowWordScore     `protobuf:"bytes,6,rep,name=words,proto3" json:"words,omitempty"`
+	// "pending"   -- the prosody job is still running (poll GetShadowingAttempt)
+	// "complete"  -- prosody is populated
+	// "unavailable" -- no native audio timings, or the job could not run
+	ProsodyStatus string         `protobuf:"bytes,7,opt,name=prosody_status,json=prosodyStatus,proto3" json:"prosody_status,omitempty"`
+	Prosody       *ShadowProsody `protobuf:"bytes,8,opt,name=prosody,proto3" json:"prosody,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssessShadowingResponse) Reset() {
+	*x = AssessShadowingResponse{}
+	mi := &file_text_v1_text_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssessShadowingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssessShadowingResponse) ProtoMessage() {}
+
+func (x *AssessShadowingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssessShadowingResponse.ProtoReflect.Descriptor instead.
+func (*AssessShadowingResponse) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AssessShadowingResponse) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *AssessShadowingResponse) GetPronScore() float64 {
+	if x != nil {
+		return x.PronScore
+	}
+	return 0
+}
+
+func (x *AssessShadowingResponse) GetAccuracyScore() float64 {
+	if x != nil {
+		return x.AccuracyScore
+	}
+	return 0
+}
+
+func (x *AssessShadowingResponse) GetFluencyScore() float64 {
+	if x != nil {
+		return x.FluencyScore
+	}
+	return 0
+}
+
+func (x *AssessShadowingResponse) GetCompletenessScore() float64 {
+	if x != nil {
+		return x.CompletenessScore
+	}
+	return 0
+}
+
+func (x *AssessShadowingResponse) GetWords() []*ShadowWordScore {
+	if x != nil {
+		return x.Words
+	}
+	return nil
+}
+
+func (x *AssessShadowingResponse) GetProsodyStatus() string {
+	if x != nil {
+		return x.ProsodyStatus
+	}
+	return ""
+}
+
+func (x *AssessShadowingResponse) GetProsody() *ShadowProsody {
+	if x != nil {
+		return x.Prosody
+	}
+	return nil
+}
+
+// Polled by the client after AssessShadowing until prosody_status leaves
+// "pending". Scoped to the calling user via the attempt's owner.
+type GetShadowingAttemptRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetShadowingAttemptRequest) Reset() {
+	*x = GetShadowingAttemptRequest{}
+	mi := &file_text_v1_text_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetShadowingAttemptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetShadowingAttemptRequest) ProtoMessage() {}
+
+func (x *GetShadowingAttemptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetShadowingAttemptRequest.ProtoReflect.Descriptor instead.
+func (*GetShadowingAttemptRequest) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetShadowingAttemptRequest) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+type GetShadowingAttemptResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProsodyStatus string                 `protobuf:"bytes,1,opt,name=prosody_status,json=prosodyStatus,proto3" json:"prosody_status,omitempty"`
+	Prosody       *ShadowProsody         `protobuf:"bytes,2,opt,name=prosody,proto3" json:"prosody,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetShadowingAttemptResponse) Reset() {
+	*x = GetShadowingAttemptResponse{}
+	mi := &file_text_v1_text_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetShadowingAttemptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetShadowingAttemptResponse) ProtoMessage() {}
+
+func (x *GetShadowingAttemptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetShadowingAttemptResponse.ProtoReflect.Descriptor instead.
+func (*GetShadowingAttemptResponse) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetShadowingAttemptResponse) GetProsodyStatus() string {
+	if x != nil {
+		return x.ProsodyStatus
+	}
+	return ""
+}
+
+func (x *GetShadowingAttemptResponse) GetProsody() *ShadowProsody {
+	if x != nil {
+		return x.Prosody
+	}
+	return nil
+}
+
 var File_text_v1_text_proto protoreflect.FileDescriptor
 
 const file_text_v1_text_proto_rawDesc = "" +
@@ -974,18 +1444,58 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\"\\\n" +
 	"\x11ListTextsResponse\x12#\n" +
 	"\x05texts\x18\x01 \x03(\v2\r.text.v1.TextR\x05texts\x12\"\n" +
-	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage*\xd3\x01\n" +
+	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\"\xb3\x01\n" +
+	"\x16AssessShadowingRequest\x12\x17\n" +
+	"\atext_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n" +
+	"\vtoken_start\x18\x02 \x01(\x05R\n" +
+	"tokenStart\x12\x1b\n" +
+	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\x12\x14\n" +
+	"\x05audio\x18\x04 \x01(\fR\x05audio\x12,\n" +
+	"\x12audio_content_type\x18\x05 \x01(\tR\x10audioContentType\"U\n" +
+	"\x12ShadowPhonemeScore\x12\x18\n" +
+	"\aphoneme\x18\x01 \x01(\tR\aphoneme\x12%\n" +
+	"\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore\"\xaa\x01\n" +
+	"\x0fShadowWordScore\x12\x18\n" +
+	"\asurface\x18\x01 \x01(\tR\asurface\x12%\n" +
+	"\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore\x12\x1d\n" +
+	"\n" +
+	"error_type\x18\x03 \x01(\tR\terrorType\x127\n" +
+	"\bphonemes\x18\x04 \x03(\v2\x1b.text.v1.ShadowPhonemeScoreR\bphonemes\"|\n" +
+	"\rShadowProsody\x12\x1d\n" +
+	"\n" +
+	"pace_ratio\x18\x01 \x01(\x01R\tpaceRatio\x12!\n" +
+	"\frhythm_score\x18\x02 \x01(\x01R\vrhythmScore\x12)\n" +
+	"\x10intonation_score\x18\x03 \x01(\x01R\x0fintonationScore\"\xdb\x02\n" +
+	"\x17AssessShadowingResponse\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1d\n" +
+	"\n" +
+	"pron_score\x18\x02 \x01(\x01R\tpronScore\x12%\n" +
+	"\x0eaccuracy_score\x18\x03 \x01(\x01R\raccuracyScore\x12#\n" +
+	"\rfluency_score\x18\x04 \x01(\x01R\ffluencyScore\x12-\n" +
+	"\x12completeness_score\x18\x05 \x01(\x01R\x11completenessScore\x12.\n" +
+	"\x05words\x18\x06 \x03(\v2\x18.text.v1.ShadowWordScoreR\x05words\x12%\n" +
+	"\x0eprosody_status\x18\a \x01(\tR\rprosodyStatus\x120\n" +
+	"\aprosody\x18\b \x01(\v2\x16.text.v1.ShadowProsodyR\aprosody\";\n" +
+	"\x1aGetShadowingAttemptRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\"v\n" +
+	"\x1bGetShadowingAttemptResponse\x12%\n" +
+	"\x0eprosody_status\x18\x01 \x01(\tR\rprosodyStatus\x120\n" +
+	"\aprosody\x18\x02 \x01(\v2\x16.text.v1.ShadowProsodyR\aprosody*\xd3\x01\n" +
 	"\x14ProcessingStepStatus\x12&\n" +
 	"\"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n" +
 	"\"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n" +
 	"\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12\"\n" +
-	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xb4\x02\n" +
+	"\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xf0\x03\n" +
 	"\vTextService\x12D\n" +
 	"\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse\"\x00\x12>\n" +
 	"\aGetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse\"\x00\x12Y\n" +
 	"\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse\"\x00\x12D\n" +
-	"\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3"
+	"\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse\"\x00\x12V\n" +
+	"\x0fAssessShadowing\x12\x1f.text.v1.AssessShadowingRequest\x1a .text.v1.AssessShadowingResponse\"\x00\x12b\n" +
+	"\x13GetShadowingAttempt\x12#.text.v1.GetShadowingAttemptRequest\x1a$.text.v1.GetShadowingAttemptResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3"
 
 var (
 	file_text_v1_text_proto_rawDescOnce sync.Once
@@ -1000,20 +1510,27 @@ func file_text_v1_text_proto_rawDescGZIP() []byte {
 }
 
 var file_text_v1_text_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_text_v1_text_proto_goTypes = []any{
-	(ProcessingStepStatus)(0),        // 0: text.v1.ProcessingStepStatus
-	(*Token)(nil),                    // 1: text.v1.Token
-	(*ProcessingStep)(nil),           // 2: text.v1.ProcessingStep
-	(*Text)(nil),                     // 3: text.v1.Text
-	(*SubmitURLRequest)(nil),         // 4: text.v1.SubmitURLRequest
-	(*SubmitURLResponse)(nil),        // 5: text.v1.SubmitURLResponse
-	(*GetTextRequest)(nil),           // 6: text.v1.GetTextRequest
-	(*GetTextResponse)(nil),          // 7: text.v1.GetTextResponse
-	(*GetAudioPlaybackRequest)(nil),  // 8: text.v1.GetAudioPlaybackRequest
-	(*GetAudioPlaybackResponse)(nil), // 9: text.v1.GetAudioPlaybackResponse
-	(*ListTextsRequest)(nil),         // 10: text.v1.ListTextsRequest
-	(*ListTextsResponse)(nil),        // 11: text.v1.ListTextsResponse
+	(ProcessingStepStatus)(0),           // 0: text.v1.ProcessingStepStatus
+	(*Token)(nil),                       // 1: text.v1.Token
+	(*ProcessingStep)(nil),              // 2: text.v1.ProcessingStep
+	(*Text)(nil),                        // 3: text.v1.Text
+	(*SubmitURLRequest)(nil),            // 4: text.v1.SubmitURLRequest
+	(*SubmitURLResponse)(nil),           // 5: text.v1.SubmitURLResponse
+	(*GetTextRequest)(nil),              // 6: text.v1.GetTextRequest
+	(*GetTextResponse)(nil),             // 7: text.v1.GetTextResponse
+	(*GetAudioPlaybackRequest)(nil),     // 8: text.v1.GetAudioPlaybackRequest
+	(*GetAudioPlaybackResponse)(nil),    // 9: text.v1.GetAudioPlaybackResponse
+	(*ListTextsRequest)(nil),            // 10: text.v1.ListTextsRequest
+	(*ListTextsResponse)(nil),           // 11: text.v1.ListTextsResponse
+	(*AssessShadowingRequest)(nil),      // 12: text.v1.AssessShadowingRequest
+	(*ShadowPhonemeScore)(nil),          // 13: text.v1.ShadowPhonemeScore
+	(*ShadowWordScore)(nil),             // 14: text.v1.ShadowWordScore
+	(*ShadowProsody)(nil),               // 15: text.v1.ShadowProsody
+	(*AssessShadowingResponse)(nil),     // 16: text.v1.AssessShadowingResponse
+	(*GetShadowingAttemptRequest)(nil),  // 17: text.v1.GetShadowingAttemptRequest
+	(*GetShadowingAttemptResponse)(nil), // 18: text.v1.GetShadowingAttemptResponse
 }
 var file_text_v1_text_proto_depIdxs = []int32{
 	0,  // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
@@ -1022,19 +1539,27 @@ var file_text_v1_text_proto_depIdxs = []int32{
 	3,  // 3: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
 	3,  // 4: text.v1.GetTextResponse.text:type_name -> text.v1.Text
 	3,  // 5: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
-	4,  // 6: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
-	6,  // 7: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
-	8,  // 8: text.v1.TextService.GetAudioPlayback:input_type -> text.v1.GetAudioPlaybackRequest
-	10, // 9: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
-	5,  // 10: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
-	7,  // 11: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
-	9,  // 12: text.v1.TextService.GetAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
-	11, // 13: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	13, // 6: text.v1.ShadowWordScore.phonemes:type_name -> text.v1.ShadowPhonemeScore
+	14, // 7: text.v1.AssessShadowingResponse.words:type_name -> text.v1.ShadowWordScore
+	15, // 8: text.v1.AssessShadowingResponse.prosody:type_name -> text.v1.ShadowProsody
+	15, // 9: text.v1.GetShadowingAttemptResponse.prosody:type_name -> text.v1.ShadowProsody
+	4,  // 10: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
+	6,  // 11: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
+	8,  // 12: text.v1.TextService.GetAudioPlayback:input_type -> text.v1.GetAudioPlaybackRequest
+	10, // 13: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
+	12, // 14: text.v1.TextService.AssessShadowing:input_type -> text.v1.AssessShadowingRequest
+	17, // 15: text.v1.TextService.GetShadowingAttempt:input_type -> text.v1.GetShadowingAttemptRequest
+	5,  // 16: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
+	7,  // 17: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
+	9,  // 18: text.v1.TextService.GetAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
+	11, // 19: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
+	16, // 20: text.v1.TextService.AssessShadowing:output_type -> text.v1.AssessShadowingResponse
+	18, // 21: text.v1.TextService.GetShadowingAttempt:output_type -> text.v1.GetShadowingAttemptResponse
+	16, // [16:22] is the sub-list for method output_type
+	10, // [10:16] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_text_v1_text_proto_init() }
@@ -1048,7 +1573,7 @@ func file_text_v1_text_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_text_v1_text_proto_rawDesc), len(file_text_v1_text_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -14,6 +14,7 @@ import (
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 	"github.com/sukhmai/language-tutor/internal/media"
+	"github.com/sukhmai/language-tutor/internal/text"
 )
 
 type Server struct {
@@ -21,7 +22,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, jwtSecret []byte) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, jwtSecret []byte) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -29,9 +30,10 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 
 	mux := http.NewServeMux()
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
-		db:         queries,
-		jobsClient: jobsClient,
-		media:      mediaStore,
+		db:            queries,
+		jobsClient:    jobsClient,
+		media:         mediaStore,
+		pronunciation: pronunciation,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(vocabv1connect.NewVocabServiceHandler(&VocabHandler{
 		db:         queries,

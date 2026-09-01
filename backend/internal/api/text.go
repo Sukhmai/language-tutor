@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
@@ -14,6 +18,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
+	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/youtube"
@@ -26,10 +31,17 @@ const defaultLanguage = "es"
 const defaultTargetLanguage = "en"
 
 type TextHandler struct {
-	db         *db.Queries
-	jobsClient *asynq.Client
-	media      media.Store
+	db            *db.Queries
+	jobsClient    *asynq.Client
+	media         media.Store
+	pronunciation text.PronunciationScorer
 }
+
+// maxShadowAudioBytes caps the recording AssessShadowing will forward to the
+// scorer. A shadowed line is a few seconds of 16 kHz mono 16-bit PCM (~32 KB/s),
+// so 2 MB is generous headroom over Azure's 30-second ceiling while still
+// rejecting a runaway upload before it reaches the vendor.
+const maxShadowAudioBytes = 2 << 20
 
 var _ textv1connect.TextServiceHandler = (*TextHandler)(nil)
 
@@ -181,6 +193,150 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 		ExpiresAt:      expiresAt.UTC().Format(time.RFC3339),
 		WaveformPeaks:  peaks,
 		WaveformPeakHz: peakHz,
+	}), nil
+}
+
+// AssessShadowing scores one recording of a selected phrase. The segmental
+// scores (accuracy / fluency / completeness / per-word / per-phoneme) come from
+// the configured PronunciationScorer inline and are returned right away; the
+// rhythm-and-intonation comparison against this text's own native audio is left
+// to a background job the client polls for with GetShadowingAttempt.
+func (h *TextHandler) AssessShadowing(ctx context.Context, req *connect.Request[textv1.AssessShadowingRequest]) (*connect.Response[textv1.AssessShadowingResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if h.pronunciation == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("pronunciation scoring is not configured"))
+	}
+	if req.Msg.TextId == "" || req.Msg.TokenStart < 0 || req.Msg.TokenEnd < req.Msg.TokenStart {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id and a valid token range are required"))
+	}
+	switch {
+	case len(req.Msg.Audio) == 0:
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("audio is required"))
+	case len(req.Msg.Audio) > maxShadowAudioBytes:
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("audio exceeds %d bytes", maxShadowAudioBytes))
+	case req.Msg.AudioContentType != "audio/wav":
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("audio_content_type must be audio/wav"))
+	}
+
+	id, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+
+	row, err := h.db.GetText(ctx, db.GetTextParams{ID: id, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	tokens, err := h.db.GetTextTokens(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	reference := referencePhrase(row.Content, tokens, req.Msg.TokenStart, req.Msg.TokenEnd)
+	if reference == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the token range selects no words"))
+	}
+
+	score, err := h.pronunciation.Score(ctx, text.ScoreRequest{
+		Language:      row.Language,
+		ReferenceText: reference,
+		WAV:           req.Msg.Audio,
+	})
+	if err != nil {
+		if errors.Is(err, text.ErrNoSpeechRecognized) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no speech was detected in the recording"))
+		}
+		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("pronunciation scoring failed: %w", err))
+	}
+
+	// The learner clip is persisted only so the prosody job can read it back;
+	// the job deletes it when done. Without media configured there is no clip to
+	// compare, so prosody is reported unavailable rather than pending.
+	var audioKey pgtype.Text
+	if h.media != nil {
+		key := "shadow/" + uuid.NewString() + ".wav"
+		if _, err := h.media.PutBytes(ctx, key, req.Msg.Audio, "audio/wav"); err != nil {
+			slog.Warn("shadow: could not store recording for prosody scoring", "err", err)
+		} else {
+			audioKey = pgtype.Text{String: key, Valid: true}
+		}
+	}
+
+	prosodyStatus := "unavailable"
+	if audioKey.Valid {
+		prosodyStatus = "pending"
+	}
+
+	attempt, err := h.db.CreatePronunciationAttempt(ctx, db.CreatePronunciationAttemptParams{
+		UserID:            userID,
+		TextID:            id,
+		TokenStart:        req.Msg.TokenStart,
+		TokenEnd:          req.Msg.TokenEnd,
+		ReferenceText:     reference,
+		Language:          row.Language,
+		Provider:          "azure",
+		PronScore:         pgFloat(score.PronScore),
+		AccuracyScore:     pgFloat(score.Accuracy),
+		FluencyScore:      pgFloat(score.Fluency),
+		CompletenessScore: pgFloat(score.Completeness),
+		ProviderRaw:       providerRaw(score.Raw),
+		ProsodyStatus:     prosodyStatus,
+		AudioStorageKey:   audioKey,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("record pronunciation attempt: %w", err))
+	}
+
+	if audioKey.Valid {
+		if err := jobs.EnqueueShadowProsody(ctx, h.jobsClient, uuidString(attempt.ID), asynq.MaxRetry(3)); err != nil {
+			slog.Warn("shadow: could not enqueue prosody job", "attempt_id", uuidString(attempt.ID), "err", err)
+			prosodyStatus = "unavailable"
+			_ = h.db.SetPronunciationAttemptProsody(ctx, db.SetPronunciationAttemptProsodyParams{
+				ID:            attempt.ID,
+				ProsodyStatus: prosodyStatus,
+			})
+		}
+	}
+
+	return connect.NewResponse(&textv1.AssessShadowingResponse{
+		AttemptId:         uuidString(attempt.ID),
+		PronScore:         score.PronScore,
+		AccuracyScore:     score.Accuracy,
+		FluencyScore:      score.Fluency,
+		CompletenessScore: score.Completeness,
+		Words:             shadowWordsToProto(score.Words),
+		ProsodyStatus:     prosodyStatus,
+		Prosody:           &textv1.ShadowProsody{},
+	}), nil
+}
+
+// GetShadowingAttempt returns the current prosody state for one attempt, polled
+// by the client until prosody_status leaves "pending".
+func (h *TextHandler) GetShadowingAttempt(ctx context.Context, req *connect.Request[textv1.GetShadowingAttemptRequest]) (*connect.Response[textv1.GetShadowingAttemptResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.AttemptId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("attempt_id is required"))
+	}
+	attemptID, err := apiutil.ParseUUID(req.Msg.AttemptId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid attempt_id"))
+	}
+	attempt, err := h.db.GetPronunciationAttempt(ctx, db.GetPronunciationAttemptParams{ID: attemptID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such attempt"))
+	}
+	return connect.NewResponse(&textv1.GetShadowingAttemptResponse{
+		ProsodyStatus: attempt.ProsodyStatus,
+		Prosody: &textv1.ShadowProsody{
+			PaceRatio:       floatOrZero(attempt.PaceRatio),
+			RhythmScore:     floatOrZero(attempt.RhythmScore),
+			IntonationScore: floatOrZero(attempt.IntonationScore),
+		},
 	}), nil
 }
 
@@ -348,4 +504,69 @@ func uuidString(id pgtype.UUID) string {
 		return ""
 	}
 	return id.String()
+}
+
+// referencePhrase rebuilds the selected phrase from the stored tokens, the
+// server-side mirror of the frontend's selectedText(): slice the original
+// content between the first and last in-range token's codepoint offsets so
+// inter-word spacing is preserved. The client's phrase is never trusted as the
+// scorer's reference.
+func referencePhrase(content string, tokens []*db.TextToken, start, end int32) string {
+	var lo, hi int32 = -1, -1
+	for _, tok := range tokens {
+		if tok.Position < start || tok.Position > end {
+			continue
+		}
+		if lo == -1 || tok.StartOffset < lo {
+			lo = tok.StartOffset
+		}
+		if tok.EndOffset > hi {
+			hi = tok.EndOffset
+		}
+	}
+	if lo == -1 || hi <= lo {
+		return ""
+	}
+	runes := []rune(content)
+	if int(hi) > len(runes) {
+		hi = int32(len(runes))
+	}
+	return strings.TrimSpace(string(runes[lo:hi]))
+}
+
+func pgFloat(v float64) pgtype.Float8 {
+	return pgtype.Float8{Float64: v, Valid: true}
+}
+
+func floatOrZero(v pgtype.Float8) float64 {
+	if !v.Valid {
+		return 0
+	}
+	return v.Float64
+}
+
+// providerRaw guards the NOT NULL provider_raw column: an empty scorer payload
+// is stored as an empty JSON object rather than a NULL.
+func providerRaw(raw json.RawMessage) []byte {
+	if len(raw) == 0 {
+		return []byte("{}")
+	}
+	return raw
+}
+
+func shadowWordsToProto(words []text.ScoredWord) []*textv1.ShadowWordScore {
+	out := make([]*textv1.ShadowWordScore, len(words))
+	for i, w := range words {
+		phonemes := make([]*textv1.ShadowPhonemeScore, len(w.Phonemes))
+		for j, p := range w.Phonemes {
+			phonemes[j] = &textv1.ShadowPhonemeScore{Phoneme: p.Symbol, AccuracyScore: p.Score}
+		}
+		out[i] = &textv1.ShadowWordScore{
+			Surface:       w.Surface,
+			AccuracyScore: w.Score,
+			ErrorType:     w.ErrorType,
+			Phonemes:      phonemes,
+		}
+	}
+	return out
 }

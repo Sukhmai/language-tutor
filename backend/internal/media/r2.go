@@ -4,6 +4,7 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -67,6 +68,16 @@ type StoredObject struct {
 type Store interface {
 	StoreFile(context.Context, string, string) (*StoredObject, error)
 	PresignGet(context.Context, string, time.Duration) (string, error)
+	// PutBytes stores data at an exact caller-chosen key (unlike StoreFile,
+	// which content-addresses under a prefix). Used for transient objects the
+	// caller intends to reference by a known name and delete later.
+	PutBytes(ctx context.Context, key string, data []byte, contentType string) (*StoredObject, error)
+	// Delete removes one object. It is not an error to delete a key that is
+	// already gone.
+	Delete(ctx context.Context, key string) error
+	// GetBytes reads a whole object into memory. Intended for small transient
+	// objects and background jobs, not playback.
+	GetBytes(ctx context.Context, key string) ([]byte, error)
 }
 
 type R2Store struct {
@@ -133,6 +144,55 @@ func (s *R2Store) StoreFile(ctx context.Context, localPath, keyPrefix string) (*
 		return nil, fmt.Errorf("put audio in R2: %w", err)
 	}
 	return &StoredObject{Key: key, ContentType: contentType, ByteSize: stat.Size(), SHA256: digest}, nil
+}
+
+func (s *R2Store) PutBytes(ctx context.Context, key string, data []byte, contentType string) (*StoredObject, error) {
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	digest := sha256.Sum256(data)
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:      aws.String(s.bucket),
+		Key:         aws.String(key),
+		Body:        bytes.NewReader(data),
+		ContentType: aws.String(contentType),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("put object in R2: %w", err)
+	}
+	return &StoredObject{
+		Key:         key,
+		ContentType: contentType,
+		ByteSize:    int64(len(data)),
+		SHA256:      hex.EncodeToString(digest[:]),
+	}, nil
+}
+
+func (s *R2Store) Delete(ctx context.Context, key string) error {
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete object in R2: %w", err)
+	}
+	return nil
+}
+
+func (s *R2Store) GetBytes(ctx context.Context, key string) ([]byte, error) {
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get object from R2: %w", err)
+	}
+	defer out.Body.Close()
+	data, err := io.ReadAll(out.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read object body: %w", err)
+	}
+	return data, nil
 }
 
 func (s *R2Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {

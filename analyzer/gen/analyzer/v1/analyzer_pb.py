@@ -222,6 +222,130 @@ class EmbedResponse(Message[_EmbedResponseFields]):
 
         embedding: list[float]
 
+_WordSpanFields: TypeAlias = Literal["surface", "start_millis", "end_millis"]
+
+class WordSpan(Message[_WordSpanFields]):
+    """
+    WordSpan is one word's millisecond boundaries within an audio clip. Used to
+    restrict pitch comparison to the voiced word regions and to time-align the
+    two contours by their shared words.
+
+    ```proto
+    message analyzer.v1.WordSpan
+    ```
+
+    Attributes:
+        surface:
+            ```proto
+            string surface = 1;
+            ```
+        start_millis:
+            ```proto
+            int32 start_millis = 2;
+            ```
+        end_millis:
+            ```proto
+            int32 end_millis = 3;
+            ```
+    """
+
+    __slots__ = ("surface", "start_millis", "end_millis")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            surface: str = "",
+            start_millis: int = 0,
+            end_millis: int = 0,
+        ) -> None:
+            pass
+
+        surface: str
+        start_millis: int
+        end_millis: int
+
+_ScoreProsodyRequestFields: TypeAlias = Literal["native_audio", "learner_audio", "native_words", "learner_words"]
+
+class ScoreProsodyRequest(Message[_ScoreProsodyRequestFields]):
+    """
+    ScoreProsodyRequest compares a learner recording against the native audio for
+    the *same words* (shadowing), so the score is "how close to this delivery",
+    not "how close to a generic native". Both clips are 16 kHz mono PCM WAV.
+
+    ```proto
+    message analyzer.v1.ScoreProsodyRequest
+    ```
+
+    Attributes:
+        native_audio:
+            ```proto
+            bytes native_audio = 1;
+            ```
+        learner_audio:
+            ```proto
+            bytes learner_audio = 2;
+            ```
+        native_words:
+            ```proto
+            repeated analyzer.v1.WordSpan native_words = 3;
+            ```
+        learner_words:
+            ```proto
+            repeated analyzer.v1.WordSpan learner_words = 4;
+            ```
+    """
+
+    __slots__ = ("native_audio", "learner_audio", "native_words", "learner_words")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            native_audio: bytes = b"",
+            learner_audio: bytes = b"",
+            native_words: list[WordSpan] | None = None,
+            learner_words: list[WordSpan] | None = None,
+        ) -> None:
+            pass
+
+        native_audio: bytes
+        learner_audio: bytes
+        native_words: list[WordSpan]
+        learner_words: list[WordSpan]
+
+_ScoreProsodyResponseFields: TypeAlias = Literal["intonation_score"]
+
+class ScoreProsodyResponse(Message[_ScoreProsodyResponseFields]):
+    """
+    ```proto
+    message analyzer.v1.ScoreProsodyResponse
+    ```
+
+    Attributes:
+        intonation_score:
+            0..100 pitch-contour match; rhythm is scored in Go
+
+            ```proto
+            double intonation_score = 1;
+            ```
+    """
+
+    __slots__ = ("intonation_score",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            intonation_score: float = 0,
+        ) -> None:
+            pass
+
+        intonation_score: float
+
 class EmbedMode(Enum):
     """
     EmbedMode distinguishes which side of retrieval a text is being embedded
@@ -258,7 +382,7 @@ class EmbedMode(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens"N\n\x0cEmbedRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12*\n\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode"-\n\rEmbedResponse\x12\x1c\n\tembedding\x18\x01 \x03(\x02R\tembedding*V\n\tEmbedMode\x12\x1a\n\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n\x13EMBED_MODE_DOCUMENT\x10\x022\x9b\x01\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00\x12@\n\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
+    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens"N\n\x0cEmbedRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12*\n\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode"-\n\rEmbedResponse\x12\x1c\n\tembedding\x18\x01 \x03(\x02R\tembedding"f\n\x08WordSpan\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"\xd3\x01\n\x13ScoreProsodyRequest\x12!\n\x0cnative_audio\x18\x01 \x01(\x0cR\x0bnativeAudio\x12#\n\rlearner_audio\x18\x02 \x01(\x0cR\x0clearnerAudio\x128\n\x0cnative_words\x18\x03 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0bnativeWords\x12:\n\rlearner_words\x18\x04 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0clearnerWords"A\n\x14ScoreProsodyResponse\x12)\n\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore*V\n\tEmbedMode\x12\x1a\n\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n\x13EMBED_MODE_DOCUMENT\x10\x022\xf2\x01\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00\x12@\n\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse"\x00\x12U\n\x0cScoreProsody\x12 .analyzer.v1.ScoreProsodyRequest\x1a!.analyzer.v1.ScoreProsodyResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
     [],
     {
         "AnalyzerToken": AnalyzerToken,
@@ -266,6 +390,9 @@ _DESC = file_desc(
         "AnalyzeResponse": AnalyzeResponse,
         "EmbedRequest": EmbedRequest,
         "EmbedResponse": EmbedResponse,
+        "WordSpan": WordSpan,
+        "ScoreProsodyRequest": ScoreProsodyRequest,
+        "ScoreProsodyResponse": ScoreProsodyResponse,
         "EmbedMode": EmbedMode,
     },
 )

@@ -42,6 +42,12 @@ const (
 	TextServiceGetAudioPlaybackProcedure = "/text.v1.TextService/GetAudioPlayback"
 	// TextServiceListTextsProcedure is the fully-qualified name of the TextService's ListTexts RPC.
 	TextServiceListTextsProcedure = "/text.v1.TextService/ListTexts"
+	// TextServiceAssessShadowingProcedure is the fully-qualified name of the TextService's
+	// AssessShadowing RPC.
+	TextServiceAssessShadowingProcedure = "/text.v1.TextService/AssessShadowing"
+	// TextServiceGetShadowingAttemptProcedure is the fully-qualified name of the TextService's
+	// GetShadowingAttempt RPC.
+	TextServiceGetShadowingAttemptProcedure = "/text.v1.TextService/GetShadowingAttempt"
 )
 
 // TextServiceClient is a client for the text.v1.TextService service.
@@ -50,6 +56,8 @@ type TextServiceClient interface {
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
+	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
+	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
 }
 
 // NewTextServiceClient constructs a client for the text.v1.TextService service. By default, it uses
@@ -87,15 +95,29 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(textServiceMethods.ByName("ListTexts")),
 			connect.WithClientOptions(opts...),
 		),
+		assessShadowing: connect.NewClient[v1.AssessShadowingRequest, v1.AssessShadowingResponse](
+			httpClient,
+			baseURL+TextServiceAssessShadowingProcedure,
+			connect.WithSchema(textServiceMethods.ByName("AssessShadowing")),
+			connect.WithClientOptions(opts...),
+		),
+		getShadowingAttempt: connect.NewClient[v1.GetShadowingAttemptRequest, v1.GetShadowingAttemptResponse](
+			httpClient,
+			baseURL+TextServiceGetShadowingAttemptProcedure,
+			connect.WithSchema(textServiceMethods.ByName("GetShadowingAttempt")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // textServiceClient implements TextServiceClient.
 type textServiceClient struct {
-	submitURL        *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
-	getText          *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
-	getAudioPlayback *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
-	listTexts        *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
+	submitURL           *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
+	getText             *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
+	getAudioPlayback    *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
+	listTexts           *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
+	assessShadowing     *connect.Client[v1.AssessShadowingRequest, v1.AssessShadowingResponse]
+	getShadowingAttempt *connect.Client[v1.GetShadowingAttemptRequest, v1.GetShadowingAttemptResponse]
 }
 
 // SubmitURL calls text.v1.TextService.SubmitURL.
@@ -118,12 +140,24 @@ func (c *textServiceClient) ListTexts(ctx context.Context, req *connect.Request[
 	return c.listTexts.CallUnary(ctx, req)
 }
 
+// AssessShadowing calls text.v1.TextService.AssessShadowing.
+func (c *textServiceClient) AssessShadowing(ctx context.Context, req *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error) {
+	return c.assessShadowing.CallUnary(ctx, req)
+}
+
+// GetShadowingAttempt calls text.v1.TextService.GetShadowingAttempt.
+func (c *textServiceClient) GetShadowingAttempt(ctx context.Context, req *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error) {
+	return c.getShadowingAttempt.CallUnary(ctx, req)
+}
+
 // TextServiceHandler is an implementation of the text.v1.TextService service.
 type TextServiceHandler interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
+	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
+	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
 }
 
 // NewTextServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -157,6 +191,18 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(textServiceMethods.ByName("ListTexts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	textServiceAssessShadowingHandler := connect.NewUnaryHandler(
+		TextServiceAssessShadowingProcedure,
+		svc.AssessShadowing,
+		connect.WithSchema(textServiceMethods.ByName("AssessShadowing")),
+		connect.WithHandlerOptions(opts...),
+	)
+	textServiceGetShadowingAttemptHandler := connect.NewUnaryHandler(
+		TextServiceGetShadowingAttemptProcedure,
+		svc.GetShadowingAttempt,
+		connect.WithSchema(textServiceMethods.ByName("GetShadowingAttempt")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/text.v1.TextService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TextServiceSubmitURLProcedure:
@@ -167,6 +213,10 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 			textServiceGetAudioPlaybackHandler.ServeHTTP(w, r)
 		case TextServiceListTextsProcedure:
 			textServiceListTextsHandler.ServeHTTP(w, r)
+		case TextServiceAssessShadowingProcedure:
+			textServiceAssessShadowingHandler.ServeHTTP(w, r)
+		case TextServiceGetShadowingAttemptProcedure:
+			textServiceGetShadowingAttemptHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -190,4 +240,12 @@ func (UnimplementedTextServiceHandler) GetAudioPlayback(context.Context, *connec
 
 func (UnimplementedTextServiceHandler) ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.ListTexts is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.AssessShadowing is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetShadowingAttempt is not implemented"))
 }

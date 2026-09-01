@@ -40,3 +40,14 @@ it through R2's S3-compatible `PutBucketCors` API or dashboard:
 For local development, add the local frontend origin. Without R2 credentials,
 the worker retains the existing caption fallback and no audio-playback URL is
 available.
+
+## Transient shadowing recordings
+
+`AssessShadowing` writes the learner's recording to the same bucket under the
+`shadow/` prefix so the async prosody worker can read it back. The worker
+deletes the object as soon as it has scored rhythm and intonation, and NULLs
+`pronunciation_attempts.audio_storage_key`. These objects are never served to a
+client. Configure a bucket lifecycle rule to expire anything under `shadow/`
+after ~1 day as a backstop for a worker that never runs (e.g. Redis lost the
+job). No CORS change is needed: the recording is POSTed to the SvelteKit BFF,
+not to R2 directly.

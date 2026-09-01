@@ -15,6 +15,10 @@ import (
 type AnalyzerClient interface {
 	Analyze(ctx context.Context, text, language string) (*analyzerv1.AnalyzeResponse, error)
 	Embed(ctx context.Context, text string, mode analyzerv1.EmbedMode) ([]float32, error)
+	// ScoreProsody compares a learner recording against native audio for the
+	// same words and returns a 0..100 pitch-contour match. Best-effort from the
+	// caller's side: a failure degrades the shadow result to rhythm + pace only.
+	ScoreProsody(ctx context.Context, req *analyzerv1.ScoreProsodyRequest) (*analyzerv1.ScoreProsodyResponse, error)
 }
 
 type connectAnalyzerClient struct {
@@ -47,4 +51,12 @@ func (c *connectAnalyzerClient) Embed(ctx context.Context, text string, mode ana
 		return nil, fmt.Errorf("analyzer: embed: %w", err)
 	}
 	return resp.Msg.Embedding, nil
+}
+
+func (c *connectAnalyzerClient) ScoreProsody(ctx context.Context, req *analyzerv1.ScoreProsodyRequest) (*analyzerv1.ScoreProsodyResponse, error) {
+	resp, err := c.client.ScoreProsody(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, fmt.Errorf("analyzer: score prosody: %w", err)
+	}
+	return resp.Msg, nil
 }

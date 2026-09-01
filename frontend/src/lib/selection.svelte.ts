@@ -50,9 +50,6 @@ class SelectionStore {
 	focusOpen = $state(false);
 	thread = $state<ChatMessage[]>([]);
 	recording = $state(false);
-	playing = $state(false);
-	speed = $state<0.75 | 1 | 1.25>(1);
-	loop = $state(false);
 	/**
 	 * Set by resolve() when it produced a range, so the HoverToken under the
 	 * mouseup does not treat the drag's end as a save-toggle click. Consumed
@@ -193,9 +190,6 @@ class SelectionStore {
 		this.focusOpen = false;
 		this.thread = [];
 		this.recording = false;
-		this.playing = false;
-		this.speed = 1;
-		this.loop = false;
 		this.suppressNextClick = false;
 	}
 }

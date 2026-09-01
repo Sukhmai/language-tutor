@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { AssessShadowingRequest, AssessShadowingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -46,6 +46,24 @@ export const TextService = {
       name: "ListTexts",
       I: ListTextsRequest,
       O: ListTextsResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.AssessShadowing
+     */
+    assessShadowing: {
+      name: "AssessShadowing",
+      I: AssessShadowingRequest,
+      O: AssessShadowingResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.GetShadowingAttempt
+     */
+    getShadowingAttempt: {
+      name: "GetShadowingAttempt",
+      I: GetShadowingAttemptRequest,
+      O: GetShadowingAttemptResponse,
       kind: MethodKind.Unary,
     },
   }

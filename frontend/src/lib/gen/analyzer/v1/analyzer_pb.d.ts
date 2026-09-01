@@ -148,6 +148,89 @@ export declare type EmbedResponse = Message<"analyzer.v1.EmbedResponse"> & {
 export declare const EmbedResponseSchema: GenMessage<EmbedResponse>;
 
 /**
+ * WordSpan is one word's millisecond boundaries within an audio clip. Used to
+ * restrict pitch comparison to the voiced word regions and to time-align the
+ * two contours by their shared words.
+ *
+ * @generated from message analyzer.v1.WordSpan
+ */
+export declare type WordSpan = Message<"analyzer.v1.WordSpan"> & {
+  /**
+   * @generated from field: string surface = 1;
+   */
+  surface: string;
+
+  /**
+   * @generated from field: int32 start_millis = 2;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 end_millis = 3;
+   */
+  endMillis: number;
+};
+
+/**
+ * Describes the message analyzer.v1.WordSpan.
+ * Use `create(WordSpanSchema)` to create a new message.
+ */
+export declare const WordSpanSchema: GenMessage<WordSpan>;
+
+/**
+ * ScoreProsodyRequest compares a learner recording against the native audio for
+ * the *same words* (shadowing), so the score is "how close to this delivery",
+ * not "how close to a generic native". Both clips are 16 kHz mono PCM WAV.
+ *
+ * @generated from message analyzer.v1.ScoreProsodyRequest
+ */
+export declare type ScoreProsodyRequest = Message<"analyzer.v1.ScoreProsodyRequest"> & {
+  /**
+   * @generated from field: bytes native_audio = 1;
+   */
+  nativeAudio: Uint8Array;
+
+  /**
+   * @generated from field: bytes learner_audio = 2;
+   */
+  learnerAudio: Uint8Array;
+
+  /**
+   * @generated from field: repeated analyzer.v1.WordSpan native_words = 3;
+   */
+  nativeWords: WordSpan[];
+
+  /**
+   * @generated from field: repeated analyzer.v1.WordSpan learner_words = 4;
+   */
+  learnerWords: WordSpan[];
+};
+
+/**
+ * Describes the message analyzer.v1.ScoreProsodyRequest.
+ * Use `create(ScoreProsodyRequestSchema)` to create a new message.
+ */
+export declare const ScoreProsodyRequestSchema: GenMessage<ScoreProsodyRequest>;
+
+/**
+ * @generated from message analyzer.v1.ScoreProsodyResponse
+ */
+export declare type ScoreProsodyResponse = Message<"analyzer.v1.ScoreProsodyResponse"> & {
+  /**
+   * 0..100 pitch-contour match; rhythm is scored in Go
+   *
+   * @generated from field: double intonation_score = 1;
+   */
+  intonationScore: number;
+};
+
+/**
+ * Describes the message analyzer.v1.ScoreProsodyResponse.
+ * Use `create(ScoreProsodyResponseSchema)` to create a new message.
+ */
+export declare const ScoreProsodyResponseSchema: GenMessage<ScoreProsodyResponse>;
+
+/**
  * EmbedMode distinguishes which side of retrieval a text is being embedded
  * for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
  * text prefix depending on this, which measurably improves retrieval
@@ -200,6 +283,14 @@ export declare const AnalyzerService: GenService<{
     methodKind: "unary";
     input: typeof EmbedRequestSchema;
     output: typeof EmbedResponseSchema;
+  },
+  /**
+   * @generated from rpc analyzer.v1.AnalyzerService.ScoreProsody
+   */
+  scoreProsody: {
+    methodKind: "unary";
+    input: typeof ScoreProsodyRequestSchema;
+    output: typeof ScoreProsodyResponseSchema;
   },
 }>;
 

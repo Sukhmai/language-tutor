@@ -103,6 +103,17 @@ JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token
 WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
 GROUP BY aa.storage_key, aa.content_type, tat.waveform_peaks, tat.waveform_peak_hz;
 
+-- name: GetTextTokenAudioTimingsInRange :many
+-- Per-word native timings for a token-position range. The shadow prosody job
+-- uses these to line the learner's delivery up against the native speaker's
+-- for the same words.
+SELECT tt.position, tt.surface, ttat.start_millis, ttat.end_millis
+FROM text_audio_tracks tat
+JOIN text_tokens tt ON tt.text_id = tat.text_id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE tat.text_id = $1 AND tat.kind = 'original' AND tt.position BETWEEN $2 AND $3
+ORDER BY tt.position ASC;
+
 -- name: GetText :one
 SELECT * FROM texts
 WHERE id = $1 AND user_id = $2;

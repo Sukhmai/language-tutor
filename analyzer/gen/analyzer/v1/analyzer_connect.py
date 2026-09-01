@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .analyzer_pb import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse
+from .analyzer_pb import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse, ScoreProsodyRequest, ScoreProsodyResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -30,6 +30,9 @@ class AnalyzerService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def embed(self, request: EmbedRequest, ctx: RequestContext[EmbedRequest, EmbedResponse]) -> EmbedResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def score_prosody(self, request: ScoreProsodyRequest, ctx: RequestContext[ScoreProsodyRequest, ScoreProsodyResponse]) -> ScoreProsodyResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -65,6 +68,16 @@ class AnalyzerServiceASGIApplication(ConnectASGIApplication[AnalyzerService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.embed,
+                ),
+                "/analyzer.v1.AnalyzerService/ScoreProsody": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ScoreProsody",
+                        service_name="analyzer.v1.AnalyzerService",
+                        input=ScoreProsodyRequest,
+                        output=ScoreProsodyResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.score_prosody,
                 ),
             },
             interceptors=interceptors,
@@ -120,11 +133,34 @@ class AnalyzerServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def score_prosody(
+        self,
+        request: ScoreProsodyRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ScoreProsodyResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScoreProsody",
+                service_name="analyzer.v1.AnalyzerService",
+                input=ScoreProsodyRequest,
+                output=ScoreProsodyResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class AnalyzerServiceSync(Protocol):
     def analyze(self, request: AnalyzeRequest, ctx: RequestContext[AnalyzeRequest, AnalyzeResponse]) -> AnalyzeResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def embed(self, request: EmbedRequest, ctx: RequestContext[EmbedRequest, EmbedResponse]) -> EmbedResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def score_prosody(self, request: ScoreProsodyRequest, ctx: RequestContext[ScoreProsodyRequest, ScoreProsodyResponse]) -> ScoreProsodyResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -158,6 +194,16 @@ class AnalyzerServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.embed,
+                ),
+                "/analyzer.v1.AnalyzerService/ScoreProsody": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ScoreProsody",
+                        service_name="analyzer.v1.AnalyzerService",
+                        input=ScoreProsodyRequest,
+                        output=ScoreProsodyResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.score_prosody,
                 ),
             },
             interceptors=interceptors,
@@ -206,6 +252,25 @@ class AnalyzerServiceClientSync(ConnectClientSync):
                 service_name="analyzer.v1.AnalyzerService",
                 input=EmbedRequest,
                 output=EmbedResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def score_prosody(
+        self,
+        request: ScoreProsodyRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ScoreProsodyResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScoreProsody",
+                service_name="analyzer.v1.AnalyzerService",
+                input=ScoreProsodyRequest,
+                output=ScoreProsodyResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

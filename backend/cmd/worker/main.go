@@ -89,6 +89,7 @@ func main() {
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
 	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
 	mux.HandleFunc(jobs.TypeAlignTextAudio, handlers.HandleAlignTextAudio)
+	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody)
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
 	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts)
 

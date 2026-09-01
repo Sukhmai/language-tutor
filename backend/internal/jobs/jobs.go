@@ -19,6 +19,7 @@ const (
 	TypeFetchTranscript           = "text:fetch_transcript"
 	TypeFormatTranscript          = "text:format_transcript"
 	TypeAlignTextAudio            = "audio:align_text_tokens"
+	TypeScoreShadowProsody        = "audio:score_shadow_prosody"
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 )
@@ -55,8 +56,30 @@ type ProbeContextBackfillPayload struct {
 	UserWordIDs []string `json:"user_word_ids"`
 }
 
+// ShadowProsodyPayload names one pronunciation_attempts row. Like
+// LemmaSenseGenerationPayload it carries no denormalized data -- the worker
+// re-loads the attempt, its scores, and its transient audio key from Postgres.
+type ShadowProsodyPayload struct {
+	AttemptID string `json:"attempt_id"`
+}
+
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
 	return asynq.NewClient(r)
+}
+
+// EnqueueShadowProsody marshals a ShadowProsodyPayload and pushes it as
+// TypeScoreShadowProsody. Enqueued fire-and-forget by AssessShadowing once the
+// segmental scores are already persisted, so a failure here only costs the
+// prosody half of the result.
+func EnqueueShadowProsody(ctx context.Context, client *asynq.Client, attemptID string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(ShadowProsodyPayload{AttemptID: attemptID})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal shadow prosody payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeScoreShadowProsody, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeScoreShadowProsody, err)
+	}
+	return nil
 }
 
 // Enqueue marshals a TextPayload and pushes it as taskType. Retry/timeout

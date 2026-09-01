@@ -193,6 +193,28 @@ type ProbeLexeme struct {
 	Rank     int32
 }
 
+type PronunciationAttempt struct {
+	ID                pgtype.UUID
+	UserID            pgtype.UUID
+	TextID            pgtype.UUID
+	TokenStart        int32
+	TokenEnd          int32
+	ReferenceText     string
+	Language          string
+	Provider          string
+	PronScore         pgtype.Float8
+	AccuracyScore     pgtype.Float8
+	FluencyScore      pgtype.Float8
+	CompletenessScore pgtype.Float8
+	ProviderRaw       []byte
+	ProsodyStatus     string
+	PaceRatio         pgtype.Float8
+	RhythmScore       pgtype.Float8
+	IntonationScore   pgtype.Float8
+	AudioStorageKey   pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+}
+
 type ReviewCard struct {
 	ID             pgtype.UUID
 	UserWordID     pgtype.UUID

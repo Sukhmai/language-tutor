@@ -475,6 +475,242 @@ export declare type ListTextsResponse = Message<"text.v1.ListTextsResponse"> & {
 export declare const ListTextsResponseSchema: GenMessage<ListTextsResponse>;
 
 /**
+ * AssessShadowing scores one recorded attempt at speaking a selected phrase.
+ * The token range identifies the phrase; the reference text is rebuilt
+ * server-side from the stored tokens, never taken from the client. audio is a
+ * single utterance, 16 kHz mono PCM WAV, kept under 30 seconds so the
+ * segmental scorer (Azure) accepts it in one request.
+ *
+ * @generated from message text.v1.AssessShadowingRequest
+ */
+export declare type AssessShadowingRequest = Message<"text.v1.AssessShadowingRequest"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+
+  /**
+   * @generated from field: int32 token_start = 2;
+   */
+  tokenStart: number;
+
+  /**
+   * @generated from field: int32 token_end = 3;
+   */
+  tokenEnd: number;
+
+  /**
+   * @generated from field: bytes audio = 4;
+   */
+  audio: Uint8Array;
+
+  /**
+   * "audio/wav"
+   *
+   * @generated from field: string audio_content_type = 5;
+   */
+  audioContentType: string;
+};
+
+/**
+ * Describes the message text.v1.AssessShadowingRequest.
+ * Use `create(AssessShadowingRequestSchema)` to create a new message.
+ */
+export declare const AssessShadowingRequestSchema: GenMessage<AssessShadowingRequest>;
+
+/**
+ * One phoneme within a scored word. accuracy_score is 0..100; there is no IPA
+ * label for Spanish, only the scorer's own phoneme symbol.
+ *
+ * @generated from message text.v1.ShadowPhonemeScore
+ */
+export declare type ShadowPhonemeScore = Message<"text.v1.ShadowPhonemeScore"> & {
+  /**
+   * @generated from field: string phoneme = 1;
+   */
+  phoneme: string;
+
+  /**
+   * @generated from field: double accuracy_score = 2;
+   */
+  accuracyScore: number;
+};
+
+/**
+ * Describes the message text.v1.ShadowPhonemeScore.
+ * Use `create(ShadowPhonemeScoreSchema)` to create a new message.
+ */
+export declare const ShadowPhonemeScoreSchema: GenMessage<ShadowPhonemeScore>;
+
+/**
+ * One reference word as the scorer heard it. error_type is normalized across
+ * providers to one of: "none", "mispronunciation", "omission", "insertion".
+ *
+ * @generated from message text.v1.ShadowWordScore
+ */
+export declare type ShadowWordScore = Message<"text.v1.ShadowWordScore"> & {
+  /**
+   * @generated from field: string surface = 1;
+   */
+  surface: string;
+
+  /**
+   * @generated from field: double accuracy_score = 2;
+   */
+  accuracyScore: number;
+
+  /**
+   * @generated from field: string error_type = 3;
+   */
+  errorType: string;
+
+  /**
+   * @generated from field: repeated text.v1.ShadowPhonemeScore phonemes = 4;
+   */
+  phonemes: ShadowPhonemeScore[];
+};
+
+/**
+ * Describes the message text.v1.ShadowWordScore.
+ * Use `create(ShadowWordScoreSchema)` to create a new message.
+ */
+export declare const ShadowWordScoreSchema: GenMessage<ShadowWordScore>;
+
+/**
+ * Rhythm and intonation, scored by comparing the learner's delivery against
+ * this text's native audio for the same words (not against a generic native
+ * distribution). Populated by a background job after the segmental scores are
+ * already returned; all-zero until prosody_status is "complete".
+ *
+ * @generated from message text.v1.ShadowProsody
+ */
+export declare type ShadowProsody = Message<"text.v1.ShadowProsody"> & {
+  /**
+   * learner clip duration / native clip duration
+   *
+   * @generated from field: double pace_ratio = 1;
+   */
+  paceRatio: number;
+
+  /**
+   * 0..100 match of the per-word duration profile
+   *
+   * @generated from field: double rhythm_score = 2;
+   */
+  rhythmScore: number;
+
+  /**
+   * 0..100 match of the pitch contour
+   *
+   * @generated from field: double intonation_score = 3;
+   */
+  intonationScore: number;
+};
+
+/**
+ * Describes the message text.v1.ShadowProsody.
+ * Use `create(ShadowProsodySchema)` to create a new message.
+ */
+export declare const ShadowProsodySchema: GenMessage<ShadowProsody>;
+
+/**
+ * @generated from message text.v1.AssessShadowingResponse
+ */
+export declare type AssessShadowingResponse = Message<"text.v1.AssessShadowingResponse"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+
+  /**
+   * overall, 0..100
+   *
+   * @generated from field: double pron_score = 2;
+   */
+  pronScore: number;
+
+  /**
+   * @generated from field: double accuracy_score = 3;
+   */
+  accuracyScore: number;
+
+  /**
+   * @generated from field: double fluency_score = 4;
+   */
+  fluencyScore: number;
+
+  /**
+   * @generated from field: double completeness_score = 5;
+   */
+  completenessScore: number;
+
+  /**
+   * @generated from field: repeated text.v1.ShadowWordScore words = 6;
+   */
+  words: ShadowWordScore[];
+
+  /**
+   * "pending"   -- the prosody job is still running (poll GetShadowingAttempt)
+   * "complete"  -- prosody is populated
+   * "unavailable" -- no native audio timings, or the job could not run
+   *
+   * @generated from field: string prosody_status = 7;
+   */
+  prosodyStatus: string;
+
+  /**
+   * @generated from field: text.v1.ShadowProsody prosody = 8;
+   */
+  prosody?: ShadowProsody | undefined;
+};
+
+/**
+ * Describes the message text.v1.AssessShadowingResponse.
+ * Use `create(AssessShadowingResponseSchema)` to create a new message.
+ */
+export declare const AssessShadowingResponseSchema: GenMessage<AssessShadowingResponse>;
+
+/**
+ * Polled by the client after AssessShadowing until prosody_status leaves
+ * "pending". Scoped to the calling user via the attempt's owner.
+ *
+ * @generated from message text.v1.GetShadowingAttemptRequest
+ */
+export declare type GetShadowingAttemptRequest = Message<"text.v1.GetShadowingAttemptRequest"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+};
+
+/**
+ * Describes the message text.v1.GetShadowingAttemptRequest.
+ * Use `create(GetShadowingAttemptRequestSchema)` to create a new message.
+ */
+export declare const GetShadowingAttemptRequestSchema: GenMessage<GetShadowingAttemptRequest>;
+
+/**
+ * @generated from message text.v1.GetShadowingAttemptResponse
+ */
+export declare type GetShadowingAttemptResponse = Message<"text.v1.GetShadowingAttemptResponse"> & {
+  /**
+   * @generated from field: string prosody_status = 1;
+   */
+  prosodyStatus: string;
+
+  /**
+   * @generated from field: text.v1.ShadowProsody prosody = 2;
+   */
+  prosody?: ShadowProsody | undefined;
+};
+
+/**
+ * Describes the message text.v1.GetShadowingAttemptResponse.
+ * Use `create(GetShadowingAttemptResponseSchema)` to create a new message.
+ */
+export declare const GetShadowingAttemptResponseSchema: GenMessage<GetShadowingAttemptResponse>;
+
+/**
  * @generated from enum text.v1.ProcessingStepStatus
  */
 export enum ProcessingStepStatus {
@@ -544,6 +780,22 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof ListTextsRequestSchema;
     output: typeof ListTextsResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.AssessShadowing
+   */
+  assessShadowing: {
+    methodKind: "unary";
+    input: typeof AssessShadowingRequestSchema;
+    output: typeof AssessShadowingResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.GetShadowingAttempt
+   */
+  getShadowingAttempt: {
+    methodKind: "unary";
+    input: typeof GetShadowingAttemptRequestSchema;
+    output: typeof GetShadowingAttemptResponseSchema;
   },
 }>;
 

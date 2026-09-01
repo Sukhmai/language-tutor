@@ -11,6 +11,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/text"
 )
 
 func main() {
@@ -54,6 +55,16 @@ func main() {
 		}
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, []byte(jwtSecret))
+	// Pronunciation scoring is optional: without an Azure Speech key the
+	// shadowing RPC returns FailedPrecondition and the rest of the API is
+	// unaffected (mirrors the R2 media store above).
+	var pronunciation text.PronunciationScorer
+	if azureKey, azureRegion := os.Getenv("AZURE_SPEECH_KEY"), os.Getenv("AZURE_SPEECH_REGION"); azureKey != "" && azureRegion != "" {
+		pronunciation = text.NewAzurePronunciationScorer(azureKey, azureRegion)
+	} else {
+		log.Println("AZURE_SPEECH_KEY / AZURE_SPEECH_REGION not set; shadowing pronunciation scoring is disabled")
+	}
+
+	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, []byte(jwtSecret))
 	log.Fatal(srv.Start(":8080"))
 }

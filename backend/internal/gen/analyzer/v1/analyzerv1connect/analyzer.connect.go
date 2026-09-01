@@ -37,12 +37,16 @@ const (
 	AnalyzerServiceAnalyzeProcedure = "/analyzer.v1.AnalyzerService/Analyze"
 	// AnalyzerServiceEmbedProcedure is the fully-qualified name of the AnalyzerService's Embed RPC.
 	AnalyzerServiceEmbedProcedure = "/analyzer.v1.AnalyzerService/Embed"
+	// AnalyzerServiceScoreProsodyProcedure is the fully-qualified name of the AnalyzerService's
+	// ScoreProsody RPC.
+	AnalyzerServiceScoreProsodyProcedure = "/analyzer.v1.AnalyzerService/ScoreProsody"
 )
 
 // AnalyzerServiceClient is a client for the analyzer.v1.AnalyzerService service.
 type AnalyzerServiceClient interface {
 	Analyze(context.Context, *connect.Request[v1.AnalyzeRequest]) (*connect.Response[v1.AnalyzeResponse], error)
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
+	ScoreProsody(context.Context, *connect.Request[v1.ScoreProsodyRequest]) (*connect.Response[v1.ScoreProsodyResponse], error)
 }
 
 // NewAnalyzerServiceClient constructs a client for the analyzer.v1.AnalyzerService service. By
@@ -68,13 +72,20 @@ func NewAnalyzerServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(analyzerServiceMethods.ByName("Embed")),
 			connect.WithClientOptions(opts...),
 		),
+		scoreProsody: connect.NewClient[v1.ScoreProsodyRequest, v1.ScoreProsodyResponse](
+			httpClient,
+			baseURL+AnalyzerServiceScoreProsodyProcedure,
+			connect.WithSchema(analyzerServiceMethods.ByName("ScoreProsody")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // analyzerServiceClient implements AnalyzerServiceClient.
 type analyzerServiceClient struct {
-	analyze *connect.Client[v1.AnalyzeRequest, v1.AnalyzeResponse]
-	embed   *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
+	analyze      *connect.Client[v1.AnalyzeRequest, v1.AnalyzeResponse]
+	embed        *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
+	scoreProsody *connect.Client[v1.ScoreProsodyRequest, v1.ScoreProsodyResponse]
 }
 
 // Analyze calls analyzer.v1.AnalyzerService.Analyze.
@@ -87,10 +98,16 @@ func (c *analyzerServiceClient) Embed(ctx context.Context, req *connect.Request[
 	return c.embed.CallUnary(ctx, req)
 }
 
+// ScoreProsody calls analyzer.v1.AnalyzerService.ScoreProsody.
+func (c *analyzerServiceClient) ScoreProsody(ctx context.Context, req *connect.Request[v1.ScoreProsodyRequest]) (*connect.Response[v1.ScoreProsodyResponse], error) {
+	return c.scoreProsody.CallUnary(ctx, req)
+}
+
 // AnalyzerServiceHandler is an implementation of the analyzer.v1.AnalyzerService service.
 type AnalyzerServiceHandler interface {
 	Analyze(context.Context, *connect.Request[v1.AnalyzeRequest]) (*connect.Response[v1.AnalyzeResponse], error)
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
+	ScoreProsody(context.Context, *connect.Request[v1.ScoreProsodyRequest]) (*connect.Response[v1.ScoreProsodyResponse], error)
 }
 
 // NewAnalyzerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -112,12 +129,20 @@ func NewAnalyzerServiceHandler(svc AnalyzerServiceHandler, opts ...connect.Handl
 		connect.WithSchema(analyzerServiceMethods.ByName("Embed")),
 		connect.WithHandlerOptions(opts...),
 	)
+	analyzerServiceScoreProsodyHandler := connect.NewUnaryHandler(
+		AnalyzerServiceScoreProsodyProcedure,
+		svc.ScoreProsody,
+		connect.WithSchema(analyzerServiceMethods.ByName("ScoreProsody")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/analyzer.v1.AnalyzerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AnalyzerServiceAnalyzeProcedure:
 			analyzerServiceAnalyzeHandler.ServeHTTP(w, r)
 		case AnalyzerServiceEmbedProcedure:
 			analyzerServiceEmbedHandler.ServeHTTP(w, r)
+		case AnalyzerServiceScoreProsodyProcedure:
+			analyzerServiceScoreProsodyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -133,4 +158,8 @@ func (UnimplementedAnalyzerServiceHandler) Analyze(context.Context, *connect.Req
 
 func (UnimplementedAnalyzerServiceHandler) Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("analyzer.v1.AnalyzerService.Embed is not implemented"))
+}
+
+func (UnimplementedAnalyzerServiceHandler) ScoreProsody(context.Context, *connect.Request[v1.ScoreProsodyRequest]) (*connect.Response[v1.ScoreProsodyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("analyzer.v1.AnalyzerService.ScoreProsody is not implemented"))
 }

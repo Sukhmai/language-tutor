@@ -2,6 +2,7 @@
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedText } from '$lib/selection.svelte';
+	import { createShadowRecorder } from '$lib/shadowRecorder.svelte';
 
 	let {
 		textId,
@@ -10,11 +11,153 @@
 	}: { textId: string; content: string; tokens: Token[] } = $props();
 
 	const phrase = $derived(selectedText(content, tokens, selection.range));
+	const phraseWords = $derived(phrase.split(/\s+/).filter(Boolean));
 
-	// "You" track is a stand-in until real recording lands: a stable pseudo
-	// shape, not amplitude.
-	const youBars = Array.from({ length: 40 }, (_, i) =>
-		20 + Math.round(60 * Math.abs(Math.sin(i * 1.3 + 0.6)))
+	// --- Recording + scoring ------------------------------------------------
+	type WordScore = { surface: string; accuracyScore: number; errorType: string };
+	type ShadowResult = {
+		attemptId: string;
+		pronScore: number;
+		accuracyScore: number;
+		fluencyScore: number;
+		completenessScore: number;
+		words: WordScore[];
+		prosodyStatus: 'pending' | 'complete' | 'unavailable';
+	};
+	type Prosody = { paceRatio: number; rhythmScore: number; intonationScore: number };
+
+	const recorder = createShadowRecorder();
+
+	let phase = $state<'idle' | 'recording' | 'encoding' | 'scoring' | 'done' | 'error'>('idle');
+	let errorKey = $state<string | null>(null);
+	let result = $state<ShadowResult | null>(null);
+	let prosody = $state<Prosody | null>(null);
+	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let capTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// A shadowed line is short. Cap the take so the WAV stays well under the
+	// BFF body limit and Azure's 30 s ceiling; the user can also stop sooner.
+	const MAX_RECORD_MS = 12_000;
+
+	// Non-insertion scored words, index-aligned to the displayed phrase words.
+	const wordScores = $derived(result ? result.words.filter((w) => w.errorType !== 'insertion') : []);
+
+	function scoreClass(score: number): string {
+		if (score >= 80) return 'good';
+		if (score >= 60) return 'fair';
+		return 'poor';
+	}
+
+	async function onRecordButton() {
+		if (phase === 'recording') {
+			await finishRecording();
+			return;
+		}
+		if (phase === 'scoring' || phase === 'encoding') return;
+
+		errorKey = null;
+		result = null;
+		prosody = null;
+		const started = await recorder.start();
+		if (!started.ok) {
+			phase = 'error';
+			errorKey = started.reason === 'denied' ? m.shadowMicDenied() : m.shadowUnsupported();
+			selection.recording = false;
+			return;
+		}
+		phase = 'recording';
+		selection.recording = true;
+		capTimer = setTimeout(() => void finishRecording(), MAX_RECORD_MS);
+	}
+
+	async function finishRecording() {
+		if (phase !== 'recording') return;
+		clearTimeout(capTimer);
+		phase = 'encoding';
+		selection.recording = false;
+		const rec = await recorder.stop();
+		if (!rec.ok) {
+			phase = 'error';
+			errorKey = rec.reason === 'empty' ? m.shadowNoSpeech() : m.shadowAssessFailed();
+			return;
+		}
+		await submit(rec.wav);
+	}
+
+	async function submit(wav: Blob) {
+		phase = 'scoring';
+		const range = selection.range;
+		if (!range) {
+			phase = 'idle';
+			return;
+		}
+		try {
+			const res = await fetch(
+				`/api/text/${encodeURIComponent(textId)}/shadow?start=${range.lo}&end=${range.hi}`,
+				{ method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav }
+			);
+			if (!res.ok) {
+				phase = 'error';
+				errorKey = res.status === 422 ? m.shadowNoSpeech() : m.shadowAssessFailed();
+				return;
+			}
+			result = (await res.json()) as ShadowResult;
+			phase = 'done';
+			if (result.prosodyStatus === 'pending') pollProsody(result.attemptId, 0);
+		} catch {
+			phase = 'error';
+			errorKey = m.shadowAssessFailed();
+		}
+	}
+
+	function pollProsody(attemptId: string, tries: number) {
+		if (tries >= 10) return;
+		pollTimer = setTimeout(async () => {
+			try {
+				const res = await fetch(
+					`/api/text/${encodeURIComponent(textId)}/shadow/${encodeURIComponent(attemptId)}`
+				);
+				if (!res.ok) return;
+				const data = (await res.json()) as { prosodyStatus: string; prosody: Prosody | null };
+				if (data.prosodyStatus === 'complete' && data.prosody) {
+					prosody = data.prosody;
+					if (result) result.prosodyStatus = 'complete';
+				} else if (data.prosodyStatus === 'pending') {
+					pollProsody(attemptId, tries + 1);
+				} else if (result) {
+					result.prosodyStatus = 'unavailable';
+				}
+			} catch {
+				/* give up quietly; segmental scores still stand */
+			}
+		}, 1500);
+	}
+
+	function retry() {
+		phase = 'idle';
+		errorKey = null;
+		result = null;
+		prosody = null;
+	}
+
+	function pct(v: number): string {
+		return `${Math.round(v)}%`;
+	}
+
+	$effect(() => {
+		return () => {
+			clearTimeout(pollTimer);
+			clearTimeout(capTimer);
+			recorder.cancel();
+			selection.recording = false;
+		};
+	});
+
+	// "You" bars: live amplitude while recording, a flat resting row otherwise.
+	const youBars = $derived(
+		recorder.levels.length > 0
+			? recorder.levels.map((rms) => 12 + Math.min(88, rms * 320))
+			: Array.from({ length: 40 }, () => 16)
 	);
 
 	// --- Native clip (real audio + real peaks) ---------------------------
@@ -100,6 +243,18 @@
 			window.removeEventListener('scroll', update, true);
 		};
 	});
+
+	const recording = $derived(phase === 'recording');
+	const busy = $derived(phase === 'encoding' || phase === 'scoring');
+	const hintText = $derived(
+		phase === 'recording'
+			? m.shadowRecordingHint()
+			: phase === 'encoding'
+				? m.shadowEncoding()
+				: phase === 'scoring'
+					? m.shadowAssessing()
+					: m.shadowRecordHint()
+	);
 </script>
 
 <div
@@ -115,7 +270,19 @@
 	</button>
 
 	<p class="eyebrow">{m.shadowEyebrow()}</p>
-	<p class="line">{phrase}</p>
+	<p class="line">
+		{#if result && wordScores.length > 0}
+			{#each phraseWords as w, i (i)}
+				{@const ws = wordScores[i]}
+				<span
+					class="w {ws ? scoreClass(ws.accuracyScore) : ''}"
+					class:missed={ws?.errorType === 'omission'}
+				>{w}</span>{' '}
+			{/each}
+		{:else}
+			{phrase}
+		{/if}
+	</p>
 
 	<audio
 		bind:this={audioEl}
@@ -137,7 +304,7 @@
 		</div>
 		<div class="row">
 			<span class="rlabel you">{m.shadowYouLabel()}</span>
-			<span class="bars" class:live={selection.recording} aria-hidden="true">
+			<span class="bars" class:live={recording} aria-hidden="true">
 				{#each youBars as h, i (i)}
 					<span class="bar you" style="height: {h}%"></span>
 				{/each}
@@ -150,7 +317,7 @@
 			type="button"
 			class="playbtn"
 			onclick={togglePlay}
-			disabled={loadState === 'loading'}
+			disabled={loadState === 'loading' || recording}
 			aria-label={m.selectionActionListen()}
 		>
 			{nativePlaying ? '❚❚' : '▶'}
@@ -158,18 +325,38 @@
 		<button
 			type="button"
 			class="recbtn"
-			class:on={selection.recording}
-			aria-pressed={selection.recording}
-			onclick={() => (selection.recording = !selection.recording)}
+			class:on={recording}
+			disabled={busy}
+			aria-pressed={recording}
+			onclick={onRecordButton}
 		>
-			{selection.recording ? '■' : '●'}
+			{recording ? '■' : '●'}
 		</button>
-		<span class="hint">
-			{selection.recording ? m.shadowRecordingHint() : m.shadowRecordHint()}
-		</span>
+		<span class="hint">{hintText}</span>
 	</div>
 
-	<p class="stats">{m.shadowStats({ pace: '0.9×', match: '71%' })}</p>
+	{#if phase === 'error'}
+		<p class="stats err">
+			{errorKey}
+			<button type="button" class="retry" onclick={retry}>{m.shadowRetry()}</button>
+		</p>
+	{:else if result}
+		<div class="scores">
+			<span class="chip"><b>{pct(result.accuracyScore)}</b> {m.shadowScoreAccuracy()}</span>
+			<span class="chip"><b>{pct(result.fluencyScore)}</b> {m.shadowScoreFluency()}</span>
+			<span class="chip"><b>{pct(result.completenessScore)}</b> {m.shadowScoreCompleteness()}</span>
+		</div>
+		{#if prosody}
+			<p class="stats">
+				{m.shadowStats({
+					pace: `${prosody.paceRatio.toFixed(2)}×`,
+					match: pct(prosody.rhythmScore)
+				})}{#if prosody.intonationScore > 0} · {m.shadowIntonationSuffix({ match: pct(prosody.intonationScore) })}{/if}
+			</p>
+		{:else if result.prosodyStatus === 'pending'}
+			<p class="stats muted">{m.shadowProsodyPending()}</p>
+		{/if}
+	{/if}
 </div>
 
 <style>
@@ -222,6 +409,24 @@
 		color: var(--text-color);
 	}
 
+	.w {
+		transition: color 160ms ease;
+	}
+	.w.good {
+		color: var(--text-color);
+	}
+	.w.fair {
+		color: var(--tier-learning);
+	}
+	.w.poor {
+		color: var(--error-color);
+	}
+	.w.missed {
+		color: var(--sub-color);
+		text-decoration: underline dotted;
+		text-underline-offset: 4px;
+	}
+
 	.stack {
 		display: flex;
 		flex-direction: column;
@@ -272,6 +477,7 @@
 	.bar.you {
 		background: var(--tier-learning);
 		opacity: 0.5;
+		transition: height 90ms linear;
 	}
 
 	.bars.live .bar.you {
@@ -301,7 +507,7 @@
 
 	.playbtn:disabled {
 		opacity: 0.6;
-		cursor: wait;
+		cursor: not-allowed;
 	}
 
 	.recbtn {
@@ -319,6 +525,11 @@
 		cursor: pointer;
 	}
 
+	.recbtn:disabled {
+		opacity: 0.55;
+		cursor: wait;
+	}
+
 	.recbtn.on {
 		background: var(--tier-learning);
 		color: var(--bg-color);
@@ -332,6 +543,29 @@
 		color: var(--sub-color);
 	}
 
+	.scores {
+		display: flex;
+		gap: 10px;
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+
+	.chip {
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+		border: 1px solid var(--sub-color);
+		border-radius: 999px;
+		padding: 5px 10px;
+	}
+
+	.chip b {
+		color: var(--text-color);
+		font-weight: 500;
+	}
+
 	.stats {
 		margin: 0;
 		font-family: var(--font-mono);
@@ -340,9 +574,34 @@
 		color: var(--sub-color);
 	}
 
+	.stats.muted {
+		opacity: 0.7;
+	}
+
+	.stats.err {
+		color: var(--error-color);
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.retry {
+		border: 1px solid currentColor;
+		background: none;
+		color: inherit;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		padding: 4px 10px;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
 	.exit:focus-visible,
 	.playbtn:focus-visible,
-	.recbtn:focus-visible {
+	.recbtn:focus-visible,
+	.retry:focus-visible {
 		outline: 1px solid var(--main-color);
 		outline-offset: 2px;
 	}

@@ -651,6 +651,344 @@ class ListTextsResponse(Message[_ListTextsResponseFields]):
         texts: list[Text]
         has_next_page: bool
 
+_AssessShadowingRequestFields: TypeAlias = Literal["text_id", "token_start", "token_end", "audio", "audio_content_type"]
+
+class AssessShadowingRequest(Message[_AssessShadowingRequestFields]):
+    """
+    AssessShadowing scores one recorded attempt at speaking a selected phrase.
+    The token range identifies the phrase; the reference text is rebuilt
+    server-side from the stored tokens, never taken from the client. audio is a
+    single utterance, 16 kHz mono PCM WAV, kept under 30 seconds so the
+    segmental scorer (Azure) accepts it in one request.
+
+    ```proto
+    message text.v1.AssessShadowingRequest
+    ```
+
+    Attributes:
+        text_id:
+            ```proto
+            string text_id = 1;
+            ```
+        token_start:
+            ```proto
+            int32 token_start = 2;
+            ```
+        token_end:
+            ```proto
+            int32 token_end = 3;
+            ```
+        audio:
+            ```proto
+            bytes audio = 4;
+            ```
+        audio_content_type:
+            "audio/wav"
+
+            ```proto
+            string audio_content_type = 5;
+            ```
+    """
+
+    __slots__ = ("text_id", "token_start", "token_end", "audio", "audio_content_type")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            text_id: str = "",
+            token_start: int = 0,
+            token_end: int = 0,
+            audio: bytes = b"",
+            audio_content_type: str = "",
+        ) -> None:
+            pass
+
+        text_id: str
+        token_start: int
+        token_end: int
+        audio: bytes
+        audio_content_type: str
+
+_ShadowPhonemeScoreFields: TypeAlias = Literal["phoneme", "accuracy_score"]
+
+class ShadowPhonemeScore(Message[_ShadowPhonemeScoreFields]):
+    """
+    One phoneme within a scored word. accuracy_score is 0..100; there is no IPA
+    label for Spanish, only the scorer's own phoneme symbol.
+
+    ```proto
+    message text.v1.ShadowPhonemeScore
+    ```
+
+    Attributes:
+        phoneme:
+            ```proto
+            string phoneme = 1;
+            ```
+        accuracy_score:
+            ```proto
+            double accuracy_score = 2;
+            ```
+    """
+
+    __slots__ = ("phoneme", "accuracy_score")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            phoneme: str = "",
+            accuracy_score: float = 0,
+        ) -> None:
+            pass
+
+        phoneme: str
+        accuracy_score: float
+
+_ShadowWordScoreFields: TypeAlias = Literal["surface", "accuracy_score", "error_type", "phonemes"]
+
+class ShadowWordScore(Message[_ShadowWordScoreFields]):
+    """
+    One reference word as the scorer heard it. error_type is normalized across
+    providers to one of: "none", "mispronunciation", "omission", "insertion".
+
+    ```proto
+    message text.v1.ShadowWordScore
+    ```
+
+    Attributes:
+        surface:
+            ```proto
+            string surface = 1;
+            ```
+        accuracy_score:
+            ```proto
+            double accuracy_score = 2;
+            ```
+        error_type:
+            ```proto
+            string error_type = 3;
+            ```
+        phonemes:
+            ```proto
+            repeated text.v1.ShadowPhonemeScore phonemes = 4;
+            ```
+    """
+
+    __slots__ = ("surface", "accuracy_score", "error_type", "phonemes")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            surface: str = "",
+            accuracy_score: float = 0,
+            error_type: str = "",
+            phonemes: list[ShadowPhonemeScore] | None = None,
+        ) -> None:
+            pass
+
+        surface: str
+        accuracy_score: float
+        error_type: str
+        phonemes: list[ShadowPhonemeScore]
+
+_ShadowProsodyFields: TypeAlias = Literal["pace_ratio", "rhythm_score", "intonation_score"]
+
+class ShadowProsody(Message[_ShadowProsodyFields]):
+    """
+    Rhythm and intonation, scored by comparing the learner's delivery against
+    this text's native audio for the same words (not against a generic native
+    distribution). Populated by a background job after the segmental scores are
+    already returned; all-zero until prosody_status is "complete".
+
+    ```proto
+    message text.v1.ShadowProsody
+    ```
+
+    Attributes:
+        pace_ratio:
+            learner clip duration / native clip duration
+
+            ```proto
+            double pace_ratio = 1;
+            ```
+        rhythm_score:
+            0..100 match of the per-word duration profile
+
+            ```proto
+            double rhythm_score = 2;
+            ```
+        intonation_score:
+            0..100 match of the pitch contour
+
+            ```proto
+            double intonation_score = 3;
+            ```
+    """
+
+    __slots__ = ("pace_ratio", "rhythm_score", "intonation_score")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            pace_ratio: float = 0,
+            rhythm_score: float = 0,
+            intonation_score: float = 0,
+        ) -> None:
+            pass
+
+        pace_ratio: float
+        rhythm_score: float
+        intonation_score: float
+
+_AssessShadowingResponseFields: TypeAlias = Literal["attempt_id", "pron_score", "accuracy_score", "fluency_score", "completeness_score", "words", "prosody_status", "prosody"]
+
+class AssessShadowingResponse(Message[_AssessShadowingResponseFields]):
+    """
+    ```proto
+    message text.v1.AssessShadowingResponse
+    ```
+
+    Attributes:
+        attempt_id:
+            ```proto
+            string attempt_id = 1;
+            ```
+        pron_score:
+            overall, 0..100
+
+            ```proto
+            double pron_score = 2;
+            ```
+        accuracy_score:
+            ```proto
+            double accuracy_score = 3;
+            ```
+        fluency_score:
+            ```proto
+            double fluency_score = 4;
+            ```
+        completeness_score:
+            ```proto
+            double completeness_score = 5;
+            ```
+        words:
+            ```proto
+            repeated text.v1.ShadowWordScore words = 6;
+            ```
+        prosody_status:
+            "pending"   -- the prosody job is still running (poll GetShadowingAttempt)
+            "complete"  -- prosody is populated
+            "unavailable" -- no native audio timings, or the job could not run
+
+            ```proto
+            string prosody_status = 7;
+            ```
+        prosody:
+            ```proto
+            optional text.v1.ShadowProsody prosody = 8;
+            ```
+    """
+
+    __slots__ = ("attempt_id", "pron_score", "accuracy_score", "fluency_score", "completeness_score", "words", "prosody_status", "prosody")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            attempt_id: str = "",
+            pron_score: float = 0,
+            accuracy_score: float = 0,
+            fluency_score: float = 0,
+            completeness_score: float = 0,
+            words: list[ShadowWordScore] | None = None,
+            prosody_status: str = "",
+            prosody: ShadowProsody | None = None,
+        ) -> None:
+            pass
+
+        attempt_id: str
+        pron_score: float
+        accuracy_score: float
+        fluency_score: float
+        completeness_score: float
+        words: list[ShadowWordScore]
+        prosody_status: str
+        prosody: ShadowProsody | None
+
+_GetShadowingAttemptRequestFields: TypeAlias = Literal["attempt_id"]
+
+class GetShadowingAttemptRequest(Message[_GetShadowingAttemptRequestFields]):
+    """
+    Polled by the client after AssessShadowing until prosody_status leaves
+    "pending". Scoped to the calling user via the attempt's owner.
+
+    ```proto
+    message text.v1.GetShadowingAttemptRequest
+    ```
+
+    Attributes:
+        attempt_id:
+            ```proto
+            string attempt_id = 1;
+            ```
+    """
+
+    __slots__ = ("attempt_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            attempt_id: str = "",
+        ) -> None:
+            pass
+
+        attempt_id: str
+
+_GetShadowingAttemptResponseFields: TypeAlias = Literal["prosody_status", "prosody"]
+
+class GetShadowingAttemptResponse(Message[_GetShadowingAttemptResponseFields]):
+    """
+    ```proto
+    message text.v1.GetShadowingAttemptResponse
+    ```
+
+    Attributes:
+        prosody_status:
+            ```proto
+            string prosody_status = 1;
+            ```
+        prosody:
+            ```proto
+            optional text.v1.ShadowProsody prosody = 2;
+            ```
+    """
+
+    __slots__ = ("prosody_status", "prosody")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            prosody_status: str = "",
+            prosody: ShadowProsody | None = None,
+        ) -> None:
+            pass
+
+        prosody_status: str
+        prosody: ShadowProsody | None
+
 class ProcessingStepStatus(Enum):
     """
     ```proto
@@ -688,7 +1026,7 @@ class ProcessingStepStatus(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xbe\x03\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position\x12&\n\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\x12\x1b\n\tlexeme_id\x18\x10 \x01(\tR\x08lexemeId"|\n\x0eProcessingStep\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x125\n\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt"\xc7\x02\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url\x12B\n\x10processing_steps\x18\n \x03(\x0b2\x17.text.v1.ProcessingStepR\x0fprocessingSteps"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"S\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12\x1b\n\tthread_id\x18\x02 \x01(\tR\x08threadId")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"p\n\x17GetAudioPlaybackRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"\x81\x02\n\x18GetAudioPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n\x0ccontent_type\x18\x04 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n\x0ewaveform_peaks\x18\x06 \x01(\x0cR\rwaveformPeaks\x12(\n\x10waveform_peak_hz\x18\x07 \x01(\x05R\x0ewaveformPeakHz"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage*\xd3\x01\n\x14ProcessingStepStatus\x12&\n"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12"\n\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12"\n\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xb4\x02\n\x0bTextService\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12Y\n\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
+    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xbe\x03\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position\x12&\n\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\x12\x1b\n\tlexeme_id\x18\x10 \x01(\tR\x08lexemeId"|\n\x0eProcessingStep\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x125\n\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt"\xc7\x02\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url\x12B\n\x10processing_steps\x18\n \x03(\x0b2\x17.text.v1.ProcessingStepR\x0fprocessingSteps"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"S\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12\x1b\n\tthread_id\x18\x02 \x01(\tR\x08threadId")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"p\n\x17GetAudioPlaybackRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"\x81\x02\n\x18GetAudioPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n\x0ccontent_type\x18\x04 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n\x0ewaveform_peaks\x18\x06 \x01(\x0cR\rwaveformPeaks\x12(\n\x10waveform_peak_hz\x18\x07 \x01(\x05R\x0ewaveformPeakHz"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"\xb3\x01\n\x16AssessShadowingRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd\x12\x14\n\x05audio\x18\x04 \x01(\x0cR\x05audio\x12,\n\x12audio_content_type\x18\x05 \x01(\tR\x10audioContentType"U\n\x12ShadowPhonemeScore\x12\x18\n\x07phoneme\x18\x01 \x01(\tR\x07phoneme\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore"\xaa\x01\n\x0fShadowWordScore\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore\x12\x1d\n\nerror_type\x18\x03 \x01(\tR\terrorType\x127\n\x08phonemes\x18\x04 \x03(\x0b2\x1b.text.v1.ShadowPhonemeScoreR\x08phonemes"|\n\rShadowProsody\x12\x1d\n\npace_ratio\x18\x01 \x01(\x01R\tpaceRatio\x12!\n\x0crhythm_score\x18\x02 \x01(\x01R\x0brhythmScore\x12)\n\x10intonation_score\x18\x03 \x01(\x01R\x0fintonationScore"\xdb\x02\n\x17AssessShadowingResponse\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1d\n\npron_score\x18\x02 \x01(\x01R\tpronScore\x12%\n\x0eaccuracy_score\x18\x03 \x01(\x01R\raccuracyScore\x12#\n\rfluency_score\x18\x04 \x01(\x01R\x0cfluencyScore\x12-\n\x12completeness_score\x18\x05 \x01(\x01R\x11completenessScore\x12.\n\x05words\x18\x06 \x03(\x0b2\x18.text.v1.ShadowWordScoreR\x05words\x12%\n\x0eprosody_status\x18\x07 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x08 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody";\n\x1aGetShadowingAttemptRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId"v\n\x1bGetShadowingAttemptResponse\x12%\n\x0eprosody_status\x18\x01 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x02 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody*\xd3\x01\n\x14ProcessingStepStatus\x12&\n"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12"\n\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12"\n\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xf0\x03\n\x0bTextService\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12Y\n\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00\x12V\n\x0fAssessShadowing\x12\x1f.text.v1.AssessShadowingRequest\x1a .text.v1.AssessShadowingResponse"\x00\x12b\n\x13GetShadowingAttempt\x12#.text.v1.GetShadowingAttemptRequest\x1a$.text.v1.GetShadowingAttemptResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
     [],
     {
         "Token": Token,
@@ -702,6 +1040,13 @@ _DESC = file_desc(
         "GetAudioPlaybackResponse": GetAudioPlaybackResponse,
         "ListTextsRequest": ListTextsRequest,
         "ListTextsResponse": ListTextsResponse,
+        "AssessShadowingRequest": AssessShadowingRequest,
+        "ShadowPhonemeScore": ShadowPhonemeScore,
+        "ShadowWordScore": ShadowWordScore,
+        "ShadowProsody": ShadowProsody,
+        "AssessShadowingResponse": AssessShadowingResponse,
+        "GetShadowingAttemptRequest": GetShadowingAttemptRequest,
+        "GetShadowingAttemptResponse": GetShadowingAttemptResponse,
         "ProcessingStepStatus": ProcessingStepStatus,
     },
 )

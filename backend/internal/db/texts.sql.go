@@ -389,6 +389,56 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 	return &i, err
 }
 
+const getTextTokenAudioTimingsInRange = `-- name: GetTextTokenAudioTimingsInRange :many
+SELECT tt.position, tt.surface, ttat.start_millis, ttat.end_millis
+FROM text_audio_tracks tat
+JOIN text_tokens tt ON tt.text_id = tat.text_id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE tat.text_id = $1 AND tat.kind = 'original' AND tt.position BETWEEN $2 AND $3
+ORDER BY tt.position ASC
+`
+
+type GetTextTokenAudioTimingsInRangeParams struct {
+	TextID     pgtype.UUID
+	Position   int32
+	Position_2 int32
+}
+
+type GetTextTokenAudioTimingsInRangeRow struct {
+	Position    int32
+	Surface     string
+	StartMillis int32
+	EndMillis   int32
+}
+
+// Per-word native timings for a token-position range. The shadow prosody job
+// uses these to line the learner's delivery up against the native speaker's
+// for the same words.
+func (q *Queries) GetTextTokenAudioTimingsInRange(ctx context.Context, arg GetTextTokenAudioTimingsInRangeParams) ([]*GetTextTokenAudioTimingsInRangeRow, error) {
+	rows, err := q.db.Query(ctx, getTextTokenAudioTimingsInRange, arg.TextID, arg.Position, arg.Position_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetTextTokenAudioTimingsInRangeRow
+	for rows.Next() {
+		var i GetTextTokenAudioTimingsInRangeRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.Surface,
+			&i.StartMillis,
+			&i.EndMillis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTextTokens = `-- name: GetTextTokens :many
 SELECT id, text_id, position, surface, lemma, pos, tense, mood, person, number, frequency, frequency_rank, translation, alt_translations, lexeme_id, lexeme_sense_id, start_offset, end_offset
 FROM text_tokens

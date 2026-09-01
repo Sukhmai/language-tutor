@@ -48,7 +48,31 @@ message EmbedResponse {
   repeated float embedding = 1;
 }
 
+// WordSpan is one word's millisecond boundaries within an audio clip. Used to
+// restrict pitch comparison to the voiced word regions and to time-align the
+// two contours by their shared words.
+message WordSpan {
+  string surface = 1;
+  int32  start_millis = 2;
+  int32  end_millis = 3;
+}
+
+// ScoreProsodyRequest compares a learner recording against the native audio for
+// the *same words* (shadowing), so the score is "how close to this delivery",
+// not "how close to a generic native". Both clips are 16 kHz mono PCM WAV.
+message ScoreProsodyRequest {
+  bytes native_audio = 1;
+  bytes learner_audio = 2;
+  repeated WordSpan native_words = 3;
+  repeated WordSpan learner_words = 4;
+}
+
+message ScoreProsodyResponse {
+  double intonation_score = 1; // 0..100 pitch-contour match; rhythm is scored in Go
+}
+
 service AnalyzerService {
   rpc Analyze(AnalyzeRequest) returns (AnalyzeResponse) {}
   rpc Embed(EmbedRequest) returns (EmbedResponse) {}
+  rpc ScoreProsody(ScoreProsodyRequest) returns (ScoreProsodyResponse) {}
 }

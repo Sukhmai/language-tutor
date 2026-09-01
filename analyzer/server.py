@@ -1,3 +1,7 @@
+import io
+import wave
+
+import numpy as np
 import spacy
 from sentence_transformers import SentenceTransformer
 
@@ -12,7 +16,14 @@ from gen.analyzer.v1.analyzer_pb import (
     EmbedMode,
     EmbedRequest,
     EmbedResponse,
+    ScoreProsodyRequest,
+    ScoreProsodyResponse,
 )
+
+try:
+    import librosa
+except ImportError:  # optional: prosody scoring degrades to unavailable
+    librosa = None
 
 # Loaded once at process startup so analysis requests never pay model-load
 # latency. Spanish only for now; language routing can be added here once
@@ -87,6 +98,85 @@ class Analyzer(AnalyzerService):
         prefix = _EMBED_PREFIXES.get(request.mode, "passage: ")
         vector = _EMBEDDER.encode(prefix + request.text, normalize_embeddings=True)
         return EmbedResponse(embedding=vector.tolist())
+
+    async def score_prosody(self, request: ScoreProsodyRequest, ctx) -> ScoreProsodyResponse:
+        # Compares the learner's pitch melody against the native speaker's for
+        # the *same* words (shadowing), so this is a similarity to one delivery,
+        # not conformance to a generic native model. Rhythm/pace are scored on
+        # the Go side from word timings; this returns only the intonation match.
+        #
+        # Best-effort: any failure (missing librosa, an undecodable or silent
+        # clip, too few voiced frames) returns 0, which the caller reads as
+        # "intonation not scored" rather than an error.
+        if librosa is None:
+            return ScoreProsodyResponse(intonation_score=0.0)
+        try:
+            native = _voiced_pitch_track(request.native_audio, request.native_words)
+            learner = _voiced_pitch_track(request.learner_audio, request.learner_words)
+            if native is None or learner is None:
+                return ScoreProsodyResponse(intonation_score=0.0)
+            return ScoreProsodyResponse(intonation_score=_intonation_similarity(native, learner))
+        except Exception:
+            return ScoreProsodyResponse(intonation_score=0.0)
+
+
+def _intonation_similarity(native, learner) -> float:
+    """0..100 from the shape correlation of two semitone contours, resampled
+    onto a shared normalized timeline. Opposite melodies floor at zero rather
+    than reading as "a little bit right"."""
+    n = 200
+    a = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(native)), native)
+    b = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(learner)), learner)
+    if np.std(a) == 0 or np.std(b) == 0:
+        return 0.0
+    corr = float(np.corrcoef(a, b)[0, 1])
+    return max(0.0, corr) * 100.0
+
+
+def _voiced_pitch_track(wav_bytes: bytes, words) -> "np.ndarray | None":
+    """Semitone-normalized F0 over just the spoken word spans, or None when
+    there is too little voiced audio to read a contour."""
+    samples, rate = _decode_wav(wav_bytes)
+    if samples.size == 0:
+        return None
+
+    f0, _, _ = librosa.pyin(
+        samples,
+        sr=rate,
+        fmin=float(librosa.note_to_hz("C2")),
+        fmax=float(librosa.note_to_hz("C6")),
+        frame_length=1024,
+        hop_length=256,
+    )
+    hop_sec = 256 / rate
+
+    keep = np.zeros(len(f0), dtype=bool)
+    spans = [(w.start_millis, w.end_millis) for w in words] or [(0, int(len(samples) / rate * 1000))]
+    for start_ms, end_ms in spans:
+        lo = max(0, int(start_ms / 1000 / hop_sec))
+        hi = min(len(f0), int(end_ms / 1000 / hop_sec) + 1)
+        keep[lo:hi] = True
+
+    voiced = f0[keep & np.isfinite(f0)]
+    if voiced.size < 8:
+        return None
+    ref = float(np.median(voiced))
+    if ref <= 0:
+        return None
+    contour = f0[keep]
+    semitones = 12.0 * np.log2(np.where(np.isfinite(contour) & (contour > 0), contour, ref) / ref)
+    return semitones
+
+
+def _decode_wav(wav_bytes: bytes):
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        rate = wf.getframerate()
+        channels = wf.getnchannels()
+        raw = wf.readframes(wf.getnframes())
+    samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    return samples, rate
 
 
 app = AnalyzerServiceASGIApplication(Analyzer())
