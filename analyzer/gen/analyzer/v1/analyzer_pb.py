@@ -316,7 +316,7 @@ class ScoreProsodyRequest(Message[_ScoreProsodyRequestFields]):
         native_words: list[WordSpan]
         learner_words: list[WordSpan]
 
-_ScoreProsodyResponseFields: TypeAlias = Literal["intonation_score"]
+_ScoreProsodyResponseFields: TypeAlias = Literal["intonation_score", "native_contour", "learner_contour"]
 
 class ScoreProsodyResponse(Message[_ScoreProsodyResponseFields]):
     """
@@ -331,9 +331,21 @@ class ScoreProsodyResponse(Message[_ScoreProsodyResponseFields]):
             ```proto
             double intonation_score = 1;
             ```
+        native_contour:
+            The two semitone-normalized F0 contours the score was computed from, each
+            resampled onto the same fixed-length normalized timeline (128 points). For
+            the client's pitch-overlay visual. Empty on any best-effort failure path.
+
+            ```proto
+            repeated double native_contour = 2 [packed = true];
+            ```
+        learner_contour:
+            ```proto
+            repeated double learner_contour = 3 [packed = true];
+            ```
     """
 
-    __slots__ = ("intonation_score",)
+    __slots__ = ("intonation_score", "native_contour", "learner_contour")
 
     if TYPE_CHECKING:
 
@@ -341,10 +353,14 @@ class ScoreProsodyResponse(Message[_ScoreProsodyResponseFields]):
             self,
             *,
             intonation_score: float = 0,
+            native_contour: list[float] | None = None,
+            learner_contour: list[float] | None = None,
         ) -> None:
             pass
 
         intonation_score: float
+        native_contour: list[float]
+        learner_contour: list[float]
 
 class EmbedMode(Enum):
     """
@@ -382,7 +398,7 @@ class EmbedMode(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens"N\n\x0cEmbedRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12*\n\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode"-\n\rEmbedResponse\x12\x1c\n\tembedding\x18\x01 \x03(\x02R\tembedding"f\n\x08WordSpan\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"\xd3\x01\n\x13ScoreProsodyRequest\x12!\n\x0cnative_audio\x18\x01 \x01(\x0cR\x0bnativeAudio\x12#\n\rlearner_audio\x18\x02 \x01(\x0cR\x0clearnerAudio\x128\n\x0cnative_words\x18\x03 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0bnativeWords\x12:\n\rlearner_words\x18\x04 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0clearnerWords"A\n\x14ScoreProsodyResponse\x12)\n\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore*V\n\tEmbedMode\x12\x1a\n\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n\x13EMBED_MODE_DOCUMENT\x10\x022\xf2\x01\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00\x12@\n\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse"\x00\x12U\n\x0cScoreProsody\x12 .analyzer.v1.ScoreProsodyRequest\x1a!.analyzer.v1.ScoreProsodyResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
+    b'\n\x1aanalyzer/v1/analyzer.proto\x12\x0banalyzer.v1"\xd3\x01\n\rAnalyzerToken\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x14\n\x05start\x18\x08 \x01(\x05R\x05start\x12\x10\n\x03end\x18\t \x01(\x05R\x03end"@\n\x0eAnalyzeRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language"E\n\x0fAnalyzeResponse\x122\n\x06tokens\x18\x01 \x03(\x0b2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens"N\n\x0cEmbedRequest\x12\x12\n\x04text\x18\x01 \x01(\tR\x04text\x12*\n\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode"-\n\rEmbedResponse\x12\x1c\n\tembedding\x18\x01 \x03(\x02R\tembedding"f\n\x08WordSpan\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"\xd3\x01\n\x13ScoreProsodyRequest\x12!\n\x0cnative_audio\x18\x01 \x01(\x0cR\x0bnativeAudio\x12#\n\rlearner_audio\x18\x02 \x01(\x0cR\x0clearnerAudio\x128\n\x0cnative_words\x18\x03 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0bnativeWords\x12:\n\rlearner_words\x18\x04 \x03(\x0b2\x15.analyzer.v1.WordSpanR\x0clearnerWords"\x91\x01\n\x14ScoreProsodyResponse\x12)\n\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore\x12%\n\x0enative_contour\x18\x02 \x03(\x01R\rnativeContour\x12\'\n\x0flearner_contour\x18\x03 \x03(\x01R\x0elearnerContour*V\n\tEmbedMode\x12\x1a\n\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n\x13EMBED_MODE_DOCUMENT\x10\x022\xf2\x01\n\x0fAnalyzerService\x12F\n\x07Analyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse"\x00\x12@\n\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse"\x00\x12U\n\x0cScoreProsody\x12 .analyzer.v1.ScoreProsodyRequest\x1a!.analyzer.v1.ScoreProsodyResponse"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3',
     [],
     {
         "AnalyzerToken": AnalyzerToken,

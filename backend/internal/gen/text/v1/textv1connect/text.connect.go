@@ -48,6 +48,12 @@ const (
 	// TextServiceGetShadowingAttemptProcedure is the fully-qualified name of the TextService's
 	// GetShadowingAttempt RPC.
 	TextServiceGetShadowingAttemptProcedure = "/text.v1.TextService/GetShadowingAttempt"
+	// TextServiceGetShadowingPlaybackProcedure is the fully-qualified name of the TextService's
+	// GetShadowingPlayback RPC.
+	TextServiceGetShadowingPlaybackProcedure = "/text.v1.TextService/GetShadowingPlayback"
+	// TextServiceDeleteShadowingRecordingProcedure is the fully-qualified name of the TextService's
+	// DeleteShadowingRecording RPC.
+	TextServiceDeleteShadowingRecordingProcedure = "/text.v1.TextService/DeleteShadowingRecording"
 )
 
 // TextServiceClient is a client for the text.v1.TextService service.
@@ -58,6 +64,8 @@ type TextServiceClient interface {
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
 	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
+	GetShadowingPlayback(context.Context, *connect.Request[v1.GetShadowingPlaybackRequest]) (*connect.Response[v1.GetShadowingPlaybackResponse], error)
+	DeleteShadowingRecording(context.Context, *connect.Request[v1.DeleteShadowingRecordingRequest]) (*connect.Response[v1.DeleteShadowingRecordingResponse], error)
 }
 
 // NewTextServiceClient constructs a client for the text.v1.TextService service. By default, it uses
@@ -107,17 +115,31 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(textServiceMethods.ByName("GetShadowingAttempt")),
 			connect.WithClientOptions(opts...),
 		),
+		getShadowingPlayback: connect.NewClient[v1.GetShadowingPlaybackRequest, v1.GetShadowingPlaybackResponse](
+			httpClient,
+			baseURL+TextServiceGetShadowingPlaybackProcedure,
+			connect.WithSchema(textServiceMethods.ByName("GetShadowingPlayback")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteShadowingRecording: connect.NewClient[v1.DeleteShadowingRecordingRequest, v1.DeleteShadowingRecordingResponse](
+			httpClient,
+			baseURL+TextServiceDeleteShadowingRecordingProcedure,
+			connect.WithSchema(textServiceMethods.ByName("DeleteShadowingRecording")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // textServiceClient implements TextServiceClient.
 type textServiceClient struct {
-	submitURL           *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
-	getText             *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
-	getAudioPlayback    *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
-	listTexts           *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
-	assessShadowing     *connect.Client[v1.AssessShadowingRequest, v1.AssessShadowingResponse]
-	getShadowingAttempt *connect.Client[v1.GetShadowingAttemptRequest, v1.GetShadowingAttemptResponse]
+	submitURL                *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
+	getText                  *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
+	getAudioPlayback         *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
+	listTexts                *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
+	assessShadowing          *connect.Client[v1.AssessShadowingRequest, v1.AssessShadowingResponse]
+	getShadowingAttempt      *connect.Client[v1.GetShadowingAttemptRequest, v1.GetShadowingAttemptResponse]
+	getShadowingPlayback     *connect.Client[v1.GetShadowingPlaybackRequest, v1.GetShadowingPlaybackResponse]
+	deleteShadowingRecording *connect.Client[v1.DeleteShadowingRecordingRequest, v1.DeleteShadowingRecordingResponse]
 }
 
 // SubmitURL calls text.v1.TextService.SubmitURL.
@@ -150,6 +172,16 @@ func (c *textServiceClient) GetShadowingAttempt(ctx context.Context, req *connec
 	return c.getShadowingAttempt.CallUnary(ctx, req)
 }
 
+// GetShadowingPlayback calls text.v1.TextService.GetShadowingPlayback.
+func (c *textServiceClient) GetShadowingPlayback(ctx context.Context, req *connect.Request[v1.GetShadowingPlaybackRequest]) (*connect.Response[v1.GetShadowingPlaybackResponse], error) {
+	return c.getShadowingPlayback.CallUnary(ctx, req)
+}
+
+// DeleteShadowingRecording calls text.v1.TextService.DeleteShadowingRecording.
+func (c *textServiceClient) DeleteShadowingRecording(ctx context.Context, req *connect.Request[v1.DeleteShadowingRecordingRequest]) (*connect.Response[v1.DeleteShadowingRecordingResponse], error) {
+	return c.deleteShadowingRecording.CallUnary(ctx, req)
+}
+
 // TextServiceHandler is an implementation of the text.v1.TextService service.
 type TextServiceHandler interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
@@ -158,6 +190,8 @@ type TextServiceHandler interface {
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
 	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
+	GetShadowingPlayback(context.Context, *connect.Request[v1.GetShadowingPlaybackRequest]) (*connect.Response[v1.GetShadowingPlaybackResponse], error)
+	DeleteShadowingRecording(context.Context, *connect.Request[v1.DeleteShadowingRecordingRequest]) (*connect.Response[v1.DeleteShadowingRecordingResponse], error)
 }
 
 // NewTextServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -203,6 +237,18 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(textServiceMethods.ByName("GetShadowingAttempt")),
 		connect.WithHandlerOptions(opts...),
 	)
+	textServiceGetShadowingPlaybackHandler := connect.NewUnaryHandler(
+		TextServiceGetShadowingPlaybackProcedure,
+		svc.GetShadowingPlayback,
+		connect.WithSchema(textServiceMethods.ByName("GetShadowingPlayback")),
+		connect.WithHandlerOptions(opts...),
+	)
+	textServiceDeleteShadowingRecordingHandler := connect.NewUnaryHandler(
+		TextServiceDeleteShadowingRecordingProcedure,
+		svc.DeleteShadowingRecording,
+		connect.WithSchema(textServiceMethods.ByName("DeleteShadowingRecording")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/text.v1.TextService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TextServiceSubmitURLProcedure:
@@ -217,6 +263,10 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 			textServiceAssessShadowingHandler.ServeHTTP(w, r)
 		case TextServiceGetShadowingAttemptProcedure:
 			textServiceGetShadowingAttemptHandler.ServeHTTP(w, r)
+		case TextServiceGetShadowingPlaybackProcedure:
+			textServiceGetShadowingPlaybackHandler.ServeHTTP(w, r)
+		case TextServiceDeleteShadowingRecordingProcedure:
+			textServiceDeleteShadowingRecordingHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -248,4 +298,12 @@ func (UnimplementedTextServiceHandler) AssessShadowing(context.Context, *connect
 
 func (UnimplementedTextServiceHandler) GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetShadowingAttempt is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) GetShadowingPlayback(context.Context, *connect.Request[v1.GetShadowingPlaybackRequest]) (*connect.Response[v1.GetShadowingPlaybackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetShadowingPlayback is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) DeleteShadowingRecording(context.Context, *connect.Request[v1.DeleteShadowingRecordingRequest]) (*connect.Response[v1.DeleteShadowingRecordingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.DeleteShadowingRecording is not implemented"))
 }

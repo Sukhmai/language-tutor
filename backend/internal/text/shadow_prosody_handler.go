@@ -53,7 +53,7 @@ func (h *Handlers) HandleScoreShadowProsody(ctx context.Context, t *asynq.Task) 
 		return nil // already scored on an earlier attempt of this job
 	}
 	if h.media == nil || !attempt.AudioStorageKey.Valid {
-		return h.finishProsody(ctx, attemptID, "", prosodyScores{status: "unavailable"})
+		return h.finishProsody(ctx, attemptID, prosodyScores{status: "unavailable"})
 	}
 
 	native, err := h.queries.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{
@@ -66,7 +66,7 @@ func (h *Handlers) HandleScoreShadowProsody(ctx context.Context, t *asynq.Task) 
 	}
 	if len(native) == 0 {
 		// Caption-only or pasted text: no native audio to compare against.
-		return h.finishProsody(ctx, attemptID, attempt.AudioStorageKey.String, prosodyScores{status: "unavailable"})
+		return h.finishProsody(ctx, attemptID, prosodyScores{status: "unavailable"})
 	}
 
 	learnerWords, err := parseAzureWordTimings(attempt.ProviderRaw)
@@ -77,41 +77,55 @@ func (h *Handlers) HandleScoreShadowProsody(ctx context.Context, t *asynq.Task) 
 	scores := prosodyScores{status: "complete"}
 	scores.pace, scores.rhythm = scoreRhythm(native, learnerWords)
 
-	if intonation, err := h.scoreIntonation(ctx, attempt, native, learnerWords); err != nil {
+	if inton, err := h.scoreIntonation(ctx, attempt, native, learnerWords); err != nil {
 		slog.Warn("shadow prosody: intonation scoring skipped", "attempt_id", payload.AttemptID, "err", err)
 	} else {
-		scores.intonation = intonation
+		scores.intonation = inton.score
+		scores.nativePitch = inton.nativePitch
+		scores.learnerPitch = inton.learnerPitch
 	}
 
-	return h.finishProsody(ctx, attemptID, attempt.AudioStorageKey.String, scores)
+	return h.finishProsody(ctx, attemptID, scores)
 }
 
 type prosodyScores struct {
 	status                   string
 	pace, rhythm, intonation float64
+	// The two resampled pitch contours behind the intonation score, persisted
+	// as prosody_detail for the feedback panel's overlay. Empty when the pitch
+	// could not be read.
+	nativePitch, learnerPitch []float64
 }
 
-// finishProsody writes the outcome and, if an audio key was supplied, deletes
-// the transient recording it points at. Cleanup failures are logged, not
-// returned -- the scores are the job's real output and an orphaned object is
-// swept by the bucket lifecycle rule.
-func (h *Handlers) finishProsody(ctx context.Context, attemptID pgtype.UUID, audioKey string, s prosodyScores) error {
+// ProsodyDetail is the JSON shape stored in
+// pronunciation_attempts.prosody_detail: the bulky per-attempt arrays that back
+// the feedback panel's pitch overlay but don't warrant their own columns. The
+// API layer unmarshals the same shape when serving GetShadowingAttempt.
+type ProsodyDetail struct {
+	NativePitch  []float64 `json:"native_pitch"`
+	LearnerPitch []float64 `json:"learner_pitch"`
+}
+
+// finishProsody writes the scoring outcome. It no longer deletes the learner
+// recording: the feedback panel plays it back, so the R2 "shadow/" lifecycle
+// rule (docs/audio-r2.md) plus a best-effort delete from the client on close
+// are now the cleanup path.
+func (h *Handlers) finishProsody(ctx context.Context, attemptID pgtype.UUID, s prosodyScores) error {
 	params := db.SetPronunciationAttemptProsodyParams{ID: attemptID, ProsodyStatus: s.status}
 	if s.status == "complete" {
 		params.PaceRatio = pgtype.Float8{Float64: s.pace, Valid: true}
 		params.RhythmScore = pgtype.Float8{Float64: s.rhythm, Valid: true}
 		params.IntonationScore = pgtype.Float8{Float64: s.intonation, Valid: true}
+		if len(s.nativePitch) > 0 && len(s.learnerPitch) > 0 {
+			detail, err := json.Marshal(ProsodyDetail{NativePitch: s.nativePitch, LearnerPitch: s.learnerPitch})
+			if err != nil {
+				return fmt.Errorf("marshal prosody detail: %w", err)
+			}
+			params.ProsodyDetail = detail
+		}
 	}
 	if err := h.queries.SetPronunciationAttemptProsody(ctx, params); err != nil {
 		return fmt.Errorf("save prosody scores: %w", err)
-	}
-	if audioKey != "" && h.media != nil {
-		if err := h.media.Delete(ctx, audioKey); err != nil {
-			slog.Warn("shadow prosody: could not delete transient recording", "key", audioKey, "err", err)
-		}
-		if err := h.queries.ClearPronunciationAttemptAudioKey(ctx, attemptID); err != nil {
-			slog.Warn("shadow prosody: could not clear audio key", "attempt_id", attemptID.String(), "err", err)
-		}
 	}
 	return nil
 }
@@ -269,30 +283,37 @@ func parseAzureWordTimings(raw []byte) ([]wordTiming, error) {
 
 // --- intonation (I/O + analyzer call; best-effort) ---
 
+// intonationResult carries the analyzer's pitch-contour match plus the two
+// resampled contours it was computed from (for the client's overlay).
+type intonationResult struct {
+	score                     float64
+	nativePitch, learnerPitch []float64
+}
+
 // scoreIntonation cuts the native clip for this phrase, hands both clips and
 // their word spans to the Python analyzer, and returns its 0..100 pitch-contour
-// match. Any failure here is non-fatal to the job.
+// match plus the resampled contours. Any failure here is non-fatal to the job.
 func (h *Handlers) scoreIntonation(
 	ctx context.Context,
 	attempt *db.PronunciationAttempt,
 	native []*db.GetTextTokenAudioTimingsInRangeRow,
 	learner []wordTiming,
-) (float64, error) {
+) (intonationResult, error) {
 	if h.analyzer == nil {
-		return 0, errors.New("analyzer not configured")
+		return intonationResult{}, errors.New("analyzer not configured")
 	}
 	learnerWav, err := h.media.GetBytes(ctx, attempt.AudioStorageKey.String)
 	if err != nil {
-		return 0, fmt.Errorf("read learner recording: %w", err)
+		return intonationResult{}, fmt.Errorf("read learner recording: %w", err)
 	}
 
 	track, err := h.queries.GetTextAudioTrack(ctx, attempt.TextID)
 	if err != nil {
-		return 0, fmt.Errorf("get native audio track: %w", err)
+		return intonationResult{}, fmt.Errorf("get native audio track: %w", err)
 	}
 	trackBytes, err := h.media.GetBytes(ctx, track.StorageKey)
 	if err != nil {
-		return 0, fmt.Errorf("read native track: %w", err)
+		return intonationResult{}, fmt.Errorf("read native track: %w", err)
 	}
 
 	windowStart := int(native[0].StartMillis) - prosodyWindowPadMillis
@@ -303,7 +324,7 @@ func (h *Handlers) scoreIntonation(
 
 	nativeClip, err := sliceToWav16k(ctx, trackBytes, windowStart, windowEnd)
 	if err != nil {
-		return 0, fmt.Errorf("cut native clip: %w", err)
+		return intonationResult{}, fmt.Errorf("cut native clip: %w", err)
 	}
 
 	nativeSpans := make([]*analyzerv1.WordSpan, len(native))
@@ -333,9 +354,13 @@ func (h *Handlers) scoreIntonation(
 		LearnerWords: learnerSpans,
 	})
 	if err != nil {
-		return 0, err
+		return intonationResult{}, err
 	}
-	return resp.IntonationScore, nil
+	return intonationResult{
+		score:        resp.IntonationScore,
+		nativePitch:  resp.NativeContour,
+		learnerPitch: resp.LearnerContour,
+	}, nil
 }
 
 func clampNonNeg(v int) int32 {

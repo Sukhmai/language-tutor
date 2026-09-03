@@ -69,6 +69,12 @@ message ScoreProsodyRequest {
 
 message ScoreProsodyResponse {
   double intonation_score = 1; // 0..100 pitch-contour match; rhythm is scored in Go
+
+  // The two semitone-normalized F0 contours the score was computed from, each
+  // resampled onto the same fixed-length normalized timeline (128 points). For
+  // the client's pitch-overlay visual. Empty on any best-effort failure path.
+  repeated double native_contour = 2;
+  repeated double learner_contour = 3;
 }
 
 service AnalyzerService {

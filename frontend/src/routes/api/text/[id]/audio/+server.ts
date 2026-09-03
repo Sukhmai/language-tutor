@@ -28,7 +28,12 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 				contentType: playback.contentType,
 				expiresAt: playback.expiresAt,
 				peaks: Array.from(playback.waveformPeaks),
-				peakHz: playback.waveformPeakHz
+				peakHz: playback.waveformPeakHz,
+				words: playback.words.map((w) => ({
+					surface: w.surface,
+					startMillis: w.startMillis,
+					endMillis: w.endMillis
+				}))
 			},
 			{ headers: { 'Cache-Control': 'no-store' } }
 		);

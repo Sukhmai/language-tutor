@@ -222,6 +222,20 @@ export declare type ScoreProsodyResponse = Message<"analyzer.v1.ScoreProsodyResp
    * @generated from field: double intonation_score = 1;
    */
   intonationScore: number;
+
+  /**
+   * The two semitone-normalized F0 contours the score was computed from, each
+   * resampled onto the same fixed-length normalized timeline (128 points). For
+   * the client's pitch-overlay visual. Empty on any best-effort failure path.
+   *
+   * @generated from field: repeated double native_contour = 2;
+   */
+  nativeContour: number[];
+
+  /**
+   * @generated from field: repeated double learner_contour = 3;
+   */
+  learnerContour: number[];
 };
 
 /**

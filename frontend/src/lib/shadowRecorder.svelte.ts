@@ -12,10 +12,14 @@
 export type RecorderState = 'idle' | 'recording' | 'encoding';
 
 export type RecordResult =
-	| { ok: true; wav: Blob; durationMs: number }
+	| { ok: true; wav: Blob; durationMs: number; peaks: number[] }
 	| { ok: false; reason: 'denied' | 'unsupported' | 'empty' | 'error' };
 
 const BAR_COUNT = 40;
+
+// Buckets per second for the finished-recording envelope. Matches the native
+// track's waveform_peak_hz so the two waveforms line up bucket-for-bucket.
+const PEAK_HZ = 10;
 
 export function createShadowRecorder() {
 	let stream: MediaStream | undefined;
@@ -97,10 +101,10 @@ export function createShadowRecorder() {
 		releaseStream();
 
 		try {
-			const wav = await toWav16kMono(recorded);
+			const { wav, peaks } = await toWav16kMono(recorded);
 			model.state = 'idle';
 			if (wav.size <= 44) return { ok: false, reason: 'empty' };
-			return { ok: true, wav, durationMs };
+			return { ok: true, wav, durationMs, peaks };
 		} catch {
 			model.state = 'idle';
 			return { ok: false, reason: 'error' };
@@ -141,7 +145,7 @@ export function createShadowRecorder() {
 	};
 }
 
-async function toWav16kMono(input: Blob): Promise<Blob> {
+async function toWav16kMono(input: Blob): Promise<{ wav: Blob; peaks: number[] }> {
 	const decodeCtx = new AudioContext();
 	let decoded: AudioBuffer;
 	try {
@@ -158,7 +162,25 @@ async function toWav16kMono(input: Blob): Promise<Blob> {
 	src.connect(offline.destination);
 	src.start();
 	const rendered = await offline.startRendering();
-	return encodeWav(rendered.getChannelData(0), targetRate);
+	const samples = rendered.getChannelData(0);
+	return { wav: encodeWav(samples, targetRate), peaks: envelope(samples, targetRate) };
+}
+
+// One 0..255 max-abs amplitude value per PEAK_HZ bucket, the same encoding the
+// backend precomputes for the native track (GetAudioPlayback.waveformPeaks).
+function envelope(samples: Float32Array, sampleRate: number): number[] {
+	const bucket = Math.max(1, Math.floor(sampleRate / PEAK_HZ));
+	const out: number[] = [];
+	for (let i = 0; i < samples.length; i += bucket) {
+		let peak = 0;
+		const end = Math.min(i + bucket, samples.length);
+		for (let j = i; j < end; j++) {
+			const v = Math.abs(samples[j]);
+			if (v > peak) peak = v;
+		}
+		out.push(Math.round(Math.min(1, peak) * 255));
+	}
+	return out;
 }
 
 function encodeWav(samples: Float32Array, sampleRate: number): Blob {

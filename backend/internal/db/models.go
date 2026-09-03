@@ -211,6 +211,7 @@ type PronunciationAttempt struct {
 	PaceRatio         pgtype.Float8
 	RhythmScore       pgtype.Float8
 	IntonationScore   pgtype.Float8
+	ProsodyDetail     []byte
 	AudioStorageKey   pgtype.Text
 	CreatedAt         pgtype.Timestamptz
 }

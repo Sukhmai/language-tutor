@@ -515,8 +515,13 @@ func (x *ScoreProsodyRequest) GetLearnerWords() []*WordSpan {
 type ScoreProsodyResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	IntonationScore float64                `protobuf:"fixed64,1,opt,name=intonation_score,json=intonationScore,proto3" json:"intonation_score,omitempty"` // 0..100 pitch-contour match; rhythm is scored in Go
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The two semitone-normalized F0 contours the score was computed from, each
+	// resampled onto the same fixed-length normalized timeline (128 points). For
+	// the client's pitch-overlay visual. Empty on any best-effort failure path.
+	NativeContour  []float64 `protobuf:"fixed64,2,rep,packed,name=native_contour,json=nativeContour,proto3" json:"native_contour,omitempty"`
+	LearnerContour []float64 `protobuf:"fixed64,3,rep,packed,name=learner_contour,json=learnerContour,proto3" json:"learner_contour,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ScoreProsodyResponse) Reset() {
@@ -556,6 +561,20 @@ func (x *ScoreProsodyResponse) GetIntonationScore() float64 {
 	return 0
 }
 
+func (x *ScoreProsodyResponse) GetNativeContour() []float64 {
+	if x != nil {
+		return x.NativeContour
+	}
+	return nil
+}
+
+func (x *ScoreProsodyResponse) GetLearnerContour() []float64 {
+	if x != nil {
+		return x.LearnerContour
+	}
+	return nil
+}
+
 var File_analyzer_v1_analyzer_proto protoreflect.FileDescriptor
 
 const file_analyzer_v1_analyzer_proto_rawDesc = "" +
@@ -590,9 +609,11 @@ const file_analyzer_v1_analyzer_proto_rawDesc = "" +
 	"\fnative_audio\x18\x01 \x01(\fR\vnativeAudio\x12#\n" +
 	"\rlearner_audio\x18\x02 \x01(\fR\flearnerAudio\x128\n" +
 	"\fnative_words\x18\x03 \x03(\v2\x15.analyzer.v1.WordSpanR\vnativeWords\x12:\n" +
-	"\rlearner_words\x18\x04 \x03(\v2\x15.analyzer.v1.WordSpanR\flearnerWords\"A\n" +
+	"\rlearner_words\x18\x04 \x03(\v2\x15.analyzer.v1.WordSpanR\flearnerWords\"\x91\x01\n" +
 	"\x14ScoreProsodyResponse\x12)\n" +
-	"\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore*V\n" +
+	"\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore\x12%\n" +
+	"\x0enative_contour\x18\x02 \x03(\x01R\rnativeContour\x12'\n" +
+	"\x0flearner_contour\x18\x03 \x03(\x01R\x0elearnerContour*V\n" +
 	"\tEmbedMode\x12\x1a\n" +
 	"\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n" +

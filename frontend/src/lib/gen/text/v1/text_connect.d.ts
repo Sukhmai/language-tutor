@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AssessShadowingRequest, AssessShadowingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -64,6 +64,24 @@ export declare const TextService: {
       readonly name: "GetShadowingAttempt",
       readonly I: typeof GetShadowingAttemptRequest,
       readonly O: typeof GetShadowingAttemptResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.GetShadowingPlayback
+     */
+    readonly getShadowingPlayback: {
+      readonly name: "GetShadowingPlayback",
+      readonly I: typeof GetShadowingPlaybackRequest,
+      readonly O: typeof GetShadowingPlaybackResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.DeleteShadowingRecording
+     */
+    readonly deleteShadowingRecording: {
+      readonly name: "DeleteShadowingRecording",
+      readonly I: typeof DeleteShadowingRecordingRequest,
+      readonly O: typeof DeleteShadowingRecordingResponse,
       readonly kind: MethodKind.Unary,
     },
   }

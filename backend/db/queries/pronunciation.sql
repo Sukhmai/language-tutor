@@ -26,7 +26,8 @@ UPDATE pronunciation_attempts
 SET prosody_status   = $2,
     pace_ratio       = $3,
     rhythm_score     = $4,
-    intonation_score = $5
+    intonation_score = $5,
+    prosody_detail   = $6
 WHERE id = $1;
 
 -- name: ClearPronunciationAttemptAudioKey :exec

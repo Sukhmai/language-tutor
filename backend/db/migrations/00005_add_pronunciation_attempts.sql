@@ -23,6 +23,11 @@ CREATE TABLE pronunciation_attempts (
     pace_ratio         DOUBLE PRECISION,
     rhythm_score       DOUBLE PRECISION,
     intonation_score   DOUBLE PRECISION,
+    -- Bulky per-attempt prosody arrays (the two resampled pitch contours the
+    -- feedback panel overlays) that don't belong in their own scalar columns:
+    -- {"native_pitch": [...], "learner_pitch": [...]}. NULL until the prosody
+    -- job runs, and stays NULL when the pitch could not be read.
+    prosody_detail     JSONB,
     audio_storage_key  TEXT,
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

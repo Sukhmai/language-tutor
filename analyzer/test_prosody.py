@@ -31,3 +31,10 @@ class IntonationSimilarityTest(TestCase):
         flat = np.zeros(50)
         rising = np.linspace(-4, 4, 50)
         self.assertEqual(self._score(flat, rising), 0.0)
+
+    def test_resample_returns_fixed_length_monotonic(self):
+        from server import _resample_contour
+
+        out = _resample_contour(np.linspace(-6, 6, 40))
+        self.assertEqual(len(out), 128)
+        self.assertTrue(np.all(np.diff(out) >= 0))

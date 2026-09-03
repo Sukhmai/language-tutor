@@ -185,6 +185,24 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 		peaks = playback.WaveformPeaks[lo:hi]
 	}
 
+	// Native per-word boundaries for the same window, rebased to the padded
+	// origin (the same shift applied to the peak slice) so the client can draw
+	// word ticks on the envelope. Best-effort: a text with no per-token timings
+	// simply returns no words.
+	var words []*textv1.AudioWord
+	if timings, err := h.db.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{
+		TextID: id, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	}); err == nil {
+		words = make([]*textv1.AudioWord, 0, len(timings))
+		for _, t := range timings {
+			words = append(words, &textv1.AudioWord{
+				Surface:     t.Surface,
+				StartMillis: max(t.StartMillis-start, 0),
+				EndMillis:   max(t.EndMillis-start, 0),
+			})
+		}
+	}
+
 	return connect.NewResponse(&textv1.GetAudioPlaybackResponse{
 		Url:            url,
 		StartMillis:    start,
@@ -193,6 +211,7 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 		ExpiresAt:      expiresAt.UTC().Format(time.RFC3339),
 		WaveformPeaks:  peaks,
 		WaveformPeakHz: peakHz,
+		Words:          words,
 	}), nil
 }
 
@@ -330,14 +349,89 @@ func (h *TextHandler) GetShadowingAttempt(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such attempt"))
 	}
+	prosody := &textv1.ShadowProsody{
+		PaceRatio:       floatOrZero(attempt.PaceRatio),
+		RhythmScore:     floatOrZero(attempt.RhythmScore),
+		IntonationScore: floatOrZero(attempt.IntonationScore),
+	}
+	if len(attempt.ProsodyDetail) > 0 {
+		var detail text.ProsodyDetail
+		if err := json.Unmarshal(attempt.ProsodyDetail, &detail); err == nil {
+			prosody.NativePitch = detail.NativePitch
+			prosody.LearnerPitch = detail.LearnerPitch
+		}
+	}
 	return connect.NewResponse(&textv1.GetShadowingAttemptResponse{
 		ProsodyStatus: attempt.ProsodyStatus,
-		Prosody: &textv1.ShadowProsody{
-			PaceRatio:       floatOrZero(attempt.PaceRatio),
-			RhythmScore:     floatOrZero(attempt.RhythmScore),
-			IntonationScore: floatOrZero(attempt.IntonationScore),
-		},
+		Prosody:       prosody,
 	}), nil
+}
+
+// GetShadowingPlayback issues a short-lived presigned GET for one attempt's
+// learner recording, so the feedback panel can play the take back against the
+// native clip. Separate from GetShadowingAttempt, which the client polls.
+func (h *TextHandler) GetShadowingPlayback(ctx context.Context, req *connect.Request[textv1.GetShadowingPlaybackRequest]) (*connect.Response[textv1.GetShadowingPlaybackResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if h.media == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("audio playback is not configured"))
+	}
+	if req.Msg.AttemptId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("attempt_id is required"))
+	}
+	attemptID, err := apiutil.ParseUUID(req.Msg.AttemptId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid attempt_id"))
+	}
+	attempt, err := h.db.GetPronunciationAttempt(ctx, db.GetPronunciationAttemptParams{ID: attemptID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such attempt"))
+	}
+	if !attempt.AudioStorageKey.Valid {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("that recording is no longer available"))
+	}
+	expiresAt := time.Now().Add(10 * time.Minute)
+	url, err := h.media.PresignGet(ctx, attempt.AudioStorageKey.String, time.Until(expiresAt))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&textv1.GetShadowingPlaybackResponse{
+		Url:         url,
+		ContentType: "audio/wav",
+		ExpiresAt:   expiresAt.UTC().Format(time.RFC3339),
+	}), nil
+}
+
+// DeleteShadowingRecording removes one attempt's learner recording, fired by
+// the client when it closes the feedback panel. Best-effort and idempotent: a
+// missing object or already-cleared key is not an error.
+func (h *TextHandler) DeleteShadowingRecording(ctx context.Context, req *connect.Request[textv1.DeleteShadowingRecordingRequest]) (*connect.Response[textv1.DeleteShadowingRecordingResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.AttemptId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("attempt_id is required"))
+	}
+	attemptID, err := apiutil.ParseUUID(req.Msg.AttemptId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid attempt_id"))
+	}
+	attempt, err := h.db.GetPronunciationAttempt(ctx, db.GetPronunciationAttemptParams{ID: attemptID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such attempt"))
+	}
+	if attempt.AudioStorageKey.Valid && h.media != nil {
+		if err := h.media.Delete(ctx, attempt.AudioStorageKey.String); err != nil {
+			slog.Warn("shadow: could not delete recording on close", "attempt_id", req.Msg.AttemptId, "err", err)
+		}
+		if err := h.db.ClearPronunciationAttemptAudioKey(ctx, attemptID); err != nil {
+			slog.Warn("shadow: could not clear audio key on close", "attempt_id", req.Msg.AttemptId, "err", err)
+		}
+	}
+	return connect.NewResponse(&textv1.DeleteShadowingRecordingResponse{}), nil
 }
 
 func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1.ListTextsRequest]) (*connect.Response[textv1.ListTextsResponse], error) {
@@ -562,10 +656,12 @@ func shadowWordsToProto(words []text.ScoredWord) []*textv1.ShadowWordScore {
 			phonemes[j] = &textv1.ShadowPhonemeScore{Phoneme: p.Symbol, AccuracyScore: p.Score}
 		}
 		out[i] = &textv1.ShadowWordScore{
-			Surface:       w.Surface,
-			AccuracyScore: w.Score,
-			ErrorType:     w.ErrorType,
-			Phonemes:      phonemes,
+			Surface:        w.Surface,
+			AccuracyScore:  w.Score,
+			ErrorType:      w.ErrorType,
+			Phonemes:       phonemes,
+			StartMillis:    int32(w.StartMillis),
+			DurationMillis: int32(w.DurationMillis),
 		}
 	}
 	return out

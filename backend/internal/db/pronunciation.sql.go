@@ -32,7 +32,7 @@ INSERT INTO pronunciation_attempts (
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, audio_storage_key, created_at
+RETURNING id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, prosody_detail, audio_storage_key, created_at
 `
 
 type CreatePronunciationAttemptParams struct {
@@ -88,6 +88,7 @@ func (q *Queries) CreatePronunciationAttempt(ctx context.Context, arg CreatePron
 		&i.PaceRatio,
 		&i.RhythmScore,
 		&i.IntonationScore,
+		&i.ProsodyDetail,
 		&i.AudioStorageKey,
 		&i.CreatedAt,
 	)
@@ -95,7 +96,7 @@ func (q *Queries) CreatePronunciationAttempt(ctx context.Context, arg CreatePron
 }
 
 const getPronunciationAttempt = `-- name: GetPronunciationAttempt :one
-SELECT id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, audio_storage_key, created_at FROM pronunciation_attempts
+SELECT id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, prosody_detail, audio_storage_key, created_at FROM pronunciation_attempts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -127,6 +128,7 @@ func (q *Queries) GetPronunciationAttempt(ctx context.Context, arg GetPronunciat
 		&i.PaceRatio,
 		&i.RhythmScore,
 		&i.IntonationScore,
+		&i.ProsodyDetail,
 		&i.AudioStorageKey,
 		&i.CreatedAt,
 	)
@@ -134,7 +136,7 @@ func (q *Queries) GetPronunciationAttempt(ctx context.Context, arg GetPronunciat
 }
 
 const getPronunciationAttemptByID = `-- name: GetPronunciationAttemptByID :one
-SELECT id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, audio_storage_key, created_at FROM pronunciation_attempts
+SELECT id, user_id, text_id, token_start, token_end, reference_text, language, provider, pron_score, accuracy_score, fluency_score, completeness_score, provider_raw, prosody_status, pace_ratio, rhythm_score, intonation_score, prosody_detail, audio_storage_key, created_at FROM pronunciation_attempts
 WHERE id = $1
 `
 
@@ -162,6 +164,7 @@ func (q *Queries) GetPronunciationAttemptByID(ctx context.Context, id pgtype.UUI
 		&i.PaceRatio,
 		&i.RhythmScore,
 		&i.IntonationScore,
+		&i.ProsodyDetail,
 		&i.AudioStorageKey,
 		&i.CreatedAt,
 	)
@@ -173,7 +176,8 @@ UPDATE pronunciation_attempts
 SET prosody_status   = $2,
     pace_ratio       = $3,
     rhythm_score     = $4,
-    intonation_score = $5
+    intonation_score = $5,
+    prosody_detail   = $6
 WHERE id = $1
 `
 
@@ -183,6 +187,7 @@ type SetPronunciationAttemptProsodyParams struct {
 	PaceRatio       pgtype.Float8
 	RhythmScore     pgtype.Float8
 	IntonationScore pgtype.Float8
+	ProsodyDetail   []byte
 }
 
 func (q *Queries) SetPronunciationAttemptProsody(ctx context.Context, arg SetPronunciationAttemptProsodyParams) error {
@@ -192,6 +197,7 @@ func (q *Queries) SetPronunciationAttemptProsody(ctx context.Context, arg SetPro
 		arg.PaceRatio,
 		arg.RhythmScore,
 		arg.IntonationScore,
+		arg.ProsodyDetail,
 	)
 	return err
 }

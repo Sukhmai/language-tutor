@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .text_pb import AssessShadowingRequest, AssessShadowingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
+from .text_pb import AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -42,6 +42,12 @@ class TextService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_shadowing_attempt(self, request: GetShadowingAttemptRequest, ctx: RequestContext[GetShadowingAttemptRequest, GetShadowingAttemptResponse]) -> GetShadowingAttemptResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_shadowing_playback(self, request: GetShadowingPlaybackRequest, ctx: RequestContext[GetShadowingPlaybackRequest, GetShadowingPlaybackResponse]) -> GetShadowingPlaybackResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def delete_shadowing_recording(self, request: DeleteShadowingRecordingRequest, ctx: RequestContext[DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse]) -> DeleteShadowingRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -117,6 +123,26 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_shadowing_attempt,
+                ),
+                "/text.v1.TextService/GetShadowingPlayback": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetShadowingPlayback",
+                        service_name="text.v1.TextService",
+                        input=GetShadowingPlaybackRequest,
+                        output=GetShadowingPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_shadowing_playback,
+                ),
+                "/text.v1.TextService/DeleteShadowingRecording": Endpoint.unary(
+                    method=MethodInfo(
+                        name="DeleteShadowingRecording",
+                        service_name="text.v1.TextService",
+                        input=DeleteShadowingRecordingRequest,
+                        output=DeleteShadowingRecordingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.delete_shadowing_recording,
                 ),
             },
             interceptors=interceptors,
@@ -252,6 +278,46 @@ class TextServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_shadowing_playback(
+        self,
+        request: GetShadowingPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetShadowingPlaybackResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetShadowingPlayback",
+                service_name="text.v1.TextService",
+                input=GetShadowingPlaybackRequest,
+                output=GetShadowingPlaybackResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def delete_shadowing_recording(
+        self,
+        request: DeleteShadowingRecordingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> DeleteShadowingRecordingResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteShadowingRecording",
+                service_name="text.v1.TextService",
+                input=DeleteShadowingRecordingRequest,
+                output=DeleteShadowingRecordingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class TextServiceSync(Protocol):
     def submit_url(self, request: SubmitURLRequest, ctx: RequestContext[SubmitURLRequest, SubmitURLResponse]) -> SubmitURLResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
@@ -269,6 +335,12 @@ class TextServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_shadowing_attempt(self, request: GetShadowingAttemptRequest, ctx: RequestContext[GetShadowingAttemptRequest, GetShadowingAttemptResponse]) -> GetShadowingAttemptResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_shadowing_playback(self, request: GetShadowingPlaybackRequest, ctx: RequestContext[GetShadowingPlaybackRequest, GetShadowingPlaybackResponse]) -> GetShadowingPlaybackResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def delete_shadowing_recording(self, request: DeleteShadowingRecordingRequest, ctx: RequestContext[DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse]) -> DeleteShadowingRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
 
@@ -342,6 +414,26 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_shadowing_attempt,
+                ),
+                "/text.v1.TextService/GetShadowingPlayback": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetShadowingPlayback",
+                        service_name="text.v1.TextService",
+                        input=GetShadowingPlaybackRequest,
+                        output=GetShadowingPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_shadowing_playback,
+                ),
+                "/text.v1.TextService/DeleteShadowingRecording": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="DeleteShadowingRecording",
+                        service_name="text.v1.TextService",
+                        input=DeleteShadowingRecordingRequest,
+                        output=DeleteShadowingRecordingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.delete_shadowing_recording,
                 ),
             },
             interceptors=interceptors,
@@ -466,6 +558,44 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=GetShadowingAttemptRequest,
                 output=GetShadowingAttemptResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_shadowing_playback(
+        self,
+        request: GetShadowingPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetShadowingPlaybackResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetShadowingPlayback",
+                service_name="text.v1.TextService",
+                input=GetShadowingPlaybackRequest,
+                output=GetShadowingPlaybackResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def delete_shadowing_recording(
+        self,
+        request: DeleteShadowingRecordingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> DeleteShadowingRecordingResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteShadowingRecording",
+                service_name="text.v1.TextService",
+                input=DeleteShadowingRecordingRequest,
+                output=DeleteShadowingRecordingResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

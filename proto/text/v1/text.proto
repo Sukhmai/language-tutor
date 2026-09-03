@@ -159,6 +159,10 @@ message ShadowWordScore {
   double accuracy_score = 2;
   string error_type = 3;
   repeated ShadowPhonemeScore phonemes = 4;
+  // The learner word's position within their own recording, milliseconds. Used
+  // to draw the "You" alignment ticks. 0 when the scorer returned no timing.
+  int32 start_millis = 5;
+  int32 duration_millis = 6;
 }
 
 // Rhythm and intonation, scored by comparing the learner's delivery against
@@ -169,6 +173,13 @@ message ShadowProsody {
   double pace_ratio = 1;       // learner clip duration / native clip duration
   double rhythm_score = 2;     // 0..100 match of the per-word duration profile
   double intonation_score = 3; // 0..100 match of the pitch contour
+
+  // Semitone-normalized pitch contours the intonation score was computed from,
+  // both resampled onto the same fixed-length normalized timeline (~128
+  // points). For the feedback panel's pitch overlay. Empty when the pitch
+  // could not be read from either clip.
+  repeated double native_pitch = 4;
+  repeated double learner_pitch = 5;
 }
 
 message AssessShadowingResponse {
@@ -197,6 +208,27 @@ message GetShadowingAttemptResponse {
   ShadowProsody prosody = 2;
 }
 
+// Issues a short-lived presigned GET for one attempt's learner recording so the
+// feedback panel can play it back (A/B against the native clip). Kept separate
+// from GetShadowingAttempt, which the client polls every ~1.5 s.
+message GetShadowingPlaybackRequest {
+  string attempt_id = 1;
+}
+
+message GetShadowingPlaybackResponse {
+  string url = 1;
+  string content_type = 2;
+  string expires_at = 3; // RFC3339
+}
+
+// Best-effort deletion of one attempt's learner recording, fired by the client
+// when it closes the feedback panel. The bucket lifecycle rule is the backstop.
+message DeleteShadowingRecordingRequest {
+  string attempt_id = 1;
+}
+
+message DeleteShadowingRecordingResponse {}
+
 service TextService {
   rpc SubmitURL(SubmitURLRequest)   returns (SubmitURLResponse)  {}
   rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
@@ -204,4 +236,6 @@ service TextService {
   rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}
   rpc AssessShadowing(AssessShadowingRequest) returns (AssessShadowingResponse) {}
   rpc GetShadowingAttempt(GetShadowingAttemptRequest) returns (GetShadowingAttemptResponse) {}
+  rpc GetShadowingPlayback(GetShadowingPlaybackRequest) returns (GetShadowingPlaybackResponse) {}
+  rpc DeleteShadowingRecording(DeleteShadowingRecordingRequest) returns (DeleteShadowingRecordingResponse) {}
 }

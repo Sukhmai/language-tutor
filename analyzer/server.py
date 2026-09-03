@@ -115,22 +115,49 @@ class Analyzer(AnalyzerService):
             learner = _voiced_pitch_track(request.learner_audio, request.learner_words)
             if native is None or learner is None:
                 return ScoreProsodyResponse(intonation_score=0.0)
-            return ScoreProsodyResponse(intonation_score=_intonation_similarity(native, learner))
+            # Resample once onto the shared timeline: the same two arrays back
+            # the score and the client's pitch overlay.
+            native_contour = _resample_contour(native)
+            learner_contour = _resample_contour(learner)
+            return ScoreProsodyResponse(
+                intonation_score=_contour_similarity(native_contour, learner_contour),
+                native_contour=native_contour.tolist(),
+                learner_contour=learner_contour.tolist(),
+            )
         except Exception:
             return ScoreProsodyResponse(intonation_score=0.0)
 
 
-def _intonation_similarity(native, learner) -> float:
-    """0..100 from the shape correlation of two semitone contours, resampled
-    onto a shared normalized timeline. Opposite melodies floor at zero rather
-    than reading as "a little bit right"."""
-    n = 200
-    a = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(native)), native)
-    b = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(learner)), learner)
+# Fixed length of the contours returned to the client. Small enough to send in
+# the poll response, dense enough to draw a smooth melody line.
+_CONTOUR_POINTS = 128
+
+
+def _resample_contour(contour, n: int = _CONTOUR_POINTS):
+    """A semitone contour resampled onto n points of a normalized [0, 1]
+    timeline, so two clips of different length share one x-axis."""
+    contour = np.asarray(contour, dtype=float)
+    if contour.size == 0:
+        return np.zeros(n)
+    if contour.size == 1:
+        return np.full(n, float(contour[0]))
+    return np.interp(np.linspace(0, 1, n), np.linspace(0, 1, contour.size), contour)
+
+
+def _contour_similarity(a, b) -> float:
+    """0..100 from the shape correlation of two already-aligned semitone
+    contours. Opposite melodies floor at zero rather than reading as "a little
+    bit right"."""
     if np.std(a) == 0 or np.std(b) == 0:
         return 0.0
     corr = float(np.corrcoef(a, b)[0, 1])
     return max(0.0, corr) * 100.0
+
+
+def _intonation_similarity(native, learner) -> float:
+    """Resample both contours onto the shared timeline and score their shape
+    correlation. Retained as the unit-tested entry point for the scoring math."""
+    return _contour_similarity(_resample_contour(native), _resample_contour(learner))
 
 
 def _voiced_pitch_track(wav_bytes: bytes, words) -> "np.ndarray | None":

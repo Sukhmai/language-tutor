@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AssessShadowingRequest, AssessShadowingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -64,6 +64,24 @@ export const TextService = {
       name: "GetShadowingAttempt",
       I: GetShadowingAttemptRequest,
       O: GetShadowingAttemptResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.GetShadowingPlayback
+     */
+    getShadowingPlayback: {
+      name: "GetShadowingPlayback",
+      I: GetShadowingPlaybackRequest,
+      O: GetShadowingPlaybackResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.DeleteShadowingRecording
+     */
+    deleteShadowingRecording: {
+      name: "DeleteShadowingRecording",
+      I: DeleteShadowingRecordingRequest,
+      O: DeleteShadowingRecordingResponse,
       kind: MethodKind.Unary,
     },
   }

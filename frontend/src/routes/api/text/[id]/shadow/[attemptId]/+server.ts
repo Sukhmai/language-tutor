@@ -18,7 +18,9 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 					? {
 							paceRatio: attempt.prosody.paceRatio,
 							rhythmScore: attempt.prosody.rhythmScore,
-							intonationScore: attempt.prosody.intonationScore
+							intonationScore: attempt.prosody.intonationScore,
+							nativePitch: attempt.prosody.nativePitch,
+							learnerPitch: attempt.prosody.learnerPitch
 						}
 					: null
 			},

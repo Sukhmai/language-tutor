@@ -365,6 +365,37 @@ export declare type GetAudioPlaybackRequest = Message<"text.v1.GetAudioPlaybackR
 export declare const GetAudioPlaybackRequestSchema: GenMessage<GetAudioPlaybackRequest>;
 
 /**
+ * One native word's boundaries within the returned playback window. start/end
+ * are milliseconds relative to GetAudioPlaybackResponse.start_millis (the same
+ * shift applied to waveform_peaks), so the client can draw word tick marks on
+ * the native envelope without a second timing call.
+ *
+ * @generated from message text.v1.AudioWord
+ */
+export declare type AudioWord = Message<"text.v1.AudioWord"> & {
+  /**
+   * @generated from field: string surface = 1;
+   */
+  surface: string;
+
+  /**
+   * @generated from field: int32 start_millis = 2;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 end_millis = 3;
+   */
+  endMillis: number;
+};
+
+/**
+ * Describes the message text.v1.AudioWord.
+ * Use `create(AudioWordSchema)` to create a new message.
+ */
+export declare const AudioWordSchema: GenMessage<AudioWord>;
+
+/**
  * @generated from message text.v1.GetAudioPlaybackResponse
  */
 export declare type GetAudioPlaybackResponse = Message<"text.v1.GetAudioPlaybackResponse"> & {
@@ -410,6 +441,15 @@ export declare type GetAudioPlaybackResponse = Message<"text.v1.GetAudioPlayback
    * @generated from field: int32 waveform_peak_hz = 7;
    */
   waveformPeakHz: number;
+
+  /**
+   * Native per-word boundaries within this window, in the same shifted
+   * timeline as waveform_peaks. Empty when the text has no per-token audio
+   * timings (caption-only or pasted text).
+   *
+   * @generated from field: repeated text.v1.AudioWord words = 8;
+   */
+  words: AudioWord[];
 };
 
 /**
@@ -568,6 +608,19 @@ export declare type ShadowWordScore = Message<"text.v1.ShadowWordScore"> & {
    * @generated from field: repeated text.v1.ShadowPhonemeScore phonemes = 4;
    */
   phonemes: ShadowPhonemeScore[];
+
+  /**
+   * The learner word's position within their own recording, milliseconds. Used
+   * to draw the "You" alignment ticks. 0 when the scorer returned no timing.
+   *
+   * @generated from field: int32 start_millis = 5;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 duration_millis = 6;
+   */
+  durationMillis: number;
 };
 
 /**
@@ -605,6 +658,21 @@ export declare type ShadowProsody = Message<"text.v1.ShadowProsody"> & {
    * @generated from field: double intonation_score = 3;
    */
   intonationScore: number;
+
+  /**
+   * Semitone-normalized pitch contours the intonation score was computed from,
+   * both resampled onto the same fixed-length normalized timeline (~128
+   * points). For the feedback panel's pitch overlay. Empty when the pitch
+   * could not be read from either clip.
+   *
+   * @generated from field: repeated double native_pitch = 4;
+   */
+  nativePitch: number[];
+
+  /**
+   * @generated from field: repeated double learner_pitch = 5;
+   */
+  learnerPitch: number[];
 };
 
 /**
@@ -711,6 +779,85 @@ export declare type GetShadowingAttemptResponse = Message<"text.v1.GetShadowingA
 export declare const GetShadowingAttemptResponseSchema: GenMessage<GetShadowingAttemptResponse>;
 
 /**
+ * Issues a short-lived presigned GET for one attempt's learner recording so the
+ * feedback panel can play it back (A/B against the native clip). Kept separate
+ * from GetShadowingAttempt, which the client polls every ~1.5 s.
+ *
+ * @generated from message text.v1.GetShadowingPlaybackRequest
+ */
+export declare type GetShadowingPlaybackRequest = Message<"text.v1.GetShadowingPlaybackRequest"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+};
+
+/**
+ * Describes the message text.v1.GetShadowingPlaybackRequest.
+ * Use `create(GetShadowingPlaybackRequestSchema)` to create a new message.
+ */
+export declare const GetShadowingPlaybackRequestSchema: GenMessage<GetShadowingPlaybackRequest>;
+
+/**
+ * @generated from message text.v1.GetShadowingPlaybackResponse
+ */
+export declare type GetShadowingPlaybackResponse = Message<"text.v1.GetShadowingPlaybackResponse"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string content_type = 2;
+   */
+  contentType: string;
+
+  /**
+   * RFC3339
+   *
+   * @generated from field: string expires_at = 3;
+   */
+  expiresAt: string;
+};
+
+/**
+ * Describes the message text.v1.GetShadowingPlaybackResponse.
+ * Use `create(GetShadowingPlaybackResponseSchema)` to create a new message.
+ */
+export declare const GetShadowingPlaybackResponseSchema: GenMessage<GetShadowingPlaybackResponse>;
+
+/**
+ * Best-effort deletion of one attempt's learner recording, fired by the client
+ * when it closes the feedback panel. The bucket lifecycle rule is the backstop.
+ *
+ * @generated from message text.v1.DeleteShadowingRecordingRequest
+ */
+export declare type DeleteShadowingRecordingRequest = Message<"text.v1.DeleteShadowingRecordingRequest"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+};
+
+/**
+ * Describes the message text.v1.DeleteShadowingRecordingRequest.
+ * Use `create(DeleteShadowingRecordingRequestSchema)` to create a new message.
+ */
+export declare const DeleteShadowingRecordingRequestSchema: GenMessage<DeleteShadowingRecordingRequest>;
+
+/**
+ * @generated from message text.v1.DeleteShadowingRecordingResponse
+ */
+export declare type DeleteShadowingRecordingResponse = Message<"text.v1.DeleteShadowingRecordingResponse"> & {
+};
+
+/**
+ * Describes the message text.v1.DeleteShadowingRecordingResponse.
+ * Use `create(DeleteShadowingRecordingResponseSchema)` to create a new message.
+ */
+export declare const DeleteShadowingRecordingResponseSchema: GenMessage<DeleteShadowingRecordingResponse>;
+
+/**
  * @generated from enum text.v1.ProcessingStepStatus
  */
 export enum ProcessingStepStatus {
@@ -796,6 +943,22 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof GetShadowingAttemptRequestSchema;
     output: typeof GetShadowingAttemptResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.GetShadowingPlayback
+   */
+  getShadowingPlayback: {
+    methodKind: "unary";
+    input: typeof GetShadowingPlaybackRequestSchema;
+    output: typeof GetShadowingPlaybackResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.DeleteShadowingRecording
+   */
+  deleteShadowingRecording: {
+    methodKind: "unary";
+    input: typeof DeleteShadowingRecordingRequestSchema;
+    output: typeof DeleteShadowingRecordingResponseSchema;
   },
 }>;
 

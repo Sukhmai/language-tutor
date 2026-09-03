@@ -38,6 +38,8 @@ export const POST: RequestHandler = async ({ params, url, request, locals }) => 
 					surface: w.surface,
 					accuracyScore: w.accuracyScore,
 					errorType: w.errorType,
+					startMillis: w.startMillis,
+					durationMillis: w.durationMillis,
 					phonemes: w.phonemes.map((p) => ({ phoneme: p.phoneme, accuracyScore: p.accuracyScore }))
 				})),
 				prosodyStatus: result.prosodyStatus

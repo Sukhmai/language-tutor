@@ -44,10 +44,25 @@ available.
 ## Transient shadowing recordings
 
 `AssessShadowing` writes the learner's recording to the same bucket under the
-`shadow/` prefix so the async prosody worker can read it back. The worker
-deletes the object as soon as it has scored rhythm and intonation, and NULLs
-`pronunciation_attempts.audio_storage_key`. These objects are never served to a
-client. Configure a bucket lifecycle rule to expire anything under `shadow/`
-after ~1 day as a backstop for a worker that never runs (e.g. Redis lost the
-job). No CORS change is needed: the recording is POSTed to the SvelteKit BFF,
-not to R2 directly.
+`shadow/` prefix so the async prosody worker can read it back. The worker no
+longer deletes the object — the shadowing feedback panel plays the take back
+(A/B against the native clip) after scoring, so the clip has to outlive the
+job.
+
+Cleanup is now two-layered:
+
+1. **On-close delete from the client.** When the feedback panel closes it calls
+   `DeleteShadowingRecording` (via the BFF), which removes the object and NULLs
+   `pronunciation_attempts.audio_storage_key`. This is best-effort — a closed
+   tab or a failed request skips it.
+2. **Bucket lifecycle rule (required, not advisory).** Configure R2 to expire
+   anything under `shadow/` after ~1 day. This is now the guaranteed reaper for
+   any clip the client delete missed, not just a backstop for a worker that
+   never ran.
+
+These objects are served to their owner only, through a short-lived presigned
+GET minted by `GetShadowingPlayback` after the TextService checks attempt
+ownership. Because playback hits a direct presigned R2 URL, the `shadow/`
+objects need the same bucket CORS (frontend origin, `GET`/`HEAD`, `Range`) as
+the source track above. The upload path is unchanged: the recording is POSTed
+to the SvelteKit BFF, not to R2 directly.
