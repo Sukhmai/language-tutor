@@ -1073,6 +1073,86 @@ func (q *Queries) ListAssessmentEstimateWordIDs(ctx context.Context, arg ListAss
 	return items, nil
 }
 
+const listEffectiveVocabHistory = `-- name: ListEffectiveVocabHistory :many
+WITH word_bases AS (
+  SELECT
+    uw.id AS user_word_id,
+    (uw.created_at AT TIME ZONE 'UTC')::date AS day,
+    CASE WHEN uws.user_word_id IS NULL THEN 0::float8
+         ELSE COALESCE(wm.provisional_probability, 0)::float8
+    END AS base_score
+  FROM user_words uw
+  LEFT JOIN user_word_sources uws
+    ON uws.user_word_id = uw.id AND uws.source = 'probe'
+  LEFT JOIN word_mastery wm
+    ON wm.user_word_id = uw.id
+   AND wm.skill = 'meaning_recognition'
+   AND wm.target_form = ''
+  WHERE uw.user_id = $1 AND uw.language = $2
+), event_scores AS (
+  SELECT
+    ee.user_word_id,
+    (ee.created_at AT TIME ZONE 'UTC')::date AS day,
+    ee.mastery_after,
+    LAG(ee.mastery_after) OVER (PARTITION BY ee.user_word_id ORDER BY ee.created_at, ee.id) AS previous_score
+  FROM evidence_events ee
+  JOIN word_bases wb ON wb.user_word_id = ee.user_word_id
+  WHERE ee.mastery_after IS NOT NULL
+), daily_changes AS (
+  SELECT day, base_score AS delta
+  FROM word_bases
+  WHERE base_score <> 0
+
+  UNION ALL
+
+  SELECT es.day, es.mastery_after - COALESCE(es.previous_score, wb.base_score) AS delta
+  FROM event_scores es
+  JOIN word_bases wb ON wb.user_word_id = es.user_word_id
+), changes_by_day AS (
+  SELECT day, SUM(delta)::float8 AS delta
+  FROM daily_changes
+  GROUP BY day
+)
+SELECT day, SUM(delta) OVER (ORDER BY day)::float8 AS effective_known_words
+FROM changes_by_day
+ORDER BY day ASC
+`
+
+type ListEffectiveVocabHistoryParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+type ListEffectiveVocabHistoryRow struct {
+	Day                 pgtype.Date
+	EffectiveKnownWords float64
+}
+
+// Rebuild the historical form of SumUserWordsMastery from the append-only
+// evidence log. Probe-seeded words begin at their recorded prior; all other
+// words begin at zero. Each evidence event then contributes only its delta,
+// making the running total the same mastery-weighted vocabulary unit the
+// dashboard shows today.
+func (q *Queries) ListEffectiveVocabHistory(ctx context.Context, arg ListEffectiveVocabHistoryParams) ([]*ListEffectiveVocabHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listEffectiveVocabHistory, arg.UserID, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListEffectiveVocabHistoryRow
+	for rows.Next() {
+		var i ListEffectiveVocabHistoryRow
+		if err := rows.Scan(&i.Day, &i.EffectiveKnownWords); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLemmaFrequenciesWithoutEmbedding = `-- name: ListLemmaFrequenciesWithoutEmbedding :many
 SELECT language, lemma FROM lemma_frequencies
 WHERE embedding IS NULL

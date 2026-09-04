@@ -45,6 +45,21 @@ ON CONFLICT (user_word_id, skill, target_form) DO UPDATE SET
   model_version = EXCLUDED.model_version,
   updated_at = NOW();
 
+-- name: SeedSkillPriorFromComposite :exec
+-- Seed a skill's prior from the word's current composite the first time it is
+-- exercised, so introducing the skill does not move the composite (only the
+-- answer that follows does). The guard makes this a no-op if the row already
+-- carries a probe prior or any evidence.
+UPDATE word_mastery
+SET provisional_probability = $4,
+    provisional_strength    = $5,
+    model_version           = $6,
+    updated_at              = NOW()
+WHERE user_word_id = $1 AND skill = $2 AND target_form = $3
+  AND provisional_strength = 0
+  AND verified_positive_weight = 0
+  AND verified_negative_weight = 0;
+
 -- name: GetWordMastery :one
 SELECT * FROM word_mastery
 WHERE user_word_id = $1 AND skill = $2 AND target_form = $3;

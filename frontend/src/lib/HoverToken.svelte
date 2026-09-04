@@ -3,20 +3,15 @@
 	import { invalidate } from '$app/navigation';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import {
-		posLabel,
-		tenseLabel,
-		moodLabel,
-		personLabel,
-		numberLabel,
-		statusColorVar,
-		statusUnderlineOpacity,
-		statusLabel
+		statusUnderlineOpacity
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { vocabularyKey } from '$lib/textReport';
 	import WordCard from '$lib/WordCard.svelte';
+	import MorphologyChip, { type MorphologyCategory } from '$lib/MorphologyChip.svelte';
+	import StrengthChip from '$lib/StrengthChip.svelte';
 
 	let {
 		token,
@@ -149,20 +144,20 @@
 		if (confirmOpen) confirmButtonEl?.focus();
 	});
 
-	type GlossPart = { category: 'pos' | 'tense' | 'mood' | 'person' | 'number'; label: string };
+	type GlossPart = { category: MorphologyCategory; code: string };
 
 	const glossParts = $derived(
 		(
 			[
-				['pos', token.pos, posLabel],
-				['tense', token.tense, tenseLabel],
-				['mood', token.mood, moodLabel],
-				['person', token.person, personLabel],
-				['number', token.number, numberLabel]
+				['pos', token.pos],
+				['tense', token.tense],
+				['mood', token.mood],
+				['person', token.person],
+				['number', token.number]
 			] as const
 		)
 			.filter(([, code]) => code !== '')
-			.map(([category, code, toLabel]): GlossPart => ({ category, label: toLabel(code) }))
+			.map(([category, code]): GlossPart => ({ category, code }))
 	);
 
 	$effect(() => {
@@ -252,12 +247,7 @@
 			{#if token.pos !== 'PUNCT'}
 				<div class="card-badges">
 					{#if isSaved}
-						<span
-							class="status-pill"
-							style={`--pill-color: var(${statusColorVar(status)})`}
-						>
-							{statusLabel(status)}
-						</span>
+						<StrengthChip status={status} />
 					{/if}
 					<svg
 						class="save-icon"
@@ -287,7 +277,7 @@
 				{#if glossParts.length > 0}
 					<div class="gloss">
 						{#each glossParts as part (part.category)}
-							<span class="chip chip-{part.category}">{part.label}</span>
+							<MorphologyChip category={part.category} code={part.code} />
 						{/each}
 					</div>
 				{/if}
@@ -396,18 +386,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
-	}
-
-	.status-pill {
-		font-family: var(--font-mono);
-		font-size: 0.6rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--pill-color);
-		border: 1px solid var(--pill-color);
-		border-radius: 999px;
-		padding: 0.1rem 0.45rem;
-		white-space: nowrap;
 	}
 
 	.save-icon {
@@ -544,34 +522,4 @@
 		outline-offset: 2px;
 	}
 
-	.chip {
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.02em;
-		padding: 0.1rem 0.4rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--chip-color) 18%, transparent);
-		color: var(--chip-color);
-		border: 1px solid color-mix(in srgb, var(--chip-color) 45%, transparent);
-	}
-
-	.chip-pos {
-		--chip-color: var(--label-pos);
-	}
-
-	.chip-tense {
-		--chip-color: var(--label-tense);
-	}
-
-	.chip-mood {
-		--chip-color: var(--label-mood);
-	}
-
-	.chip-person {
-		--chip-color: var(--label-person);
-	}
-
-	.chip-number {
-		--chip-color: var(--label-number);
-	}
 </style>

@@ -4,7 +4,9 @@
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import '../app.css';
 
 	let { data, children } = $props();
@@ -41,6 +43,17 @@
 		if (onSubmitRoute) return false;
 		return page.url.pathname === `/thread/${t.id}`;
 	}
+
+	// Server-side loads cannot see the browser's IANA timezone on a first
+	// request. Persist it after hydration so later loads—and this one after
+	// invalidation—define calendar days the same way the learner does.
+	onMount(() => {
+		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		if (!timezone || document.cookie.includes(`timezone=${encodeURIComponent(timezone)}`)) return;
+
+		document.cookie = `timezone=${encodeURIComponent(timezone)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+		void invalidate('app:reviewForecast');
+	});
 </script>
 
 <svelte:head>

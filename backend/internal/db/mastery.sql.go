@@ -166,6 +166,43 @@ func (q *Queries) RefreshUserWordCachesFromMastery(ctx context.Context, userWord
 	return result.RowsAffected(), nil
 }
 
+const seedSkillPriorFromComposite = `-- name: SeedSkillPriorFromComposite :exec
+UPDATE word_mastery
+SET provisional_probability = $4,
+    provisional_strength    = $5,
+    model_version           = $6,
+    updated_at              = NOW()
+WHERE user_word_id = $1 AND skill = $2 AND target_form = $3
+  AND provisional_strength = 0
+  AND verified_positive_weight = 0
+  AND verified_negative_weight = 0
+`
+
+type SeedSkillPriorFromCompositeParams struct {
+	UserWordID             pgtype.UUID
+	Skill                  string
+	TargetForm             string
+	ProvisionalProbability float64
+	ProvisionalStrength    float64
+	ModelVersion           string
+}
+
+// Seed a skill's prior from the word's current composite the first time it is
+// exercised, so introducing the skill does not move the composite (only the
+// answer that follows does). The guard makes this a no-op if the row already
+// carries a probe prior or any evidence.
+func (q *Queries) SeedSkillPriorFromComposite(ctx context.Context, arg SeedSkillPriorFromCompositeParams) error {
+	_, err := q.db.Exec(ctx, seedSkillPriorFromComposite,
+		arg.UserWordID,
+		arg.Skill,
+		arg.TargetForm,
+		arg.ProvisionalProbability,
+		arg.ProvisionalStrength,
+		arg.ModelVersion,
+	)
+	return err
+}
+
 const seedWordMasteryPriors = `-- name: SeedWordMasteryPriors :execrows
 INSERT INTO word_mastery (
     user_word_id, skill, target_form,

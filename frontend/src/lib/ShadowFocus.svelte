@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { Token } from '$lib/gen/text/v1/text_pb';
+	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
+	import ExitControl from '$lib/ExitControl.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedText } from '$lib/selection.svelte';
 	import { createShadowRecorder } from '$lib/shadowRecorder.svelte';
 	import {
-		takeaway,
-		worstPhonemes,
+		weakPhonemes,
 		missedWords,
 		type WordScore as FeedbackWord
 	} from '$lib/shadowFeedback';
@@ -52,6 +53,7 @@
 	let youPeaks = $state<number[]>([]);
 	let youDurationMs = $state(0);
 	let expandedWord = $state<string | null>(null);
+	let nativePeaks = $state<number[]>([]);
 
 	// Best-effort cleanup handle: the attempt id outlives `result` for the
 	// teardown delete.
@@ -216,25 +218,6 @@
 				: Array.from({ length: 40 }, () => 16)
 	);
 
-	// --- Native clip (real audio + real peaks) ---------------------------
-	type PlaybackWord = { surface: string; startMillis: number; endMillis: number };
-	type Playback = {
-		url: string;
-		startMillis: number;
-		endMillis: number;
-		peaks: number[];
-		words?: PlaybackWord[];
-	};
-
-	let audioEl: HTMLAudioElement | undefined = $state();
-	let loadState = $state<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
-	let startSec = 0;
-	let endSec = 0;
-	let nativePlaying = $state(false);
-	let peaks = $state<number[]>([]);
-	let nativeWords = $state<PlaybackWord[]>([]);
-	let nativeWindowMs = $state(0);
-
 	// --- "Play yours" (A/B against the native clip) ---------------------
 	let youAudioEl: HTMLAudioElement | undefined = $state();
 	let youAudioUrl = $state<string | null>(null);
@@ -267,16 +250,7 @@
 		}
 	}
 
-	const nativeBars = $derived(
-		peaks.length > 0 ? peaks : Array.from({ length: 40 }, () => 60)
-	);
-
-	// Word tick positions (percent of the row width) for each waveform.
-	const nativeTicks = $derived(
-		nativeWindowMs > 0
-			? nativeWords.map((w) => Math.min(100, Math.max(0, (w.startMillis / nativeWindowMs) * 100)))
-			: []
-	);
+	// Word tick positions (percent of the row width) for the learner waveform.
 	const youTicks = $derived(
 		youDurationMs > 0 && result
 			? result.words
@@ -287,28 +261,40 @@
 
 	// --- Rule-based feedback -------------------------------------------
 	const missed = $derived(result ? (missedWords(result.words) as WordScore[]) : []);
-	const focusSounds = $derived(result ? worstPhonemes(result.words) : []);
-	const takeawayText = $derived.by(() => {
-		if (!result) return '';
-		const t = takeaway(result, prosody);
-		const p = t.params;
-		switch (t.key) {
-			case 'shadowTakeawaySkipped':
-				return m.shadowTakeawaySkipped({ words: (p.words as string[]).join(', ') });
-			case 'shadowTakeawayPhoneme':
-				return m.shadowTakeawayPhoneme({ sound: String(p.sound), count: Number(p.count) });
-			case 'shadowTakeawayPace':
-				return m.shadowTakeawayPace({
-					dir: p.dir === 'faster' ? m.shadowDirFaster() : m.shadowDirSlower()
-				});
-			case 'shadowTakeawayPitch':
-				return m.shadowTakeawayPitch();
-			case 'shadowTakeawayRetry':
-				return m.shadowTakeawayRetry({ word: String(p.word), score: Number(p.score) });
-			default:
-				return m.shadowTakeawaySolid({ score: Number(p.score) });
-		}
+	const focusSounds = $derived(result ? weakPhonemes(result.words) : []);
+
+	// The native player owns playback; this lightweight parallel fetch gives the
+	// comparison chart the same stored waveform, aligned to the learner take.
+	$effect(() => {
+		const range = selection.range;
+		nativePeaks = [];
+		if (!range) return;
+		let cancelled = false;
+		void fetch(
+			`/api/text/${encodeURIComponent(textId)}/audio?start=${range.lo}&end=${range.hi}`
+		)
+			.then(async (response) => {
+				if (!response.ok || cancelled) return;
+				const data = (await response.json()) as { peaks?: number[] };
+				if (!cancelled) nativePeaks = data.peaks ?? [];
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
 	});
+
+	function resample(source: number[], size = 64): number[] {
+		if (source.length === 0) return Array.from({ length: size }, () => 0);
+		return Array.from({ length: size }, (_, i) => {
+			const start = Math.floor((i * source.length) / size);
+			const end = Math.max(start + 1, Math.floor(((i + 1) * source.length) / size));
+			return Math.max(...source.slice(start, end));
+		});
+	}
+
+	const nativeBars = $derived(resample(nativePeaks));
+	const comparisonYouBars = $derived(resample(youBars.map((h) => h * 2.55)));
 
 	// --- Pitch overlay ------------------------------------------------
 	const pitchPaths = $derived.by(() => {
@@ -331,58 +317,6 @@
 				})
 				.join(' ');
 		return { native: toPath(n), learner: toPath(l) };
-	});
-
-	async function ensureLoaded() {
-		if (loadState === 'loading' || loadState === 'ready') return;
-		const range = selection.range;
-		if (!range) return;
-		loadState = 'loading';
-		try {
-			const res = await fetch(
-				`/api/text/${encodeURIComponent(textId)}/audio?start=${range.lo}&end=${range.hi}`
-			);
-			if (!res.ok) throw new Error('audio unavailable');
-			const data = (await res.json()) as Playback;
-			if (!audioEl) return;
-			startSec = data.startMillis / 1000;
-			endSec = data.endMillis / 1000;
-			peaks = data.peaks ?? [];
-			nativeWords = data.words ?? [];
-			nativeWindowMs = data.endMillis - data.startMillis;
-			audioEl.src = data.url;
-			audioEl.currentTime = startSec;
-			loadState = 'ready';
-		} catch {
-			loadState = 'unavailable';
-		}
-	}
-
-	async function togglePlay() {
-		await ensureLoaded();
-		if (loadState !== 'ready' || !audioEl) return;
-		if (nativePlaying) {
-			audioEl.pause();
-			return;
-		}
-		audioEl.currentTime = startSec;
-		try {
-			await audioEl.play();
-		} catch {
-			/* ignore */
-		}
-	}
-
-	function onTimeUpdate() {
-		if (!audioEl) return;
-		if (audioEl.currentTime >= endSec) {
-			audioEl.pause();
-			audioEl.currentTime = Math.max(0, endSec - 0.01);
-		}
-	}
-
-	$effect(() => {
-		void ensureLoaded();
 	});
 
 	// The reading column can be far taller than the viewport, so pin the
@@ -426,9 +360,7 @@
 	aria-label={m.selectionActionShadow()}
 	style="left: {box.left}px; width: {box.width}px"
 >
-	<button type="button" class="exit" onclick={onExit}>
-		{m.shadowExit()} ×
-	</button>
+	<div class="exit-wrap"><ExitControl label={m.shadowExit()} onclick={onExit} /></div>
 
 	<p class="eyebrow">{m.shadowEyebrow()}</p>
 	<p class="line">
@@ -446,14 +378,6 @@
 	</p>
 
 	<audio
-		bind:this={audioEl}
-		preload="none"
-		ontimeupdate={onTimeUpdate}
-		onplay={() => (nativePlaying = true)}
-		onpause={() => (nativePlaying = false)}
-		onended={() => (nativePlaying = false)}
-	></audio>
-	<audio
 		bind:this={youAudioEl}
 		preload="none"
 		onplay={() => (youPlaying = true)}
@@ -462,38 +386,45 @@
 	></audio>
 
 	<div class="stack">
-		<p class="wlabel">{m.shadowNativeVsYou()}</p>
-		<div class="row">
-			<span class="rlabel native">{m.shadowNativeLabel()}</span>
-			<span class="wave" aria-hidden="true">
-				<span class="bars">
-					{#each nativeBars as h, i (i)}
-						<span class="bar native" style="height: {Math.max(6, (h / 255) * 100)}%"></span>
-					{/each}
-				</span>
-				{#each nativeTicks as t, i (i)}
-					<span class="tick native" style="left: {t}%"></span>
-				{/each}
-			</span>
+		<div class="compare-heading">
+			<p class="wlabel">{m.shadowNativeVsYou()}</p>
+			<span class="legend"><i class="native-swatch"></i>{m.shadowNativeLabel()}</span>
+			<span class="legend"><i class="you-swatch"></i>{m.shadowYouLabel()}</span>
+			<span class="legend"><i class="break-swatch"></i>{m.shadowWordBoundaries()}</span>
 		</div>
-		<div class="row">
-			<span class="rlabel you">{m.shadowYouLabel()}</span>
-			<span class="wave" class:live={recording} aria-hidden="true">
-				<span class="bars">
-					{#each youBars as h, i (i)}
-						<span class="bar you" style="height: {h}%"></span>
-					{/each}
-				</span>
-				{#each youTicks as t, i (i)}
-					<span class="tick you" style="left: {t}%"></span>
+		{#if selection.range}
+			<div class="native-player">
+				<AudioContextPlayer
+					{textId}
+					tokenStart={selection.range.lo}
+					tokenEnd={selection.range.hi}
+				/>
+			</div>
+		{/if}
+		<div class="comparison" class:live={recording} aria-label={m.shadowNativeVsYou()}>
+			<span class="overlay-bars native-bars" aria-hidden="true">
+				{#each nativeBars as h, i (i)}
+					<span class="bar native" style="height: {Math.max(4, (h / 255) * 100)}%"></span>
 				{/each}
 			</span>
+			<span class="overlay-bars you-bars" aria-hidden="true">
+				{#each comparisonYouBars as h, i (i)}
+					<span class="bar you" style="height: {Math.max(4, (h / 255) * 100)}%"></span>
+				{/each}
+			</span>
+			{#each youTicks as t, i (i)}
+				<span class="tick" style="left: {t}%"></span>
+					{/each}
 		</div>
 	</div>
 
 	{#if pitchPaths}
 		<div class="pitch">
-			<span class="rlabel native">{m.shadowPitchLabel()}</span>
+			<div class="pitch-heading">
+				<span class="rlabel native">{m.shadowPitchLabel()}</span>
+				<span class="legend"><i class="native-swatch"></i>{m.shadowNativeLabel()}</span>
+				<span class="legend"><i class="you-swatch"></i>{m.shadowYouLabel()}</span>
+			</div>
 			<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
 				<polyline points={pitchPaths.native} class="pline native" />
 				<polyline points={pitchPaths.learner} class="pline you" />
@@ -502,15 +433,6 @@
 	{/if}
 
 	<div class="ctrls">
-		<button
-			type="button"
-			class="playbtn"
-			onclick={togglePlay}
-			disabled={loadState === 'loading' || recording}
-			aria-label={m.selectionActionListen()}
-		>
-			{nativePlaying ? '❚❚' : '▶'}
-		</button>
 		<button
 			type="button"
 			class="recbtn"
@@ -542,63 +464,76 @@
 		</p>
 	{:else if result}
 		<div class="panel">
-			<p class="takeaway">
-				<span class="tklabel">{m.shadowTakeawayLabel()}</span>
-				{takeawayText}
-			</p>
+			<div class="score-grid" aria-label={m.shadowAzureScoresLabel()}>
+				<div class="score-row primary-scores">
+					<span class="score-bubble"><b>{pct(result.pronScore)}</b><small>{m.shadowScorePronunciation()}</small></span>
+					<span class="score-bubble"><b>{pct(result.accuracyScore)}</b><small>{m.shadowScoreAccuracy()}</small></span>
+					<span class="score-bubble"><b>{pct(result.fluencyScore)}</b><small>{m.shadowScoreFluency()}</small></span>
+					<span class="score-bubble"><b>{pct(result.completenessScore)}</b><small>{m.shadowScoreCompleteness()}</small></span>
+				</div>
+				{#if prosody}
+					<div class="score-row prosody-scores">
+					<span class="score-bubble"><b>{prosody.paceRatio.toFixed(2)}×</b><small>{m.shadowScorePace()}</small></span>
+					<span class="score-bubble"><b>{pct(prosody.rhythmScore)}</b><small>{m.shadowScoreRhythm()}</small></span>
+					{#if prosody.intonationScore > 0}<span class="score-bubble"><b>{pct(prosody.intonationScore)}</b><small>{m.shadowScoreIntonation()}</small></span>{/if}
+					</div>
+				{/if}
+			</div>
 
-			{#if prosody}
-				<p class="stats">
-					{m.shadowStats({
-						pace: `${prosody.paceRatio.toFixed(2)}×`,
-						match: pct(prosody.rhythmScore)
-					})}{#if prosody.intonationScore > 0}
-						· {m.shadowIntonationSuffix({ match: pct(prosody.intonationScore) })}{/if}
-				</p>
-			{:else if result.prosodyStatus === 'pending'}
+			{#if !prosody && result.prosodyStatus === 'pending'}
 				<p class="stats muted">{m.shadowProsodyPending()}</p>
 			{/if}
 
-			{#if focusSounds.length > 0}
-				<div class="chiprow">
-					<span class="clabel">{m.shadowFocusSoundsLabel()}</span>
-					{#each focusSounds as f (f.phoneme)}
-						<span class="chip"><b>{f.phoneme}</b> {Math.round(f.avg)}</span>
-					{/each}
-				</div>
-			{/if}
-
-			{#if missed.length > 0}
-				<div class="missed">
-					<span class="clabel">{m.shadowMissedLabel()}</span>
-					{#each missed as w, i (w.surface + i)}
+			<div class="diagnostic" class:clear={missed.length === 0}>
+				<span class="clabel">{m.shadowMissedWords({ count: missed.length })}</span>
+				{#if missed.length > 0}
+					<div class="chiprow">
+						{#each missed as w, i (w.surface + i)}
 						<button
 							type="button"
 							class="mrow"
 							class:open={expandedWord === w.surface}
+							aria-expanded={expandedWord === w.surface}
 							onclick={() =>
 								(expandedWord = expandedWord === w.surface ? null : w.surface)}
 						>
 							<span class="msurface">{w.surface}</span>
 							<span class="mscore {scoreClass(w.accuracyScore)}">{pct(w.accuracyScore)}</span>
 							{#if w.errorType !== 'none'}<span class="merr">{w.errorType}</span>{/if}
+							<span class="expand" aria-hidden="true">{expandedWord === w.surface ? '−' : '+'}</span>
 						</button>
 						{#if expandedWord === w.surface && w.phonemes && w.phonemes.length > 0}
-							<span class="phbars">
-								{#each w.phonemes as p, j (j)}
-									<span class="phbar" title="{p.phoneme} {pct(p.accuracyScore)}">
-										<span
-											class="phfill {scoreClass(p.accuracyScore)}"
-											style="height: {Math.max(6, Math.min(100, p.accuracyScore))}%"
-										></span>
-										<span class="phsym">{p.phoneme}</span>
-									</span>
-								{/each}
-							</span>
+							<div class="phbars">
+								<div class="phchart-head">
+									<span>{m.shadowPhonemeAccuracy()}</span>
+									<span>0–100%</span>
+								</div>
+								<div class="phchart-bars">
+									{#each w.phonemes as p, j (j)}
+										<span class="phbar" title="{p.phoneme} {pct(p.accuracyScore)}">
+											<span class="phbar-fillzone"><span class="phfill {scoreClass(p.accuracyScore)}" style="height: {Math.max(6, Math.min(100, p.accuracyScore))}%"></span></span>
+											<span class="phsym">{p.phoneme}</span>
+											<span class="phvalue">{pct(p.accuracyScore)}</span>
+										</span>
+									{/each}
+								</div>
+							</div>
 						{/if}
-					{/each}
-				</div>
-			{/if}
+						{/each}
+					</div>
+				{/if}
+			</div>
+
+			<div class="diagnostic" class:clear={focusSounds.length === 0}>
+				<span class="clabel">{m.shadowMissedPhonemes({ count: focusSounds.length })}</span>
+				{#if focusSounds.length > 0}
+					<div class="chiprow">
+						{#each focusSounds as f (f.phoneme)}
+							<span class="chip"><b>{f.phoneme}</b> {Math.round(f.avg)}% · {f.count}×</span>
+						{/each}
+					</div>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -613,24 +548,16 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 26px;
-		padding: 56px;
+		gap: 16px;
+		padding: 24px 36px;
 		background: var(--bg-color);
 		animation: sel-take-in 180ms ease;
 	}
 
-	.exit {
+	.exit-wrap {
 		position: absolute;
-		top: 20px;
-		right: 22px;
-		border: none;
-		background: none;
-		color: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		cursor: pointer;
+		top: 16px;
+		right: 18px;
 	}
 
 	.eyebrow {
@@ -644,7 +571,7 @@
 
 	.line {
 		margin: 0;
-		max-width: 620px;
+		max-width: 920px;
 		text-align: center;
 		font-family: var(--font-display);
 		font-size: 29px;
@@ -675,8 +602,16 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-		width: 520px;
+		width: min(1080px, 100%);
 		max-width: 100%;
+	}
+
+	.compare-heading,
+	.pitch-heading {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px 14px;
 	}
 
 	.wlabel {
@@ -688,14 +623,7 @@
 		color: var(--sub-color);
 	}
 
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-	}
-
 	.rlabel {
-		flex: 0 0 74px;
 		font-family: var(--font-mono);
 		font-size: 9.5px;
 		letter-spacing: 0.1em;
@@ -710,17 +638,45 @@
 		color: var(--tier-learning);
 	}
 
-	.wave {
-		position: relative;
-		flex: 1 1 auto;
-		height: 34px;
+	.native-player {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
 	}
 
-	.bars {
+	.legend {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-family: var(--font-mono);
+		font-size: 9px;
+		letter-spacing: 0.04em;
+		color: var(--sub-color);
+	}
+
+	.legend i {
+		display: inline-block;
+		width: 13px;
+		height: 2px;
+	}
+
+	.legend .native-swatch { background: var(--main-color); }
+	.legend .you-swatch { background: var(--tier-learning); }
+	.legend .break-swatch { width: 1px; height: 11px; background: var(--text-color); opacity: .6; }
+
+	.comparison {
+		position: relative;
+		height: 46px;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
+	}
+
+	.overlay-bars {
+		position: absolute;
+		inset: 4px 0;
 		display: flex;
 		align-items: flex-end;
 		gap: 2px;
-		height: 100%;
 	}
 
 	.tick {
@@ -731,43 +687,33 @@
 		transform: translateX(-0.5px);
 	}
 
-	.tick.native {
-		background: color-mix(in srgb, var(--sub-color) 55%, transparent);
-	}
-
-	.tick.you {
-		background: color-mix(in srgb, var(--tier-learning) 60%, transparent);
-	}
+	.tick { background: color-mix(in srgb, var(--text-color) 65%, transparent); }
 
 	.bar {
 		flex: 1 1 0;
 		border-radius: 1px;
 	}
 
-	.bar.native {
-		background: var(--sub-color);
-	}
-
 	.bar.you {
 		background: var(--tier-learning);
-		opacity: 0.5;
+		opacity: 0.68;
 		transition: height 90ms linear;
 	}
 
-	.wave.live .bar.you {
+	.bar.native { background: var(--main-color); opacity: .52; }
+
+	.comparison.live .bar.you {
 		opacity: 1;
 	}
 
 	.pitch {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		width: 520px;
+		width: min(1080px, 100%);
 		max-width: 100%;
 	}
 
 	.pitch svg {
-		flex: 1 1 auto;
+		display: block;
+		width: 100%;
 		height: 44px;
 		overflow: visible;
 	}
@@ -821,26 +767,6 @@
 		cursor: not-allowed;
 	}
 
-	.playbtn {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border-radius: 999px;
-		border: 1px solid var(--sub-color);
-		background: none;
-		color: var(--main-color);
-		font-family: var(--font-mono);
-		font-size: 13px;
-		cursor: pointer;
-	}
-
-	.playbtn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
 	.recbtn {
 		display: flex;
 		align-items: center;
@@ -879,43 +805,89 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 14px;
-		width: 520px;
+		width: min(1080px, 100%);
 		max-width: 100%;
 	}
 
-	.takeaway {
-		margin: 0;
-		max-width: 460px;
-		text-align: center;
+	.score-grid {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: 100%;
+		gap: 7px;
+	}
+
+	.score-row {
+		display: flex;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 7px;
+	}
+
+	.score-bubble {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-width: 78px;
+		height: 54px;
+		padding: 0 10px;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+		border-radius: 999px;
+	}
+
+	.score-bubble b {
 		font-family: var(--font-display);
-		font-size: 16px;
-		line-height: 1.45;
+		font-size: 17px;
+		font-weight: 500;
+		line-height: 1;
 		color: var(--text-color);
 	}
 
-	.tklabel {
-		display: block;
-		margin-bottom: 4px;
+	.score-bubble small {
+		margin-top: 5px;
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
+		font-size: 8px;
+		letter-spacing: .04em;
 		color: var(--sub-color);
 	}
 
-	.chiprow,
-	.missed {
+	.diagnostic {
+		display: flex;
+		flex-direction: column;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		width: min(520px, 100%);
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--error-color) 48%, transparent);
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--error-color) 6%, transparent);
+	}
+
+	.diagnostic.clear {
+		width: min(520px, 100%);
+		min-width: 0;
+		border: 1px solid color-mix(in srgb, var(--main-color) 62%, transparent);
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--main-color) 10%, transparent);
+	}
+
+	.diagnostic.clear .clabel {
+		color: var(--main-color);
+	}
+
+	.diagnostic:not(.clear) .clabel {
+		color: var(--error-color);
+	}
+
+	.chiprow {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: center;
-		gap: 8px;
-		width: 100%;
-	}
-
-	.missed {
-		flex-direction: column;
-		gap: 4px;
+		gap: 6px;
 	}
 
 	.clabel {
@@ -946,16 +918,34 @@
 		display: flex;
 		align-items: baseline;
 		gap: 10px;
-		border: none;
-		background: none;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+		background: color-mix(in srgb, var(--bg-color) 88%, transparent);
 		cursor: pointer;
-		padding: 3px 6px;
-		border-radius: 6px;
+		padding: 5px 8px;
+		border-radius: 4px;
 		font-family: var(--font-mono);
 	}
 
 	.mrow.open {
-		background: color-mix(in srgb, var(--sub-color) 12%, transparent);
+		border-color: var(--main-color);
+		background: color-mix(in srgb, var(--main-color) 10%, transparent);
+	}
+
+	.mrow:hover {
+		border-color: var(--main-color);
+	}
+
+	.expand {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 14px;
+		height: 14px;
+		border: 1px solid currentColor;
+		border-radius: 999px;
+		font-size: 11px;
+		line-height: 1;
+		color: var(--main-color);
 	}
 
 	.msurface {
@@ -987,25 +977,47 @@
 	}
 
 	.phbars {
+		width: min(100%, 340px);
+		padding: 8px 10px 9px;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--bg-color) 82%, transparent);
+	}
+
+	.phchart-head {
+		display: flex;
+		justify-content: space-between;
+		margin-bottom: 7px;
+		font-family: var(--font-mono);
+		font-size: 8px;
+		letter-spacing: .06em;
+		color: var(--sub-color);
+	}
+
+	.phchart-bars {
 		display: flex;
 		align-items: flex-end;
-		gap: 4px;
-		height: 46px;
-		padding: 2px 6px 0;
+		gap: 5px;
 	}
 
 	.phbar {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: flex-end;
 		gap: 2px;
-		height: 100%;
-		width: 20px;
+		width: 28px;
+	}
+
+	.phbar-fillzone {
+		display: flex;
+		align-items: flex-end;
+		height: 48px;
+		width: 100%;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
 	}
 
 	.phfill {
-		width: 6px;
+		width: 100%;
 		border-radius: 1px;
 		background: var(--sub-color);
 	}
@@ -1024,6 +1036,12 @@
 		font-family: var(--font-mono);
 		font-size: 8px;
 		color: var(--sub-color);
+	}
+
+	.phvalue {
+		font-family: var(--font-mono);
+		font-size: 8px;
+		color: var(--text-color);
 	}
 
 	.stats {
@@ -1059,7 +1077,6 @@
 	}
 
 	.exit:focus-visible,
-	.playbtn:focus-visible,
 	.recbtn:focus-visible,
 	.yoursbtn:focus-visible,
 	.mrow:focus-visible,

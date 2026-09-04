@@ -462,6 +462,14 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	historyRows, err := h.db.ListEffectiveVocabHistory(ctx, db.ListEffectiveVocabHistoryParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	history := make([]*vocabv1.EffectiveVocabPoint, len(historyRows))
+	for i, row := range historyRows {
+		history[i] = &vocabv1.EffectiveVocabPoint{Date: row.Day.Time.Format("2006-01-02"), EffectiveKnownWords: row.EffectiveKnownWords}
+	}
 
 	markers := vocab.CEFRMarkers(req.Msg.Language)
 	cefrMarkers := make([]*vocabv1.CEFRMarker, len(markers))
@@ -470,9 +478,10 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 	}
 
 	stats := &vocabv1.VocabStats{
-		StatusCounts:        statusCounts,
-		EffectiveKnownWords: effectiveKnown,
-		CefrMarkers:         cefrMarkers,
+		StatusCounts:          statusCounts,
+		EffectiveKnownWords:   effectiveKnown,
+		CefrMarkers:           cefrMarkers,
+		EffectiveVocabHistory: history,
 	}
 	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
 		maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
@@ -754,6 +763,24 @@ func reviewModeForSkill(skill string) vocabv1.ReviewMode {
 	default:
 		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
 	}
+}
+
+// toSkillStates adapts persisted word_mastery rows to the mastery package's
+// weighted-composite input.
+func toSkillStates(rows []*db.WordMastery) []mastery.SkillState {
+	states := make([]mastery.SkillState, len(rows))
+	for i, row := range rows {
+		states[i] = mastery.SkillState{
+			Skill: row.Skill,
+			State: mastery.State{
+				ProvisionalProbability: row.ProvisionalProbability,
+				ProvisionalStrength:    row.ProvisionalStrength,
+				VerifiedPositive:       row.VerifiedPositiveWeight,
+				VerifiedNegative:       row.VerifiedNegativeWeight,
+			},
+		}
+	}
+	return states
 }
 
 func shuffleReviewCards(cards []*db.ReviewCard) {
@@ -1375,7 +1402,8 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	if result == review.Exact {
 		outcome = 1.0
 	}
-	weight := mastery.EvidenceWeight(skill, "scheduled_review")
+	const evidenceSource = "scheduled_review"
+	weight := mastery.SourceWeight(evidenceSource)
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -1383,6 +1411,15 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	}
 	defer tx.Rollback(ctx)
 	qtx := h.db.WithTx(tx)
+
+	// The composite as it stands before this answer. A skill exercised for
+	// the first time inherits this as its prior, so introducing the skill
+	// does not move the number -- only the answer below does.
+	priorRows, err := qtx.GetWordMasteryForWord(ctx, userWordID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	priorComposite := mastery.Composite(toSkillStates(priorRows))
 
 	masteryRow, err := qtx.GetWordMastery(ctx, db.GetWordMasteryParams{
 		UserWordID: userWordID,
@@ -1400,6 +1437,25 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		}
 	}
 
+	// First direct evidence for this skill and no probe prior of its own:
+	// seed the prior from the word's current level so the composite is
+	// continuous across the skill's introduction.
+	if priorComposite > 0 && masteryRow.ProvisionalStrength == 0 &&
+		masteryRow.VerifiedPositiveWeight == 0 && masteryRow.VerifiedNegativeWeight == 0 {
+		if err := qtx.SeedSkillPriorFromComposite(ctx, db.SeedSkillPriorFromCompositeParams{
+			UserWordID:             userWordID,
+			Skill:                  skill,
+			TargetForm:             reviewCard.TargetForm,
+			ProvisionalProbability: priorComposite,
+			ProvisionalStrength:    mastery.NewSkillPriorStrength,
+			ModelVersion:           mastery.ModelVersion,
+		}); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		masteryRow.ProvisionalProbability = priorComposite
+		masteryRow.ProvisionalStrength = mastery.NewSkillPriorStrength
+	}
+
 	masteryState := mastery.State{
 		ProvisionalProbability: masteryRow.ProvisionalProbability,
 		ProvisionalStrength:    masteryRow.ProvisionalStrength,
@@ -1407,7 +1463,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		VerifiedNegative:       masteryRow.VerifiedNegativeWeight,
 	}
 	masteryState = mastery.ApplyEvidence(masteryState, outcome, weight)
-	skillScore := mastery.Score(masteryState)
+	skillScore := mastery.SkillScore(masteryState, priorComposite)
 
 	var latencyMs pgtype.Int4
 	if req.Msg.LatencyMs > 0 {
@@ -1429,16 +1485,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	masteryStates := make([]mastery.State, len(masteryRows))
-	for i, row := range masteryRows {
-		masteryStates[i] = mastery.State{
-			ProvisionalProbability: row.ProvisionalProbability,
-			ProvisionalStrength:    row.ProvisionalStrength,
-			VerifiedPositive:       row.VerifiedPositiveWeight,
-			VerifiedNegative:       row.VerifiedNegativeWeight,
-		}
-	}
-	masteryScore := mastery.CompositeScore(masteryStates)
+	masteryScore := mastery.Composite(toSkillStates(masteryRows))
 	status := review.StatusFor(masteryScore, false)
 	hasContext, err := qtx.HasWordContext(ctx, userWordID)
 	if err != nil {
@@ -1449,7 +1496,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		UserWordID:   userWordID,
 		ReviewCardID: reviewCard.ID,
 		Skill:        skill,
-		Source:       "scheduled_review",
+		Source:       evidenceSource,
 		TargetForm:   reviewCard.TargetForm,
 		Outcome:      outcome,
 		Weight:       weight,

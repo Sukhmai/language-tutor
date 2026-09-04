@@ -109,7 +109,7 @@
 						<span>{dateFormatter.format(new Date(context.seenAt))}</span>
 						<span class="sep" aria-hidden="true">·</span>
 						<span class="source">{context.textTitle}</span>
-						<a href={`/thread/${context.threadId}#token-${context.tokenPosition}`}>
+						<a href={`/thread/${context.threadId}#token-${context.textId}-${context.tokenPosition}`}>
 							{m.vocabOpenInText()}
 						</a>
 					</div>

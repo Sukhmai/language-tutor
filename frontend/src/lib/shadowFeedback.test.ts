@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	worstPhonemes,
+	weakPhonemes,
 	missedWords,
 	takeaway,
 	type WordScore,
@@ -54,6 +55,18 @@ describe('missedWords', () => {
 			word({ surface: 'ins', accuracyScore: 10, errorType: 'insertion' })
 		];
 		expect(missedWords(words).map((w) => w.surface)).toEqual(['low', 'omit']);
+	});
+});
+
+describe('weakPhonemes', () => {
+	it('keeps every low-average sound for the diagnostic panel, including one-offs', () => {
+		const sounds = weakPhonemes([
+			word({ phonemes: [{ phoneme: 'rr', accuracyScore: 42 }] }),
+			word({ phonemes: [{ phoneme: 's', accuracyScore: 68 }] }),
+			word({ phonemes: [{ phoneme: 'a', accuracyScore: 91 }] }),
+			word({ errorType: 'insertion', phonemes: [{ phoneme: 'x', accuracyScore: 10 }] })
+		]);
+		expect(sounds.map((sound) => sound.phoneme)).toEqual(['rr', 's']);
 	});
 });
 

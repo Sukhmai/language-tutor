@@ -51,6 +51,25 @@ export function worstPhonemes(words: WordScore[]): PhonemeBucket[] {
 		.slice(0, 3);
 }
 
+/** Every sound whose average score needs attention, including one-off sounds.
+ * Unlike `worstPhonemes`, this is for the complete diagnostic readout rather
+ * than selecting a single coaching priority. */
+export function weakPhonemes(words: WordScore[]): PhonemeBucket[] {
+	const sums = new Map<string, { total: number; count: number }>();
+	for (const w of scoredWords(words)) {
+		for (const p of w.phonemes ?? []) {
+			const e = sums.get(p.phoneme) ?? { total: 0, count: 0 };
+			e.total += p.accuracyScore;
+			e.count += 1;
+			sums.set(p.phoneme, e);
+		}
+	}
+	return [...sums.entries()]
+		.map(([phoneme, { total, count }]) => ({ phoneme, avg: total / count, count }))
+		.filter((bucket) => bucket.avg < 70)
+		.sort((a, b) => a.avg - b.avg || b.count - a.count);
+}
+
 /** Words worth a second look: low accuracy, or any non-"none" error type. */
 export function missedWords(words: WordScore[]): WordScore[] {
 	return scoredWords(words).filter((w) => w.accuracyScore < 70 || w.errorType !== 'none');

@@ -96,6 +96,16 @@ message VocabStats {
   repeated CEFRMarker cefr_markers = 3;
   VocabAbility        ability      = 4;
   bool                has_ability  = 5;
+  // Historical effective vocabulary, derived from the same mastery-weighted
+  // sum as effective_known_words. Days without a change are omitted.
+  repeated EffectiveVocabPoint effective_vocab_history = 6;
+}
+
+message EffectiveVocabPoint {
+  // UTC calendar day (YYYY-MM-DD) on which the effective-vocabulary total changed.
+  string date = 1;
+  // Sum of per-word mastery scores at the end of that day's recorded changes.
+  double effective_known_words = 2;
 }
 
 message GetVocabStatsRequest {

@@ -2,7 +2,9 @@
 	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import HoverToken from '$lib/HoverToken.svelte';
+	import ExitControl from '$lib/ExitControl.svelte';
 	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
+	import MorphologyChip from '$lib/MorphologyChip.svelte';
 	import PosChip from '$lib/PosChip.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
@@ -10,7 +12,7 @@
 	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
-	import { personLabel, statusColorVar, tenseLabel } from '$lib/wordLabels';
+	import { statusColorVar } from '$lib/wordLabels';
 	import {
 		CheckResult,
 		ReviewMode,
@@ -136,19 +138,6 @@
 		const saved = new Date(rfc3339);
 		return Number.isFinite(saved.getTime()) ? dateFormatter.format(saved) : '';
 	}
-
-	// What form the blank wants, e.g. "past · first person". Tense and person
-	// are the two axes that actually disambiguate a conjugation to type;
-	// mood and number are on the hover card for anyone who wants them.
-	// Renders nothing when the analyzer had no morphology to give.
-	const grammarLine = $derived.by(() => {
-		if (!context) return '';
-		const parts = [
-			context.tense ? tenseLabel(context.tense) : '',
-			context.person ? personLabel(context.person) : ''
-		].filter((part) => part !== '');
-		return parts.map((part) => part.toLocaleLowerCase(getLocale())).join(' · ');
-	});
 
 	// The passage to render once the answer is in. Its bounds come from the
 	// card's context when there is one, so the post-answer render re-slices
@@ -488,7 +477,7 @@
 			<span class="arc-spacer"></span>
 		{/if}
 		<div class="header-controls">
-			<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
+			<ExitControl href={returnHref} label={m.exitPracticeLabel()} />
 		</div>
 	</header>
 
@@ -688,7 +677,7 @@
 					</p>
 				{/if}
 
-				{#if card.word?.status || card.word?.pos || (grammarLine !== '' && !done)}
+				{#if card.word?.status || card.word?.pos || ((!done && context?.tense) || (!done && context?.person))}
 					<p class="grammar">
 						{#if card.word?.status}
 							<StrengthChip
@@ -699,8 +688,11 @@
 						{#if card.word?.pos}
 							<PosChip pos={card.word.pos} />
 						{/if}
-						{#if grammarLine !== '' && !done}
-							<span class="grammar-form">{grammarLine}</span>
+						{#if !done && context?.tense}
+							<MorphologyChip category="tense" code={context.tense} />
+						{/if}
+						{#if !done && context?.person}
+							<MorphologyChip category="person" code={context.person} />
 						{/if}
 					</p>
 				{/if}
@@ -885,23 +877,6 @@
 	.header-controls {
 		display: flex;
 		align-items: center;
-	}
-
-	.exit {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		padding: 4px 9px;
-		text-decoration: none;
-	}
-
-	.exit:hover {
-		color: var(--error-color);
-		border-color: var(--error-color);
 	}
 
 	.stage {
@@ -1330,12 +1305,6 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-	}
-
-	.grammar-form {
-		font-family: var(--font-mono);
-		font-size: 11px;
-		color: var(--dim);
 	}
 
 	.actions,

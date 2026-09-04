@@ -16,12 +16,7 @@
 
 	const days = $derived(forecast?.days ?? []);
 	const totalScheduled = $derived(days.reduce((total, day) => total + day.totalCards, 0));
-	const peakDay = $derived.by(() =>
-		days.reduce<ReviewForecastDay | undefined>(
-			(peak, day) => (!peak || day.totalCards > peak.totalCards ? day : peak),
-			undefined
-		)
-	);
+	const reviewsLeftToday = $derived(days[0]?.totalCards ?? 0);
 	const modeTotals = $derived(
 		modeKeys
 			.map((key) => ({ key, count: days.reduce((total, day) => total + countFor(day.reviewModes, key), 0) }))
@@ -105,17 +100,14 @@
 
 <section class="forecast-card" aria-labelledby="forecast-heading">
 	<div class="forecast-header">
-		<div>
+		<div class="today-summary" aria-label={m.vocabForecastTodayRemaining({ count: formatCount(reviewsLeftToday) })}>
 			<p class="eyebrow">{m.vocabForecastTitle()}</p>
-			<h2 id="forecast-heading">{m.vocabForecastHorizon()}</h2>
-			<p class="forecast-description">{m.vocabForecastDescription()}</p>
+			<strong id="forecast-heading">{formatCount(reviewsLeftToday)}</strong>
+			<span>{m.vocabForecastTodayRemainingLabel()}</span>
 		</div>
 		<div class="forecast-summary" aria-label={`${formatCount(totalScheduled)} ${m.vocabForecastReviewsLabel()}`}>
 			<strong>{formatCount(totalScheduled)}</strong>
 			<span>{m.vocabForecastReviewsLabel()}</span>
-			{#if peakDay && peakDay.totalCards > 0}
-				<small>{m.vocabForecastPeakLabel()} · {dateLabel(peakDay.date)} · {formatCount(peakDay.totalCards)}</small>
-			{/if}
 		</div>
 	</div>
 
@@ -233,8 +225,8 @@
 
 	.eyebrow,
 	.legend-label,
+	.today-summary span,
 	.forecast-summary span,
-	.forecast-summary small,
 	.y-label,
 	.x-label {
 		font-family: var(--font-mono);
@@ -248,22 +240,11 @@
 		color: var(--sub-color);
 	}
 
-	h2 {
-		margin: 0.5rem 0 0;
-		font-family: var(--font-display);
-		font-size: clamp(1.35rem, 2.5vw, 2rem);
-		font-weight: 400;
-		letter-spacing: -0.04em;
-		line-height: 1.08;
-		color: var(--text-color);
-	}
-
-	.forecast-description {
-		max-width: 34rem;
-		margin: 0.65rem 0 0;
-		font-size: 0.9rem;
-		line-height: 1.5;
-		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
+	.today-summary {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		padding-top: 0.2rem;
 	}
 
 	.forecast-summary {
@@ -276,6 +257,7 @@
 		text-align: right;
 	}
 
+	.today-summary strong,
 	.forecast-summary strong {
 		font-family: var(--font-display);
 		font-size: 2.25rem;
@@ -284,21 +266,14 @@
 		color: var(--main-color);
 	}
 
+	.today-summary span,
 	.forecast-summary span,
-	.forecast-summary small,
 	.legend-label,
 	.y-label,
 	.x-label {
 		color: var(--sub-color);
 	}
 
-	.forecast-summary small {
-		margin-top: 0.45rem;
-		font-size: 0.55rem;
-		letter-spacing: 0.04em;
-		line-height: 1.4;
-		text-transform: none;
-	}
 
 	.forecast-legend {
 		display: flex;
