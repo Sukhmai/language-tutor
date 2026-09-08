@@ -39,6 +39,8 @@
 	// stays null, no video) for pasted-text threads.
 	let iframeEl: HTMLIFrameElement | undefined = $state();
 	let player: YTPlayer | undefined;
+	let playerReady = false;
+	let pendingSeekMillis: number | null = null;
 	let currentTimeMillis = $state<number | null>(null);
 	let pollTimer: number | undefined;
 
@@ -48,6 +50,7 @@
 		seekTo(seconds: number, allowSeekAhead: boolean): void;
 		playVideo(): void;
 		pauseVideo(): void;
+		destroy(): void;
 	};
 	type YTNamespace = {
 		Player: new (
@@ -102,17 +105,37 @@
 
 	$effect(() => {
 		if (!videoId || !iframeEl) return;
+		const iframe = iframeEl;
 		let cancelled = false;
+		let ownedPlayer: YTPlayer | undefined;
+		player = undefined;
+		playerReady = false;
+		pendingSeekMillis = null;
+		currentTimeMillis = null;
 		loadIframeApi().then((YT) => {
-			if (cancelled || !iframeEl) return;
-			player = new YT.Player(iframeEl, {
+			if (cancelled) return;
+			ownedPlayer = new YT.Player(iframe, {
 				events: {
-					onReady: () => startPolling(),
+					onReady: () => {
+						if (cancelled || !ownedPlayer) return;
+						player = ownedPlayer;
+						playerReady = true;
+						startPolling();
+
+						const pending = pendingSeekMillis;
+						pendingSeekMillis = null;
+						if (pending !== null) {
+							ownedPlayer.seekTo(pending / 1000, true);
+							ownedPlayer.playVideo();
+						}
+					},
 					onStateChange: () => {
 						// A state change (play/pause/seek) means the poll loop's
 						// throttled read is stale until the next tick; refresh
 						// immediately so a seek is reflected without a 250ms lag.
-						if (player) currentTimeMillis = Math.round(player.getCurrentTime() * 1000);
+						if (!cancelled && ownedPlayer) {
+							currentTimeMillis = Math.round(ownedPlayer.getCurrentTime() * 1000);
+						}
 					}
 				}
 			});
@@ -120,22 +143,33 @@
 		return () => {
 			cancelled = true;
 			stopPolling();
-			player = undefined;
+			playerReady = false;
+			pendingSeekMillis = null;
+			currentTimeMillis = null;
+			if (player === ownedPlayer) player = undefined;
+			ownedPlayer?.destroy();
 		};
 	});
 
 	function seekTo(millis: number) {
-		player?.seekTo(millis / 1000, true);
-		player?.playVideo();
+		if (!player || !playerReady) {
+			pendingSeekMillis = millis;
+			return;
+		}
+		player.seekTo(millis / 1000, true);
+		player.playVideo();
 	}
 
 	// --- Whole-text audio alignment, for transcript sync -------------------
 	let tokenTimings = $state<Map<number, { startMillis: number; endMillis: number }> | null>(null);
 
 	$effect(() => {
-		if (!videoId) return;
+		const activeVideoId = videoId;
+		const textId = data.text.id;
+		tokenTimings = null;
+		if (!activeVideoId) return;
 		let cancelled = false;
-		fetch(`/api/text/${data.text.id}/timing`, { headers: { accept: 'application/json' } })
+		fetch(`/api/text/${textId}/timing`, { headers: { accept: 'application/json' } })
 			.then((res) => (res.ok ? res.json() : null))
 			.then((body: { timings: { position: number; startMillis: number; endMillis: number }[] } | null) => {
 				if (cancelled || !body) return;
@@ -163,13 +197,15 @@
 <main>
 	{#if videoId}
 		<div class="video-frame">
-			<iframe
-				bind:this={iframeEl}
-				src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&playsinline=1`}
-				title={data.thread.title || 'YouTube video'}
-				allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-				allowfullscreen
-			></iframe>
+			{#key videoId}
+				<iframe
+					bind:this={iframeEl}
+					src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&playsinline=1`}
+					title={data.thread.title || 'YouTube video'}
+					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+					allowfullscreen
+				></iframe>
+			{/key}
 		</div>
 	{/if}
 	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>

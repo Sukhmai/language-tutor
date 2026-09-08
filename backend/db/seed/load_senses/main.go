@@ -8,7 +8,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"strconv"
@@ -21,6 +24,7 @@ import (
 const language = "es"
 
 const batchSize = 1000
+const parkedRankOffset = 1_000_000
 
 func main() {
 	dsn := os.Getenv("DATABASE_URL")
@@ -55,36 +59,55 @@ func main() {
 	}
 	defer pool.Close()
 
-	// Full refresh rather than upsert-only: a lemma's sense count can
-	// shrink between runs (e.g. a closed-class override collapsing several
-	// kaikki-derived senses down to one), which would otherwise leave
-	// stale higher-rank rows behind that upserting alone never removes.
-	if _, err := pool.Exec(ctx, `DELETE FROM lexemes WHERE language = $1`, language); err != nil {
-		log.Fatalf("clear existing lexemes: %v", err)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		log.Fatalf("begin refresh: %v", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Preserve lexeme UUIDs: deleting lexemes cascades into user_words,
+	// word_contexts, and review history. Park existing dictionary ranks while
+	// the desired inventory is reconciled, matching unchanged meanings by
+	// normalized gloss so a reordered sense keeps its UUID.
+	if _, err := tx.Exec(ctx, `UPDATE lexemes SET is_primary_lemma = FALSE WHERE language = $1`, language); err != nil {
+		log.Fatalf("clear primary flags: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE lexeme_senses s
+		SET sense_rank = s.sense_rank + $2
+		FROM lexemes l
+		WHERE l.id = s.lexeme_id AND l.language = $1 AND s.source = 'dictionary'`,
+		language, parkedRankOffset); err != nil {
+		log.Fatalf("park existing dictionary ranks: %v", err)
 	}
 
 	batch := &pgx.Batch{}
+	batchLabels := make([]string, 0, batchSize)
 	total := 0
 	flush := func() {
 		if batch.Len() == 0 {
 			return
 		}
-		br := pool.SendBatch(ctx, batch)
+		br := tx.SendBatch(ctx, batch)
 		for i := 0; i < batch.Len(); i++ {
 			if _, err := br.Exec(); err != nil {
-				log.Fatalf("upsert lemma sense: %v", err)
+				log.Fatalf("upsert lemma sense %s: %v", batchLabels[i], err)
 			}
 		}
 		if err := br.Close(); err != nil {
 			log.Fatalf("close batch: %v", err)
 		}
 		batch = &pgx.Batch{}
+		batchLabels = batchLabels[:0]
 	}
 
 	for {
 		record, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			break // EOF or malformed trailing line
+			log.Fatalf("read sense row: %v", err)
 		}
 		if len(record) != 5 {
 			continue
@@ -99,7 +122,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("parse primary flag for %s/%s: %v", lemma, pos, err)
 		}
-		senseKey := strings.Join([]string{language, lemma, pos, strconv.Itoa(senseRank)}, ":")
+		senseKey := stableSenseKey(language, lemma, pos, translation)
 
 		batch.Queue(
 			`WITH lexeme AS (
@@ -108,16 +131,44 @@ func main() {
 				ON CONFLICT (language, lemma, pos) DO UPDATE
 				SET is_primary_lemma = lexemes.is_primary_lemma OR EXCLUDED.is_primary_lemma
 				RETURNING id
+			), retired_provisional AS (
+				DELETE FROM lexeme_senses s
+				USING lexeme
+				WHERE s.lexeme_id = lexeme.id AND s.source = 'llm'
+				RETURNING s.id
+			), matched AS (
+				UPDATE lexeme_senses s
+				SET sense_key = $5, sense_rank = $6, translation = $7,
+				    source = 'dictionary', status = 'canonical'
+				FROM lexeme
+				WHERE s.id = (
+				  SELECT existing.id
+				  FROM lexeme_senses existing
+				  WHERE existing.lexeme_id = lexeme.id
+				    AND existing.source = 'dictionary'
+				    AND existing.sense_rank > $8
+				    AND (
+				      lower(btrim(existing.translation)) = lower(btrim($7))
+				      OR lower(btrim($7)) LIKE lower(btrim(existing.translation)) || ' (%)'
+				    )
+				  ORDER BY existing.sense_rank
+				  LIMIT 1
+				)
+				RETURNING s.id
 			)
 			INSERT INTO lexeme_senses (lexeme_id, sense_key, sense_rank, translation, source, status)
 			SELECT id, $5, $6, $7, 'dictionary', 'canonical' FROM lexeme
-			ON CONFLICT (lexeme_id, sense_rank) DO UPDATE SET
+			WHERE NOT EXISTS (SELECT 1 FROM matched)
+			  AND (SELECT count(*) FROM retired_provisional) >= 0
+			ON CONFLICT (sense_key) DO UPDATE SET
 				sense_key = EXCLUDED.sense_key,
+				sense_rank = EXCLUDED.sense_rank,
 				translation = EXCLUDED.translation,
 				source = 'dictionary',
 				status = 'canonical'`,
-			language, lemma, pos, primary, senseKey, senseRank, translation,
+			language, lemma, pos, primary, senseKey, senseRank, translation, parkedRankOffset,
 		)
+		batchLabels = append(batchLabels, fmt.Sprintf("%s/%s rank %d (%q)", lemma, pos, senseRank, translation))
 		total++
 
 		if batch.Len() >= batchSize {
@@ -126,5 +177,38 @@ func main() {
 	}
 	flush()
 
+	// Anything still parked was removed by the new artifact. Deleting a sense
+	// sets historical sense FKs to NULL but leaves lexemes and learner data
+	// intact. Probe-created words have no introducing occurrence, so move their
+	// prompt snapshot to the refreshed primary definition.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM lexeme_senses s
+		USING lexemes l
+		WHERE l.id = s.lexeme_id AND l.language = $1
+		  AND s.source = 'dictionary' AND s.sense_rank > $2`, language, parkedRankOffset); err != nil {
+		log.Fatalf("remove stale dictionary senses: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE user_words uw
+		SET lexeme_sense_id = primary_sense.id,
+		    translation = primary_sense.translation
+		FROM user_word_sources uws, lexeme_senses primary_sense
+		WHERE uws.user_word_id = uw.id AND uws.source = 'probe'
+		  AND primary_sense.lexeme_id = uw.lexeme_id
+		  AND primary_sense.source = 'dictionary'
+		  AND primary_sense.status = 'canonical'
+		  AND primary_sense.sense_rank = 1`); err != nil {
+		log.Fatalf("refresh probe word definitions: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		log.Fatalf("commit refresh: %v", err)
+	}
+
 	log.Printf("seeded %d lemma senses for language=%q", total, language)
+}
+
+func stableSenseKey(language, lemma, pos, translation string) string {
+	normalized := strings.ToLower(strings.Join(strings.Fields(translation), " "))
+	digest := sha256.Sum256([]byte(strings.Join([]string{language, lemma, pos, normalized}, "\x00")))
+	return fmt.Sprintf("dictionary:%s:%x", language, digest[:16])
 }

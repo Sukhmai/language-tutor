@@ -9,7 +9,7 @@ stronger than most shipped products. Everything below is a product gap.
 
 ## Fix first
 
-1. **Sync the transcript to the video.** You already have the data.
+<!-- 1. **Sync the transcript to the video.** You already have the data. -->
 2. **Cap the review debt** (see §7). Bounded sessions, overdue as a ranking
    signal. Deletes the problem that reminders would otherwise have to solve,
    and fixes §6's missing new-card cap with the same mechanism.

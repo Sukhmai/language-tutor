@@ -21,17 +21,18 @@ Filtering, in order:
   3. pos is mapped to the Universal POS tags spaCy's es_core_news_md
      produces (tok.pos_, see analyzer/server.py) -- entries with an
      unmapped pos are dropped rather than guessed at.
-  4. Senses tagged (or shaped) as an inflected form of a different
-     headword -- tags containing "form-of", or a "form_of" key -- are
-     dropped. This is what keeps a verb-conjugation page (e.g. "banco" as
-     a form of "bancar") from polluting the noun "banco"'s sense list; it
-     also drops plural/inflected noun and adjective form pages the same
-     way.
+  4. Entries whose head template identifies them as a non-lemma form are
+     dropped. Sense-level "form-of" metadata is not sufficient: Wiktextract
+     also uses it for lexical gender counterparts such as novia/novio. This
+     keeps a verb-conjugation entry (e.g. "banco" as a form of "bancar")
+     from polluting the noun "banco" while retaining real gendered lemmas.
   5. Archaic/dated/obsolete/rare-tagged senses are dropped -- this is a
      dictionary for casual spoken/subtitle content (see
      build_frequency_dict.py's source corpus), so senses a modern viewer
      is unlikely to need just add false ambiguity.
-  6. Remaining senses within a (lemma, pos) group are deduped by
+  6. Leading usage qualifiers are retained at the end of the gloss, and
+     gender-counterpart prose is reduced to its concise English meaning.
+  7. Remaining senses within a (lemma, pos) group are deduped by
      normalized gloss text, so near-duplicate wording doesn't inflate the
      ambiguity count for words that only really have one sense.
 
@@ -62,6 +63,7 @@ es_lexeme_freq.csv, use --from-csv, which skips the download entirely:
 """
 
 import argparse
+from collections import Counter
 import csv
 import gzip
 import json
@@ -217,16 +219,40 @@ CLOSED_CLASS_TRANSLATIONS: dict[tuple[str, str], str] = {
     ("sí", "INTJ"): "yes",
 }
 
-# Strips a leading Wiktionary parenthetical qualifier, e.g.
-# "(figurative) A person or thing regarded as ..." -> "A person or thing
-# regarded as ...". Only the first one -- glosses rarely stack more than
-# one, and stripping every parenthetical would also eat ones that are part
-# of the actual definition (e.g. "(of a person)").
-LEADING_QUALIFIER_RE = re.compile(r"^\([^)]*\)\s*")
+# Moves a leading Wiktionary qualifier to the end of the learner-facing
+# gloss. Dropping it made a regional definition look universal -- notably
+# novia's Salvadoran pastry sense. Keeping it inline avoids a schema change
+# while preserving information the contextual resolver and learner both need.
+LEADING_QUALIFIER_RE = re.compile(r"^\(([^)]*)\)\s*")
+
+# Wiktionary commonly defines a gendered noun through its counterpart, e.g.
+# "female equivalent of novio, girlfriend". Wiktextract marks that as
+# form-of even though the entry itself is a real lemma. The useful concise
+# translation is the text after the comma; the counterpart relationship is
+# dictionary structure, not learner-facing meaning.
+GENDER_EQUIVALENT_RE = re.compile(
+    r"^(?:female|male) equivalent of [^,;]+[,;]\s*(.+)$", re.I
+)
+NONLEMMA_HEAD_RE = re.compile(
+    r"\b(?:verb|noun|adjective|adverb|pronoun|determiner|participle) form\b",
+    re.I,
+)
+
+
+class BuildStats:
+    def __init__(self) -> None:
+        self.counts: Counter[str] = Counter()
+
+    def report(self) -> None:
+        if not self.counts:
+            return
+        print("Sense filtering summary:")
+        for reason, count in sorted(self.counts.items()):
+            print(f"  {reason}: {count}")
 
 # Glosses that point at another entry instead of defining anything --
-# "alternative spelling of ése", "misspelling of echo". Kaikki tags most of
-# these form-of and extract_senses drops them, but a stubborn minority
+# "alternative spelling of ése", "misspelling of echo". The entry classifier
+# drops most of these as non-lemmas, but a stubborn minority
 # arrive as plain glosses. They are never useful to a learner, so they must
 # not win a lemma's primary lexeme; they are still kept as senses, since for
 # a lemma that *is* a misspelling ("aqui", "tambien") the pointer is the
@@ -333,31 +359,90 @@ def choose_primary(
 
 
 def clean_gloss(gloss: str) -> str:
-    return LEADING_QUALIFIER_RE.sub("", gloss).strip()
+    qualifier = ""
+    match = LEADING_QUALIFIER_RE.match(gloss)
+    if match:
+        qualifier = match.group(1).strip()
+        gloss = gloss[match.end():]
+
+    gloss = gloss.strip()
+    gender_match = GENDER_EQUIVALENT_RE.match(gloss)
+    if gender_match:
+        gloss = gender_match.group(1).strip()
+
+    if qualifier and gloss:
+        return f"{gloss} ({qualifier})"
+    return gloss
 
 
-def extract_senses(entry: dict) -> list[str]:
+def is_nonlemma_entry(entry: dict) -> bool:
+    """Whether an entire Wiktextract entry represents an inflected form.
+
+    Entry-level head templates distinguish a lexical gender counterpart from
+    a conjugation/plural reliably. If a dump lacks template metadata, retain
+    the old conservative fallback only when every sense is form-of.
+    """
+    templates = entry.get("head_templates", [])
+    saw_lemma_template = False
+    for template in templates:
+        name = str(template.get("name", "")).strip().lower()
+        args = template.get("args") or {}
+        label = " ".join(
+            str(value) for key, value in sorted(args.items()) if str(key) != "1"
+        ).lower()
+        expansion = str(template.get("expansion", "")).lower()
+
+        if any(NONLEMMA_HEAD_RE.search(value) for value in (name, label, expansion)):
+            return True
+        if name.startswith("es-") and name not in {"es-conj"}:
+            saw_lemma_template = True
+
+    if saw_lemma_template:
+        return False
+
+    senses = entry.get("senses", [])
+    return bool(senses) and all(
+        "form-of" in set(sense.get("tags", [])) or "form_of" in sense
+        for sense in senses
+    )
+
+
+def extract_senses(entry: dict, stats: BuildStats | None = None) -> list[str]:
     """Cleaned, deduped, ordered glosses for one kaikki entry (one pos of
     one lemma), with inflected-form and archaic/rare senses dropped."""
     seen: set[str] = set()
     glosses: list[str] = []
+    nonlemma = is_nonlemma_entry(entry)
     for sense in entry.get("senses", []):
         tags = set(sense.get("tags", []))
-        if "form-of" in tags or "form_of" in sense:
+        if nonlemma and ("form-of" in tags or "form_of" in sense):
+            if stats:
+                stats.counts["non-lemma form senses dropped"] += 1
             continue
         if tags & SKIP_SENSE_TAGS:
+            if stats:
+                stats.counts["dated/rare senses dropped"] += 1
             continue
-        raw_glosses = sense.get("glosses")
+        # Wiktextract's normalized glosses omit leading labels while
+        # raw_glosses retains them (e.g. "(El Salvador)"). Prefer the raw
+        # text so clean_gloss can preserve that information.
+        raw_glosses = sense.get("raw_glosses") or sense.get("glosses")
         if not raw_glosses:
+            if stats:
+                stats.counts["senses without gloss dropped"] += 1
             continue
         gloss = clean_gloss(raw_glosses[-1])
         if not gloss:
             continue
         key = gloss.lower()
         if key in seen:
+            if stats:
+                stats.counts["duplicate senses dropped"] += 1
             continue
         seen.add(key)
         glosses.append(gloss)
+        if stats and ("form-of" in tags or "form_of" in sense):
+            stats.counts["lexical form-of senses retained"] += 1
     return glosses
 
 
@@ -372,6 +457,7 @@ def build_from_dump(target_lemmas: set[str]) -> tuple[dict[tuple[str, str], list
     print(f"Streaming {DUMP_URL} ...")
     seen_lines = 0
     matched_entries = 0
+    stats = BuildStats()
     with urllib.request.urlopen(DUMP_URL) as resp, gzip.GzipFile(fileobj=resp) as gz:
         for raw_line in gz:
             seen_lines += 1
@@ -390,7 +476,7 @@ def build_from_dump(target_lemmas: set[str]) -> tuple[dict[tuple[str, str], list
             if pos is None:
                 continue
 
-            glosses = extract_senses(entry)
+            glosses = extract_senses(entry, stats)
             if not glosses:
                 continue
 
@@ -403,6 +489,7 @@ def build_from_dump(target_lemmas: set[str]) -> tuple[dict[tuple[str, str], list
             matched_entries += 1
 
     print(f"Scanned {seen_lines} lines, matched {matched_entries} entries, {len(senses_by_key)} (lemma, pos) pairs")
+    stats.report()
     return senses_by_key, first_pos_by_lemma
 
 

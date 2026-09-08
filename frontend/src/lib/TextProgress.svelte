@@ -3,6 +3,7 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import HoverToken from '$lib/HoverToken.svelte';
+	import ActionKey from '$lib/ActionKey.svelte';
 	import SelectionRibbon from '$lib/SelectionRibbon.svelte';
 	import ShadowFocus from '$lib/ShadowFocus.svelte';
 	import AskTakeover from '$lib/AskTakeover.svelte';
@@ -339,6 +340,10 @@
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
+
+{#if analyzed && currentText && currentText.tokens.length > 0}
+	<ActionKey hasVideo={!!onSeek} />
+{/if}
 
 <div
 	bind:this={passageEl}
