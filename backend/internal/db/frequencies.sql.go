@@ -385,7 +385,9 @@ INSERT INTO user_words (
 )
 SELECT
     $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
-    st.status, m.mastery_score, nr.next_review_at, 'recognition'
+    st.status, m.mastery_score,
+    CASE WHEN lx.is_primary_lemma THEN nr.next_review_at END,
+    'recognition'
 FROM unnest($3::text[]) WITH ORDINALITY AS l(lemma, ord)
 JOIN unnest($4::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
 JOIN unnest($5::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
@@ -445,7 +447,11 @@ type SeedProvisionalKnownWordsRow struct {
 // "como" but the tagger emits SCONJ for ~all of them, so seeding SCONJ
 // covers real text and seeding the other three would not.
 //
-// One row per lexeme, which is the vocabulary unit. sense_rank = 1 only
+// One row per lexeme, which is the vocabulary unit. Only the lemma's primary
+// lexeme receives a cached review date because SubmitVocabProbe creates its
+// single verification card there; secondary POS rows remain useful vocabulary
+// and mastery records but are not independently scheduled by the probe.
+// sense_rank = 1 only
 // supplies the display snapshot -- alternate *meanings* within a pos are a
 // different claim than alternate syntactic roles, and the probe has no
 // evidence for them, but they no longer need one: knowing the lexeme covers

@@ -41,3 +41,25 @@ func TestSplitTurnIntoParagraphsDoesNotSplitAtWordLimitMidSentence(t *testing.T)
 		t.Errorf("second paragraph = %q, want %q", got, want)
 	}
 }
+
+func TestFormatDiarizedTurnsDoesNotSplitSameSpeakerUtteranceMidSentence(t *testing.T) {
+	turns := []*db.TextTranscriptTurn{
+		{Speaker: 1, Content: "Esta oración continúa"},
+		{Speaker: 1, Content: "después de una pausa."},
+	}
+
+	if got, want := formatDiarizedTurns(turns), "Esta oración continúa después de una pausa."; got != want {
+		t.Errorf("formatted transcript = %q, want %q", got, want)
+	}
+}
+
+func TestFormatDiarizedTurnsSplitsAtSpeakerChange(t *testing.T) {
+	turns := []*db.TextTranscriptTurn{
+		{Speaker: 1, Content: "Una pregunta."},
+		{Speaker: 2, Content: "Una respuesta."},
+	}
+
+	if got, want := formatDiarizedTurns(turns), "Una pregunta.\n\nUna respuesta."; got != want {
+		t.Errorf("formatted transcript = %q, want %q", got, want)
+	}
+}

@@ -531,6 +531,52 @@ func (q *Queries) GetTextTokensForTexts(ctx context.Context, textIds []pgtype.UU
 	return items, nil
 }
 
+const getTextTranscriptTiming = `-- name: GetTextTranscriptTiming :many
+SELECT tt.position, ttat.start_millis, ttat.end_millis
+FROM texts t
+JOIN text_audio_tracks tat ON tat.text_id = t.id AND tat.kind = 'original'
+JOIN text_tokens tt ON tt.text_id = t.id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE t.id = $1 AND t.user_id = $2
+ORDER BY tt.position ASC
+`
+
+type GetTextTranscriptTimingParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+type GetTextTranscriptTimingRow struct {
+	Position    int32
+	StartMillis int32
+	EndMillis   int32
+}
+
+// All aligned per-token timings for a text, in absolute source-track
+// milliseconds (no request-window rebasing). Drives transcript/video sync
+// against a video the client is already playing elsewhere, so unlike
+// GetTextAudioPlayback this never touches audio_assets/waveforms and needs
+// no token range.
+func (q *Queries) GetTextTranscriptTiming(ctx context.Context, arg GetTextTranscriptTimingParams) ([]*GetTextTranscriptTimingRow, error) {
+	rows, err := q.db.Query(ctx, getTextTranscriptTiming, arg.ID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetTextTranscriptTimingRow
+	for rows.Next() {
+		var i GetTextTranscriptTimingRow
+		if err := rows.Scan(&i.Position, &i.StartMillis, &i.EndMillis); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTextTranscriptTurns = `-- name: GetTextTranscriptTurns :many
 SELECT text_id, position, speaker, start_millis, end_millis, confidence, content
 FROM text_transcript_turns

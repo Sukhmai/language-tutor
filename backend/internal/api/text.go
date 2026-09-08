@@ -215,6 +215,41 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 	}), nil
 }
 
+// GetTranscriptTiming returns absolute-track-time per-token alignment for an
+// entire text, for syncing a transcript against a video the client plays
+// through its own surface (e.g. an embedded YouTube iframe). Unlike
+// GetAudioPlayback this never resolves a playback URL or waveform and takes
+// no token range -- it's a pure timing lookup.
+func (h *TextHandler) GetTranscriptTiming(ctx context.Context, req *connect.Request[textv1.GetTranscriptTimingRequest]) (*connect.Response[textv1.GetTranscriptTimingResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.TextId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id is required"))
+	}
+	id, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+
+	rows, err := h.db.GetTextTranscriptTiming(ctx, db.GetTextTranscriptTimingParams{ID: id, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	timings := make([]*textv1.TranscriptTiming, 0, len(rows))
+	for _, r := range rows {
+		timings = append(timings, &textv1.TranscriptTiming{
+			Position:    r.Position,
+			StartMillis: r.StartMillis,
+			EndMillis:   r.EndMillis,
+		})
+	}
+
+	return connect.NewResponse(&textv1.GetTranscriptTimingResponse{Timings: timings}), nil
+}
+
 // AssessShadowing scores one recording of a selected phrase. The segmental
 // scores (accuracy / fluency / completeness / per-word / per-phoneme) come from
 // the configured PronunciationScorer inline and are returned right away; the

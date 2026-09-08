@@ -40,6 +40,9 @@ const (
 	// TextServiceGetAudioPlaybackProcedure is the fully-qualified name of the TextService's
 	// GetAudioPlayback RPC.
 	TextServiceGetAudioPlaybackProcedure = "/text.v1.TextService/GetAudioPlayback"
+	// TextServiceGetTranscriptTimingProcedure is the fully-qualified name of the TextService's
+	// GetTranscriptTiming RPC.
+	TextServiceGetTranscriptTimingProcedure = "/text.v1.TextService/GetTranscriptTiming"
 	// TextServiceListTextsProcedure is the fully-qualified name of the TextService's ListTexts RPC.
 	TextServiceListTextsProcedure = "/text.v1.TextService/ListTexts"
 	// TextServiceAssessShadowingProcedure is the fully-qualified name of the TextService's
@@ -61,6 +64,7 @@ type TextServiceClient interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
+	GetTranscriptTiming(context.Context, *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
 	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
@@ -95,6 +99,12 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+TextServiceGetAudioPlaybackProcedure,
 			connect.WithSchema(textServiceMethods.ByName("GetAudioPlayback")),
+			connect.WithClientOptions(opts...),
+		),
+		getTranscriptTiming: connect.NewClient[v1.GetTranscriptTimingRequest, v1.GetTranscriptTimingResponse](
+			httpClient,
+			baseURL+TextServiceGetTranscriptTimingProcedure,
+			connect.WithSchema(textServiceMethods.ByName("GetTranscriptTiming")),
 			connect.WithClientOptions(opts...),
 		),
 		listTexts: connect.NewClient[v1.ListTextsRequest, v1.ListTextsResponse](
@@ -135,6 +145,7 @@ type textServiceClient struct {
 	submitURL                *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
 	getText                  *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
 	getAudioPlayback         *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
+	getTranscriptTiming      *connect.Client[v1.GetTranscriptTimingRequest, v1.GetTranscriptTimingResponse]
 	listTexts                *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
 	assessShadowing          *connect.Client[v1.AssessShadowingRequest, v1.AssessShadowingResponse]
 	getShadowingAttempt      *connect.Client[v1.GetShadowingAttemptRequest, v1.GetShadowingAttemptResponse]
@@ -155,6 +166,11 @@ func (c *textServiceClient) GetText(ctx context.Context, req *connect.Request[v1
 // GetAudioPlayback calls text.v1.TextService.GetAudioPlayback.
 func (c *textServiceClient) GetAudioPlayback(ctx context.Context, req *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error) {
 	return c.getAudioPlayback.CallUnary(ctx, req)
+}
+
+// GetTranscriptTiming calls text.v1.TextService.GetTranscriptTiming.
+func (c *textServiceClient) GetTranscriptTiming(ctx context.Context, req *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error) {
+	return c.getTranscriptTiming.CallUnary(ctx, req)
 }
 
 // ListTexts calls text.v1.TextService.ListTexts.
@@ -187,6 +203,7 @@ type TextServiceHandler interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
+	GetTranscriptTiming(context.Context, *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
 	AssessShadowing(context.Context, *connect.Request[v1.AssessShadowingRequest]) (*connect.Response[v1.AssessShadowingResponse], error)
 	GetShadowingAttempt(context.Context, *connect.Request[v1.GetShadowingAttemptRequest]) (*connect.Response[v1.GetShadowingAttemptResponse], error)
@@ -217,6 +234,12 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 		TextServiceGetAudioPlaybackProcedure,
 		svc.GetAudioPlayback,
 		connect.WithSchema(textServiceMethods.ByName("GetAudioPlayback")),
+		connect.WithHandlerOptions(opts...),
+	)
+	textServiceGetTranscriptTimingHandler := connect.NewUnaryHandler(
+		TextServiceGetTranscriptTimingProcedure,
+		svc.GetTranscriptTiming,
+		connect.WithSchema(textServiceMethods.ByName("GetTranscriptTiming")),
 		connect.WithHandlerOptions(opts...),
 	)
 	textServiceListTextsHandler := connect.NewUnaryHandler(
@@ -257,6 +280,8 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 			textServiceGetTextHandler.ServeHTTP(w, r)
 		case TextServiceGetAudioPlaybackProcedure:
 			textServiceGetAudioPlaybackHandler.ServeHTTP(w, r)
+		case TextServiceGetTranscriptTimingProcedure:
+			textServiceGetTranscriptTimingHandler.ServeHTTP(w, r)
 		case TextServiceListTextsProcedure:
 			textServiceListTextsHandler.ServeHTTP(w, r)
 		case TextServiceAssessShadowingProcedure:
@@ -286,6 +311,10 @@ func (UnimplementedTextServiceHandler) GetText(context.Context, *connect.Request
 
 func (UnimplementedTextServiceHandler) GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetAudioPlayback is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) GetTranscriptTiming(context.Context, *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetTranscriptTiming is not implemented"))
 }
 
 func (UnimplementedTextServiceHandler) ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error) {

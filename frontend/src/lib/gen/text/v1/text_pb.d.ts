@@ -459,6 +459,79 @@ export declare type GetAudioPlaybackResponse = Message<"text.v1.GetAudioPlayback
 export declare const GetAudioPlaybackResponseSchema: GenMessage<GetAudioPlaybackResponse>;
 
 /**
+ * GetTranscriptTiming returns absolute-track-time audio alignment for every
+ * aligned token in a text, for driving transcript/video sync (e.g. following
+ * along with a YouTube embed). Unlike GetAudioPlayback, this is not windowed
+ * or rebased -- times are absolute offsets into the source track -- and it
+ * never resolves a playback URL or waveform, since callers only need the
+ * timing to sync against a video the client is already playing elsewhere.
+ *
+ * @generated from message text.v1.GetTranscriptTimingRequest
+ */
+export declare type GetTranscriptTimingRequest = Message<"text.v1.GetTranscriptTimingRequest"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+};
+
+/**
+ * Describes the message text.v1.GetTranscriptTimingRequest.
+ * Use `create(GetTranscriptTimingRequestSchema)` to create a new message.
+ */
+export declare const GetTranscriptTimingRequestSchema: GenMessage<GetTranscriptTimingRequest>;
+
+/**
+ * One aligned token's boundaries, in absolute source-track milliseconds.
+ * Tokens the aligner couldn't match (all punctuation, plus any token missed
+ * by the lookahead window) have no entry here -- callers should treat gaps
+ * as "still within the previous entry's span" rather than assuming every
+ * token position is present.
+ *
+ * @generated from message text.v1.TranscriptTiming
+ */
+export declare type TranscriptTiming = Message<"text.v1.TranscriptTiming"> & {
+  /**
+   * matches Token.position
+   *
+   * @generated from field: int32 position = 1;
+   */
+  position: number;
+
+  /**
+   * @generated from field: int32 start_millis = 2;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 end_millis = 3;
+   */
+  endMillis: number;
+};
+
+/**
+ * Describes the message text.v1.TranscriptTiming.
+ * Use `create(TranscriptTimingSchema)` to create a new message.
+ */
+export declare const TranscriptTimingSchema: GenMessage<TranscriptTiming>;
+
+/**
+ * @generated from message text.v1.GetTranscriptTimingResponse
+ */
+export declare type GetTranscriptTimingResponse = Message<"text.v1.GetTranscriptTimingResponse"> & {
+  /**
+   * @generated from field: repeated text.v1.TranscriptTiming timings = 1;
+   */
+  timings: TranscriptTiming[];
+};
+
+/**
+ * Describes the message text.v1.GetTranscriptTimingResponse.
+ * Use `create(GetTranscriptTimingResponseSchema)` to create a new message.
+ */
+export declare const GetTranscriptTimingResponseSchema: GenMessage<GetTranscriptTimingResponse>;
+
+/**
  * @generated from message text.v1.ListTextsRequest
  */
 export declare type ListTextsRequest = Message<"text.v1.ListTextsRequest"> & {
@@ -919,6 +992,14 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof GetAudioPlaybackRequestSchema;
     output: typeof GetAudioPlaybackResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.GetTranscriptTiming
+   */
+  getTranscriptTiming: {
+    methodKind: "unary";
+    input: typeof GetTranscriptTimingRequestSchema;
+    output: typeof GetTranscriptTimingResponseSchema;
   },
   /**
    * @generated from rpc text.v1.TextService.ListTexts

@@ -119,6 +119,31 @@ message GetAudioPlaybackResponse {
   repeated AudioWord words = 8;
 }
 
+// GetTranscriptTiming returns absolute-track-time audio alignment for every
+// aligned token in a text, for driving transcript/video sync (e.g. following
+// along with a YouTube embed). Unlike GetAudioPlayback, this is not windowed
+// or rebased -- times are absolute offsets into the source track -- and it
+// never resolves a playback URL or waveform, since callers only need the
+// timing to sync against a video the client is already playing elsewhere.
+message GetTranscriptTimingRequest {
+  string text_id = 1;
+}
+
+// One aligned token's boundaries, in absolute source-track milliseconds.
+// Tokens the aligner couldn't match (all punctuation, plus any token missed
+// by the lookahead window) have no entry here -- callers should treat gaps
+// as "still within the previous entry's span" rather than assuming every
+// token position is present.
+message TranscriptTiming {
+  int32 position = 1; // matches Token.position
+  int32 start_millis = 2;
+  int32 end_millis = 3;
+}
+
+message GetTranscriptTimingResponse {
+  repeated TranscriptTiming timings = 1;
+}
+
 message ListTextsRequest {
   // Cursor fields from the last text in the previous page. Omit on the
   // first request.
@@ -233,6 +258,7 @@ service TextService {
   rpc SubmitURL(SubmitURLRequest)   returns (SubmitURLResponse)  {}
   rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
   rpc GetAudioPlayback(GetAudioPlaybackRequest) returns (GetAudioPlaybackResponse) {}
+  rpc GetTranscriptTiming(GetTranscriptTimingRequest) returns (GetTranscriptTimingResponse) {}
   rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}
   rpc AssessShadowing(AssessShadowingRequest) returns (AssessShadowingResponse) {}
   rpc GetShadowingAttempt(GetShadowingAttemptRequest) returns (GetShadowingAttemptResponse) {}

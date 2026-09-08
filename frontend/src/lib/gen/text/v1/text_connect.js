@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -37,6 +37,15 @@ export const TextService = {
       name: "GetAudioPlayback",
       I: GetAudioPlaybackRequest,
       O: GetAudioPlaybackResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.GetTranscriptTiming
+     */
+    getTranscriptTiming: {
+      name: "GetTranscriptTiming",
+      I: GetTranscriptTimingRequest,
+      O: GetTranscriptTimingResponse,
       kind: MethodKind.Unary,
     },
     /**

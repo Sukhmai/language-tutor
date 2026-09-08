@@ -26,3 +26,37 @@ export function buildSegments(content: string, tokens: Token[]): Segment[] {
 
 	return segments;
 }
+
+/**
+ * Groups a flat segment list into paragraphs, splitting on the blank-line
+ * breaks the transcript segmenter inserts between sentences/speaker turns
+ * (`backend/internal/text/segmenter_client.go`). Those breaks land inside
+ * `gap` segments as literal "\n\n" runs; splitting them here turns the
+ * single inline flow into one block per paragraph, giving each a DOM node
+ * a margin gutter (e.g. a per-paragraph seek control) can attach to.
+ */
+export function buildParagraphs(segments: Segment[]): Segment[][] {
+	const paragraphs: Segment[][] = [[]];
+
+	for (const segment of segments) {
+		if (segment.type !== 'gap' || !/\n{2,}/.test(segment.text)) {
+			paragraphs[paragraphs.length - 1].push(segment);
+			continue;
+		}
+
+		const pieces = segment.text.split(/\n{2,}/);
+		pieces.forEach((piece, i) => {
+			if (piece) paragraphs[paragraphs.length - 1].push({ type: 'gap', text: piece });
+			if (i < pieces.length - 1) paragraphs.push([]);
+		});
+	}
+
+	return paragraphs.filter((paragraph) => paragraph.length > 0);
+}
+
+/** Token positions contained in a paragraph, in document order. */
+export function paragraphTokenPositions(paragraph: Segment[]): number[] {
+	return paragraph
+		.filter((segment): segment is { type: 'token'; token: Token } => segment.type === 'token')
+		.map((segment) => segment.token.position);
+}

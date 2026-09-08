@@ -6,24 +6,37 @@
 	import SelectionRibbon from '$lib/SelectionRibbon.svelte';
 	import ShadowFocus from '$lib/ShadowFocus.svelte';
 	import AskTakeover from '$lib/AskTakeover.svelte';
-	import { buildSegments } from '$lib/segments';
+	import { m } from '$lib/paraglide/messages.js';
+	import { buildSegments, buildParagraphs, paragraphTokenPositions } from '$lib/segments';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { selection, selectedText, type SelectionRect } from '$lib/selection.svelte';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { type Text } from '$lib/gen/text/v1/text_pb';
+
+	type TokenTiming = { startMillis: number; endMillis: number };
 
 	type Props = {
 		textId: string;
 		initialText?: Text | null;
 		initialSavedSenses?: Record<string, string>;
 		threadTitle?: string;
+		// Whole-text per-token audio alignment and the video's live playback
+		// position, both owned by the page that embeds a video (e.g.
+		// thread/[id]) -- absent entirely for pasted-text threads, in which
+		// case the paragraph gutter/highlight never render.
+		tokenTimings?: Map<number, TokenTiming> | null;
+		currentTimeMillis?: number | null;
+		onSeek?: (millis: number) => void;
 	};
 
 	let {
 		textId,
 		initialText = null,
 		initialSavedSenses = {},
-		threadTitle = ''
+		threadTitle = '',
+		tokenTimings = null,
+		currentTimeMillis = null,
+		onSeek
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -41,7 +54,76 @@
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
 	const content = $derived(currentText?.content ?? '');
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
-	let passageEl = $state<HTMLParagraphElement | undefined>();
+	const paragraphs = $derived(buildParagraphs(segments));
+	let passageEl = $state<HTMLDivElement | undefined>();
+
+	// --- Video sync: per-paragraph seek time and the currently-active one ---
+	// A paragraph's seek time is its earliest aligned token's start time;
+	// alignment has real gaps (see audio_alignment.go's lookahead matcher), so
+	// a paragraph with no aligned tokens of its own falls back to the nearest
+	// earlier paragraph's time rather than showing no control at all.
+	const paragraphSeekMillis = $derived.by((): (number | null)[] => {
+		if (!tokenTimings) return [];
+		const result: (number | null)[] = [];
+		let fallback: number | null = null;
+		for (const paragraph of paragraphs) {
+			let earliest: number | null = null;
+			for (const pos of paragraphTokenPositions(paragraph)) {
+				const t = tokenTimings.get(pos);
+				if (t && (earliest === null || t.startMillis < earliest)) earliest = t.startMillis;
+			}
+			const value: number | null = earliest ?? fallback;
+			result.push(value);
+			if (value !== null) fallback = value;
+		}
+		return result;
+	});
+
+	const activeParagraphIndex = $derived.by((): number => {
+		if (currentTimeMillis === null) return -1;
+		let idx = -1;
+		for (let i = 0; i < paragraphSeekMillis.length; i++) {
+			const value = paragraphSeekMillis[i];
+			if (value !== null && value <= currentTimeMillis) idx = i;
+		}
+		return idx;
+	});
+
+	// Auto-scroll follows the active paragraph, but a manual scroll (the
+	// learner deliberately looking elsewhere) suppresses it for a while so it
+	// doesn't fight them; clicking a gutter icon is itself an intentional
+	// "resync" action, so it lifts the suppression immediately.
+	const AUTO_SCROLL_SUPPRESS_MS = 4000;
+	let userScrolledAt = 0;
+
+	function onManualScroll() {
+		userScrolledAt = Date.now();
+	}
+
+	$effect(() => {
+		if (!onSeek) return;
+		window.addEventListener('wheel', onManualScroll, { passive: true });
+		window.addEventListener('touchmove', onManualScroll, { passive: true });
+		return () => {
+			window.removeEventListener('wheel', onManualScroll);
+			window.removeEventListener('touchmove', onManualScroll);
+		};
+	});
+
+	$effect(() => {
+		const idx = activeParagraphIndex;
+		if (idx < 0 || !passageEl) return;
+		if (Date.now() - userScrolledAt < AUTO_SCROLL_SUPPRESS_MS) return;
+		const el = passageEl.querySelector(`[data-paragraph-index="${idx}"]`);
+		el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	});
+
+	function seekToParagraph(pi: number) {
+		const millis = paragraphSeekMillis[pi];
+		if (millis === null || millis === undefined) return;
+		userScrolledAt = 0;
+		onSeek?.(millis);
+	}
 
 	// /vocab/[id]'s contexts use the legacy `#token-<position>` hash. Report
 	// chips use `#token-<textId>-<position>` so identical positions across
@@ -258,29 +340,42 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<p
+<div
 	bind:this={passageEl}
 	class="passage"
 	class:selecting={selection.dragging}
 	data-text-id={textId}
 >
 	{#if analyzed && currentText && currentText.tokens.length > 0}
-		{#each segments as segment, i (i)}
-			{#if segment.type === 'token'}
-				<HoverToken
-					token={segment.token}
-					textId={currentText.id}
-					savedSenses={renderSavedSenses}
-					anchorId={tokenAnchorId(textId, segment.token.position)}
-				/>
-			{:else}
-				{segment.text}
-			{/if}
+		{#each paragraphs as paragraph, pi (pi)}
+			<p class="paragraph" class:active-paragraph={pi === activeParagraphIndex} data-paragraph-index={pi}>
+				{#if onSeek && paragraphSeekMillis[pi] !== null && paragraphSeekMillis[pi] !== undefined}
+					<button
+						type="button"
+						class="seek-gutter"
+						data-selection-ui
+						aria-label={m.seekParagraphLabel()}
+						onclick={() => seekToParagraph(pi)}
+					>▶</button>
+				{/if}
+				{#each paragraph as segment, i (i)}
+					{#if segment.type === 'token'}
+						<HoverToken
+							token={segment.token}
+							textId={currentText.id}
+							savedSenses={renderSavedSenses}
+							anchorId={tokenAnchorId(textId, segment.token.position)}
+						/>
+					{:else}
+						{segment.text}
+					{/if}
+				{/each}
+			</p>
 		{/each}
 	{:else if content}
-		{content}
+		<p class="paragraph">{content}</p>
 	{/if}
-</p>
+</div>
 
 {#if currentText && selection.textId === textId}
 	{#if selection.range && !selection.askOpen && !selection.focusOpen}
@@ -313,7 +408,58 @@
 		font-size: 1rem;
 		line-height: 1.85;
 		color: var(--text-color);
+	}
+
+	.paragraph {
+		position: relative;
+		margin: 0 0 1.1em;
 		white-space: pre-wrap;
+	}
+
+	.paragraph:last-child {
+		margin-bottom: 0;
+	}
+
+	/* Highlights the paragraph the video is currently on top of. Background
+	   only, same discipline as the token-level status/pool/selection tints in
+	   HoverToken, so it composes rather than fighting them. */
+	.paragraph.active-paragraph {
+		background: color-mix(in srgb, var(--main-color) 6%, transparent);
+		border-radius: 4px;
+	}
+
+	/* Sits in the margin the reading column already has to spare. Hidden
+	   until the paragraph is hovered/focused, so it never competes with the
+	   token-level hover card or the drag-selection affordance. */
+	.seek-gutter {
+		position: absolute;
+		left: -1.75rem;
+		top: 0.1em;
+		width: 1.4rem;
+		height: 1.4rem;
+		display: grid;
+		place-items: center;
+		font-size: 0.6rem;
+		line-height: 1;
+		color: var(--sub-color);
+		background: transparent;
+		border: 1px solid transparent;
+		border-radius: 50%;
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+	}
+
+	.paragraph:hover .seek-gutter,
+	.seek-gutter:focus-visible {
+		opacity: 1;
+	}
+
+	.seek-gutter:hover,
+	.seek-gutter:focus-visible {
+		color: var(--main-color);
+		border-color: var(--main-color);
+		outline: none;
 	}
 
 	/* While dragging a selection, keep the browser's own highlight from

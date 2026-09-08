@@ -14,7 +14,7 @@ from connectrpc.errors import ConnectError
 from connectrpc.method import IdempotencyLevel, MethodInfo
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 
-from .text_pb import AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
+from .text_pb import AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -33,6 +33,9 @@ class TextService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse]) -> GetAudioPlaybackResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_transcript_timing(self, request: GetTranscriptTimingRequest, ctx: RequestContext[GetTranscriptTimingRequest, GetTranscriptTimingResponse]) -> GetTranscriptTimingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
@@ -93,6 +96,16 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_audio_playback,
+                ),
+                "/text.v1.TextService/GetTranscriptTiming": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetTranscriptTiming",
+                        service_name="text.v1.TextService",
+                        input=GetTranscriptTimingRequest,
+                        output=GetTranscriptTimingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_transcript_timing,
                 ),
                 "/text.v1.TextService/ListTexts": Endpoint.unary(
                     method=MethodInfo(
@@ -218,6 +231,26 @@ class TextServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_transcript_timing(
+        self,
+        request: GetTranscriptTimingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetTranscriptTimingResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetTranscriptTiming",
+                service_name="text.v1.TextService",
+                input=GetTranscriptTimingRequest,
+                output=GetTranscriptTimingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def list_texts(
         self,
         request: ListTextsRequest,
@@ -328,6 +361,9 @@ class TextServiceSync(Protocol):
     def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse]) -> GetAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def get_transcript_timing(self, request: GetTranscriptTimingRequest, ctx: RequestContext[GetTranscriptTimingRequest, GetTranscriptTimingResponse]) -> GetTranscriptTimingResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def list_texts(self, request: ListTextsRequest, ctx: RequestContext[ListTextsRequest, ListTextsResponse]) -> ListTextsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -384,6 +420,16 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_audio_playback,
+                ),
+                "/text.v1.TextService/GetTranscriptTiming": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetTranscriptTiming",
+                        service_name="text.v1.TextService",
+                        input=GetTranscriptTimingRequest,
+                        output=GetTranscriptTimingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_transcript_timing,
                 ),
                 "/text.v1.TextService/ListTexts": EndpointSync.unary(
                     method=MethodInfo(
@@ -501,6 +547,25 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=GetAudioPlaybackRequest,
                 output=GetAudioPlaybackResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_transcript_timing(
+        self,
+        request: GetTranscriptTimingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetTranscriptTimingResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetTranscriptTiming",
+                service_name="text.v1.TextService",
+                input=GetTranscriptTimingRequest,
+                output=GetTranscriptTimingResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

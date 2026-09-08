@@ -322,9 +322,28 @@ const maxParagraphSentences = 4
 // and long monologues split on sentence endings before becoming unwieldy.
 func formatDiarizedTurns(turns []*db.TextTranscriptTurn) string {
 	paragraphs := make([]string, 0, len(turns))
-	for _, turn := range turns {
-		paragraphs = append(paragraphs, splitTurnIntoParagraphs(turn.Content)...)
+	var speakerText strings.Builder
+	var speaker int32
+	flushSpeaker := func() {
+		paragraphs = append(paragraphs, splitTurnIntoParagraphs(speakerText.String())...)
+		speakerText.Reset()
 	}
+
+	for _, turn := range turns {
+		content := strings.TrimSpace(turn.Content)
+		if content == "" {
+			continue
+		}
+		if speakerText.Len() > 0 && turn.Speaker != speaker {
+			flushSpeaker()
+		}
+		if speakerText.Len() > 0 {
+			speakerText.WriteByte(' ')
+		}
+		speakerText.WriteString(content)
+		speaker = turn.Speaker
+	}
+	flushSpeaker()
 	return strings.Join(paragraphs, "\n\n")
 }
 

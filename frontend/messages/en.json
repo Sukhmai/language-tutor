@@ -63,6 +63,7 @@
 	"submittingButton": "Submitting…",
 	"submitErrorGeneric": "Couldn't submit the lesson. Please try again.",
 	"submitErrorEmpty": "Enter a YouTube URL first.",
+	"seekParagraphLabel": "Play video from here",
 	"saveWordLabel": "Save word",
 	"unsaveWordLabel": "Remove saved word",
 	"unsaveWordConfirmation": "Remove this word from your saved vocabulary?",

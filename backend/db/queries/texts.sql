@@ -114,6 +114,20 @@ JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token
 WHERE tat.text_id = $1 AND tat.kind = 'original' AND tt.position BETWEEN $2 AND $3
 ORDER BY tt.position ASC;
 
+-- name: GetTextTranscriptTiming :many
+-- All aligned per-token timings for a text, in absolute source-track
+-- milliseconds (no request-window rebasing). Drives transcript/video sync
+-- against a video the client is already playing elsewhere, so unlike
+-- GetTextAudioPlayback this never touches audio_assets/waveforms and needs
+-- no token range.
+SELECT tt.position, ttat.start_millis, ttat.end_millis
+FROM texts t
+JOIN text_audio_tracks tat ON tat.text_id = t.id AND tat.kind = 'original'
+JOIN text_tokens tt ON tt.text_id = t.id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE t.id = $1 AND t.user_id = $2
+ORDER BY tt.position ASC;
+
 -- name: GetText :one
 SELECT * FROM texts
 WHERE id = $1 AND user_id = $2;
