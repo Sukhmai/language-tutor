@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetDueCountRequest, GetDueCountResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -145,6 +145,87 @@ export const VocabService = {
       name: "GetWordDetail",
       I: GetWordDetailRequest,
       O: GetWordDetailResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.PreviewPracticeSession
+     */
+    previewPracticeSession: {
+      name: "PreviewPracticeSession",
+      I: PreviewPracticeSessionRequest,
+      O: PreviewPracticeSessionResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetActivePracticeSession
+     */
+    getActivePracticeSession: {
+      name: "GetActivePracticeSession",
+      I: GetActivePracticeSessionRequest,
+      O: GetActivePracticeSessionResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.AbandonPracticeSession
+     */
+    abandonPracticeSession: {
+      name: "AbandonPracticeSession",
+      I: AbandonPracticeSessionRequest,
+      O: AbandonPracticeSessionResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeSets
+     */
+    getPracticeSets: {
+      name: "GetPracticeSets",
+      I: GetPracticeSetsRequest,
+      O: GetPracticeSetsResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeDiscoveries
+     */
+    getPracticeDiscoveries: {
+      name: "GetPracticeDiscoveries",
+      I: GetPracticeDiscoveriesRequest,
+      O: GetPracticeDiscoveriesResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeRhythm
+     */
+    getPracticeRhythm: {
+      name: "GetPracticeRhythm",
+      I: GetPracticeRhythmRequest,
+      O: GetPracticeRhythmResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeTierFlow
+     */
+    getPracticeTierFlow: {
+      name: "GetPracticeTierFlow",
+      I: GetPracticeTierFlowRequest,
+      O: GetPracticeTierFlowResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticePassages
+     */
+    getPracticePassages: {
+      name: "GetPracticePassages",
+      I: GetPracticePassagesRequest,
+      O: GetPracticePassagesResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeSetRecap
+     */
+    getPracticeSetRecap: {
+      name: "GetPracticeSetRecap",
+      I: GetPracticeSetRecapRequest,
+      O: GetPracticeSetRecapResponse,
       kind: MethodKind.Unary,
     },
   }

@@ -1,0 +1,37 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { m } from '$lib/paraglide/messages.js';
+	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
+	import SetRail from '$lib/practice/SetRail.svelte';
+	import PracticePanel from '$lib/practice/PracticePanel.svelte';
+	import type { LayoutData } from './$types';
+
+	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
+
+	const selectedSessionId = $derived((page.params.sessionId ?? '') as string);
+</script>
+
+<svelte:head>
+	<title>{m.practiceHubTitleTab()}</title>
+</svelte:head>
+
+<ThreeColumnLayout
+	mobileLabel={m.practiceHubEyebrow()}
+	mobileMenuLabel={m.practiceHubMenuLabel()}
+>
+	{#snippet left()}
+		<SetRail
+			sets={data.sets}
+			sort={data.sort}
+			selectedSessionId={selectedSessionId}
+			timezone={data.timezone}
+		/>
+	{/snippet}
+
+	{@render children()}
+
+	{#snippet right()}
+		<PracticePanel hasAccount={data.hasAccount} />
+	{/snippet}
+
+</ThreeColumnLayout>

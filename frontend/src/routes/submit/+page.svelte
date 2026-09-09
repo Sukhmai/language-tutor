@@ -116,4 +116,10 @@
 		border-color: var(--sub-color);
 		cursor: not-allowed;
 	}
+
+	@media (max-width: 700px) {
+		main {
+			padding: 4rem 0 6rem;
+		}
+	}
 </style>

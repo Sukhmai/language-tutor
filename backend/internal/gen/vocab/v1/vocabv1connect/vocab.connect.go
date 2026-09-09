@@ -76,6 +76,33 @@ const (
 	// VocabServiceGetWordDetailProcedure is the fully-qualified name of the VocabService's
 	// GetWordDetail RPC.
 	VocabServiceGetWordDetailProcedure = "/vocab.v1.VocabService/GetWordDetail"
+	// VocabServicePreviewPracticeSessionProcedure is the fully-qualified name of the VocabService's
+	// PreviewPracticeSession RPC.
+	VocabServicePreviewPracticeSessionProcedure = "/vocab.v1.VocabService/PreviewPracticeSession"
+	// VocabServiceGetActivePracticeSessionProcedure is the fully-qualified name of the VocabService's
+	// GetActivePracticeSession RPC.
+	VocabServiceGetActivePracticeSessionProcedure = "/vocab.v1.VocabService/GetActivePracticeSession"
+	// VocabServiceAbandonPracticeSessionProcedure is the fully-qualified name of the VocabService's
+	// AbandonPracticeSession RPC.
+	VocabServiceAbandonPracticeSessionProcedure = "/vocab.v1.VocabService/AbandonPracticeSession"
+	// VocabServiceGetPracticeSetsProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeSets RPC.
+	VocabServiceGetPracticeSetsProcedure = "/vocab.v1.VocabService/GetPracticeSets"
+	// VocabServiceGetPracticeDiscoveriesProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeDiscoveries RPC.
+	VocabServiceGetPracticeDiscoveriesProcedure = "/vocab.v1.VocabService/GetPracticeDiscoveries"
+	// VocabServiceGetPracticeRhythmProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeRhythm RPC.
+	VocabServiceGetPracticeRhythmProcedure = "/vocab.v1.VocabService/GetPracticeRhythm"
+	// VocabServiceGetPracticeTierFlowProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeTierFlow RPC.
+	VocabServiceGetPracticeTierFlowProcedure = "/vocab.v1.VocabService/GetPracticeTierFlow"
+	// VocabServiceGetPracticePassagesProcedure is the fully-qualified name of the VocabService's
+	// GetPracticePassages RPC.
+	VocabServiceGetPracticePassagesProcedure = "/vocab.v1.VocabService/GetPracticePassages"
+	// VocabServiceGetPracticeSetRecapProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeSetRecap RPC.
+	VocabServiceGetPracticeSetRecapProcedure = "/vocab.v1.VocabService/GetPracticeSetRecap"
 )
 
 // VocabServiceClient is a client for the vocab.v1.VocabService service.
@@ -95,6 +122,15 @@ type VocabServiceClient interface {
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
+	PreviewPracticeSession(context.Context, *connect.Request[v1.PreviewPracticeSessionRequest]) (*connect.Response[v1.PreviewPracticeSessionResponse], error)
+	GetActivePracticeSession(context.Context, *connect.Request[v1.GetActivePracticeSessionRequest]) (*connect.Response[v1.GetActivePracticeSessionResponse], error)
+	AbandonPracticeSession(context.Context, *connect.Request[v1.AbandonPracticeSessionRequest]) (*connect.Response[v1.AbandonPracticeSessionResponse], error)
+	GetPracticeSets(context.Context, *connect.Request[v1.GetPracticeSetsRequest]) (*connect.Response[v1.GetPracticeSetsResponse], error)
+	GetPracticeDiscoveries(context.Context, *connect.Request[v1.GetPracticeDiscoveriesRequest]) (*connect.Response[v1.GetPracticeDiscoveriesResponse], error)
+	GetPracticeRhythm(context.Context, *connect.Request[v1.GetPracticeRhythmRequest]) (*connect.Response[v1.GetPracticeRhythmResponse], error)
+	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
+	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
+	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
 }
 
 // NewVocabServiceClient constructs a client for the vocab.v1.VocabService service. By default, it
@@ -198,26 +234,89 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("GetWordDetail")),
 			connect.WithClientOptions(opts...),
 		),
+		previewPracticeSession: connect.NewClient[v1.PreviewPracticeSessionRequest, v1.PreviewPracticeSessionResponse](
+			httpClient,
+			baseURL+VocabServicePreviewPracticeSessionProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("PreviewPracticeSession")),
+			connect.WithClientOptions(opts...),
+		),
+		getActivePracticeSession: connect.NewClient[v1.GetActivePracticeSessionRequest, v1.GetActivePracticeSessionResponse](
+			httpClient,
+			baseURL+VocabServiceGetActivePracticeSessionProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetActivePracticeSession")),
+			connect.WithClientOptions(opts...),
+		),
+		abandonPracticeSession: connect.NewClient[v1.AbandonPracticeSessionRequest, v1.AbandonPracticeSessionResponse](
+			httpClient,
+			baseURL+VocabServiceAbandonPracticeSessionProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("AbandonPracticeSession")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticeSets: connect.NewClient[v1.GetPracticeSetsRequest, v1.GetPracticeSetsResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeSetsProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSets")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticeDiscoveries: connect.NewClient[v1.GetPracticeDiscoveriesRequest, v1.GetPracticeDiscoveriesResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeDiscoveriesProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeDiscoveries")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticeRhythm: connect.NewClient[v1.GetPracticeRhythmRequest, v1.GetPracticeRhythmResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeRhythmProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeRhythm")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticeTierFlow: connect.NewClient[v1.GetPracticeTierFlowRequest, v1.GetPracticeTierFlowResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeTierFlowProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeTierFlow")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticePassages: connect.NewClient[v1.GetPracticePassagesRequest, v1.GetPracticePassagesResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticePassagesProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticePassages")),
+			connect.WithClientOptions(opts...),
+		),
+		getPracticeSetRecap: connect.NewClient[v1.GetPracticeSetRecapRequest, v1.GetPracticeSetRecapResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeSetRecapProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // vocabServiceClient implements VocabServiceClient.
 type vocabServiceClient struct {
-	saveWord             *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
-	removeWord           *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
-	listUserWords        *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
-	getSavedLexemes      *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
-	listDueWords         *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
-	getDueCount          *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
-	submitAnswer         *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
-	submitProduction     *connect.Client[v1.SubmitProductionRequest, v1.SubmitProductionResponse]
-	getProductionAttempt *connect.Client[v1.GetProductionAttemptRequest, v1.GetProductionAttemptResponse]
-	startVocabProbe      *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
-	submitVocabProbe     *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
-	getVocabAbility      *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
-	getVocabStats        *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
-	getReviewForecast    *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
-	getWordDetail        *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
+	saveWord                 *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
+	removeWord               *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
+	listUserWords            *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
+	getSavedLexemes          *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
+	listDueWords             *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
+	getDueCount              *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
+	submitAnswer             *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
+	submitProduction         *connect.Client[v1.SubmitProductionRequest, v1.SubmitProductionResponse]
+	getProductionAttempt     *connect.Client[v1.GetProductionAttemptRequest, v1.GetProductionAttemptResponse]
+	startVocabProbe          *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
+	submitVocabProbe         *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
+	getVocabAbility          *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
+	getVocabStats            *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
+	getReviewForecast        *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
+	getWordDetail            *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
+	previewPracticeSession   *connect.Client[v1.PreviewPracticeSessionRequest, v1.PreviewPracticeSessionResponse]
+	getActivePracticeSession *connect.Client[v1.GetActivePracticeSessionRequest, v1.GetActivePracticeSessionResponse]
+	abandonPracticeSession   *connect.Client[v1.AbandonPracticeSessionRequest, v1.AbandonPracticeSessionResponse]
+	getPracticeSets          *connect.Client[v1.GetPracticeSetsRequest, v1.GetPracticeSetsResponse]
+	getPracticeDiscoveries   *connect.Client[v1.GetPracticeDiscoveriesRequest, v1.GetPracticeDiscoveriesResponse]
+	getPracticeRhythm        *connect.Client[v1.GetPracticeRhythmRequest, v1.GetPracticeRhythmResponse]
+	getPracticeTierFlow      *connect.Client[v1.GetPracticeTierFlowRequest, v1.GetPracticeTierFlowResponse]
+	getPracticePassages      *connect.Client[v1.GetPracticePassagesRequest, v1.GetPracticePassagesResponse]
+	getPracticeSetRecap      *connect.Client[v1.GetPracticeSetRecapRequest, v1.GetPracticeSetRecapResponse]
 }
 
 // SaveWord calls vocab.v1.VocabService.SaveWord.
@@ -295,6 +394,51 @@ func (c *vocabServiceClient) GetWordDetail(ctx context.Context, req *connect.Req
 	return c.getWordDetail.CallUnary(ctx, req)
 }
 
+// PreviewPracticeSession calls vocab.v1.VocabService.PreviewPracticeSession.
+func (c *vocabServiceClient) PreviewPracticeSession(ctx context.Context, req *connect.Request[v1.PreviewPracticeSessionRequest]) (*connect.Response[v1.PreviewPracticeSessionResponse], error) {
+	return c.previewPracticeSession.CallUnary(ctx, req)
+}
+
+// GetActivePracticeSession calls vocab.v1.VocabService.GetActivePracticeSession.
+func (c *vocabServiceClient) GetActivePracticeSession(ctx context.Context, req *connect.Request[v1.GetActivePracticeSessionRequest]) (*connect.Response[v1.GetActivePracticeSessionResponse], error) {
+	return c.getActivePracticeSession.CallUnary(ctx, req)
+}
+
+// AbandonPracticeSession calls vocab.v1.VocabService.AbandonPracticeSession.
+func (c *vocabServiceClient) AbandonPracticeSession(ctx context.Context, req *connect.Request[v1.AbandonPracticeSessionRequest]) (*connect.Response[v1.AbandonPracticeSessionResponse], error) {
+	return c.abandonPracticeSession.CallUnary(ctx, req)
+}
+
+// GetPracticeSets calls vocab.v1.VocabService.GetPracticeSets.
+func (c *vocabServiceClient) GetPracticeSets(ctx context.Context, req *connect.Request[v1.GetPracticeSetsRequest]) (*connect.Response[v1.GetPracticeSetsResponse], error) {
+	return c.getPracticeSets.CallUnary(ctx, req)
+}
+
+// GetPracticeDiscoveries calls vocab.v1.VocabService.GetPracticeDiscoveries.
+func (c *vocabServiceClient) GetPracticeDiscoveries(ctx context.Context, req *connect.Request[v1.GetPracticeDiscoveriesRequest]) (*connect.Response[v1.GetPracticeDiscoveriesResponse], error) {
+	return c.getPracticeDiscoveries.CallUnary(ctx, req)
+}
+
+// GetPracticeRhythm calls vocab.v1.VocabService.GetPracticeRhythm.
+func (c *vocabServiceClient) GetPracticeRhythm(ctx context.Context, req *connect.Request[v1.GetPracticeRhythmRequest]) (*connect.Response[v1.GetPracticeRhythmResponse], error) {
+	return c.getPracticeRhythm.CallUnary(ctx, req)
+}
+
+// GetPracticeTierFlow calls vocab.v1.VocabService.GetPracticeTierFlow.
+func (c *vocabServiceClient) GetPracticeTierFlow(ctx context.Context, req *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error) {
+	return c.getPracticeTierFlow.CallUnary(ctx, req)
+}
+
+// GetPracticePassages calls vocab.v1.VocabService.GetPracticePassages.
+func (c *vocabServiceClient) GetPracticePassages(ctx context.Context, req *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error) {
+	return c.getPracticePassages.CallUnary(ctx, req)
+}
+
+// GetPracticeSetRecap calls vocab.v1.VocabService.GetPracticeSetRecap.
+func (c *vocabServiceClient) GetPracticeSetRecap(ctx context.Context, req *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error) {
+	return c.getPracticeSetRecap.CallUnary(ctx, req)
+}
+
 // VocabServiceHandler is an implementation of the vocab.v1.VocabService service.
 type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
@@ -312,6 +456,15 @@ type VocabServiceHandler interface {
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
+	PreviewPracticeSession(context.Context, *connect.Request[v1.PreviewPracticeSessionRequest]) (*connect.Response[v1.PreviewPracticeSessionResponse], error)
+	GetActivePracticeSession(context.Context, *connect.Request[v1.GetActivePracticeSessionRequest]) (*connect.Response[v1.GetActivePracticeSessionResponse], error)
+	AbandonPracticeSession(context.Context, *connect.Request[v1.AbandonPracticeSessionRequest]) (*connect.Response[v1.AbandonPracticeSessionResponse], error)
+	GetPracticeSets(context.Context, *connect.Request[v1.GetPracticeSetsRequest]) (*connect.Response[v1.GetPracticeSetsResponse], error)
+	GetPracticeDiscoveries(context.Context, *connect.Request[v1.GetPracticeDiscoveriesRequest]) (*connect.Response[v1.GetPracticeDiscoveriesResponse], error)
+	GetPracticeRhythm(context.Context, *connect.Request[v1.GetPracticeRhythmRequest]) (*connect.Response[v1.GetPracticeRhythmResponse], error)
+	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
+	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
+	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
 }
 
 // NewVocabServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -411,6 +564,60 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("GetWordDetail")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServicePreviewPracticeSessionHandler := connect.NewUnaryHandler(
+		VocabServicePreviewPracticeSessionProcedure,
+		svc.PreviewPracticeSession,
+		connect.WithSchema(vocabServiceMethods.ByName("PreviewPracticeSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetActivePracticeSessionHandler := connect.NewUnaryHandler(
+		VocabServiceGetActivePracticeSessionProcedure,
+		svc.GetActivePracticeSession,
+		connect.WithSchema(vocabServiceMethods.ByName("GetActivePracticeSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceAbandonPracticeSessionHandler := connect.NewUnaryHandler(
+		VocabServiceAbandonPracticeSessionProcedure,
+		svc.AbandonPracticeSession,
+		connect.WithSchema(vocabServiceMethods.ByName("AbandonPracticeSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticeSetsHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeSetsProcedure,
+		svc.GetPracticeSets,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSets")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticeDiscoveriesHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeDiscoveriesProcedure,
+		svc.GetPracticeDiscoveries,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeDiscoveries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticeRhythmHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeRhythmProcedure,
+		svc.GetPracticeRhythm,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeRhythm")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticeTierFlowHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeTierFlowProcedure,
+		svc.GetPracticeTierFlow,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeTierFlow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticePassagesHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticePassagesProcedure,
+		svc.GetPracticePassages,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticePassages")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetPracticeSetRecapHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeSetRecapProcedure,
+		svc.GetPracticeSetRecap,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/vocab.v1.VocabService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VocabServiceSaveWordProcedure:
@@ -443,6 +650,24 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetReviewForecastHandler.ServeHTTP(w, r)
 		case VocabServiceGetWordDetailProcedure:
 			vocabServiceGetWordDetailHandler.ServeHTTP(w, r)
+		case VocabServicePreviewPracticeSessionProcedure:
+			vocabServicePreviewPracticeSessionHandler.ServeHTTP(w, r)
+		case VocabServiceGetActivePracticeSessionProcedure:
+			vocabServiceGetActivePracticeSessionHandler.ServeHTTP(w, r)
+		case VocabServiceAbandonPracticeSessionProcedure:
+			vocabServiceAbandonPracticeSessionHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeSetsProcedure:
+			vocabServiceGetPracticeSetsHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeDiscoveriesProcedure:
+			vocabServiceGetPracticeDiscoveriesHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeRhythmProcedure:
+			vocabServiceGetPracticeRhythmHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeTierFlowProcedure:
+			vocabServiceGetPracticeTierFlowHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticePassagesProcedure:
+			vocabServiceGetPracticePassagesHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeSetRecapProcedure:
+			vocabServiceGetPracticeSetRecapHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -510,4 +735,40 @@ func (UnimplementedVocabServiceHandler) GetReviewForecast(context.Context, *conn
 
 func (UnimplementedVocabServiceHandler) GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetWordDetail is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) PreviewPracticeSession(context.Context, *connect.Request[v1.PreviewPracticeSessionRequest]) (*connect.Response[v1.PreviewPracticeSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.PreviewPracticeSession is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetActivePracticeSession(context.Context, *connect.Request[v1.GetActivePracticeSessionRequest]) (*connect.Response[v1.GetActivePracticeSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetActivePracticeSession is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) AbandonPracticeSession(context.Context, *connect.Request[v1.AbandonPracticeSessionRequest]) (*connect.Response[v1.AbandonPracticeSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.AbandonPracticeSession is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeSets(context.Context, *connect.Request[v1.GetPracticeSetsRequest]) (*connect.Response[v1.GetPracticeSetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeSets is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeDiscoveries(context.Context, *connect.Request[v1.GetPracticeDiscoveriesRequest]) (*connect.Response[v1.GetPracticeDiscoveriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeDiscoveries is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeRhythm(context.Context, *connect.Request[v1.GetPracticeRhythmRequest]) (*connect.Response[v1.GetPracticeRhythmResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeRhythm is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeTierFlow is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticePassages is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeSetRecap is not implemented"))
 }

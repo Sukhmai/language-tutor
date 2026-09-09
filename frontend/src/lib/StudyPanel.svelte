@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
-	import StudyActions from '$lib/StudyActions.svelte';
+	import AppNav from '$lib/AppNav.svelte';
 	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import TextReport from '$lib/TextReport.svelte';
 
-	let { dueCount = 0, hasAccount = false }: { dueCount?: number; hasAccount?: boolean } = $props();
+	let { hasAccount = false }: { hasAccount?: boolean } = $props();
 </script>
 
 <!-- data-study-panel is a positioning hook, not a style hook: HoverToken
      measures this element's left edge to keep word cards from sliding
      underneath the panel. -->
 <aside class="study-panel" data-study-panel aria-label={m.studyPanelLabel()}>
-	<StudyActions {dueCount} />
+	<div class="app-nav"><AppNav variant="rail" /></div>
 	<TextReport />
 	<StudyPoolCommit />
 	<StudySettings {hasAccount} />
@@ -28,6 +28,11 @@
 		   footer) against a definite height. */
 		height: 100vh;
 		flex: 0 0 19.75rem;
+		/* A flex item's default min-width:auto lets its min-content width beat
+		   the fixed basis -- a wide unbreakable descendant (e.g. a nowrap head
+		   in a longer locale) would otherwise widen the rail and squeeze the
+		   reader. Clamp to the basis; inner content wraps/scrolls instead. */
+		min-width: 0;
 		flex-direction: column;
 		border-left: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
 		background: var(--sub-alt-color);
@@ -36,13 +41,12 @@
 		overflow: visible;
 	}
 
-	/* Narrow viewports collapse to the icon rail: the actions and settings
-	   still have a home, the report doesn't fit and is dropped. CSS-only, so
-	   there's no breakpoint state to mismatch between server and client. */
-	@media (max-width: 1100px) {
-		.study-panel {
-			flex: 0 0 68px;
-		}
+	/* Primary navigation, pinned above the scrolling report. Matches the
+	   .app-nav wrapper in VocabRail / practice SetRail so all three rails
+	   carry the nav the same way. */
+	.app-nav {
+		flex: 0 0 auto;
+		padding: 1.25rem 1.125rem 0;
 	}
 
 	/* Mobile: the panel becomes ThreeColumnLayout's supplied bottom sheet. The element

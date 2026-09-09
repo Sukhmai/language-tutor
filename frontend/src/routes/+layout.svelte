@@ -1,7 +1,8 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
-	import BottomSheet from '$lib/BottomSheet.svelte';
-	import MobilePracticeAction from '$lib/MobilePracticeAction.svelte';
+	import ActionKey from '$lib/ActionKey.svelte';
+	import AppNav from '$lib/AppNav.svelte';
+	import ReaderStudySheet from '$lib/ReaderStudySheet.svelte';
 	import StudyPanel from '$lib/StudyPanel.svelte';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
@@ -11,13 +12,16 @@
 	import { onMount } from 'svelte';
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
-	import { selection } from '$lib/selection.svelte';
+	import { capturePageview, initializeAnalytics } from '$lib/analytics';
 	import '../app.css';
 
 	let { data, children } = $props();
 
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
-	const onPracticeRoute = $derived(page.url.pathname === '/practice');
+	// startsWith, not equality: the practice hub (/practice, /practice/[id])
+	// mounts its own ThreeColumnLayout the way /vocab does, and the card runner
+	// (/practice/session) is full-bleed -- none of them want the global shell.
+	const onPracticeRoute = $derived(page.url.pathname.startsWith('/practice'));
 	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
 	// startsWith, not equality: /vocab/[id] carries its own rail and panel
 	// too, and would otherwise inherit the global sidebar and StudyPanel
@@ -30,8 +34,8 @@
 	const mobileLabel = $derived(
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
 	);
-	const mobilePaused = $derived(
-		readerUi.inspectedToken !== null || selection.range !== null
+	const showAppNav = $derived(
+		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
 	);
 
 	const timestampFormatter = $derived(
@@ -61,6 +65,8 @@
 	// invalidation—define calendar days the same way the learner does.
 	onMount(() => {
 		mobile.start();
+		initializeAnalytics(data.userId, data.hasAccount, getLocale());
+		capturePageview(page.url);
 
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (!timezone || document.cookie.includes(`timezone=${encodeURIComponent(timezone)}`)) return;
@@ -70,7 +76,10 @@
 	});
 
 	// Route changes park reader-specific transient state back at its baseline.
-	afterNavigate(() => readerUi.reset());
+	afterNavigate(() => {
+		readerUi.reset();
+		capturePageview(page.url);
+	});
 </script>
 
 <svelte:head>
@@ -130,21 +139,63 @@
 			{@render children()}
 
 			{#snippet right()}
-				<StudyPanel dueCount={data.dueCount} hasAccount={data.hasAccount} />
+				<StudyPanel hasAccount={data.hasAccount} />
 			{/snippet}
 
-			{#snippet mobileAction()}
-				<MobilePracticeAction dueCount={data.dueCount} paused={mobilePaused} />
+			{#snippet mobileAux()}
+				<!-- Summons the reader's gesture key as a popover under the bar;
+				     the desktop left-margin card has no room on mobile. -->
+				{#if isReaderRoute && readerUi.keyAvailable}
+					<button
+						type="button"
+						class="action-key-trigger"
+						aria-label={m.actionKeyExpandLabel()}
+						aria-expanded={readerUi.actionKeyOpen}
+						onclick={() => readerUi.toggleActionKey()}
+					>
+						?
+					</button>
+				{/if}
 			{/snippet}
 
 			{#snippet mobilePanel()}
-				<BottomSheet isReader={isReaderRoute} />
+				<!-- The study sheet belongs to the reader only; other routes
+				     under this shell (e.g. /submit) get no bottom sheet. -->
+				{#if isReaderRoute}
+					<ReaderStudySheet />
+					<ActionKey variant="popover" />
+				{/if}
 			{/snippet}
 		</ThreeColumnLayout>
+	{/if}
+	{#if showAppNav}
+		<AppNav variant="bottom" />
 	{/if}
 {/if}
 
 <style>
+	/* The gesture-key `?` in the mobile top bar. Mirrors ActionKey's own
+	   collapsed toggle, sized to sit between the label and the action cluster. */
+	.action-key-trigger {
+		flex: 0 0 auto;
+		width: 24px;
+		height: 24px;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 1px solid var(--sub-color);
+		border-radius: 50%;
+		background: var(--sub-alt-color);
+		color: var(--sub-color);
+		font: 11px var(--font-mono);
+		cursor: pointer;
+	}
+
+	.action-key-trigger[aria-expanded='true'] {
+		border-color: var(--main-color);
+		color: var(--main-color);
+	}
+
 	.sidebar {
 		flex: 0 0 var(--left-rail-width);
 		min-width: 0;

@@ -214,6 +214,17 @@
 	// so polling would churn a release/publish pair every two seconds.
 	onDestroy(() => studyReport.release(slotId));
 
+	// Tell the mobile chrome whether the gesture key has anything to show yet
+	// (and whether to include the ▶-seek row). The `?` trigger lives in the
+	// top bar and the popover in the layout, so both need this hoisted.
+	$effect(() => {
+		readerUi.setKeyContext(
+			analyzed && currentText !== null && currentText.tokens.length > 0,
+			!!onSeek
+		);
+	});
+	onDestroy(() => readerUi.setKeyContext(false, false));
+
 	async function poll() {
 		if (pollInFlight) return;
 		pollInFlight = true;

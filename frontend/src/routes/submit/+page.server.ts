@@ -9,6 +9,7 @@ import {
 	isTargetLanguage
 } from '$lib/languages';
 import type { Actions } from './$types';
+import { captureServerEvent } from '$lib/server/analytics';
 
 export const actions: Actions = {
 	submitUrl: async ({ request, locals }) => {
@@ -34,6 +35,11 @@ export const actions: Actions = {
 			if (!response.text) throw new Error('SubmitURL returned no text');
 			threadId = response.threadId;
 		} catch {
+			captureServerEvent(locals.userId, 'video submission failed', {
+				language,
+				target_language: targetLanguage,
+				stage: 'submission'
+			});
 			return fail(502, { message: m.submitErrorGeneric() });
 		}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/db"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/mastery"
@@ -19,14 +20,15 @@ import (
 )
 
 type Handlers struct {
-	pool     *pgxpool.Pool
-	queries  *db.Queries
-	analyzer text.AnalyzerClient
-	grader   ProductionGrader
+	pool      *pgxpool.Pool
+	queries   *db.Queries
+	analyzer  text.AnalyzerClient
+	grader    ProductionGrader
+	analytics *analytics.Client
 }
 
-func NewHandlers(pool *pgxpool.Pool, analyzer text.AnalyzerClient, grader ProductionGrader) *Handlers {
-	return &Handlers{pool: pool, queries: db.New(pool), analyzer: analyzer, grader: grader}
+func NewHandlers(pool *pgxpool.Pool, analyzer text.AnalyzerClient, grader ProductionGrader, analyticsClient *analytics.Client) *Handlers {
+	return &Handlers{pool: pool, queries: db.New(pool), analyzer: analyzer, grader: grader, analytics: analyticsClient}
 }
 
 func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) error {
@@ -49,7 +51,7 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 
 	analysis, err := h.analyzer.Analyze(ctx, attempt.Answer, attempt.Language)
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: analyze learner sentence: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: analyze learner sentence: %w", err))
 	}
 	lemmas := make([]string, 0, len(analysis.Tokens))
 	foundTarget := false
@@ -71,7 +73,7 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		AnalyzerFoundLemma: foundTarget, AnalyzerLemmas: lemmas,
 	})
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, err)
+		return h.retryOrFail(ctx, attempt, err)
 	}
 	outcome, points := productionScores(grade)
 	evidence, err := json.Marshal(map[string]any{
@@ -85,19 +87,19 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		"analyzer_lemmas":      lemmas,
 	})
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: marshal evidence: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: marshal evidence: %w", err))
 	}
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: begin transaction: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: begin transaction: %w", err))
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	qtx := h.queries.WithTx(tx)
 
 	priorRows, err := qtx.GetWordMasteryForWord(ctx, attempt.UserWordID)
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: load mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: load mastery: %w", err))
 	}
 	priorComposite := mastery.Composite(toSkillStates(priorRows))
 	masteryRow, err := qtx.GetWordMastery(ctx, db.GetWordMasteryParams{
@@ -109,7 +111,7 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		})
 	}
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: upsert mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: upsert mastery: %w", err))
 	}
 	if priorComposite > 0 && masteryRow.ProvisionalStrength == 0 &&
 		masteryRow.VerifiedPositiveWeight == 0 && masteryRow.VerifiedNegativeWeight == 0 {
@@ -118,7 +120,7 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 			ProvisionalProbability: priorComposite,
 			ProvisionalStrength:    mastery.NewSkillPriorStrength, ModelVersion: mastery.ModelVersion,
 		}); err != nil {
-			return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: seed mastery: %w", err))
+			return h.retryOrFail(ctx, attempt, fmt.Errorf("production: seed mastery: %w", err))
 		}
 		masteryRow.ProvisionalProbability = priorComposite
 		masteryRow.ProvisionalStrength = mastery.NewSkillPriorStrength
@@ -137,11 +139,11 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		LastEvidenceAt:         pgtype.Timestamptz{Time: attempt.SubmittedAt.Time, Valid: true},
 		ModelVersion:           mastery.ModelVersion,
 	}); err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: update mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: update mastery: %w", err))
 	}
 	masteryRows, err := qtx.GetWordMasteryForWord(ctx, attempt.UserWordID)
 	if err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: reload mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: reload mastery: %w", err))
 	}
 	masteryScore := mastery.Composite(toSkillStates(masteryRows))
 	if _, err := qtx.InsertEvidenceEvent(ctx, db.InsertEvidenceEventParams{
@@ -150,13 +152,13 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		SourceID: attempt.ID, Metadata: evidence,
 		MasteryAfter: pgtype.Float8{Float64: masteryScore, Valid: true},
 	}); err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: insert evidence: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: insert evidence: %w", err))
 	}
 	if _, err := qtx.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{
 		ID: attempt.UserWordID, UserID: attempt.UserID, MasteryScore: masteryScore,
 		Status: review.StatusFor(masteryScore, false),
 	}); err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: update word mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: update word mastery: %w", err))
 	}
 	if _, err := qtx.CompleteProductionAttempt(ctx, db.CompleteProductionAttemptParams{
 		ID:               attempt.ID,
@@ -168,11 +170,19 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		Feedback:         grade.Feedback, Correction: grade.Correction,
 		Evidence: evidence, Model: grade.Model,
 	}); err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: complete attempt: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: complete attempt: %w", err))
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return h.retryOrFail(ctx, attempt.ID, fmt.Errorf("production: commit: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: commit: %w", err))
 	}
+	h.analytics.CaptureOnce(attempt.UserID.String(), "production attempt graded", attempt.ID.String(), map[string]any{
+		"production_attempt_id": attempt.ID.String(), "practice_session_id": attempt.SessionID.String(),
+		"language": attempt.Language, "target_use_outcome": outcome,
+		"task_fulfilled": grade.TaskFulfilled, "total_points": points,
+		"detail_bonus":   grade.DetailSuccess && points > 0,
+		"ambition_bonus": grade.AmbitionSuccess && points > 0,
+		"mastery_before": priorComposite, "mastery_after": masteryScore,
+	})
 	return nil
 }
 
@@ -201,12 +211,18 @@ func productionScores(grade ProductionGrade) (float64, int) {
 	return outcome, points
 }
 
-func (h *Handlers) retryOrFail(ctx context.Context, attemptID pgtype.UUID, cause error) error {
+func (h *Handlers) retryOrFail(ctx context.Context, attempt *db.ProductionAttempt, cause error) error {
 	retryCount, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
 	if retryCount >= maxRetry {
 		_ = h.queries.FailProductionAttempt(ctx, db.FailProductionAttemptParams{
-			ID: attemptID, FailureMessage: pgtype.Text{String: cause.Error(), Valid: true},
+			ID: attempt.ID, FailureMessage: pgtype.Text{String: cause.Error(), Valid: true},
+		})
+		h.analytics.CaptureOnce(attempt.UserID.String(), "production attempt failed", attempt.ID.String(), map[string]any{
+			"production_attempt_id": attempt.ID.String(),
+			"practice_session_id":   attempt.SessionID.String(),
+			"language":              attempt.Language,
+			"retry_count":           retryCount,
 		})
 	}
 	return cause

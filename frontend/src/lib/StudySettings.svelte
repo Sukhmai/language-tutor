@@ -58,17 +58,4 @@
 	.sign-in:hover {
 		color: var(--main-color);
 	}
-
-	@media (max-width: 1100px) {
-		.footer {
-			flex-direction: column;
-			gap: 0.625rem;
-			padding: 0.75rem 0.35rem;
-		}
-
-		.sign-out,
-		.sign-in {
-			text-align: center;
-		}
-	}
 </style>

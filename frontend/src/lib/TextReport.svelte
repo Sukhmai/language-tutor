@@ -25,9 +25,9 @@
 		type StudyChip
 	} from '$lib/textReport';
 
-	// inSheet: rendered inside the mobile bottom sheet -- the 1100px display:none
-	// must not apply, and tap targets grow. expanded: the sheet is at its full
-	// detent, so the coverage breakdown and the completed checklist open.
+	// inSheet: rendered inside the mobile bottom sheet -- tap targets grow and
+	// the sheet body owns scrolling. expanded: the sheet is at its full detent,
+	// so the coverage breakdown and the completed checklist open.
 	let { inSheet = false, expanded = false }: { inSheet?: boolean; expanded?: boolean } = $props();
 
 	// How much of the unknown list is shown before the +N control. The pool is
@@ -560,6 +560,7 @@
 	.report {
 		display: flex;
 		min-height: 0;
+		min-width: 0;
 		flex: 1 1 auto;
 		flex-direction: column;
 		/* Tighter than the old 1.5rem: the pool card brings its own padding. */
@@ -731,7 +732,9 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
-		white-space: nowrap;
+		/* Wrap rather than nowrap: longer locales (es) overflow the fixed-width
+		   rail on one line. Stacking keeps the title and hint both readable. */
+		flex-wrap: wrap;
 	}
 
 	.pool-title {
@@ -835,7 +838,9 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
-		white-space: nowrap;
+		/* Wrap rather than nowrap: longer locales (es) overflow the fixed-width
+		   rail on one line. Stacking keeps the label and hint both readable. */
+		flex-wrap: wrap;
 	}
 
 	.drag-hint {
@@ -1074,13 +1079,9 @@
 		text-transform: uppercase;
 	}
 
-	/* The panel collapses to a 68px icon rail here; none of this fits. The
-	   in-sheet copy (mobile bottom sheet) is exempt -- that is where it lives. */
-	@media (max-width: 1100px) {
-		.report:not(.in-sheet) {
-			display: none;
-		}
-	}
+	/* The non-sheet report lives only in the desktop StudyPanel, which is
+	   itself display:none below 700px (the mobile sheet renders the .in-sheet
+	   copy instead), so it needs no breakpoint of its own. */
 
 	/* --- touch sizing inside the bottom sheet --------------------------- */
 	/* The sheet's own .body is the scroll container; let the report flow. */
@@ -1089,6 +1090,15 @@
 		gap: 11px;
 		flex: 0 0 auto;
 		overflow-y: visible;
+	}
+
+	/* The sheet's peek row already carries the known-% headline and the thin
+	   mastery bar. Don't repeat them in the body -- the "This text" disclosure
+	   (tier legend + word count + read time) is the only part that adds
+	   anything here. */
+	.report.in-sheet .headline,
+	.report.in-sheet .bar {
+		display: none;
 	}
 
 	.report.in-sheet .preset {

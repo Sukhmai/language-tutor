@@ -1,119 +1,178 @@
 <script lang="ts">
-	// A floating legend in the reader's left margin. It maps each of the four
-	// reader gestures (hover, click, drag, ▶ seek) to the mark it produces, and
-	// keys the five mastery-tier underline weights to their names. Not prose --
-	// each sample is the real treatment from HoverToken.svelte / .seek-gutter,
-	// so the legend can't drift from what the passage actually renders.
+	// A legend for the reader's gestures. It maps each of the four reader
+	// gestures (hover, click, drag, ▶ seek) to the mark it produces, and keys
+	// the five mastery-tier underline weights to their names. Not prose -- each
+	// sample is the real treatment from HoverToken.svelte / .seek-gutter, so the
+	// legend can't drift from what the passage actually renders.
 	//
-	// Opens by default on a user's first analyzed text, collapses to a bare "?"
-	// once dismissed, and remembers the choice (see actionKeyPref.ts). The mount
-	// site (TextProgress.svelte) already gates on `analyzed && tokens > 0`, so
-	// there's no `analyzed` prop here.
+	// Opens by default on a user's first analyzed text, collapses once dismissed,
+	// and remembers the choice (see actionKeyPref.ts).
 	//
-	// Placement: a full-height invisible anchor pinned to the column's left
-	// edge (`right: 100%` -> viewport-independent, always clear of the text),
-	// carrying a `position: sticky` inner box so the card floats down the page
-	// with the video embed instead of scrolling away.
+	// Three placements, one card:
+	//   'float'   (default) -- desktop: a full-height invisible anchor pinned to
+	//             the reading column's left edge (`right: 100%` -> always clear
+	//             of the text), carrying a `position: sticky` inner box so the
+	//             card floats down the page. Collapses to a bare "?".
+	//   'sheet'   -- mounted inside the mobile study sheet's full detent; the
+	//             floating anchor is dropped and the card sits in flow.
+	//   'popover' -- mobile: no left gutter exists, so the card is summoned from
+	//             a "?" in the top bar (see +layout.svelte) and shown as a fixed
+	//             panel anchored under it. Open/dismiss state is the shared
+	//             `readerUi.actionKeyOpen`; `hasVideo` comes from readerUi too.
 
 	import { m } from '$lib/paraglide/messages.js';
 	import { statusLabel, statusUnderlineOpacity } from '$lib/wordLabels';
 	import { readActionKeyOpen, writeActionKeyOpen } from '$lib/actionKeyPref';
+	import { readerUi } from '$lib/readerUi.svelte';
 
-	// variant 'sheet': mounted inside the mobile study sheet's full detent, so
-	// the floating left-gutter anchor is dropped and the card sits in flow.
 	let {
 		hasVideo = false,
 		variant = 'float'
-	}: { hasVideo?: boolean; variant?: 'float' | 'sheet' } = $props();
+	}: { hasVideo?: boolean; variant?: 'float' | 'sheet' | 'popover' } = $props();
 
+	const isPopover = $derived(variant === 'popover');
+
+	// float/sheet keep their own collapse state; popover defers to readerUi.
 	let open = $state(readActionKeyOpen());
 
 	$effect(() => {
-		writeActionKeyOpen(open);
+		if (!isPopover) writeActionKeyOpen(open);
 	});
+
+	// popover: honour the saved "open" pref once each time a passage becomes
+	// available (matches the desktop card's per-text default-open). `armed` is a
+	// plain let so toggling it never re-runs the effect -- the effect only wakes
+	// on a `keyAvailable` transition.
+	let armed = true;
+	$effect(() => {
+		if (!isPopover) return;
+		if (readerUi.keyAvailable && armed) {
+			armed = false;
+			if (readActionKeyOpen()) readerUi.setActionKeyOpen(true);
+		} else if (!readerUi.keyAvailable) {
+			armed = true;
+		}
+	});
+
+	const showVideoRow = $derived(isPopover ? readerUi.keyHasVideo : hasVideo);
 
 	// Weakest -> strongest, matching VocabRail / ReviewForecast.
 	const tiers = ['new', 'learning', 'familiar', 'strong', 'known'] as const;
 
-	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape') {
+	function dismiss() {
+		if (isPopover) {
+			readerUi.setActionKeyOpen(false);
+			writeActionKeyOpen(false); // stays collapsed on the next text, like desktop
+		} else {
 			open = false;
 		}
 	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') dismiss();
+	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="action-key-anchor" class:sheet={variant === 'sheet'} data-selection-ui onkeydown={onKeydown}>
-	<div class="action-key-sticky">
-		{#if open}
-			<div class="action-key">
-				<div class="header">
-					<p class="eyebrow">{m.actionKeyTitle()}</p>
-					<button
-						type="button"
-						class="dismiss"
-						aria-label={m.actionKeyHideLabel()}
-						onclick={() => (open = false)}
-					>
-						×
-					</button>
-				</div>
-
-				<div class="rows">
-					<div class="row">
-						<span class="sample sample-hover">{m.actionKeySampleWord()}</span>
-						<span class="label">{m.actionKeyHoverLabel()}</span>
-					</div>
-					<div class="row">
-						<span class="sample sample-pooled">{m.actionKeySampleWord()}</span>
-						<span class="label label-pooled">{m.actionKeyClickLabel()}</span>
-					</div>
-					<div class="row">
-						<span class="sample sample-selection">{m.actionKeySampleWords()}</span>
-						<span class="label">{m.actionKeyDragLabel()}</span>
-					</div>
-					{#if hasVideo}
-						<div class="row row-play">
-							<span class="ring" aria-hidden="true">▶</span>
-							<span class="label">{m.actionKeyPlayLabel()}</span>
-						</div>
-					{/if}
-				</div>
-
-				<div class="marks">
-					<p class="eyebrow">{m.actionKeyMarksTitle()}</p>
-					{#each tiers as tier (tier)}
-						{@const opacity = statusUnderlineOpacity(tier)}
-						<div class="row">
-							<span
-								class="sample sample-tier"
-								style={opacity > 0
-									? `text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--sub-color) ${opacity * 100}%, transparent);`
-									: ''}
-							>
-								{m.actionKeyTierSample()}
-							</span>
-							<span class="label">
-								{tier === 'known'
-									? `${statusLabel('known')} · ${m.actionKeyNoMark()}`
-									: statusLabel(tier)}
-							</span>
-						</div>
-					{/each}
-				</div>
-			</div>
-		{:else}
+{#snippet card()}
+	<div class="action-key">
+		<div class="header">
+			<p class="eyebrow">{m.actionKeyTitle()}</p>
 			<button
 				type="button"
-				class="action-key-toggle"
-				aria-label={m.actionKeyExpandLabel()}
-				onclick={() => (open = true)}
+				class="dismiss"
+				aria-label={m.actionKeyHideLabel()}
+				onclick={dismiss}
 			>
-				?
+				×
 			</button>
-		{/if}
+		</div>
+
+		<div class="rows">
+			<div class="row">
+				<span class="sample sample-hover">{m.actionKeySampleWord()}</span>
+				<span class="label">{m.actionKeyHoverLabel()}</span>
+			</div>
+			<div class="row">
+				<span class="sample sample-pooled">{m.actionKeySampleWord()}</span>
+				<span class="label label-pooled">{m.actionKeyClickLabel()}</span>
+			</div>
+			<div class="row">
+				<span class="sample sample-selection">{m.actionKeySampleWords()}</span>
+				<span class="label">{m.actionKeyDragLabel()}</span>
+			</div>
+			{#if showVideoRow}
+				<div class="row row-play">
+					<span class="ring" aria-hidden="true">▶</span>
+					<span class="label">{m.actionKeyPlayLabel()}</span>
+				</div>
+			{/if}
+		</div>
+
+		<div class="marks">
+			<p class="eyebrow">{m.actionKeyMarksTitle()}</p>
+			{#each tiers as tier (tier)}
+				{@const opacity = statusUnderlineOpacity(tier)}
+				<div class="row">
+					<span
+						class="sample sample-tier"
+						style={opacity > 0
+							? `text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--sub-color) ${opacity * 100}%, transparent);`
+							: ''}
+					>
+						{m.actionKeyTierSample()}
+					</span>
+					<span class="label">
+						{tier === 'known'
+							? `${statusLabel('known')} · ${m.actionKeyNoMark()}`
+							: statusLabel(tier)}
+					</span>
+				</div>
+			{/each}
+		</div>
 	</div>
-</div>
+{/snippet}
+
+{#if isPopover}
+	{#if readerUi.actionKeyOpen}
+		<!-- Escape / the card's × dismiss too; the backdrop is a pointer-only convenience. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+		<div class="popover-backdrop" data-selection-ui onclick={dismiss}></div>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			class="popover"
+			data-selection-ui
+			role="dialog"
+			aria-label={m.actionKeyTitle()}
+			tabindex="-1"
+			onkeydown={onKeydown}
+		>
+			{@render card()}
+		</div>
+	{/if}
+{:else}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="action-key-anchor"
+		class:sheet={variant === 'sheet'}
+		data-selection-ui
+		onkeydown={onKeydown}
+	>
+		<div class="action-key-sticky">
+			{#if open}
+				{@render card()}
+			{:else}
+				<button
+					type="button"
+					class="action-key-toggle"
+					aria-label={m.actionKeyExpandLabel()}
+					onclick={() => (open = true)}
+				>
+					?
+				</button>
+			{/if}
+		</div>
+	</div>
+{/if}
 
 <style>
 	/* Invisible column pinned to the reading column's left edge and as tall as
@@ -332,5 +391,53 @@
 		width: 100%;
 		box-shadow: none;
 		margin-bottom: 0;
+	}
+
+	/* Popover variant: a fixed panel hanging off the top bar's `?`. Sits above
+	   the bottom sheet (z-index 21) and the top bar (25) but below the nav
+	   drawer (30). The backdrop starts below the bar so the bar -- including the
+	   `?` toggle itself -- stays live for a second tap to close. */
+	.popover-backdrop {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		top: calc(44px + env(safe-area-inset-top, 0));
+		z-index: 26;
+	}
+
+	.popover {
+		position: fixed;
+		top: calc(44px + env(safe-area-inset-top, 0) + 8px);
+		right: 12px;
+		left: 12px;
+		margin-left: auto;
+		max-width: 260px;
+		max-height: calc(100dvh - 44px - env(safe-area-inset-top, 0) - 24px);
+		overflow-y: auto;
+		z-index: 27;
+		border-radius: 5px;
+		animation: popover-in 120ms ease;
+	}
+
+	.popover .action-key {
+		width: 100%;
+	}
+
+	@keyframes popover-in {
+		from {
+			opacity: 0;
+			transform: translateY(-6px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.popover {
+			animation-name: action-key-fade;
+		}
 	}
 </style>

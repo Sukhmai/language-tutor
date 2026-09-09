@@ -27,6 +27,13 @@ class ReaderUiState {
 	#sheetHeightPx = $state(0);
 	/** `{LANG}` for the top-bar eyebrow, written by the reader page. */
 	#eyebrowLang = $state('');
+	/** The passage has finished analysis and has tokens -- gates the top-bar
+	    `?` that summons the gesture key. Written by TextProgress. */
+	#keyAvailable = $state(false);
+	/** The gesture key should show its `▶ seek` row (reader has a video). */
+	#keyHasVideo = $state(false);
+	/** Whether the mobile gesture-key popover is showing. */
+	#actionKeyOpen = $state(false);
 
 	get inspectedToken(): InspectedToken | null {
 		return this.#inspectedToken;
@@ -39,6 +46,15 @@ class ReaderUiState {
 	}
 	get eyebrowLang(): string {
 		return this.#eyebrowLang;
+	}
+	get keyAvailable(): boolean {
+		return this.#keyAvailable;
+	}
+	get keyHasVideo(): boolean {
+		return this.#keyHasVideo;
+	}
+	get actionKeyOpen(): boolean {
+		return this.#actionKeyOpen;
 	}
 
 	/** The video shrinks to a transport strip once the sheet passes peek. */
@@ -75,11 +91,34 @@ class ReaderUiState {
 		this.#eyebrowLang = lang;
 	}
 
+	/** TextProgress reports whether the gesture key has anything to describe
+	    yet, and whether to include the video-seek row. Clearing availability
+	    also dismisses an open popover so it can't outlive its passage. */
+	setKeyContext(available: boolean, hasVideo: boolean): void {
+		if (!browser) return;
+		this.#keyAvailable = available;
+		this.#keyHasVideo = hasVideo;
+		if (!available) this.#actionKeyOpen = false;
+	}
+
+	setActionKeyOpen(open: boolean): void {
+		if (!browser) return;
+		this.#actionKeyOpen = open;
+	}
+
+	toggleActionKey(): void {
+		if (!browser) return;
+		this.#actionKeyOpen = !this.#actionKeyOpen;
+	}
+
 	/** Route change / teardown: drop transient reader chrome. */
 	reset(): void {
 		if (!browser) return;
 		this.#inspectedToken = null;
 		this.#sheetDetent = 'peek';
+		this.#keyAvailable = false;
+		this.#keyHasVideo = false;
+		this.#actionKeyOpen = false;
 	}
 }
 

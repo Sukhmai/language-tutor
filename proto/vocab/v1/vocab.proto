@@ -511,6 +511,217 @@ message GetWordDetailResponse {
   repeated WordSense senses = 8;
 }
 
+// PracticeArcItem is one card's slot in a session, enough to render the
+// grouped "arc" glyph (2 warm-up / up-to-4 focus / rest transfer) without
+// shipping the roster or any lemma. outcome is empty when the card was not
+// answered (upcoming preview, or an in-progress card not yet reached).
+message PracticeArcItem {
+  string section  = 1; // "warmup" | "focus" | "production" | "transfer"
+  bool   completed = 2;
+  string outcome  = 3; // "" | "correct" | "wrong"
+}
+
+// PreviewPracticeSession returns the shape of the next bounded set WITHOUT
+// composing or persisting one -- the hub must be able to render "Set N ·
+// ready" on load without burning a roster. It is a read-only projection of
+// the same composer ListDueWords runs.
+message PreviewPracticeSessionRequest {
+  string language = 1;
+}
+
+message PreviewPracticeSessionResponse {
+  bool   available        = 1; // false when nothing is due
+  int32  total            = 2;
+  int32  warmup_count     = 3;
+  int32  focus_count      = 4;
+  int32  transfer_count   = 5;
+  bool   has_production    = 6;
+  string anchor_text_id   = 7;
+  string anchor_title     = 8;
+  int32  passage_count    = 9;  // distinct source passages across the set
+  int32  first_seen_count  = 10; // cards for words never reviewed before
+  repeated PracticeArcItem items = 11; // section-tagged, outcome empty
+}
+
+// GetActivePracticeSession reports the resumable roster without composing a
+// new one when none is active (unlike ListDueWords, which composes as a side
+// effect). Drives the hub's resume-vs-begin card.
+message GetActivePracticeSessionRequest {
+  string language = 1;
+}
+
+message GetActivePracticeSessionResponse {
+  bool   active         = 1;
+  string session_id     = 2;
+  int32  total_items    = 3;
+  int32  answered_count  = 4;
+  string anchor_title   = 5;
+  repeated PracticeArcItem items = 6;
+}
+
+// AbandonPracticeSession marks the active session completed so the next
+// Begin composes a fresh roster. No-op (abandoned=false) when none is active.
+message AbandonPracticeSessionRequest {
+  string language = 1;
+}
+
+message AbandonPracticeSessionResponse {
+  bool abandoned = 1;
+}
+
+// PracticeSet is one finished (or still-active) set as a rail row. moves_up /
+// moves_down count words whose mastery tier changed during the set; accuracy
+// is over graded review items only. items carries the historical arc.
+message PracticeSet {
+  string session_id        = 1;
+  string created_at        = 2; // RFC3339
+  string completed_at      = 3; // RFC3339; empty while active
+  int32  total_items       = 4;
+  string anchor_title      = 5;
+  int32  moves_up          = 6;
+  int32  moves_down        = 7;
+  double accuracy          = 8; // 0..1
+  int32  median_latency_ms  = 9;
+  repeated PracticeArcItem items = 10;
+}
+
+message GetPracticeSetsRequest {
+  string language   = 1;
+  // Offset pagination -- practice sets are few (dozens to low hundreds) and
+  // the rail's IntersectionObserver bumps offset by the returned page's length.
+  int32  offset     = 2;
+  int32  page_size  = 3; // defaults to 20
+  reserved 4; // removed facet filter
+  string sort       = 5; // "" (newest first) | "oldest" | "most_moved"
+}
+
+message GetPracticeSetsResponse {
+  repeated PracticeSet sets = 1;
+  bool  has_next_page       = 2;
+  int32 total_count         = 3; // all sets, for the rail head count
+  reserved 4, 5; // removed facet counts
+  reserved 6; // removed aggregate word count
+}
+
+// PracticeDiscovery is one specific fact about the learner's own data for the
+// "since your last set" band. Never generic; the band is absent when empty.
+message PracticeDiscovery {
+  string kind         = 1; // "longest_gap" | "slipped_tier" | "left_rotation"
+  string lemma        = 2;
+  // Kind-specific number the frontend interpolates into localized copy:
+  // days away for longest_gap, days held before the slip for slipped_tier,
+  // 0 for left_rotation.
+  int32  metric       = 3;
+  string user_word_id  = 4;
+}
+
+message GetPracticeDiscoveriesRequest {
+  string language = 1;
+  // Compute from this finished session instead of the most recent one (the
+  // /practice/<id> recap band). Empty = most recent set.
+  string session_id = 2;
+}
+
+message GetPracticeDiscoveriesResponse {
+  repeated PracticeDiscovery discoveries = 1;
+  string since_label = 2; // "12 minutes ago" style; empty when there is nothing new
+}
+
+message PracticeRhythmDay {
+  string date      = 1; // YYYY-MM-DD in the request timezone
+  int32  set_count  = 2;
+  int32  word_count = 3;
+}
+
+message GetPracticeRhythmRequest {
+  string language = 1;
+  string timezone = 2; // IANA name; empty = UTC
+  int32  days     = 3; // defaults to 28
+}
+
+message GetPracticeRhythmResponse {
+  repeated PracticeRhythmDay days = 1;
+  string timezone = 2;
+}
+
+message PracticeTierTransition {
+  string from  = 1; // mastery tier name
+  string to    = 2;
+  int32  count = 3;
+}
+
+message GetPracticeTierFlowRequest {
+  string language = 1;
+  int32  days     = 2; // defaults to 7
+}
+
+message GetPracticeTierFlowResponse {
+  repeated PracticeTierTransition transitions = 1;
+  int32 up_count      = 2;
+  int32 slipped_count = 3;
+}
+
+// PracticePassage is one text feeding the learner's sets. known_share_* are
+// 0..1 fractions of the passage's distinct lexemes the learner has moved off
+// "new"; known_share_before is the value snapshotted at the last set that
+// touched this passage (0 when never practised).
+message PracticePassage {
+  string text_id            = 1;
+  string thread_id          = 2;
+  string title              = 3;
+  double known_share_now     = 4;
+  double known_share_before   = 5;
+  int32  sets_touched        = 6;
+  int32  words_due           = 7;
+  int32  words_saved         = 8;
+}
+
+message GetPracticePassagesRequest {
+  string language = 1;
+}
+
+message GetPracticePassagesResponse {
+  repeated PracticePassage passages = 1;
+}
+
+// PracticeRecapWord is one resolved row of a finished set's manifest.
+// strength_from is the learner's tier at the start of the set; strength_to
+// their tier after it. outcome is "correct" | "wrong" | "held" -- "held"
+// meaning answered correctly with no tier change.
+message PracticeRecapWord {
+  string lemma          = 1;
+  string source_title   = 2;
+  string strength_from  = 3;
+  string strength_to    = 4;
+  string outcome        = 5;
+  string next_review_at  = 6; // RFC3339; empty when not scheduled
+  string user_word_id    = 7;
+  string section        = 8; // warmup | focus | transfer
+  string example_sentence = 9; // most recent saved context snippet; empty if none
+  // Rune offsets of the target word within example_sentence; both 0 when
+  // there is no snippet. Lets the client highlight the word in place.
+  int32  example_sentence_start = 10;
+  int32  example_sentence_end   = 11;
+}
+
+message GetPracticeSetRecapRequest {
+  string session_id = 1;
+}
+
+message GetPracticeSetRecapResponse {
+  bool   found            = 1;
+  string session_id       = 2;
+  string created_at       = 3; // RFC3339
+  string completed_at     = 4; // RFC3339; empty while active
+  int32  total_items      = 5;
+  string anchor_title     = 6;
+  int32  moved_count      = 7; // words that changed tier upward
+  int32  held_count       = 8; // answered, no tier change
+  int32  slipped_count    = 9; // words that dropped a tier
+  int32  duration_seconds  = 10;
+  repeated PracticeRecapWord words = 11;
+}
+
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
@@ -527,4 +738,13 @@ service VocabService {
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
   rpc GetReviewForecast(GetReviewForecastRequest) returns (GetReviewForecastResponse) {}
   rpc GetWordDetail(GetWordDetailRequest) returns (GetWordDetailResponse) {}
+  rpc PreviewPracticeSession(PreviewPracticeSessionRequest) returns (PreviewPracticeSessionResponse) {}
+  rpc GetActivePracticeSession(GetActivePracticeSessionRequest) returns (GetActivePracticeSessionResponse) {}
+  rpc AbandonPracticeSession(AbandonPracticeSessionRequest) returns (AbandonPracticeSessionResponse) {}
+  rpc GetPracticeSets(GetPracticeSetsRequest) returns (GetPracticeSetsResponse) {}
+  rpc GetPracticeDiscoveries(GetPracticeDiscoveriesRequest) returns (GetPracticeDiscoveriesResponse) {}
+  rpc GetPracticeRhythm(GetPracticeRhythmRequest) returns (GetPracticeRhythmResponse) {}
+  rpc GetPracticeTierFlow(GetPracticeTierFlowRequest) returns (GetPracticeTierFlowResponse) {}
+  rpc GetPracticePassages(GetPracticePassagesRequest) returns (GetPracticePassagesResponse) {}
+  rpc GetPracticeSetRecap(GetPracticeSetRecapRequest) returns (GetPracticeSetRecapResponse) {}
 }

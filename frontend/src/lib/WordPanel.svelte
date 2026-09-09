@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
-	import StudyActions from '$lib/StudyActions.svelte';
+	import AppNav from '$lib/AppNav.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import { ReviewMode } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { MasteryTier, ReviewEvent, UserWord } from '$lib/gen/vocab/v1/vocab_pb';
@@ -14,8 +14,8 @@
 		correctCount = 0,
 		contextCount = 0,
 		tiers = [],
-		dueCount = 0,
-		hasAccount = false
+		hasAccount = false,
+		inSheet = false
 	}: {
 		word?: UserWord;
 		history?: ReviewEvent[];
@@ -23,8 +23,11 @@
 		correctCount?: number;
 		contextCount?: number;
 		tiers?: MasteryTier[];
-		dueCount?: number;
 		hasAccount?: boolean;
+		// Rendered inside the shared mobile BottomSheet: drop the sticky
+		// full-height column shell and let the sheet body own scrolling. The
+		// non-sheet instance hides itself at the mobile breakpoint.
+		inSheet?: boolean;
 	} = $props();
 
 	const tierColor = $derived(`var(${statusColorVar(word?.status)})`);
@@ -89,9 +92,10 @@
 	}
 </script>
 
-<aside class="word-panel" aria-label={m.vocabThisWordLabel()}>
-	<StudyActions {dueCount} showReturnToTexts={true} />
-
+<aside class="word-panel" class:in-sheet={inSheet} aria-label={m.vocabThisWordLabel()}>
+	{#if !inSheet}
+		<div class="app-nav"><AppNav variant="rail" /></div>
+	{/if}
 	{#if word}
 		<div class="body" style={`--tier-color: ${tierColor}`}>
 			<section class="mastery">
@@ -180,7 +184,9 @@
 				<span class="mode">{reviewTypeLabel(word.nextReviewMode)}</span>
 			</div>
 		{/if}
-		<StudySettings {hasAccount} />
+		{#if !inSheet}
+			<StudySettings {hasAccount} />
+		{/if}
 	</div>
 </aside>
 
@@ -194,10 +200,21 @@
 		display: flex;
 		height: 100vh;
 		flex: 0 0 19.75rem;
+		/* See StudyPanel: keep min-width:auto from letting content beat the
+		   fixed basis and widen the rail. */
+		min-width: 0;
 		flex-direction: column;
 		border-left: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
 		background: var(--sub-alt-color);
 		overflow: visible;
+	}
+
+	/* Primary navigation, pinned above the scrolling body. Matches the
+	   .app-nav wrapper in StudyPanel / PracticePanel so every right rail
+	   carries it the same way. */
+	.app-nav {
+		flex: 0 0 auto;
+		padding: 1.25rem 1.125rem 0;
 	}
 
 	.body {
@@ -428,19 +445,26 @@
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
-	/* Same breakpoint the study panel already uses: the panel stops being a
-	   column and becomes a strip under the word. */
-	@media (max-width: 1100px) {
-		.word-panel {
+	/* Mobile: the word panel is delivered as the BottomSheet body (see
+	   vocab/+layout). The desktop `right` instance hides -- mirrors StudyPanel
+	   -- and the sheet copy sheds its sticky full-height shell so the sheet
+	   owns scrolling. Above 700px it stays the desktop column at every width. */
+	@media (max-width: 700px) {
+		.word-panel:not(.in-sheet) {
+			display: none;
+		}
+
+		.word-panel.in-sheet {
 			position: static;
 			height: auto;
 			flex: 1 1 auto;
-			border-left: none;
-			border-top: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
+			border: 0;
+			background: transparent;
 		}
 
-		.body {
-			overflow: visible;
+		.word-panel.in-sheet .body {
+			flex: 0 0 auto;
+			overflow-y: visible;
 		}
 	}
 </style>

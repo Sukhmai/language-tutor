@@ -109,3 +109,35 @@ You have access to the buf cli for generating protos, which should be done at th
 ### Before writing any code
 - State what you're about to write and why this approach
 - Name at least one alternative and why we're not using it
+
+### Product analytics
+- PostHog is the product analytics system. Treat analytics as part of a
+  feature's acceptance criteria: for every user-visible feature, identify the
+  exposure, success, failure, and meaningful outcome worth measuring.
+- Use the existing analytics boundaries rather than importing an SDK at each
+  call site: `frontend/src/lib/analytics.ts` in the browser,
+  `frontend/src/lib/server/analytics.ts` in SvelteKit server code, and
+  `backend/internal/analytics` in Go.
+- Capture durable outcomes in the layer that owns the commit. Go API handlers
+  own synchronous domain changes; workers own asynchronous completion and
+  terminal failure. Browser events are for interactions the server cannot
+  observe, such as playback, route views, and active time. Never infer a
+  successful outcome from a click.
+- Name custom events as lowercase `[object] [past-tense verb]`, reuse existing
+  events, and put variants in properties rather than event names. Event names
+  and property meanings are append-only contracts; update
+  `docs/posthog-dashboards.md` whenever the taxonomy changes.
+- Every event must use the authenticated/guest `users.id` UUID as its PostHog
+  distinct ID. Do not use email, OAuth subject, a shared "anonymous" value, or
+  a client-supplied ID for a server-side event.
+- Include `language` and relevant low-cardinality dimensions such as source,
+  mode, status, or stage. IDs may be included for correlation, but never send
+  learner-authored text, transcripts, translations, answers, lemmas, video
+  URLs/IDs, OAuth profiles, recordings, raw provider payloads, or error strings.
+- Analytics is best-effort and must never fail, delay, or roll back product
+  behavior. Emit success only after commit. For retryable work, emit failure
+  only on the terminal attempt and design completion events to avoid duplicates.
+- SDKs must be disabled when their environment token is absent so tests and
+  local development make no network calls. Keep session replay at maximum
+  privacy (`maskAllInputs` and `maskTextSelector: '*'`) unless the user
+  explicitly approves a reviewed relaxation.

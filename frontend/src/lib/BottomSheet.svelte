@@ -1,46 +1,45 @@
 <script lang="ts">
-	// The mobile study panel: a bottom sheet whose height is the immersion
-	// control. Four detents -- retracted (a 3px coverage hairline), peek
-	// (coverage % + bar + commit button), half (inspector + pool + unknown +
-	// commit bar), full (adds the tier legend / counts / checklist / gesture
-	// key). Detent state is owned by readerUi; this component is the drag/snap
-	// engine and the detent-aware body.
-	//
-	// The desktop StudyPanel still renders (display:none at <=700px) so
-	// [data-study-panel] stays in the DOM for the clamp fallbacks; this sheet
-	// deliberately does NOT carry that attribute.
+	// Generic mobile bottom sheet: the drag/snap engine and detent-aware chrome,
+	// nothing route-specific. Callers supply the content as snippets --
+	//   peek     always visible beside the grip (the retracted hairline aside)
+	//   children the scrolling body
+	//   footer   pinned above the safe-area inset (optional)
+	//   hairline shown INSTEAD of the sheet at the `retracted` detent (optional)
+	// Detent state is controlled: the caller owns it and passes `detent` +
+	// `onDetent`. ReaderStudySheet wires it to the `readerUi` singleton (so
+	// TextProgress / HoverToken can read the sheet height); vocab/+layout wires
+	// it to plain component state.
 
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { readerUi, DETENT_ORDER, type SheetDetent } from '$lib/readerUi.svelte';
-	import { selection } from '$lib/selection.svelte';
-	import { studyReport } from '$lib/studyReport.svelte';
-	import {
-		buildCoverage,
-		buildLexemeIndex,
-		mergeSavedSenses,
-		MASTERY_TIERS
-	} from '$lib/textReport';
-	import { statusColorVar } from '$lib/wordLabels';
-	import ActionKey from '$lib/ActionKey.svelte';
-	import GlossInspector from '$lib/GlossInspector.svelte';
-	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
-	import TextReport from '$lib/TextReport.svelte';
+	import { DETENT_ORDER, type SheetDetent } from '$lib/readerUi.svelte';
 
 	let {
-		isReader = false,
-		hasVideo = false
-	}: { isReader?: boolean; hasVideo?: boolean } = $props();
+		detent,
+		onDetent,
+		onHeight,
+		minDetent = 'peek',
+		locked = false,
+		label,
+		peek,
+		children,
+		footer,
+		hairline
+	}: {
+		detent: SheetDetent;
+		onDetent: (d: SheetDetent) => void;
+		onHeight?: (px: number) => void;
+		/** Drag and the arrow keys never settle below this detent. */
+		minDetent?: SheetDetent;
+		/** Freeze body scroll and the handle drag (e.g. a chip drag is live). */
+		locked?: boolean;
+		label?: string;
+		peek: Snippet;
+		children: Snippet;
+		footer?: Snippet;
+		hairline?: Snippet;
+	} = $props();
 
-	// --- coverage summary (for retracted hairline + peek headline) ----------
-	const slots = $derived(studyReport.slots);
-	const coverage = $derived(buildCoverage(buildLexemeIndex(slots), mergeSavedSenses(slots)));
-	const knownPercent = $derived(Math.round(coverage.knownShare * 100));
-	const hasData = $derived(coverage.total > 0);
-	const poolCount = $derived(studyReport.poolKeys.length);
-	const chipDragging = $derived(studyReport.draggingKey !== null);
-
-	const detent = $derived(readerUi.sheetDetent);
 	const bodyOpen = $derived(detent === 'half' || detent === 'full');
 
 	// --- geometry ----------------------------------------------------------
@@ -89,11 +88,11 @@
 	let dragActive = $state(false);
 
 	// Keep the sheet parked on the settled detent whenever a drag isn't
-	// driving it (scroll-retract, pool-pin, inspect() all move readerUi).
+	// driving it (the caller moves `detent` for scroll-retract, pins, inspect).
 	$effect(() => {
 		if (dragActive) return;
 		translateY = translateYFor(detent);
-		readerUi.setSheetHeight(visibleHeightFor(detent));
+		onHeight?.(visibleHeightFor(detent));
 	});
 
 	// --- measure viewport + peek height ----------------------------------
@@ -107,65 +106,16 @@
 		void tick().then(remeasure);
 		window.addEventListener('resize', remeasure);
 		window.addEventListener('orientationchange', remeasure);
+		// The peek slot's height changes with its content (a commit button
+		// appears, a headline lands once analysis finishes); observe it rather
+		// than making the caller signal every such change.
+		const observed = peekWrapEl;
+		const ro = observed ? new ResizeObserver(() => remeasure()) : null;
+		if (observed && ro) ro.observe(observed);
 		return () => {
 			window.removeEventListener('resize', remeasure);
 			window.removeEventListener('orientationchange', remeasure);
-		};
-	});
-
-	// Re-measure once the peek block's content changes (commit button appears
-	// when the pool fills, headline appears once analysis lands).
-	$effect(() => {
-		poolCount;
-		hasData;
-		void tick().then(remeasure);
-	});
-
-	// --- pool-non-empty pins the sheet at >= peek ------------------------
-	$effect(() => {
-		if (poolCount > 0 && detent === 'retracted') readerUi.setDetent('peek');
-	});
-
-	// A resolved phrase selection opens the sheet so its actions are reachable.
-	$effect(() => {
-		if (selection.range && (detent === 'retracted' || detent === 'peek')) {
-			readerUi.setDetent('half');
-		}
-	});
-
-	// --- scroll-driven retract (reader only) ----------------------------
-	let lastScrollY = 0;
-	let accumDown = 0;
-	let idleTimer: ReturnType<typeof setTimeout> | undefined;
-
-	function onScroll() {
-		if (!isReader) return;
-		const y = window.scrollY;
-		const dy = y - lastScrollY;
-		lastScrollY = y;
-		if (poolCount > 0) return; // pinned
-		if (detent === 'half' || detent === 'full') return; // user opened it deliberately
-
-		if (dy > 0) {
-			accumDown += dy;
-			if (accumDown > 24 && detent === 'peek') readerUi.setDetent('retracted');
-		} else if (dy < 0) {
-			accumDown = 0;
-			if (detent === 'retracted') readerUi.setDetent('peek');
-		}
-		clearTimeout(idleTimer);
-		idleTimer = setTimeout(() => {
-			if (detent === 'retracted' && poolCount === 0) readerUi.setDetent('peek');
-		}, 400);
-	}
-
-	$effect(() => {
-		if (!isReader) return;
-		lastScrollY = window.scrollY;
-		window.addEventListener('scroll', onScroll, { passive: true });
-		return () => {
-			window.removeEventListener('scroll', onScroll);
-			clearTimeout(idleTimer);
+			ro?.disconnect();
 		};
 	});
 
@@ -186,12 +136,12 @@
 	}
 
 	function onHandleDown(event: PointerEvent) {
-		if (chipDragging) return;
+		if (locked) return;
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		dragActive = true;
 		dragStartY = event.clientY;
 		dragStartTranslate = translateY;
-		dragStartDetent = detent === 'retracted' ? 'peek' : detent;
+		dragStartDetent = detent === 'retracted' ? minDetent : detent;
 		lastMoveY = event.clientY;
 		lastMoveT = event.timeStamp;
 		velocity = 0;
@@ -208,7 +158,7 @@
 	}
 
 	function nearestDetent(ty: number): SheetDetent {
-		let best: SheetDetent = 'peek';
+		let best: SheetDetent = minDetent;
 		let bestDist = Infinity;
 		for (const d of SNAP_DETENTS) {
 			const dist = Math.abs(ty - translateYFor(d));
@@ -234,13 +184,14 @@
 		} else {
 			target = nearestDetent(translateY);
 		}
-		readerUi.setDetent(target);
+		onDetent(target);
 	}
 
 	function stepDetent(dir: 1 | -1) {
+		const floor = Math.max(1, DETENT_ORDER.indexOf(minDetent));
 		const idx = DETENT_ORDER.indexOf(detent);
-		const next = Math.min(DETENT_ORDER.length - 1, Math.max(1, idx + dir)); // never below 'peek' via keys
-		readerUi.setDetent(DETENT_ORDER[next]);
+		const next = Math.min(DETENT_ORDER.length - 1, Math.max(floor, idx + dir));
+		onDetent(DETENT_ORDER[next]);
 	}
 
 	function onHandleKeydown(event: KeyboardEvent) {
@@ -254,33 +205,16 @@
 	}
 
 	function scrimTap() {
-		readerUi.setDetent('peek');
+		onDetent(minDetent);
 	}
-
-	const showInspector = $derived(
-		isReader && (readerUi.inspectedToken !== null || selection.range !== null)
-	);
 </script>
 
-{#if detent === 'retracted'}
-	<!-- The bare page: only the coverage hairline, pinned to the bottom edge. -->
-	<div class="hairline" aria-hidden="true">
-		{#each MASTERY_TIERS as tier (tier)}
-			{#if coverage.counts[tier] > 0}
-				<span
-					style="flex: {coverage.counts[tier]} 1 0; background: var({statusColorVar(tier)})"
-				></span>
-			{/if}
-		{/each}
-	</div>
+{#if detent === 'retracted' && hairline}
+	<!-- The bare page: only the caller's hairline, pinned to the bottom edge. -->
+	<div class="hairline" aria-hidden="true">{@render hairline()}</div>
 {/if}
 
-<div
-	class="scrim"
-	class:visible={bodyOpen}
-	onclick={scrimTap}
-	role="presentation"
-></div>
+<div class="scrim" class:visible={bodyOpen} onclick={scrimTap} role="presentation"></div>
 
 <section
 	bind:this={sheetEl}
@@ -289,7 +223,7 @@
 	class:hidden-retracted={detent === 'retracted'}
 	data-bottom-sheet
 	style="height: {SHEET_VH * 100}vh; transform: translateY({translateY}px)"
-	aria-label={m.studyPanelLabel()}
+	aria-label={label ?? m.studyPanelLabel()}
 >
 	<div bind:this={peekWrapEl} class="peek-wrap">
 		<button
@@ -306,49 +240,18 @@
 			<span class="grip-bar"></span>
 		</button>
 
-		<div class="peek-row">
-			<div class="peek-summary">
-				<div class="peek-headline">
-					<span class="peek-pct">{hasData ? `${knownPercent}%` : '—'}</span>
-					<span class="peek-caption">{m.studyKnownToYou()}</span>
-				</div>
-				<div class="peek-bar">
-					{#each MASTERY_TIERS as tier (tier)}
-						{#if coverage.counts[tier] > 0}
-							<span
-								style="flex: {coverage.counts[tier]} 1 0; background: var({statusColorVar(
-									tier
-								)})"
-							></span>
-						{/if}
-					{/each}
-				</div>
-			</div>
-			{#if poolCount > 0}
-				<button type="button" class="peek-commit-open" onclick={() => readerUi.setDetent('half')}>
-					{m.studyAddWords({ count: poolCount })}
-				</button>
-			{/if}
-		</div>
+		{@render peek()}
 	</div>
 
-	<div class="body" class:locked={chipDragging}>
-		{#if showInspector}
-			<GlossInspector />
-		{/if}
-		<div class="report-slot">
-			<TextReport inSheet expanded={detent === 'full'} />
-		</div>
-		{#if detent === 'full'}
-			<div class="key-slot">
-				<ActionKey variant="sheet" {hasVideo} />
-			</div>
-		{/if}
+	<div class="body" class:locked>
+		{@render children()}
 	</div>
 
-	<div class="commit-slot" class:locked={chipDragging}>
-		<StudyPoolCommit inSheet />
-	</div>
+	{#if footer}
+		<div class="footer-slot">
+			{@render footer()}
+		</div>
+	{/if}
 </section>
 
 <style>
@@ -356,7 +259,7 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: env(safe-area-inset-bottom, 0);
+		bottom: var(--app-nav-mobile-height);
 		z-index: 20;
 		display: flex;
 		height: 3px;
@@ -365,7 +268,7 @@
 
 	.scrim {
 		position: fixed;
-		inset: 0;
+		inset: 0 0 var(--app-nav-mobile-height);
 		z-index: 19;
 		background: color-mix(in srgb, var(--bg-color) 55%, transparent);
 		opacity: 0;
@@ -382,7 +285,7 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: 0;
+		bottom: var(--app-nav-mobile-height);
 		z-index: 21;
 		display: flex;
 		flex-direction: column;
@@ -390,7 +293,7 @@
 		border-top: 1px solid var(--sub-color);
 		border-radius: 16px 16px 0 0;
 		box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.16);
-		padding-bottom: env(safe-area-inset-bottom, 0);
+		padding-bottom: 0;
 		transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
 		touch-action: none;
 	}
@@ -425,65 +328,6 @@
 		background: color-mix(in srgb, var(--sub-color) 70%, transparent);
 	}
 
-	.peek-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 4px 16px 12px;
-	}
-
-	.peek-summary {
-		flex: 1 1 auto;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.peek-headline {
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-	}
-
-	.peek-pct {
-		font-family: var(--font-display);
-		font-size: 22px;
-		line-height: 1;
-		color: var(--text-color);
-	}
-
-	.peek-caption {
-		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.peek-bar {
-		display: flex;
-		height: 6px;
-		border-radius: 4px;
-		background: var(--bg-color);
-		overflow: hidden;
-	}
-
-	.peek-commit-open {
-		flex: 0 0 auto;
-		height: 48px;
-		padding: 0 16px;
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		background: var(--main-color);
-		color: var(--bg-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		cursor: pointer;
-	}
-
 	.body {
 		flex: 1 1 auto;
 		min-height: 0;
@@ -498,18 +342,7 @@
 		overflow-y: hidden;
 	}
 
-	.report-slot {
-		display: flex;
-		flex-direction: column;
-		flex: 1 1 auto;
-		min-height: 0;
-	}
-
-	.key-slot {
-		padding: 0 12px 12px;
-	}
-
-	.commit-slot {
+	.footer-slot {
 		flex: 0 0 auto;
 	}
 </style>

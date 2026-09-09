@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/db"
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
@@ -21,6 +23,8 @@ import (
 )
 
 var errAudioTranscriberNotConfigured = errors.New("audio transcriber is not configured")
+
+const assemblyAIAudioURLTTL = 2 * time.Hour
 
 // Handlers holds the Asynq task handlers for the text pipeline: fetching and
 // formatting a YouTube transcript, running local spaCy analysis, and
@@ -37,9 +41,10 @@ type Handlers struct {
 	youtube     *youtube.Client
 	media       media.Store
 	jobsClient  *asynq.Client
+	analytics   *analytics.Client
 }
 
-func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, mediaStore media.Store, jobsClient *asynq.Client) *Handlers {
+func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, mediaStore media.Store, jobsClient *asynq.Client, analyticsClient *analytics.Client) *Handlers {
 	return &Handlers{
 		pool:        pool,
 		queries:     db.New(pool),
@@ -50,6 +55,37 @@ func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator Transla
 		youtube:     yt,
 		media:       mediaStore,
 		jobsClient:  jobsClient,
+		analytics:   analyticsClient,
+	}
+}
+
+// InstrumentJob reports only terminal failures, after Asynq has exhausted the
+// configured retries. Transient attempts remain operational logs rather than
+// inflating product failure rates.
+func (h *Handlers) InstrumentJob(taskType string, handler asynq.HandlerFunc) asynq.HandlerFunc {
+	return func(ctx context.Context, task *asynq.Task) error {
+		started := time.Now()
+		err := handler(ctx, task)
+		if err == nil {
+			return nil
+		}
+		retryCount, _ := asynq.GetRetryCount(ctx)
+		maxRetry, _ := asynq.GetMaxRetry(ctx)
+		if retryCount < maxRetry {
+			return err
+		}
+		id, parseErr := unmarshalPayload(task)
+		if parseErr != nil {
+			return err
+		}
+		row, lookupErr := h.queries.GetTextByID(ctx, id)
+		if lookupErr == nil && row.Source == "youtube" {
+			h.analytics.CaptureOnce(row.UserID.String(), "video processing failed", row.ID.String()+":"+taskType, map[string]any{
+				"text_id": row.ID.String(), "language": row.Language, "stage": taskType,
+				"retry_count": retryCount, "attempt_duration_ms": time.Since(started).Milliseconds(),
+			})
+		}
+		return err
 	}
 }
 
@@ -136,41 +172,53 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	if h.media == nil {
 		return fmt.Errorf("durable audio storage is not configured")
 	}
+	pipelineStartedAt := time.Now()
+	logStage := func(stage string, startedAt time.Time) int64 {
+		durationMS := time.Since(startedAt).Milliseconds()
+		slog.Info("text worker: video processing stage complete", "text_id", row.ID.String(), "video_id", videoID, "stage", stage, "duration_ms", durationMS, "total_duration_ms", time.Since(pipelineStartedAt).Milliseconds())
+		return durationMS
+	}
+
+	downloadStartedAt := time.Now()
 	audio, err := h.youtube.DownloadAudio(ctx, videoID)
 	if err != nil {
 		return err
 	}
+	downloadDurationMS := logStage("youtube_audio_download", downloadStartedAt)
 	defer audio.Cleanup()
+
+	r2StoreStartedAt := time.Now()
 	stored, err := h.media.StoreFile(ctx, audio.Path, "texts/"+row.ID.String()+"/audio")
 	if err != nil {
 		return err
 	}
+	r2StoreDurationMS := logStage("r2_audio_store", r2StoreStartedAt)
+
+	assetPersistStartedAt := time.Now()
 	track, err := h.persistAudioAsset(ctx, id, row.Language, stored)
 	if err != nil {
 		return err
 	}
+	assetPersistDurationMS := logStage("audio_asset_persist", assetPersistStartedAt)
 	slog.Info("text worker: YouTube audio downloaded", "text_id", row.ID.String(), "video_id", videoID, "yt_dlp_path", audio.YtDlpPath, "yt_dlp_version", audio.YtDlpVersion, "player_client", audio.PlayerClient, "site_required_delay", audio.SiteRequiredDelay)
 
-	// Precompute the waveform envelope while the downloaded file is still on
-	// disk. Best-effort: a failure here only costs the Listen card its
-	// waveform, so it must never fail transcription.
-	if peaks, hz, werr := computeWaveformPeaks(ctx, audio.Path); werr != nil {
-		slog.Warn("text worker: waveform peak generation failed; Listen card will show a flat bar row", "text_id", row.ID.String(), "err", werr)
-	} else if err := h.queries.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
-		ID:             track.ID,
-		WaveformPeaks:  peaks,
-		WaveformPeakHz: pgtype.Int4{Int32: hz, Valid: true},
-	}); err != nil {
-		slog.Warn("text worker: storing waveform peaks failed", "text_id", row.ID.String(), "err", err)
-	}
 	if h.transcriber == nil {
 		return errAudioTranscriberNotConfigured
 	}
 
-	transcript, err := h.transcriber.Transcribe(ctx, audio.Path, row.Language)
+	presignStartedAt := time.Now()
+	audioURL, err := h.media.PresignGet(ctx, stored.Key, assemblyAIAudioURLTTL)
+	if err != nil {
+		return fmt.Errorf("presign audio for transcription: %w", err)
+	}
+	presignDurationMS := logStage("r2_audio_presign", presignStartedAt)
+
+	transcribeStartedAt := time.Now()
+	transcript, err := h.transcriber.Transcribe(ctx, audioURL, row.Language)
 	if err != nil {
 		return err
 	}
+	transcribeDurationMS := logStage("assemblyai_transcription", transcribeStartedAt)
 
 	// Keep the raw turns in content until the dedicated deterministic format
 	// stage runs. Speaker labels live only in text_transcript_turns so they
@@ -183,6 +231,7 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		content.WriteString(turn.Text)
 	}
 
+	transcriptPersistStartedAt := time.Now()
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin diarized transcript tx: %w", err)
@@ -222,11 +271,37 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit diarized transcript: %w", err)
 	}
+	transcriptPersistDurationMS := logStage("transcript_persist", transcriptPersistStartedAt)
 
 	slog.Info("text worker: diarized audio transcription complete", "text_id", row.ID.String(), "video_id", videoID, "provider", transcript.Provider, "turns", len(transcript.Turns))
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
 	}
+	h.analytics.CaptureOnce(row.UserID.String(), "video transcription completed", row.ID.String(), map[string]any{
+		"text_id": row.ID.String(), "language": row.Language, "provider": transcript.Provider,
+		"model": transcript.Model, "turn_count": len(transcript.Turns), "word_count": len(transcript.Words),
+		"youtube_audio_download_ms": downloadDurationMS, "r2_audio_store_ms": r2StoreDurationMS,
+		"audio_asset_persist_ms": assetPersistDurationMS, "r2_audio_presign_ms": presignDurationMS,
+		"transcription_ms": transcribeDurationMS, "transcript_persist_ms": transcriptPersistDurationMS,
+		"transcript_pipeline_ms":      time.Since(pipelineStartedAt).Milliseconds(),
+		"time_to_transcript_ready_ms": time.Since(row.CreatedAt.Time).Milliseconds(),
+	})
+
+	// The transcript is committed and its formatting job is runnable before
+	// this best-effort full-file decode begins. Keeping the local file alive
+	// until it finishes avoids another R2 download, while removing waveform
+	// generation from the path to visible, interactive text.
+	waveformStartedAt := time.Now()
+	if peaks, hz, werr := computeWaveformPeaks(ctx, audio.Path); werr != nil {
+		slog.Warn("text worker: waveform peak generation failed; Listen card will show a flat bar row", "text_id", row.ID.String(), "err", werr)
+	} else if err := h.queries.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
+		ID:             track.ID,
+		WaveformPeaks:  peaks,
+		WaveformPeakHz: pgtype.Int4{Int32: hz, Valid: true},
+	}); err != nil {
+		slog.Warn("text worker: storing waveform peaks failed", "text_id", row.ID.String(), "err", err)
+	}
+	logStage("waveform_generate_and_persist", waveformStartedAt)
 	return nil
 }
 
@@ -264,6 +339,7 @@ func (h *Handlers) persistAudioAsset(ctx context.Context, textID pgtype.UUID, la
 // the raw transcript is retained, the phase is marked complete, and analysis
 // still proceeds rather than forcing the user to wait for a prettier transcript.
 func (h *Handlers) HandleFormatTranscript(ctx context.Context, t *asynq.Task) error {
+	startedAt := time.Now()
 	id, err := unmarshalPayload(t)
 	if err != nil {
 		return err
@@ -311,6 +387,7 @@ func (h *Handlers) HandleFormatTranscript(ctx context.Context, t *asynq.Task) er
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeAnalyzeText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue analyze for %q: %w", id, err)
 	}
+	slog.Info("text worker: video processing stage complete", "text_id", row.ID.String(), "stage", "transcript_format", "duration_ms", time.Since(startedAt).Milliseconds(), "processing_elapsed_ms", time.Since(row.CreatedAt.Time).Milliseconds())
 	return nil
 }
 
@@ -355,13 +432,14 @@ func splitTurnIntoParagraphs(text string) []string {
 	paragraphs := make([]string, 0, len(words)/maxParagraphWords+1)
 	start, sentenceCount := 0, 0
 	for i, word := range words {
-		if strings.HasSuffix(word, ".") || strings.HasSuffix(word, "!") || strings.HasSuffix(word, "?") {
+		endsSentence := strings.HasSuffix(word, ".") || strings.HasSuffix(word, "!") || strings.HasSuffix(word, "?")
+		if endsSentence {
 			sentenceCount++
 		}
 		// The word limit is a soft limit: only split after a complete sentence.
 		// A single sentence may therefore exceed maxParagraphWords, but it will
 		// never be cut in half just to meet the target paragraph size.
-		if sentenceCount > 0 && (i+1-start >= maxParagraphWords || sentenceCount >= maxParagraphSentences) {
+		if endsSentence && (i+1-start >= maxParagraphWords || sentenceCount >= maxParagraphSentences) {
 			paragraphs = append(paragraphs, strings.Join(words[start:i+1], " "))
 			start, sentenceCount = i+1, 0
 		}
@@ -377,6 +455,7 @@ func splitTurnIntoParagraphs(text string) []string {
 // they render immediately. Translation is enqueued as a separate job rather
 // than done inline, since it's the slow network-bound step.
 func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
+	analysisStartedAt := time.Now()
 	id, err := unmarshalPayload(t)
 	if err != nil {
 		return err
@@ -387,21 +466,28 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("get text %q: %w", id, err)
 	}
 
+	analyzerStartedAt := time.Now()
 	resp, err := h.analyzer.Analyze(ctx, row.Content, row.Language)
 	if err != nil {
 		return fmt.Errorf("analyze %q: %w", id, err)
 	}
+	analyzerDurationMS := time.Since(analyzerStartedAt).Milliseconds()
 
+	frequencyLookupStartedAt := time.Now()
 	frequencies, ranks, err := h.lookupFrequencies(ctx, row.Language, resp.Tokens)
 	if err != nil {
 		return fmt.Errorf("get lexeme frequencies for %q: %w", id, err)
 	}
+	frequencyLookupDurationMS := time.Since(frequencyLookupStartedAt).Milliseconds()
 
+	senseLookupStartedAt := time.Now()
 	senses, err := h.lookupSenses(ctx, row.Language, resp.Tokens)
 	if err != nil {
 		return fmt.Errorf("get lemma senses for %q: %w", id, err)
 	}
+	senseLookupDurationMS := time.Since(senseLookupStartedAt).Milliseconds()
 
+	analysisPersistStartedAt := time.Now()
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -532,8 +618,28 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit tx: %w", err)
 	}
+	analysisPersistDurationMS := time.Since(analysisPersistStartedAt).Milliseconds()
+	analysisDurationMS := time.Since(analysisStartedAt).Milliseconds()
 
-	slog.Info("text worker: analysis complete", "text_id", row.ID.String(), "token_count", len(resp.Tokens))
+	slog.Info("text worker: analysis complete", "text_id", row.ID.String(), "token_count", len(resp.Tokens), "duration_ms", analysisDurationMS, "analyzer_rpc_ms", analyzerDurationMS, "frequency_lookup_ms", frequencyLookupDurationMS, "sense_lookup_ms", senseLookupDurationMS, "persist_ms", analysisPersistDurationMS)
+	if row.Source == "youtube" {
+		properties := map[string]any{
+			"text_id": row.ID.String(), "language": row.Language,
+			"target_language": row.TargetLanguage, "token_count": len(resp.Tokens),
+			"processing_duration_ms": time.Since(row.CreatedAt.Time).Milliseconds(),
+			"transcript_source":      row.TranscriptSource.String,
+			"analysis_handler_ms":    analysisDurationMS,
+			"analyzer_rpc_ms":        analyzerDurationMS,
+			"frequency_lookup_ms":    frequencyLookupDurationMS,
+			"sense_lookup_ms":        senseLookupDurationMS,
+			"analysis_persist_ms":    analysisPersistDurationMS,
+		}
+		if row.TranscribedAt.Valid && row.TranscriptFormattedAt.Valid {
+			properties["transcript_to_format_ms"] = row.TranscriptFormattedAt.Time.Sub(row.TranscribedAt.Time).Milliseconds()
+			properties["format_to_interactive_ms"] = time.Since(row.TranscriptFormattedAt.Time).Milliseconds()
+		}
+		h.analytics.CaptureOnce(row.UserID.String(), "video processing completed", row.ID.String(), properties)
+	}
 
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeTranslateText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		// Non-fatal: matching the convention that enqueue failure never
@@ -810,6 +916,11 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	}
 
 	slog.Info("text worker: translation complete", "text_id", row.ID.String(), "translated_count", len(translations))
+	h.analytics.Capture(row.UserID.String(), "text translation completed", map[string]any{
+		"text_id": row.ID.String(), "source": row.Source, "language": row.Language,
+		"target_language": row.TargetLanguage, "translated_token_count": len(translations),
+		"full_document": tokenPosition == nil,
+	})
 
 	h.captureReappearedContexts(ctx, row, tokens)
 

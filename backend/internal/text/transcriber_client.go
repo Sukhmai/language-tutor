@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-	"os"
 	"time"
 )
 
@@ -39,9 +39,10 @@ type DiarizedTranscript struct {
 }
 
 // AudioTranscriber is intentionally provider-neutral so quality benchmarks
-// can compare vendors without changing the text pipeline.
+// can compare vendors without changing the text pipeline. audioURL must be a
+// short-lived, provider-readable URL for the already-persisted source audio.
 type AudioTranscriber interface {
-	Transcribe(ctx context.Context, audioPath, language string) (*DiarizedTranscript, error)
+	Transcribe(ctx context.Context, audioURL, language string) (*DiarizedTranscript, error)
 }
 
 type assemblyAITranscriber struct {
@@ -51,24 +52,14 @@ type assemblyAITranscriber struct {
 
 func NewAssemblyAITranscriber(apiKey string) AudioTranscriber {
 	// The parent job context owns the end-to-end timeout. A fixed client
-	// timeout would reject a large but otherwise valid audio upload.
+	// timeout would reject a long but otherwise valid transcription job.
 	return &assemblyAITranscriber{apiKey: apiKey, client: &http.Client{}}
 }
 
-func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioPath, language string) (*DiarizedTranscript, error) {
-	f, err := os.Open(audioPath)
-	if err != nil {
-		return nil, fmt.Errorf("open audio: %w", err)
-	}
-	defer f.Close()
-
-	uploadURL, err := c.upload(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-
+func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioURL, language string) (*DiarizedTranscript, error) {
+	startedAt := time.Now()
 	body, err := json.Marshal(map[string]any{
-		"audio_url":      uploadURL,
+		"audio_url":      audioURL,
 		"language_code":  language,
 		"speaker_labels": true,
 		"speech_models":  []string{"universal-3-5-pro"},
@@ -99,39 +90,15 @@ func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioPath, langu
 	if started.ID == "" {
 		return nil, fmt.Errorf("AssemblyAI response did not include a transcript ID")
 	}
-	return c.poll(ctx, started.ID)
+	slog.Info("AssemblyAI transcript submitted", "transcript_id", started.ID, "submit_duration_ms", time.Since(startedAt).Milliseconds())
+	return c.poll(ctx, started.ID, startedAt)
 }
 
-func (c *assemblyAITranscriber) upload(ctx context.Context, audio io.Reader) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.assemblyai.com/v2/upload", audio)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", c.apiKey)
-	req.Header.Set("Content-Type", "application/octet-stream")
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("upload audio to AssemblyAI: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		return "", responseError("upload audio to AssemblyAI", resp)
-	}
-	var uploaded struct {
-		UploadURL string `json:"upload_url"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&uploaded); err != nil {
-		return "", fmt.Errorf("decode AssemblyAI upload URL: %w", err)
-	}
-	if uploaded.UploadURL == "" {
-		return "", fmt.Errorf("AssemblyAI response did not include an upload URL")
-	}
-	return uploaded.UploadURL, nil
-}
-
-func (c *assemblyAITranscriber) poll(ctx context.Context, id string) (*DiarizedTranscript, error) {
+func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt time.Time) (*DiarizedTranscript, error) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	lastStatus := ""
+	statusStartedAt := startedAt
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.assemblyai.com/v2/transcript/"+id, nil)
 		if err != nil {
@@ -170,6 +137,14 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string) (*DiarizedT
 		if err != nil {
 			return nil, fmt.Errorf("decode AssemblyAI transcript: %w", err)
 		}
+		if result.Status != lastStatus {
+			now := time.Now()
+			if lastStatus != "" {
+				slog.Info("AssemblyAI transcript status changed", "transcript_id", id, "from", lastStatus, "to", result.Status, "previous_status_duration_ms", now.Sub(statusStartedAt).Milliseconds(), "total_duration_ms", now.Sub(startedAt).Milliseconds())
+			}
+			lastStatus = result.Status
+			statusStartedAt = now
+		}
 		switch result.Status {
 		case "completed":
 			turns := make([]TranscriptTurn, 0, len(result.Utterances))
@@ -201,6 +176,7 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string) (*DiarizedT
 			if len(words) == 0 {
 				return nil, fmt.Errorf("AssemblyAI returned no word timestamps")
 			}
+			slog.Info("AssemblyAI transcript completed", "transcript_id", id, "total_duration_ms", time.Since(startedAt).Milliseconds(), "turns", len(turns), "words", len(words))
 			return &DiarizedTranscript{Provider: "assemblyai", Model: "universal-3-5-pro", Turns: turns, Words: words}, nil
 		case "error":
 			return nil, fmt.Errorf("AssemblyAI transcription failed: %s", result.Error)

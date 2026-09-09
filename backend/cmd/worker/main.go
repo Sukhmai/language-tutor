@@ -10,6 +10,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/postgres"
@@ -23,6 +24,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	analyticsClient := analytics.NewFromEnv(os.Getenv, "worker")
+	defer analyticsClient.Close()
 
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -83,18 +86,18 @@ func main() {
 		slog.Warn("R2 is not configured; YouTube submissions will use caption fallback")
 	}
 
-	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient)
-	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader)
+	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient, analyticsClient)
+	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader, analyticsClient)
 
 	mux := asynq.NewServeMux()
-	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
-	mux.HandleFunc(jobs.TypeTranslateText, handlers.HandleTranslate)
-	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript)
-	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript)
-	mux.HandleFunc(jobs.TypeAlignTextAudio, handlers.HandleAlignTextAudio)
-	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody)
-	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
-	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts)
+	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.InstrumentJob(jobs.TypeAnalyzeText, handlers.HandleAnalyze))
+	mux.HandleFunc(jobs.TypeTranslateText, handlers.InstrumentJob(jobs.TypeTranslateText, handlers.HandleTranslate))
+	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.InstrumentJob(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript))
+	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.InstrumentJob(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript))
+	mux.HandleFunc(jobs.TypeAlignTextAudio, handlers.InstrumentJob(jobs.TypeAlignTextAudio, handlers.HandleAlignTextAudio))
+	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.InstrumentJob(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody))
+	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.InstrumentJob(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses))
+	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.InstrumentJob(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts))
 	mux.HandleFunc(jobs.TypeGradeProduction, practiceHandlers.HandleGradeProduction)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())

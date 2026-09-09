@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages.js';
+
+	// One segment per card, grouped 2 / (up to 4) / rest by section, with a
+	// larger gap between groups -- the shape that makes each set read as an
+	// individual object without a label. Shared by the runner header, the
+	// next-set card, the rail rows and the recap header.
+	export type ArcItem = {
+		section: string; // 'warmup' | 'focus' | 'production' | 'transfer'
+		completed?: boolean;
+		outcome?: string; // '' | 'correct' | 'wrong'
+	};
+
+	type Size = 'rail' | 'nextSet' | 'recap' | 'runner';
+	type Variant = 'live' | 'historical' | 'preview';
+
+	let {
+		items,
+		size = 'nextSet',
+		variant = 'historical',
+		current = -1,
+		emphasizeCurrent = false
+	}: {
+		items: ArcItem[];
+		size?: Size;
+		variant?: Variant;
+		// Index of the in-progress segment for a live arc; -1 for none.
+		current?: number;
+		// Runner only: widen + light the current segment (the one glow in the
+		// design). Off for the resume card, where `current` just marks the
+		// next-up segment.
+		emphasizeCurrent?: boolean;
+	} = $props();
+
+	const GLOW = '0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent)';
+
+	const SIZES: Record<Size, { h: string; gap: string; group: string }> = {
+		rail: { h: '3px', gap: '1.5px', group: '5px' },
+		nextSet: { h: '6px', gap: '4px', group: '1.5rem' },
+		recap: { h: '4px', gap: '2px', group: '8px' },
+		runner: { h: '2px', gap: '3px', group: '18px' }
+	};
+	const dims = $derived(SIZES[size]);
+
+	function segColor(it: ArcItem, flat: number): string {
+		if (variant === 'preview') {
+			return it.section === 'focus'
+				? 'var(--main-color)'
+				: 'color-mix(in srgb, var(--sub-color) 55%, transparent)';
+		}
+		if (variant === 'live' && flat === current) return 'var(--main-color)';
+		if (it.outcome === 'correct') {
+			return variant === 'historical'
+				? 'color-mix(in srgb, var(--main-color) 40%, transparent)'
+				: 'var(--main-color)';
+		}
+		if (it.outcome === 'wrong') {
+			return variant === 'historical'
+				? 'color-mix(in srgb, var(--error-color) 55%, transparent)'
+				: 'var(--error-color)';
+		}
+		if (it.completed) return 'color-mix(in srgb, var(--main-color) 55%, var(--rule))';
+		return 'var(--rule)';
+	}
+
+	// warm-up | focus (+ production) | transfer. Each group's flex is its own
+	// segment count, so segments stay equal width whatever the session size
+	// (the design's 8-card 2/4/2 mock, or a real 2/5/3 ten-card set) and the
+	// inter-group gap carries the three-movement shape.
+	const groups = $derived.by(() => {
+		const buckets: { warmup: ArcItem[]; focus: ArcItem[]; transfer: ArcItem[] } = {
+			warmup: [],
+			focus: [],
+			transfer: []
+		};
+		for (const it of items) {
+			if (it.section === 'warmup') buckets.warmup.push(it);
+			else if (it.section === 'focus' || it.section === 'production') buckets.focus.push(it);
+			else buckets.transfer.push(it);
+		}
+		let flat = 0;
+		const out: {
+			key: string;
+			flex: number;
+			segs: { color: string; flat: number; emph: boolean }[];
+		}[] = [];
+		for (const key of ['warmup', 'focus', 'transfer'] as const) {
+			const bucket = buckets[key];
+			if (bucket.length === 0) continue;
+			out.push({
+				key,
+				flex: bucket.length,
+				segs: bucket.map((it) => {
+					const seg = {
+						color: segColor(it, flat),
+						flat,
+						emph: emphasizeCurrent && variant === 'live' && flat === current
+					};
+					flat += 1;
+					return seg;
+				})
+			});
+		}
+		return out;
+	});
+
+	const answered = $derived(items.filter((it) => it.completed).length);
+	const correct = $derived(items.filter((it) => it.outcome === 'correct').length);
+	const missed = $derived(items.filter((it) => it.outcome === 'wrong').length);
+</script>
+
+<div
+	class="arc"
+	style={`--seg-h:${dims.h};--seg-gap:${dims.gap};--group-gap:${dims.group}`}
+	role={variant === 'live' ? 'progressbar' : 'img'}
+	aria-valuenow={variant === 'live' ? answered : undefined}
+	aria-valuemax={variant === 'live' ? items.length : undefined}
+	aria-label={variant === 'live'
+		? m.practiceProgressLabel({ current: answered, total: items.length })
+		: m.practiceArcSummary({ total: items.length, correct, missed })}
+>
+	{#each groups as group (group.key)}
+		<span class="group" style={`flex:${group.flex}`}>
+			{#each group.segs as seg (seg.flat)}
+				<span
+					class="seg"
+					class:emph={seg.emph}
+					style={seg.emph
+						? `flex:2.4;background:var(--main-color);box-shadow:${GLOW}`
+						: `background:${seg.color}`}
+				></span>
+			{/each}
+		</span>
+	{/each}
+</div>
+
+<style>
+	.arc {
+		display: flex;
+		align-items: center;
+		gap: var(--group-gap);
+		min-width: 0;
+		flex: 1 1 auto;
+	}
+
+	.group {
+		display: flex;
+		gap: var(--seg-gap);
+		min-width: 0;
+	}
+
+	.seg {
+		flex: 1;
+		height: var(--seg-h);
+		min-width: 0;
+		border-radius: 1px;
+		transition: flex 220ms ease;
+	}
+</style>

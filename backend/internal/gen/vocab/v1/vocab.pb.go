@@ -3437,6 +3437,1725 @@ func (x *GetWordDetailResponse) GetSenses() []*WordSense {
 	return nil
 }
 
+// PracticeArcItem is one card's slot in a session, enough to render the
+// grouped "arc" glyph (2 warm-up / up-to-4 focus / rest transfer) without
+// shipping the roster or any lemma. outcome is empty when the card was not
+// answered (upcoming preview, or an in-progress card not yet reached).
+type PracticeArcItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Section       string                 `protobuf:"bytes,1,opt,name=section,proto3" json:"section,omitempty"` // "warmup" | "focus" | "production" | "transfer"
+	Completed     bool                   `protobuf:"varint,2,opt,name=completed,proto3" json:"completed,omitempty"`
+	Outcome       string                 `protobuf:"bytes,3,opt,name=outcome,proto3" json:"outcome,omitempty"` // "" | "correct" | "wrong"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PracticeArcItem) Reset() {
+	*x = PracticeArcItem{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeArcItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeArcItem) ProtoMessage() {}
+
+func (x *PracticeArcItem) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeArcItem.ProtoReflect.Descriptor instead.
+func (*PracticeArcItem) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *PracticeArcItem) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *PracticeArcItem) GetCompleted() bool {
+	if x != nil {
+		return x.Completed
+	}
+	return false
+}
+
+func (x *PracticeArcItem) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+// PreviewPracticeSession returns the shape of the next bounded set WITHOUT
+// composing or persisting one -- the hub must be able to render "Set N ·
+// ready" on load without burning a roster. It is a read-only projection of
+// the same composer ListDueWords runs.
+type PreviewPracticeSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewPracticeSessionRequest) Reset() {
+	*x = PreviewPracticeSessionRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewPracticeSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewPracticeSessionRequest) ProtoMessage() {}
+
+func (x *PreviewPracticeSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewPracticeSessionRequest.ProtoReflect.Descriptor instead.
+func (*PreviewPracticeSessionRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *PreviewPracticeSessionRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type PreviewPracticeSessionResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Available      bool                   `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"` // false when nothing is due
+	Total          int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	WarmupCount    int32                  `protobuf:"varint,3,opt,name=warmup_count,json=warmupCount,proto3" json:"warmup_count,omitempty"`
+	FocusCount     int32                  `protobuf:"varint,4,opt,name=focus_count,json=focusCount,proto3" json:"focus_count,omitempty"`
+	TransferCount  int32                  `protobuf:"varint,5,opt,name=transfer_count,json=transferCount,proto3" json:"transfer_count,omitempty"`
+	HasProduction  bool                   `protobuf:"varint,6,opt,name=has_production,json=hasProduction,proto3" json:"has_production,omitempty"`
+	AnchorTextId   string                 `protobuf:"bytes,7,opt,name=anchor_text_id,json=anchorTextId,proto3" json:"anchor_text_id,omitempty"`
+	AnchorTitle    string                 `protobuf:"bytes,8,opt,name=anchor_title,json=anchorTitle,proto3" json:"anchor_title,omitempty"`
+	PassageCount   int32                  `protobuf:"varint,9,opt,name=passage_count,json=passageCount,proto3" json:"passage_count,omitempty"`          // distinct source passages across the set
+	FirstSeenCount int32                  `protobuf:"varint,10,opt,name=first_seen_count,json=firstSeenCount,proto3" json:"first_seen_count,omitempty"` // cards for words never reviewed before
+	Items          []*PracticeArcItem     `protobuf:"bytes,11,rep,name=items,proto3" json:"items,omitempty"`                                            // section-tagged, outcome empty
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PreviewPracticeSessionResponse) Reset() {
+	*x = PreviewPracticeSessionResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewPracticeSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewPracticeSessionResponse) ProtoMessage() {}
+
+func (x *PreviewPracticeSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewPracticeSessionResponse.ProtoReflect.Descriptor instead.
+func (*PreviewPracticeSessionResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *PreviewPracticeSessionResponse) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *PreviewPracticeSessionResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetWarmupCount() int32 {
+	if x != nil {
+		return x.WarmupCount
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetFocusCount() int32 {
+	if x != nil {
+		return x.FocusCount
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetTransferCount() int32 {
+	if x != nil {
+		return x.TransferCount
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetHasProduction() bool {
+	if x != nil {
+		return x.HasProduction
+	}
+	return false
+}
+
+func (x *PreviewPracticeSessionResponse) GetAnchorTextId() string {
+	if x != nil {
+		return x.AnchorTextId
+	}
+	return ""
+}
+
+func (x *PreviewPracticeSessionResponse) GetAnchorTitle() string {
+	if x != nil {
+		return x.AnchorTitle
+	}
+	return ""
+}
+
+func (x *PreviewPracticeSessionResponse) GetPassageCount() int32 {
+	if x != nil {
+		return x.PassageCount
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetFirstSeenCount() int32 {
+	if x != nil {
+		return x.FirstSeenCount
+	}
+	return 0
+}
+
+func (x *PreviewPracticeSessionResponse) GetItems() []*PracticeArcItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// GetActivePracticeSession reports the resumable roster without composing a
+// new one when none is active (unlike ListDueWords, which composes as a side
+// effect). Drives the hub's resume-vs-begin card.
+type GetActivePracticeSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetActivePracticeSessionRequest) Reset() {
+	*x = GetActivePracticeSessionRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetActivePracticeSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetActivePracticeSessionRequest) ProtoMessage() {}
+
+func (x *GetActivePracticeSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetActivePracticeSessionRequest.ProtoReflect.Descriptor instead.
+func (*GetActivePracticeSessionRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *GetActivePracticeSessionRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type GetActivePracticeSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Active        bool                   `protobuf:"varint,1,opt,name=active,proto3" json:"active,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TotalItems    int32                  `protobuf:"varint,3,opt,name=total_items,json=totalItems,proto3" json:"total_items,omitempty"`
+	AnsweredCount int32                  `protobuf:"varint,4,opt,name=answered_count,json=answeredCount,proto3" json:"answered_count,omitempty"`
+	AnchorTitle   string                 `protobuf:"bytes,5,opt,name=anchor_title,json=anchorTitle,proto3" json:"anchor_title,omitempty"`
+	Items         []*PracticeArcItem     `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetActivePracticeSessionResponse) Reset() {
+	*x = GetActivePracticeSessionResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetActivePracticeSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetActivePracticeSessionResponse) ProtoMessage() {}
+
+func (x *GetActivePracticeSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetActivePracticeSessionResponse.ProtoReflect.Descriptor instead.
+func (*GetActivePracticeSessionResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *GetActivePracticeSessionResponse) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *GetActivePracticeSessionResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *GetActivePracticeSessionResponse) GetTotalItems() int32 {
+	if x != nil {
+		return x.TotalItems
+	}
+	return 0
+}
+
+func (x *GetActivePracticeSessionResponse) GetAnsweredCount() int32 {
+	if x != nil {
+		return x.AnsweredCount
+	}
+	return 0
+}
+
+func (x *GetActivePracticeSessionResponse) GetAnchorTitle() string {
+	if x != nil {
+		return x.AnchorTitle
+	}
+	return ""
+}
+
+func (x *GetActivePracticeSessionResponse) GetItems() []*PracticeArcItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// AbandonPracticeSession marks the active session completed so the next
+// Begin composes a fresh roster. No-op (abandoned=false) when none is active.
+type AbandonPracticeSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbandonPracticeSessionRequest) Reset() {
+	*x = AbandonPracticeSessionRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbandonPracticeSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbandonPracticeSessionRequest) ProtoMessage() {}
+
+func (x *AbandonPracticeSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbandonPracticeSessionRequest.ProtoReflect.Descriptor instead.
+func (*AbandonPracticeSessionRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *AbandonPracticeSessionRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type AbandonPracticeSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Abandoned     bool                   `protobuf:"varint,1,opt,name=abandoned,proto3" json:"abandoned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbandonPracticeSessionResponse) Reset() {
+	*x = AbandonPracticeSessionResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbandonPracticeSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbandonPracticeSessionResponse) ProtoMessage() {}
+
+func (x *AbandonPracticeSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbandonPracticeSessionResponse.ProtoReflect.Descriptor instead.
+func (*AbandonPracticeSessionResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *AbandonPracticeSessionResponse) GetAbandoned() bool {
+	if x != nil {
+		return x.Abandoned
+	}
+	return false
+}
+
+// PracticeSet is one finished (or still-active) set as a rail row. moves_up /
+// moves_down count words whose mastery tier changed during the set; accuracy
+// is over graded review items only. items carries the historical arc.
+type PracticeSet struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SessionId       string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	CreatedAt       string                 `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`       // RFC3339
+	CompletedAt     string                 `protobuf:"bytes,3,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"` // RFC3339; empty while active
+	TotalItems      int32                  `protobuf:"varint,4,opt,name=total_items,json=totalItems,proto3" json:"total_items,omitempty"`
+	AnchorTitle     string                 `protobuf:"bytes,5,opt,name=anchor_title,json=anchorTitle,proto3" json:"anchor_title,omitempty"`
+	MovesUp         int32                  `protobuf:"varint,6,opt,name=moves_up,json=movesUp,proto3" json:"moves_up,omitempty"`
+	MovesDown       int32                  `protobuf:"varint,7,opt,name=moves_down,json=movesDown,proto3" json:"moves_down,omitempty"`
+	Accuracy        float64                `protobuf:"fixed64,8,opt,name=accuracy,proto3" json:"accuracy,omitempty"` // 0..1
+	MedianLatencyMs int32                  `protobuf:"varint,9,opt,name=median_latency_ms,json=medianLatencyMs,proto3" json:"median_latency_ms,omitempty"`
+	Items           []*PracticeArcItem     `protobuf:"bytes,10,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PracticeSet) Reset() {
+	*x = PracticeSet{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeSet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeSet) ProtoMessage() {}
+
+func (x *PracticeSet) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeSet.ProtoReflect.Descriptor instead.
+func (*PracticeSet) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *PracticeSet) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *PracticeSet) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+func (x *PracticeSet) GetCompletedAt() string {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return ""
+}
+
+func (x *PracticeSet) GetTotalItems() int32 {
+	if x != nil {
+		return x.TotalItems
+	}
+	return 0
+}
+
+func (x *PracticeSet) GetAnchorTitle() string {
+	if x != nil {
+		return x.AnchorTitle
+	}
+	return ""
+}
+
+func (x *PracticeSet) GetMovesUp() int32 {
+	if x != nil {
+		return x.MovesUp
+	}
+	return 0
+}
+
+func (x *PracticeSet) GetMovesDown() int32 {
+	if x != nil {
+		return x.MovesDown
+	}
+	return 0
+}
+
+func (x *PracticeSet) GetAccuracy() float64 {
+	if x != nil {
+		return x.Accuracy
+	}
+	return 0
+}
+
+func (x *PracticeSet) GetMedianLatencyMs() int32 {
+	if x != nil {
+		return x.MedianLatencyMs
+	}
+	return 0
+}
+
+func (x *PracticeSet) GetItems() []*PracticeArcItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type GetPracticeSetsRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Language string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	// Offset pagination -- practice sets are few (dozens to low hundreds) and
+	// the rail's IntersectionObserver bumps offset by the returned page's length.
+	Offset        int32  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	PageSize      int32  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // defaults to 20
+	Sort          string `protobuf:"bytes,5,opt,name=sort,proto3" json:"sort,omitempty"`                          // "" (newest first) | "oldest" | "most_moved"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeSetsRequest) Reset() {
+	*x = GetPracticeSetsRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeSetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeSetsRequest) ProtoMessage() {}
+
+func (x *GetPracticeSetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeSetsRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticeSetsRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *GetPracticeSetsRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetPracticeSetsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *GetPracticeSetsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *GetPracticeSetsRequest) GetSort() string {
+	if x != nil {
+		return x.Sort
+	}
+	return ""
+}
+
+type GetPracticeSetsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sets          []*PracticeSet         `protobuf:"bytes,1,rep,name=sets,proto3" json:"sets,omitempty"`
+	HasNextPage   bool                   `protobuf:"varint,2,opt,name=has_next_page,json=hasNextPage,proto3" json:"has_next_page,omitempty"`
+	TotalCount    int32                  `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"` // all sets, for the rail head count
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeSetsResponse) Reset() {
+	*x = GetPracticeSetsResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeSetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeSetsResponse) ProtoMessage() {}
+
+func (x *GetPracticeSetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeSetsResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticeSetsResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *GetPracticeSetsResponse) GetSets() []*PracticeSet {
+	if x != nil {
+		return x.Sets
+	}
+	return nil
+}
+
+func (x *GetPracticeSetsResponse) GetHasNextPage() bool {
+	if x != nil {
+		return x.HasNextPage
+	}
+	return false
+}
+
+func (x *GetPracticeSetsResponse) GetTotalCount() int32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+// PracticeDiscovery is one specific fact about the learner's own data for the
+// "since your last set" band. Never generic; the band is absent when empty.
+type PracticeDiscovery struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"` // "longest_gap" | "slipped_tier" | "left_rotation"
+	Lemma string                 `protobuf:"bytes,2,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	// Kind-specific number the frontend interpolates into localized copy:
+	// days away for longest_gap, days held before the slip for slipped_tier,
+	// 0 for left_rotation.
+	Metric        int32  `protobuf:"varint,3,opt,name=metric,proto3" json:"metric,omitempty"`
+	UserWordId    string `protobuf:"bytes,4,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PracticeDiscovery) Reset() {
+	*x = PracticeDiscovery{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeDiscovery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeDiscovery) ProtoMessage() {}
+
+func (x *PracticeDiscovery) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeDiscovery.ProtoReflect.Descriptor instead.
+func (*PracticeDiscovery) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *PracticeDiscovery) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PracticeDiscovery) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *PracticeDiscovery) GetMetric() int32 {
+	if x != nil {
+		return x.Metric
+	}
+	return 0
+}
+
+func (x *PracticeDiscovery) GetUserWordId() string {
+	if x != nil {
+		return x.UserWordId
+	}
+	return ""
+}
+
+type GetPracticeDiscoveriesRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Language string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	// Compute from this finished session instead of the most recent one (the
+	// /practice/<id> recap band). Empty = most recent set.
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeDiscoveriesRequest) Reset() {
+	*x = GetPracticeDiscoveriesRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeDiscoveriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeDiscoveriesRequest) ProtoMessage() {}
+
+func (x *GetPracticeDiscoveriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeDiscoveriesRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticeDiscoveriesRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *GetPracticeDiscoveriesRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetPracticeDiscoveriesRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type GetPracticeDiscoveriesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Discoveries   []*PracticeDiscovery   `protobuf:"bytes,1,rep,name=discoveries,proto3" json:"discoveries,omitempty"`
+	SinceLabel    string                 `protobuf:"bytes,2,opt,name=since_label,json=sinceLabel,proto3" json:"since_label,omitempty"` // "12 minutes ago" style; empty when there is nothing new
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeDiscoveriesResponse) Reset() {
+	*x = GetPracticeDiscoveriesResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeDiscoveriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeDiscoveriesResponse) ProtoMessage() {}
+
+func (x *GetPracticeDiscoveriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeDiscoveriesResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticeDiscoveriesResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *GetPracticeDiscoveriesResponse) GetDiscoveries() []*PracticeDiscovery {
+	if x != nil {
+		return x.Discoveries
+	}
+	return nil
+}
+
+func (x *GetPracticeDiscoveriesResponse) GetSinceLabel() string {
+	if x != nil {
+		return x.SinceLabel
+	}
+	return ""
+}
+
+type PracticeRhythmDay struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Date          string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"` // YYYY-MM-DD in the request timezone
+	SetCount      int32                  `protobuf:"varint,2,opt,name=set_count,json=setCount,proto3" json:"set_count,omitempty"`
+	WordCount     int32                  `protobuf:"varint,3,opt,name=word_count,json=wordCount,proto3" json:"word_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PracticeRhythmDay) Reset() {
+	*x = PracticeRhythmDay{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeRhythmDay) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeRhythmDay) ProtoMessage() {}
+
+func (x *PracticeRhythmDay) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeRhythmDay.ProtoReflect.Descriptor instead.
+func (*PracticeRhythmDay) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *PracticeRhythmDay) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *PracticeRhythmDay) GetSetCount() int32 {
+	if x != nil {
+		return x.SetCount
+	}
+	return 0
+}
+
+func (x *PracticeRhythmDay) GetWordCount() int32 {
+	if x != nil {
+		return x.WordCount
+	}
+	return 0
+}
+
+type GetPracticeRhythmRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	Timezone      string                 `protobuf:"bytes,2,opt,name=timezone,proto3" json:"timezone,omitempty"` // IANA name; empty = UTC
+	Days          int32                  `protobuf:"varint,3,opt,name=days,proto3" json:"days,omitempty"`        // defaults to 28
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeRhythmRequest) Reset() {
+	*x = GetPracticeRhythmRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeRhythmRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeRhythmRequest) ProtoMessage() {}
+
+func (x *GetPracticeRhythmRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeRhythmRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticeRhythmRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *GetPracticeRhythmRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetPracticeRhythmRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *GetPracticeRhythmRequest) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+type GetPracticeRhythmResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Days          []*PracticeRhythmDay   `protobuf:"bytes,1,rep,name=days,proto3" json:"days,omitempty"`
+	Timezone      string                 `protobuf:"bytes,2,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeRhythmResponse) Reset() {
+	*x = GetPracticeRhythmResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeRhythmResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeRhythmResponse) ProtoMessage() {}
+
+func (x *GetPracticeRhythmResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeRhythmResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticeRhythmResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *GetPracticeRhythmResponse) GetDays() []*PracticeRhythmDay {
+	if x != nil {
+		return x.Days
+	}
+	return nil
+}
+
+func (x *GetPracticeRhythmResponse) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+type PracticeTierTransition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"` // mastery tier name
+	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Count         int32                  `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PracticeTierTransition) Reset() {
+	*x = PracticeTierTransition{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeTierTransition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeTierTransition) ProtoMessage() {}
+
+func (x *PracticeTierTransition) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeTierTransition.ProtoReflect.Descriptor instead.
+func (*PracticeTierTransition) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *PracticeTierTransition) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *PracticeTierTransition) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *PracticeTierTransition) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type GetPracticeTierFlowRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	Days          int32                  `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"` // defaults to 7
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeTierFlowRequest) Reset() {
+	*x = GetPracticeTierFlowRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeTierFlowRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeTierFlowRequest) ProtoMessage() {}
+
+func (x *GetPracticeTierFlowRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeTierFlowRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticeTierFlowRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *GetPracticeTierFlowRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetPracticeTierFlowRequest) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+type GetPracticeTierFlowResponse struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Transitions   []*PracticeTierTransition `protobuf:"bytes,1,rep,name=transitions,proto3" json:"transitions,omitempty"`
+	UpCount       int32                     `protobuf:"varint,2,opt,name=up_count,json=upCount,proto3" json:"up_count,omitempty"`
+	SlippedCount  int32                     `protobuf:"varint,3,opt,name=slipped_count,json=slippedCount,proto3" json:"slipped_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeTierFlowResponse) Reset() {
+	*x = GetPracticeTierFlowResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeTierFlowResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeTierFlowResponse) ProtoMessage() {}
+
+func (x *GetPracticeTierFlowResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeTierFlowResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticeTierFlowResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *GetPracticeTierFlowResponse) GetTransitions() []*PracticeTierTransition {
+	if x != nil {
+		return x.Transitions
+	}
+	return nil
+}
+
+func (x *GetPracticeTierFlowResponse) GetUpCount() int32 {
+	if x != nil {
+		return x.UpCount
+	}
+	return 0
+}
+
+func (x *GetPracticeTierFlowResponse) GetSlippedCount() int32 {
+	if x != nil {
+		return x.SlippedCount
+	}
+	return 0
+}
+
+// PracticePassage is one text feeding the learner's sets. known_share_* are
+// 0..1 fractions of the passage's distinct lexemes the learner has moved off
+// "new"; known_share_before is the value snapshotted at the last set that
+// touched this passage (0 when never practised).
+type PracticePassage struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	TextId           string                 `protobuf:"bytes,1,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`
+	ThreadId         string                 `protobuf:"bytes,2,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	Title            string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	KnownShareNow    float64                `protobuf:"fixed64,4,opt,name=known_share_now,json=knownShareNow,proto3" json:"known_share_now,omitempty"`
+	KnownShareBefore float64                `protobuf:"fixed64,5,opt,name=known_share_before,json=knownShareBefore,proto3" json:"known_share_before,omitempty"`
+	SetsTouched      int32                  `protobuf:"varint,6,opt,name=sets_touched,json=setsTouched,proto3" json:"sets_touched,omitempty"`
+	WordsDue         int32                  `protobuf:"varint,7,opt,name=words_due,json=wordsDue,proto3" json:"words_due,omitempty"`
+	WordsSaved       int32                  `protobuf:"varint,8,opt,name=words_saved,json=wordsSaved,proto3" json:"words_saved,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PracticePassage) Reset() {
+	*x = PracticePassage{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticePassage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticePassage) ProtoMessage() {}
+
+func (x *PracticePassage) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticePassage.ProtoReflect.Descriptor instead.
+func (*PracticePassage) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *PracticePassage) GetTextId() string {
+	if x != nil {
+		return x.TextId
+	}
+	return ""
+}
+
+func (x *PracticePassage) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+func (x *PracticePassage) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PracticePassage) GetKnownShareNow() float64 {
+	if x != nil {
+		return x.KnownShareNow
+	}
+	return 0
+}
+
+func (x *PracticePassage) GetKnownShareBefore() float64 {
+	if x != nil {
+		return x.KnownShareBefore
+	}
+	return 0
+}
+
+func (x *PracticePassage) GetSetsTouched() int32 {
+	if x != nil {
+		return x.SetsTouched
+	}
+	return 0
+}
+
+func (x *PracticePassage) GetWordsDue() int32 {
+	if x != nil {
+		return x.WordsDue
+	}
+	return 0
+}
+
+func (x *PracticePassage) GetWordsSaved() int32 {
+	if x != nil {
+		return x.WordsSaved
+	}
+	return 0
+}
+
+type GetPracticePassagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticePassagesRequest) Reset() {
+	*x = GetPracticePassagesRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticePassagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticePassagesRequest) ProtoMessage() {}
+
+func (x *GetPracticePassagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticePassagesRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticePassagesRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *GetPracticePassagesRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type GetPracticePassagesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Passages      []*PracticePassage     `protobuf:"bytes,1,rep,name=passages,proto3" json:"passages,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticePassagesResponse) Reset() {
+	*x = GetPracticePassagesResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticePassagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticePassagesResponse) ProtoMessage() {}
+
+func (x *GetPracticePassagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticePassagesResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticePassagesResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *GetPracticePassagesResponse) GetPassages() []*PracticePassage {
+	if x != nil {
+		return x.Passages
+	}
+	return nil
+}
+
+// PracticeRecapWord is one resolved row of a finished set's manifest.
+// strength_from is the learner's tier at the start of the set; strength_to
+// their tier after it. outcome is "correct" | "wrong" | "held" -- "held"
+// meaning answered correctly with no tier change.
+type PracticeRecapWord struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Lemma           string                 `protobuf:"bytes,1,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	SourceTitle     string                 `protobuf:"bytes,2,opt,name=source_title,json=sourceTitle,proto3" json:"source_title,omitempty"`
+	StrengthFrom    string                 `protobuf:"bytes,3,opt,name=strength_from,json=strengthFrom,proto3" json:"strength_from,omitempty"`
+	StrengthTo      string                 `protobuf:"bytes,4,opt,name=strength_to,json=strengthTo,proto3" json:"strength_to,omitempty"`
+	Outcome         string                 `protobuf:"bytes,5,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	NextReviewAt    string                 `protobuf:"bytes,6,opt,name=next_review_at,json=nextReviewAt,proto3" json:"next_review_at,omitempty"` // RFC3339; empty when not scheduled
+	UserWordId      string                 `protobuf:"bytes,7,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	Section         string                 `protobuf:"bytes,8,opt,name=section,proto3" json:"section,omitempty"`                                        // warmup | focus | transfer
+	ExampleSentence string                 `protobuf:"bytes,9,opt,name=example_sentence,json=exampleSentence,proto3" json:"example_sentence,omitempty"` // most recent saved context snippet; empty if none
+	// Rune offsets of the target word within example_sentence; both 0 when
+	// there is no snippet. Lets the client highlight the word in place.
+	ExampleSentenceStart int32 `protobuf:"varint,10,opt,name=example_sentence_start,json=exampleSentenceStart,proto3" json:"example_sentence_start,omitempty"`
+	ExampleSentenceEnd   int32 `protobuf:"varint,11,opt,name=example_sentence_end,json=exampleSentenceEnd,proto3" json:"example_sentence_end,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *PracticeRecapWord) Reset() {
+	*x = PracticeRecapWord{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeRecapWord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeRecapWord) ProtoMessage() {}
+
+func (x *PracticeRecapWord) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeRecapWord.ProtoReflect.Descriptor instead.
+func (*PracticeRecapWord) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *PracticeRecapWord) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetSourceTitle() string {
+	if x != nil {
+		return x.SourceTitle
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetStrengthFrom() string {
+	if x != nil {
+		return x.StrengthFrom
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetStrengthTo() string {
+	if x != nil {
+		return x.StrengthTo
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetNextReviewAt() string {
+	if x != nil {
+		return x.NextReviewAt
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetUserWordId() string {
+	if x != nil {
+		return x.UserWordId
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetExampleSentence() string {
+	if x != nil {
+		return x.ExampleSentence
+	}
+	return ""
+}
+
+func (x *PracticeRecapWord) GetExampleSentenceStart() int32 {
+	if x != nil {
+		return x.ExampleSentenceStart
+	}
+	return 0
+}
+
+func (x *PracticeRecapWord) GetExampleSentenceEnd() int32 {
+	if x != nil {
+		return x.ExampleSentenceEnd
+	}
+	return 0
+}
+
+type GetPracticeSetRecapRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPracticeSetRecapRequest) Reset() {
+	*x = GetPracticeSetRecapRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeSetRecapRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeSetRecapRequest) ProtoMessage() {}
+
+func (x *GetPracticeSetRecapRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeSetRecapRequest.ProtoReflect.Descriptor instead.
+func (*GetPracticeSetRecapRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *GetPracticeSetRecapRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type GetPracticeSetRecapResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Found           bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`
+	SessionId       string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	CreatedAt       string                 `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`       // RFC3339
+	CompletedAt     string                 `protobuf:"bytes,4,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"` // RFC3339; empty while active
+	TotalItems      int32                  `protobuf:"varint,5,opt,name=total_items,json=totalItems,proto3" json:"total_items,omitempty"`
+	AnchorTitle     string                 `protobuf:"bytes,6,opt,name=anchor_title,json=anchorTitle,proto3" json:"anchor_title,omitempty"`
+	MovedCount      int32                  `protobuf:"varint,7,opt,name=moved_count,json=movedCount,proto3" json:"moved_count,omitempty"`       // words that changed tier upward
+	HeldCount       int32                  `protobuf:"varint,8,opt,name=held_count,json=heldCount,proto3" json:"held_count,omitempty"`          // answered, no tier change
+	SlippedCount    int32                  `protobuf:"varint,9,opt,name=slipped_count,json=slippedCount,proto3" json:"slipped_count,omitempty"` // words that dropped a tier
+	DurationSeconds int32                  `protobuf:"varint,10,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
+	Words           []*PracticeRecapWord   `protobuf:"bytes,11,rep,name=words,proto3" json:"words,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetPracticeSetRecapResponse) Reset() {
+	*x = GetPracticeSetRecapResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPracticeSetRecapResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPracticeSetRecapResponse) ProtoMessage() {}
+
+func (x *GetPracticeSetRecapResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPracticeSetRecapResponse.ProtoReflect.Descriptor instead.
+func (*GetPracticeSetRecapResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *GetPracticeSetRecapResponse) GetFound() bool {
+	if x != nil {
+		return x.Found
+	}
+	return false
+}
+
+func (x *GetPracticeSetRecapResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *GetPracticeSetRecapResponse) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+func (x *GetPracticeSetRecapResponse) GetCompletedAt() string {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return ""
+}
+
+func (x *GetPracticeSetRecapResponse) GetTotalItems() int32 {
+	if x != nil {
+		return x.TotalItems
+	}
+	return 0
+}
+
+func (x *GetPracticeSetRecapResponse) GetAnchorTitle() string {
+	if x != nil {
+		return x.AnchorTitle
+	}
+	return ""
+}
+
+func (x *GetPracticeSetRecapResponse) GetMovedCount() int32 {
+	if x != nil {
+		return x.MovedCount
+	}
+	return 0
+}
+
+func (x *GetPracticeSetRecapResponse) GetHeldCount() int32 {
+	if x != nil {
+		return x.HeldCount
+	}
+	return 0
+}
+
+func (x *GetPracticeSetRecapResponse) GetSlippedCount() int32 {
+	if x != nil {
+		return x.SlippedCount
+	}
+	return 0
+}
+
+func (x *GetPracticeSetRecapResponse) GetDurationSeconds() int32 {
+	if x != nil {
+		return x.DurationSeconds
+	}
+	return 0
+}
+
+func (x *GetPracticeSetRecapResponse) GetWords() []*PracticeRecapWord {
+	if x != nil {
+		return x.Words
+	}
+	return nil
+}
+
 var File_vocab_v1_vocab_proto protoreflect.FileDescriptor
 
 const file_vocab_v1_vocab_proto_rawDesc = "" +
@@ -3698,7 +5417,155 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\freview_count\x18\x05 \x01(\x05R\vreviewCount\x12#\n" +
 	"\rcorrect_count\x18\x06 \x01(\x05R\fcorrectCount\x12+\n" +
 	"\x05tiers\x18\a \x03(\v2\x15.vocab.v1.MasteryTierR\x05tiers\x12+\n" +
-	"\x06senses\x18\b \x03(\v2\x13.vocab.v1.WordSenseR\x06senses*w\n" +
+	"\x06senses\x18\b \x03(\v2\x13.vocab.v1.WordSenseR\x06senses\"c\n" +
+	"\x0fPracticeArcItem\x12\x18\n" +
+	"\asection\x18\x01 \x01(\tR\asection\x12\x1c\n" +
+	"\tcompleted\x18\x02 \x01(\bR\tcompleted\x12\x18\n" +
+	"\aoutcome\x18\x03 \x01(\tR\aoutcome\";\n" +
+	"\x1dPreviewPracticeSessionRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\"\xaf\x03\n" +
+	"\x1ePreviewPracticeSessionResponse\x12\x1c\n" +
+	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x12!\n" +
+	"\fwarmup_count\x18\x03 \x01(\x05R\vwarmupCount\x12\x1f\n" +
+	"\vfocus_count\x18\x04 \x01(\x05R\n" +
+	"focusCount\x12%\n" +
+	"\x0etransfer_count\x18\x05 \x01(\x05R\rtransferCount\x12%\n" +
+	"\x0ehas_production\x18\x06 \x01(\bR\rhasProduction\x12$\n" +
+	"\x0eanchor_text_id\x18\a \x01(\tR\fanchorTextId\x12!\n" +
+	"\fanchor_title\x18\b \x01(\tR\vanchorTitle\x12#\n" +
+	"\rpassage_count\x18\t \x01(\x05R\fpassageCount\x12(\n" +
+	"\x10first_seen_count\x18\n" +
+	" \x01(\x05R\x0efirstSeenCount\x12/\n" +
+	"\x05items\x18\v \x03(\v2\x19.vocab.v1.PracticeArcItemR\x05items\"=\n" +
+	"\x1fGetActivePracticeSessionRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\"\xf5\x01\n" +
+	" GetActivePracticeSessionResponse\x12\x16\n" +
+	"\x06active\x18\x01 \x01(\bR\x06active\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x1f\n" +
+	"\vtotal_items\x18\x03 \x01(\x05R\n" +
+	"totalItems\x12%\n" +
+	"\x0eanswered_count\x18\x04 \x01(\x05R\ransweredCount\x12!\n" +
+	"\fanchor_title\x18\x05 \x01(\tR\vanchorTitle\x12/\n" +
+	"\x05items\x18\x06 \x03(\v2\x19.vocab.v1.PracticeArcItemR\x05items\";\n" +
+	"\x1dAbandonPracticeSessionRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\">\n" +
+	"\x1eAbandonPracticeSessionResponse\x12\x1c\n" +
+	"\tabandoned\x18\x01 \x01(\bR\tabandoned\"\xe5\x02\n" +
+	"\vPracticeSet\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x02 \x01(\tR\tcreatedAt\x12!\n" +
+	"\fcompleted_at\x18\x03 \x01(\tR\vcompletedAt\x12\x1f\n" +
+	"\vtotal_items\x18\x04 \x01(\x05R\n" +
+	"totalItems\x12!\n" +
+	"\fanchor_title\x18\x05 \x01(\tR\vanchorTitle\x12\x19\n" +
+	"\bmoves_up\x18\x06 \x01(\x05R\amovesUp\x12\x1d\n" +
+	"\n" +
+	"moves_down\x18\a \x01(\x05R\tmovesDown\x12\x1a\n" +
+	"\baccuracy\x18\b \x01(\x01R\baccuracy\x12*\n" +
+	"\x11median_latency_ms\x18\t \x01(\x05R\x0fmedianLatencyMs\x12/\n" +
+	"\x05items\x18\n" +
+	" \x03(\v2\x19.vocab.v1.PracticeArcItemR\x05items\"\x83\x01\n" +
+	"\x16GetPracticeSetsRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x05R\x06offset\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x12\n" +
+	"\x04sort\x18\x05 \x01(\tR\x04sortJ\x04\b\x04\x10\x05\"\x9b\x01\n" +
+	"\x17GetPracticeSetsResponse\x12)\n" +
+	"\x04sets\x18\x01 \x03(\v2\x15.vocab.v1.PracticeSetR\x04sets\x12\"\n" +
+	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\x12\x1f\n" +
+	"\vtotal_count\x18\x03 \x01(\x05R\n" +
+	"totalCountJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\a\"w\n" +
+	"\x11PracticeDiscovery\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x16\n" +
+	"\x06metric\x18\x03 \x01(\x05R\x06metric\x12 \n" +
+	"\fuser_word_id\x18\x04 \x01(\tR\n" +
+	"userWordId\"Z\n" +
+	"\x1dGetPracticeDiscoveriesRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"\x80\x01\n" +
+	"\x1eGetPracticeDiscoveriesResponse\x12=\n" +
+	"\vdiscoveries\x18\x01 \x03(\v2\x1b.vocab.v1.PracticeDiscoveryR\vdiscoveries\x12\x1f\n" +
+	"\vsince_label\x18\x02 \x01(\tR\n" +
+	"sinceLabel\"c\n" +
+	"\x11PracticeRhythmDay\x12\x12\n" +
+	"\x04date\x18\x01 \x01(\tR\x04date\x12\x1b\n" +
+	"\tset_count\x18\x02 \x01(\x05R\bsetCount\x12\x1d\n" +
+	"\n" +
+	"word_count\x18\x03 \x01(\x05R\twordCount\"f\n" +
+	"\x18GetPracticeRhythmRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1a\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\x12\x12\n" +
+	"\x04days\x18\x03 \x01(\x05R\x04days\"h\n" +
+	"\x19GetPracticeRhythmResponse\x12/\n" +
+	"\x04days\x18\x01 \x03(\v2\x1b.vocab.v1.PracticeRhythmDayR\x04days\x12\x1a\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\"R\n" +
+	"\x16PracticeTierTransition\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\x05R\x05count\"L\n" +
+	"\x1aGetPracticeTierFlowRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x12\n" +
+	"\x04days\x18\x02 \x01(\x05R\x04days\"\xa1\x01\n" +
+	"\x1bGetPracticeTierFlowResponse\x12B\n" +
+	"\vtransitions\x18\x01 \x03(\v2 .vocab.v1.PracticeTierTransitionR\vtransitions\x12\x19\n" +
+	"\bup_count\x18\x02 \x01(\x05R\aupCount\x12#\n" +
+	"\rslipped_count\x18\x03 \x01(\x05R\fslippedCount\"\x94\x02\n" +
+	"\x0fPracticePassage\x12\x17\n" +
+	"\atext_id\x18\x01 \x01(\tR\x06textId\x12\x1b\n" +
+	"\tthread_id\x18\x02 \x01(\tR\bthreadId\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12&\n" +
+	"\x0fknown_share_now\x18\x04 \x01(\x01R\rknownShareNow\x12,\n" +
+	"\x12known_share_before\x18\x05 \x01(\x01R\x10knownShareBefore\x12!\n" +
+	"\fsets_touched\x18\x06 \x01(\x05R\vsetsTouched\x12\x1b\n" +
+	"\twords_due\x18\a \x01(\x05R\bwordsDue\x12\x1f\n" +
+	"\vwords_saved\x18\b \x01(\x05R\n" +
+	"wordsSaved\"8\n" +
+	"\x1aGetPracticePassagesRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\"T\n" +
+	"\x1bGetPracticePassagesResponse\x125\n" +
+	"\bpassages\x18\x01 \x03(\v2\x19.vocab.v1.PracticePassageR\bpassages\"\xa1\x03\n" +
+	"\x11PracticeRecapWord\x12\x14\n" +
+	"\x05lemma\x18\x01 \x01(\tR\x05lemma\x12!\n" +
+	"\fsource_title\x18\x02 \x01(\tR\vsourceTitle\x12#\n" +
+	"\rstrength_from\x18\x03 \x01(\tR\fstrengthFrom\x12\x1f\n" +
+	"\vstrength_to\x18\x04 \x01(\tR\n" +
+	"strengthTo\x12\x18\n" +
+	"\aoutcome\x18\x05 \x01(\tR\aoutcome\x12$\n" +
+	"\x0enext_review_at\x18\x06 \x01(\tR\fnextReviewAt\x12 \n" +
+	"\fuser_word_id\x18\a \x01(\tR\n" +
+	"userWordId\x12\x18\n" +
+	"\asection\x18\b \x01(\tR\asection\x12)\n" +
+	"\x10example_sentence\x18\t \x01(\tR\x0fexampleSentence\x124\n" +
+	"\x16example_sentence_start\x18\n" +
+	" \x01(\x05R\x14exampleSentenceStart\x120\n" +
+	"\x14example_sentence_end\x18\v \x01(\x05R\x12exampleSentenceEnd\";\n" +
+	"\x1aGetPracticeSetRecapRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\x9b\x03\n" +
+	"\x1bGetPracticeSetRecapResponse\x12\x14\n" +
+	"\x05found\x18\x01 \x01(\bR\x05found\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x03 \x01(\tR\tcreatedAt\x12!\n" +
+	"\fcompleted_at\x18\x04 \x01(\tR\vcompletedAt\x12\x1f\n" +
+	"\vtotal_items\x18\x05 \x01(\x05R\n" +
+	"totalItems\x12!\n" +
+	"\fanchor_title\x18\x06 \x01(\tR\vanchorTitle\x12\x1f\n" +
+	"\vmoved_count\x18\a \x01(\x05R\n" +
+	"movedCount\x12\x1d\n" +
+	"\n" +
+	"held_count\x18\b \x01(\x05R\theldCount\x12#\n" +
+	"\rslipped_count\x18\t \x01(\x05R\fslippedCount\x12)\n" +
+	"\x10duration_seconds\x18\n" +
+	" \x01(\x05R\x0fdurationSeconds\x121\n" +
+	"\x05words\x18\v \x03(\v2\x1b.vocab.v1.PracticeRecapWordR\x05words*w\n" +
 	"\bWordSort\x12\x19\n" +
 	"\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n" +
@@ -3715,8 +5582,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n" +
 	"\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n" +
-	"\x16CHECK_RESULT_INCORRECT\x10\x032\x9b\n" +
-	"\n" +
+	"\x16CHECK_RESULT_INCORRECT\x10\x032\xc9\x11\n" +
 	"\fVocabService\x12C\n" +
 	"\bSaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse\"\x00\x12I\n" +
 	"\n" +
@@ -3733,7 +5599,16 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse\"\x00\x12R\n" +
 	"\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse\"\x00\x12^\n" +
 	"\x11GetReviewForecast\x12\".vocab.v1.GetReviewForecastRequest\x1a#.vocab.v1.GetReviewForecastResponse\"\x00\x12R\n" +
-	"\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
+	"\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse\"\x00\x12m\n" +
+	"\x16PreviewPracticeSession\x12'.vocab.v1.PreviewPracticeSessionRequest\x1a(.vocab.v1.PreviewPracticeSessionResponse\"\x00\x12s\n" +
+	"\x18GetActivePracticeSession\x12).vocab.v1.GetActivePracticeSessionRequest\x1a*.vocab.v1.GetActivePracticeSessionResponse\"\x00\x12m\n" +
+	"\x16AbandonPracticeSession\x12'.vocab.v1.AbandonPracticeSessionRequest\x1a(.vocab.v1.AbandonPracticeSessionResponse\"\x00\x12X\n" +
+	"\x0fGetPracticeSets\x12 .vocab.v1.GetPracticeSetsRequest\x1a!.vocab.v1.GetPracticeSetsResponse\"\x00\x12m\n" +
+	"\x16GetPracticeDiscoveries\x12'.vocab.v1.GetPracticeDiscoveriesRequest\x1a(.vocab.v1.GetPracticeDiscoveriesResponse\"\x00\x12^\n" +
+	"\x11GetPracticeRhythm\x12\".vocab.v1.GetPracticeRhythmRequest\x1a#.vocab.v1.GetPracticeRhythmResponse\"\x00\x12d\n" +
+	"\x13GetPracticeTierFlow\x12$.vocab.v1.GetPracticeTierFlowRequest\x1a%.vocab.v1.GetPracticeTierFlowResponse\"\x00\x12d\n" +
+	"\x13GetPracticePassages\x12$.vocab.v1.GetPracticePassagesRequest\x1a%.vocab.v1.GetPracticePassagesResponse\"\x00\x12d\n" +
+	"\x13GetPracticeSetRecap\x12$.vocab.v1.GetPracticeSetRecapRequest\x1a%.vocab.v1.GetPracticeSetRecapResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
 
 var (
 	file_vocab_v1_vocab_proto_rawDescOnce sync.Once
@@ -3748,66 +5623,91 @@ func file_vocab_v1_vocab_proto_rawDescGZIP() []byte {
 }
 
 var file_vocab_v1_vocab_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_vocab_v1_vocab_proto_goTypes = []any{
-	(WordSort)(0),                        // 0: vocab.v1.WordSort
-	(ReviewMode)(0),                      // 1: vocab.v1.ReviewMode
-	(CheckResult)(0),                     // 2: vocab.v1.CheckResult
-	(*UserWord)(nil),                     // 3: vocab.v1.UserWord
-	(*SaveWordRequest)(nil),              // 4: vocab.v1.SaveWordRequest
-	(*SaveWordResponse)(nil),             // 5: vocab.v1.SaveWordResponse
-	(*ListUserWordsRequest)(nil),         // 6: vocab.v1.ListUserWordsRequest
-	(*ListUserWordsResponse)(nil),        // 7: vocab.v1.ListUserWordsResponse
-	(*CEFRMarker)(nil),                   // 8: vocab.v1.CEFRMarker
-	(*VocabStats)(nil),                   // 9: vocab.v1.VocabStats
-	(*EffectiveVocabPoint)(nil),          // 10: vocab.v1.EffectiveVocabPoint
-	(*GetVocabStatsRequest)(nil),         // 11: vocab.v1.GetVocabStatsRequest
-	(*GetVocabStatsResponse)(nil),        // 12: vocab.v1.GetVocabStatsResponse
-	(*ReviewForecastCount)(nil),          // 13: vocab.v1.ReviewForecastCount
-	(*ReviewForecastDay)(nil),            // 14: vocab.v1.ReviewForecastDay
-	(*GetReviewForecastRequest)(nil),     // 15: vocab.v1.GetReviewForecastRequest
-	(*GetReviewForecastResponse)(nil),    // 16: vocab.v1.GetReviewForecastResponse
-	(*RemoveWordRequest)(nil),            // 17: vocab.v1.RemoveWordRequest
-	(*RemoveWordResponse)(nil),           // 18: vocab.v1.RemoveWordResponse
-	(*GetSavedLexemesRequest)(nil),       // 19: vocab.v1.GetSavedLexemesRequest
-	(*GetSavedLexemesResponse)(nil),      // 20: vocab.v1.GetSavedLexemesResponse
-	(*ReviewContext)(nil),                // 21: vocab.v1.ReviewContext
-	(*ReviewCard)(nil),                   // 22: vocab.v1.ReviewCard
-	(*ListDueWordsRequest)(nil),          // 23: vocab.v1.ListDueWordsRequest
-	(*ListDueWordsResponse)(nil),         // 24: vocab.v1.ListDueWordsResponse
-	(*GetDueCountRequest)(nil),           // 25: vocab.v1.GetDueCountRequest
-	(*GetDueCountResponse)(nil),          // 26: vocab.v1.GetDueCountResponse
-	(*SubmitAnswerRequest)(nil),          // 27: vocab.v1.SubmitAnswerRequest
-	(*SubmitAnswerResponse)(nil),         // 28: vocab.v1.SubmitAnswerResponse
-	(*ProductionAttempt)(nil),            // 29: vocab.v1.ProductionAttempt
-	(*SubmitProductionRequest)(nil),      // 30: vocab.v1.SubmitProductionRequest
-	(*SubmitProductionResponse)(nil),     // 31: vocab.v1.SubmitProductionResponse
-	(*GetProductionAttemptRequest)(nil),  // 32: vocab.v1.GetProductionAttemptRequest
-	(*GetProductionAttemptResponse)(nil), // 33: vocab.v1.GetProductionAttemptResponse
-	(*ProbeItem)(nil),                    // 34: vocab.v1.ProbeItem
-	(*StartVocabProbeRequest)(nil),       // 35: vocab.v1.StartVocabProbeRequest
-	(*StartVocabProbeResponse)(nil),      // 36: vocab.v1.StartVocabProbeResponse
-	(*ProbeResponseItem)(nil),            // 37: vocab.v1.ProbeResponseItem
-	(*VocabAbility)(nil),                 // 38: vocab.v1.VocabAbility
-	(*SubmitVocabProbeRequest)(nil),      // 39: vocab.v1.SubmitVocabProbeRequest
-	(*SubmitVocabProbeResponse)(nil),     // 40: vocab.v1.SubmitVocabProbeResponse
-	(*GetVocabAbilityRequest)(nil),       // 41: vocab.v1.GetVocabAbilityRequest
-	(*GetVocabAbilityResponse)(nil),      // 42: vocab.v1.GetVocabAbilityResponse
-	(*WordContextRef)(nil),               // 43: vocab.v1.WordContextRef
-	(*ReviewEvent)(nil),                  // 44: vocab.v1.ReviewEvent
-	(*MasteryTier)(nil),                  // 45: vocab.v1.MasteryTier
-	(*GetWordDetailRequest)(nil),         // 46: vocab.v1.GetWordDetailRequest
-	(*WordSense)(nil),                    // 47: vocab.v1.WordSense
-	(*GetWordDetailResponse)(nil),        // 48: vocab.v1.GetWordDetailResponse
-	nil,                                  // 49: vocab.v1.VocabStats.StatusCountsEntry
-	nil,                                  // 50: vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	(WordSort)(0),                            // 0: vocab.v1.WordSort
+	(ReviewMode)(0),                          // 1: vocab.v1.ReviewMode
+	(CheckResult)(0),                         // 2: vocab.v1.CheckResult
+	(*UserWord)(nil),                         // 3: vocab.v1.UserWord
+	(*SaveWordRequest)(nil),                  // 4: vocab.v1.SaveWordRequest
+	(*SaveWordResponse)(nil),                 // 5: vocab.v1.SaveWordResponse
+	(*ListUserWordsRequest)(nil),             // 6: vocab.v1.ListUserWordsRequest
+	(*ListUserWordsResponse)(nil),            // 7: vocab.v1.ListUserWordsResponse
+	(*CEFRMarker)(nil),                       // 8: vocab.v1.CEFRMarker
+	(*VocabStats)(nil),                       // 9: vocab.v1.VocabStats
+	(*EffectiveVocabPoint)(nil),              // 10: vocab.v1.EffectiveVocabPoint
+	(*GetVocabStatsRequest)(nil),             // 11: vocab.v1.GetVocabStatsRequest
+	(*GetVocabStatsResponse)(nil),            // 12: vocab.v1.GetVocabStatsResponse
+	(*ReviewForecastCount)(nil),              // 13: vocab.v1.ReviewForecastCount
+	(*ReviewForecastDay)(nil),                // 14: vocab.v1.ReviewForecastDay
+	(*GetReviewForecastRequest)(nil),         // 15: vocab.v1.GetReviewForecastRequest
+	(*GetReviewForecastResponse)(nil),        // 16: vocab.v1.GetReviewForecastResponse
+	(*RemoveWordRequest)(nil),                // 17: vocab.v1.RemoveWordRequest
+	(*RemoveWordResponse)(nil),               // 18: vocab.v1.RemoveWordResponse
+	(*GetSavedLexemesRequest)(nil),           // 19: vocab.v1.GetSavedLexemesRequest
+	(*GetSavedLexemesResponse)(nil),          // 20: vocab.v1.GetSavedLexemesResponse
+	(*ReviewContext)(nil),                    // 21: vocab.v1.ReviewContext
+	(*ReviewCard)(nil),                       // 22: vocab.v1.ReviewCard
+	(*ListDueWordsRequest)(nil),              // 23: vocab.v1.ListDueWordsRequest
+	(*ListDueWordsResponse)(nil),             // 24: vocab.v1.ListDueWordsResponse
+	(*GetDueCountRequest)(nil),               // 25: vocab.v1.GetDueCountRequest
+	(*GetDueCountResponse)(nil),              // 26: vocab.v1.GetDueCountResponse
+	(*SubmitAnswerRequest)(nil),              // 27: vocab.v1.SubmitAnswerRequest
+	(*SubmitAnswerResponse)(nil),             // 28: vocab.v1.SubmitAnswerResponse
+	(*ProductionAttempt)(nil),                // 29: vocab.v1.ProductionAttempt
+	(*SubmitProductionRequest)(nil),          // 30: vocab.v1.SubmitProductionRequest
+	(*SubmitProductionResponse)(nil),         // 31: vocab.v1.SubmitProductionResponse
+	(*GetProductionAttemptRequest)(nil),      // 32: vocab.v1.GetProductionAttemptRequest
+	(*GetProductionAttemptResponse)(nil),     // 33: vocab.v1.GetProductionAttemptResponse
+	(*ProbeItem)(nil),                        // 34: vocab.v1.ProbeItem
+	(*StartVocabProbeRequest)(nil),           // 35: vocab.v1.StartVocabProbeRequest
+	(*StartVocabProbeResponse)(nil),          // 36: vocab.v1.StartVocabProbeResponse
+	(*ProbeResponseItem)(nil),                // 37: vocab.v1.ProbeResponseItem
+	(*VocabAbility)(nil),                     // 38: vocab.v1.VocabAbility
+	(*SubmitVocabProbeRequest)(nil),          // 39: vocab.v1.SubmitVocabProbeRequest
+	(*SubmitVocabProbeResponse)(nil),         // 40: vocab.v1.SubmitVocabProbeResponse
+	(*GetVocabAbilityRequest)(nil),           // 41: vocab.v1.GetVocabAbilityRequest
+	(*GetVocabAbilityResponse)(nil),          // 42: vocab.v1.GetVocabAbilityResponse
+	(*WordContextRef)(nil),                   // 43: vocab.v1.WordContextRef
+	(*ReviewEvent)(nil),                      // 44: vocab.v1.ReviewEvent
+	(*MasteryTier)(nil),                      // 45: vocab.v1.MasteryTier
+	(*GetWordDetailRequest)(nil),             // 46: vocab.v1.GetWordDetailRequest
+	(*WordSense)(nil),                        // 47: vocab.v1.WordSense
+	(*GetWordDetailResponse)(nil),            // 48: vocab.v1.GetWordDetailResponse
+	(*PracticeArcItem)(nil),                  // 49: vocab.v1.PracticeArcItem
+	(*PreviewPracticeSessionRequest)(nil),    // 50: vocab.v1.PreviewPracticeSessionRequest
+	(*PreviewPracticeSessionResponse)(nil),   // 51: vocab.v1.PreviewPracticeSessionResponse
+	(*GetActivePracticeSessionRequest)(nil),  // 52: vocab.v1.GetActivePracticeSessionRequest
+	(*GetActivePracticeSessionResponse)(nil), // 53: vocab.v1.GetActivePracticeSessionResponse
+	(*AbandonPracticeSessionRequest)(nil),    // 54: vocab.v1.AbandonPracticeSessionRequest
+	(*AbandonPracticeSessionResponse)(nil),   // 55: vocab.v1.AbandonPracticeSessionResponse
+	(*PracticeSet)(nil),                      // 56: vocab.v1.PracticeSet
+	(*GetPracticeSetsRequest)(nil),           // 57: vocab.v1.GetPracticeSetsRequest
+	(*GetPracticeSetsResponse)(nil),          // 58: vocab.v1.GetPracticeSetsResponse
+	(*PracticeDiscovery)(nil),                // 59: vocab.v1.PracticeDiscovery
+	(*GetPracticeDiscoveriesRequest)(nil),    // 60: vocab.v1.GetPracticeDiscoveriesRequest
+	(*GetPracticeDiscoveriesResponse)(nil),   // 61: vocab.v1.GetPracticeDiscoveriesResponse
+	(*PracticeRhythmDay)(nil),                // 62: vocab.v1.PracticeRhythmDay
+	(*GetPracticeRhythmRequest)(nil),         // 63: vocab.v1.GetPracticeRhythmRequest
+	(*GetPracticeRhythmResponse)(nil),        // 64: vocab.v1.GetPracticeRhythmResponse
+	(*PracticeTierTransition)(nil),           // 65: vocab.v1.PracticeTierTransition
+	(*GetPracticeTierFlowRequest)(nil),       // 66: vocab.v1.GetPracticeTierFlowRequest
+	(*GetPracticeTierFlowResponse)(nil),      // 67: vocab.v1.GetPracticeTierFlowResponse
+	(*PracticePassage)(nil),                  // 68: vocab.v1.PracticePassage
+	(*GetPracticePassagesRequest)(nil),       // 69: vocab.v1.GetPracticePassagesRequest
+	(*GetPracticePassagesResponse)(nil),      // 70: vocab.v1.GetPracticePassagesResponse
+	(*PracticeRecapWord)(nil),                // 71: vocab.v1.PracticeRecapWord
+	(*GetPracticeSetRecapRequest)(nil),       // 72: vocab.v1.GetPracticeSetRecapRequest
+	(*GetPracticeSetRecapResponse)(nil),      // 73: vocab.v1.GetPracticeSetRecapResponse
+	nil,                                      // 74: vocab.v1.VocabStats.StatusCountsEntry
+	nil,                                      // 75: vocab.v1.GetSavedLexemesResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
 	3,  // 1: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
 	0,  // 2: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
 	3,  // 3: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
-	49, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
+	74, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
 	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
 	38, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
 	10, // 7: vocab.v1.VocabStats.effective_vocab_history:type_name -> vocab.v1.EffectiveVocabPoint
@@ -3815,7 +5715,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	13, // 9: vocab.v1.ReviewForecastDay.strengths:type_name -> vocab.v1.ReviewForecastCount
 	13, // 10: vocab.v1.ReviewForecastDay.review_modes:type_name -> vocab.v1.ReviewForecastCount
 	14, // 11: vocab.v1.GetReviewForecastResponse.days:type_name -> vocab.v1.ReviewForecastDay
-	50, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	75, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
 	3,  // 13: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
 	1,  // 14: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
 	21, // 15: vocab.v1.ReviewCard.context:type_name -> vocab.v1.ReviewContext
@@ -3836,41 +5736,68 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	44, // 30: vocab.v1.GetWordDetailResponse.history:type_name -> vocab.v1.ReviewEvent
 	45, // 31: vocab.v1.GetWordDetailResponse.tiers:type_name -> vocab.v1.MasteryTier
 	47, // 32: vocab.v1.GetWordDetailResponse.senses:type_name -> vocab.v1.WordSense
-	4,  // 33: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	17, // 34: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 35: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	19, // 36: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
-	23, // 37: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	25, // 38: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	27, // 39: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	30, // 40: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
-	32, // 41: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
-	35, // 42: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	39, // 43: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	41, // 44: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	11, // 45: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	15, // 46: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
-	46, // 47: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
-	5,  // 48: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	18, // 49: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 50: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	20, // 51: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
-	24, // 52: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	26, // 53: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	28, // 54: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	31, // 55: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
-	33, // 56: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
-	36, // 57: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	40, // 58: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	42, // 59: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	12, // 60: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	16, // 61: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
-	48, // 62: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
-	48, // [48:63] is the sub-list for method output_type
-	33, // [33:48] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	49, // 33: vocab.v1.PreviewPracticeSessionResponse.items:type_name -> vocab.v1.PracticeArcItem
+	49, // 34: vocab.v1.GetActivePracticeSessionResponse.items:type_name -> vocab.v1.PracticeArcItem
+	49, // 35: vocab.v1.PracticeSet.items:type_name -> vocab.v1.PracticeArcItem
+	56, // 36: vocab.v1.GetPracticeSetsResponse.sets:type_name -> vocab.v1.PracticeSet
+	59, // 37: vocab.v1.GetPracticeDiscoveriesResponse.discoveries:type_name -> vocab.v1.PracticeDiscovery
+	62, // 38: vocab.v1.GetPracticeRhythmResponse.days:type_name -> vocab.v1.PracticeRhythmDay
+	65, // 39: vocab.v1.GetPracticeTierFlowResponse.transitions:type_name -> vocab.v1.PracticeTierTransition
+	68, // 40: vocab.v1.GetPracticePassagesResponse.passages:type_name -> vocab.v1.PracticePassage
+	71, // 41: vocab.v1.GetPracticeSetRecapResponse.words:type_name -> vocab.v1.PracticeRecapWord
+	4,  // 42: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	17, // 43: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 44: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	19, // 45: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
+	23, // 46: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	25, // 47: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	27, // 48: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	30, // 49: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
+	32, // 50: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
+	35, // 51: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	39, // 52: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	41, // 53: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	11, // 54: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	15, // 55: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
+	46, // 56: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	50, // 57: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
+	52, // 58: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
+	54, // 59: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
+	57, // 60: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
+	60, // 61: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
+	63, // 62: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
+	66, // 63: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
+	69, // 64: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
+	72, // 65: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
+	5,  // 66: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	18, // 67: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 68: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	20, // 69: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
+	24, // 70: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	26, // 71: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	28, // 72: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	31, // 73: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
+	33, // 74: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
+	36, // 75: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	40, // 76: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	42, // 77: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	12, // 78: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	16, // 79: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
+	48, // 80: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	51, // 81: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
+	53, // 82: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
+	55, // 83: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
+	58, // 84: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
+	61, // 85: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
+	64, // 86: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
+	67, // 87: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
+	70, // 88: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
+	73, // 89: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
+	66, // [66:90] is the sub-list for method output_type
+	42, // [42:66] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }
@@ -3884,7 +5811,7 @@ func file_vocab_v1_vocab_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vocab_v1_vocab_proto_rawDesc), len(file_vocab_v1_vocab_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   48,
+			NumMessages:   73,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

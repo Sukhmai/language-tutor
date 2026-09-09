@@ -203,7 +203,7 @@ func (h *VocabHandler) activePracticeSession(ctx context.Context, userID pgtype.
 	return response, true, nil
 }
 
-func (h *VocabHandler) persistPracticeSession(ctx context.Context, userID pgtype.UUID, language string, plan practicePlan, rowsByID map[string]*db.ReviewCard) (*vocabv1.ListDueWordsResponse, error) {
+func (h *VocabHandler) persistPracticeSession(ctx context.Context, userID pgtype.UUID, language string, plan practicePlan, rowsByID map[string]*db.ReviewCard, contextByWord map[pgtype.UUID]*db.WordContext) (*vocabv1.ListDueWordsResponse, error) {
 	anchorTitle := ""
 	if plan.anchorTextID.Valid {
 		sources, err := h.db.GetPassageSourcesByIDs(ctx, db.GetPassageSourcesByIDsParams{TextIds: []pgtype.UUID{plan.anchorTextID}, UserID: userID})
@@ -212,6 +212,38 @@ func (h *VocabHandler) persistPracticeSession(ctx context.Context, userID pgtype
 		}
 		if len(sources) > 0 {
 			anchorTitle = passageTitle(sources[0])
+		}
+	}
+
+	// Snapshot the learner's known-share of every source passage this set draws
+	// from, so the hub can later render "72% -> 77% known" as a delta. Computed
+	// before the tx because it is a read.
+	passageShareBefore := map[pgtype.UUID]float64{}
+	for _, card := range plan.cards {
+		row := rowsByID[card.Id]
+		if row == nil {
+			continue
+		}
+		if wc := contextByWord[row.UserWordID]; wc != nil && wc.TextID.Valid {
+			passageShareBefore[wc.TextID] = 0
+		}
+	}
+	if plan.anchorTextID.Valid {
+		passageShareBefore[plan.anchorTextID] = 0
+	}
+	if len(passageShareBefore) > 0 {
+		textIDs := make([]pgtype.UUID, 0, len(passageShareBefore))
+		for id := range passageShareBefore {
+			textIDs = append(textIDs, id)
+		}
+		shares, err := h.db.GetTextKnownShares(ctx, db.GetTextKnownSharesParams{UserID: userID, TextIds: textIDs})
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range shares {
+			if s.TotalLexemes > 0 {
+				passageShareBefore[s.TextID] = float64(s.KnownLexemes) / float64(s.TotalLexemes)
+			}
 		}
 	}
 
@@ -271,9 +303,20 @@ func (h *VocabHandler) persistPracticeSession(ctx context.Context, userID pgtype
 		}
 		card.PracticeSessionItemId = item.ID.String()
 	}
+	for textID, share := range passageShareBefore {
+		if err := qtx.CreatePracticeSessionPassage(ctx, db.CreatePracticeSessionPassageParams{
+			SessionID: session.ID, TextID: textID, KnownShareBefore: share,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	h.analytics.Capture(userID.String(), "practice session started", map[string]any{
+		"practice_session_id": session.ID.String(), "language": language,
+		"total_items": session.TotalItems, "has_anchor_text": plan.anchorTextID.Valid,
+	})
 	response := &vocabv1.ListDueWordsResponse{
 		Cards: plan.cards, SessionId: session.ID.String(), SessionTotal: session.TotalItems,
 		AnchorTitle: anchorTitle,

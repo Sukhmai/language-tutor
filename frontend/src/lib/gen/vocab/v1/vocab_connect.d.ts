@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetDueCountRequest, GetDueCountResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -145,6 +145,87 @@ export declare const VocabService: {
       readonly name: "GetWordDetail",
       readonly I: typeof GetWordDetailRequest,
       readonly O: typeof GetWordDetailResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.PreviewPracticeSession
+     */
+    readonly previewPracticeSession: {
+      readonly name: "PreviewPracticeSession",
+      readonly I: typeof PreviewPracticeSessionRequest,
+      readonly O: typeof PreviewPracticeSessionResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetActivePracticeSession
+     */
+    readonly getActivePracticeSession: {
+      readonly name: "GetActivePracticeSession",
+      readonly I: typeof GetActivePracticeSessionRequest,
+      readonly O: typeof GetActivePracticeSessionResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.AbandonPracticeSession
+     */
+    readonly abandonPracticeSession: {
+      readonly name: "AbandonPracticeSession",
+      readonly I: typeof AbandonPracticeSessionRequest,
+      readonly O: typeof AbandonPracticeSessionResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeSets
+     */
+    readonly getPracticeSets: {
+      readonly name: "GetPracticeSets",
+      readonly I: typeof GetPracticeSetsRequest,
+      readonly O: typeof GetPracticeSetsResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeDiscoveries
+     */
+    readonly getPracticeDiscoveries: {
+      readonly name: "GetPracticeDiscoveries",
+      readonly I: typeof GetPracticeDiscoveriesRequest,
+      readonly O: typeof GetPracticeDiscoveriesResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeRhythm
+     */
+    readonly getPracticeRhythm: {
+      readonly name: "GetPracticeRhythm",
+      readonly I: typeof GetPracticeRhythmRequest,
+      readonly O: typeof GetPracticeRhythmResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeTierFlow
+     */
+    readonly getPracticeTierFlow: {
+      readonly name: "GetPracticeTierFlow",
+      readonly I: typeof GetPracticeTierFlowRequest,
+      readonly O: typeof GetPracticeTierFlowResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticePassages
+     */
+    readonly getPracticePassages: {
+      readonly name: "GetPracticePassages",
+      readonly I: typeof GetPracticePassagesRequest,
+      readonly O: typeof GetPracticePassagesResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.GetPracticeSetRecap
+     */
+    readonly getPracticeSetRecap: {
+      readonly name: "GetPracticeSetRecap",
+      readonly I: typeof GetPracticeSetRecapRequest,
+      readonly O: typeof GetPracticeSetRecapResponse,
       readonly kind: MethodKind.Unary,
     },
   }

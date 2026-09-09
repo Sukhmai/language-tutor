@@ -5,6 +5,7 @@
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
+	import { captureAnalytics } from '$lib/analytics';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -55,6 +56,10 @@
 	let durationMillis = $state<number | null>(null);
 	let isPlaying = $state(false);
 	let pollTimer: number | undefined;
+	let playbackTracked = false;
+	let watchedSeconds = 0;
+	let lastWatchPositionSeconds: number | null = null;
+	let reachedMilestones = new Set<number>();
 
 	type YTPlayer = {
 		getCurrentTime(): number;
@@ -121,8 +126,44 @@
 			if (!player) return;
 			const YT = ytWindow().YT;
 			if (YT && player.getPlayerState() !== YT.PlayerState.PLAYING) return;
-			currentTimeMillis = Math.round(player.getCurrentTime() * 1000);
+			const positionSeconds = player.getCurrentTime();
+			currentTimeMillis = Math.round(positionSeconds * 1000);
+			if (lastWatchPositionSeconds !== null) {
+				const delta = positionSeconds - lastWatchPositionSeconds;
+				if (delta > 0 && delta < 2) watchedSeconds += delta;
+			}
+			lastWatchPositionSeconds = positionSeconds;
+			captureVideoMilestones(positionSeconds);
+			if (watchedSeconds >= 30) flushVideoWatchTime();
 		}, 250);
+	}
+
+	function captureVideoMilestones(positionSeconds: number) {
+		const durationSeconds = (durationMillis ?? 0) / 1000;
+		if (durationSeconds <= 0) return;
+		const percent = (positionSeconds / durationSeconds) * 100;
+		for (const milestone of [25, 50, 75, 90]) {
+			if (percent >= milestone && !reachedMilestones.has(milestone)) {
+				reachedMilestones.add(milestone);
+				captureAnalytics('video watch milestone reached', {
+					text_id: data.text.id,
+					language: data.text.language,
+					milestone_percent: milestone,
+					duration_seconds: Math.round(durationSeconds)
+				});
+			}
+		}
+	}
+
+	function flushVideoWatchTime() {
+		if (watchedSeconds < 1) return;
+		captureAnalytics('video watch time recorded', {
+			text_id: data.text.id,
+			language: data.text.language,
+			watch_seconds: Math.round(watchedSeconds),
+			position_seconds: Math.round((currentTimeMillis ?? 0) / 1000)
+		});
+		watchedSeconds = 0;
 	}
 
 	function stopPolling() {
@@ -139,6 +180,10 @@
 		playerReady = false;
 		pendingSeekMillis = null;
 		currentTimeMillis = null;
+		playbackTracked = false;
+		watchedSeconds = 0;
+		lastWatchPositionSeconds = null;
+		reachedMilestones = new Set<number>();
 		loadIframeApi().then((YT) => {
 			if (cancelled) return;
 			ownedPlayer = new YT.Player(iframe, {
@@ -164,7 +209,18 @@
 						if (!cancelled && ownedPlayer) {
 							currentTimeMillis = Math.round(ownedPlayer.getCurrentTime() * 1000);
 							const YT = ytWindow().YT;
-							isPlaying = YT ? event.data === YT.PlayerState.PLAYING : event.data === 1;
+							const nowPlaying = YT ? event.data === YT.PlayerState.PLAYING : event.data === 1;
+							if (nowPlaying && !playbackTracked) {
+								playbackTracked = true;
+								captureAnalytics('video playback started', {
+									text_id: data.text.id,
+									language: data.text.language,
+									duration_seconds: Math.round(ownedPlayer.getDuration())
+								});
+							}
+							if (!nowPlaying && isPlaying) flushVideoWatchTime();
+							isPlaying = nowPlaying;
+							lastWatchPositionSeconds = nowPlaying ? ownedPlayer.getCurrentTime() : null;
 							if (durationMillis === null || durationMillis === 0) {
 								durationMillis = Math.round(ownedPlayer.getDuration() * 1000);
 							}
@@ -174,6 +230,7 @@
 			});
 		});
 		return () => {
+			flushVideoWatchTime();
 			cancelled = true;
 			stopPolling();
 			playerReady = false;
@@ -187,6 +244,11 @@
 	});
 
 	function seekTo(millis: number) {
+		captureAnalytics('video transcript seeked', {
+			text_id: data.text.id,
+			language: data.text.language,
+			position_seconds: Math.round(millis / 1000)
+		});
 		if (!player || !playerReady) {
 			pendingSeekMillis = millis;
 			return;

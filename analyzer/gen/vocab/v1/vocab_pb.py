@@ -2406,6 +2406,1245 @@ class GetWordDetailResponse(Message[_GetWordDetailResponseFields]):
         tiers: list[MasteryTier]
         senses: list[WordSense]
 
+_PracticeArcItemFields: TypeAlias = Literal["section", "completed", "outcome"]
+
+class PracticeArcItem(Message[_PracticeArcItemFields]):
+    """
+    PracticeArcItem is one card's slot in a session, enough to render the
+    grouped "arc" glyph (2 warm-up / up-to-4 focus / rest transfer) without
+    shipping the roster or any lemma. outcome is empty when the card was not
+    answered (upcoming preview, or an in-progress card not yet reached).
+
+    ```proto
+    message vocab.v1.PracticeArcItem
+    ```
+
+    Attributes:
+        section:
+            "warmup" | "focus" | "production" | "transfer"
+
+            ```proto
+            string section = 1;
+            ```
+        completed:
+            ```proto
+            bool completed = 2;
+            ```
+        outcome:
+            "" | "correct" | "wrong"
+
+            ```proto
+            string outcome = 3;
+            ```
+    """
+
+    __slots__ = ("section", "completed", "outcome")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            section: str = "",
+            completed: bool = False,
+            outcome: str = "",
+        ) -> None:
+            pass
+
+        section: str
+        completed: bool
+        outcome: str
+
+_PreviewPracticeSessionRequestFields: TypeAlias = Literal["language"]
+
+class PreviewPracticeSessionRequest(Message[_PreviewPracticeSessionRequestFields]):
+    """
+    PreviewPracticeSession returns the shape of the next bounded set WITHOUT
+    composing or persisting one -- the hub must be able to render "Set N ·
+    ready" on load without burning a roster. It is a read-only projection of
+    the same composer ListDueWords runs.
+
+    ```proto
+    message vocab.v1.PreviewPracticeSessionRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+    """
+
+    __slots__ = ("language",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+        ) -> None:
+            pass
+
+        language: str
+
+_PreviewPracticeSessionResponseFields: TypeAlias = Literal["available", "total", "warmup_count", "focus_count", "transfer_count", "has_production", "anchor_text_id", "anchor_title", "passage_count", "first_seen_count", "items"]
+
+class PreviewPracticeSessionResponse(Message[_PreviewPracticeSessionResponseFields]):
+    """
+    ```proto
+    message vocab.v1.PreviewPracticeSessionResponse
+    ```
+
+    Attributes:
+        available:
+            false when nothing is due
+
+            ```proto
+            bool available = 1;
+            ```
+        total:
+            ```proto
+            int32 total = 2;
+            ```
+        warmup_count:
+            ```proto
+            int32 warmup_count = 3;
+            ```
+        focus_count:
+            ```proto
+            int32 focus_count = 4;
+            ```
+        transfer_count:
+            ```proto
+            int32 transfer_count = 5;
+            ```
+        has_production:
+            ```proto
+            bool has_production = 6;
+            ```
+        anchor_text_id:
+            ```proto
+            string anchor_text_id = 7;
+            ```
+        anchor_title:
+            ```proto
+            string anchor_title = 8;
+            ```
+        passage_count:
+            distinct source passages across the set
+
+            ```proto
+            int32 passage_count = 9;
+            ```
+        first_seen_count:
+            cards for words never reviewed before
+
+            ```proto
+            int32 first_seen_count = 10;
+            ```
+        items:
+            section-tagged, outcome empty
+
+            ```proto
+            repeated vocab.v1.PracticeArcItem items = 11;
+            ```
+    """
+
+    __slots__ = ("available", "total", "warmup_count", "focus_count", "transfer_count", "has_production", "anchor_text_id", "anchor_title", "passage_count", "first_seen_count", "items")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            available: bool = False,
+            total: int = 0,
+            warmup_count: int = 0,
+            focus_count: int = 0,
+            transfer_count: int = 0,
+            has_production: bool = False,
+            anchor_text_id: str = "",
+            anchor_title: str = "",
+            passage_count: int = 0,
+            first_seen_count: int = 0,
+            items: list[PracticeArcItem] | None = None,
+        ) -> None:
+            pass
+
+        available: bool
+        total: int
+        warmup_count: int
+        focus_count: int
+        transfer_count: int
+        has_production: bool
+        anchor_text_id: str
+        anchor_title: str
+        passage_count: int
+        first_seen_count: int
+        items: list[PracticeArcItem]
+
+_GetActivePracticeSessionRequestFields: TypeAlias = Literal["language"]
+
+class GetActivePracticeSessionRequest(Message[_GetActivePracticeSessionRequestFields]):
+    """
+    GetActivePracticeSession reports the resumable roster without composing a
+    new one when none is active (unlike ListDueWords, which composes as a side
+    effect). Drives the hub's resume-vs-begin card.
+
+    ```proto
+    message vocab.v1.GetActivePracticeSessionRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+    """
+
+    __slots__ = ("language",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+        ) -> None:
+            pass
+
+        language: str
+
+_GetActivePracticeSessionResponseFields: TypeAlias = Literal["active", "session_id", "total_items", "answered_count", "anchor_title", "items"]
+
+class GetActivePracticeSessionResponse(Message[_GetActivePracticeSessionResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetActivePracticeSessionResponse
+    ```
+
+    Attributes:
+        active:
+            ```proto
+            bool active = 1;
+            ```
+        session_id:
+            ```proto
+            string session_id = 2;
+            ```
+        total_items:
+            ```proto
+            int32 total_items = 3;
+            ```
+        answered_count:
+            ```proto
+            int32 answered_count = 4;
+            ```
+        anchor_title:
+            ```proto
+            string anchor_title = 5;
+            ```
+        items:
+            ```proto
+            repeated vocab.v1.PracticeArcItem items = 6;
+            ```
+    """
+
+    __slots__ = ("active", "session_id", "total_items", "answered_count", "anchor_title", "items")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            active: bool = False,
+            session_id: str = "",
+            total_items: int = 0,
+            answered_count: int = 0,
+            anchor_title: str = "",
+            items: list[PracticeArcItem] | None = None,
+        ) -> None:
+            pass
+
+        active: bool
+        session_id: str
+        total_items: int
+        answered_count: int
+        anchor_title: str
+        items: list[PracticeArcItem]
+
+_AbandonPracticeSessionRequestFields: TypeAlias = Literal["language"]
+
+class AbandonPracticeSessionRequest(Message[_AbandonPracticeSessionRequestFields]):
+    """
+    AbandonPracticeSession marks the active session completed so the next
+    Begin composes a fresh roster. No-op (abandoned=false) when none is active.
+
+    ```proto
+    message vocab.v1.AbandonPracticeSessionRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+    """
+
+    __slots__ = ("language",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+        ) -> None:
+            pass
+
+        language: str
+
+_AbandonPracticeSessionResponseFields: TypeAlias = Literal["abandoned"]
+
+class AbandonPracticeSessionResponse(Message[_AbandonPracticeSessionResponseFields]):
+    """
+    ```proto
+    message vocab.v1.AbandonPracticeSessionResponse
+    ```
+
+    Attributes:
+        abandoned:
+            ```proto
+            bool abandoned = 1;
+            ```
+    """
+
+    __slots__ = ("abandoned",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            abandoned: bool = False,
+        ) -> None:
+            pass
+
+        abandoned: bool
+
+_PracticeSetFields: TypeAlias = Literal["session_id", "created_at", "completed_at", "total_items", "anchor_title", "moves_up", "moves_down", "accuracy", "median_latency_ms", "items"]
+
+class PracticeSet(Message[_PracticeSetFields]):
+    """
+    PracticeSet is one finished (or still-active) set as a rail row. moves_up /
+    moves_down count words whose mastery tier changed during the set; accuracy
+    is over graded review items only. items carries the historical arc.
+
+    ```proto
+    message vocab.v1.PracticeSet
+    ```
+
+    Attributes:
+        session_id:
+            ```proto
+            string session_id = 1;
+            ```
+        created_at:
+            RFC3339
+
+            ```proto
+            string created_at = 2;
+            ```
+        completed_at:
+            RFC3339; empty while active
+
+            ```proto
+            string completed_at = 3;
+            ```
+        total_items:
+            ```proto
+            int32 total_items = 4;
+            ```
+        anchor_title:
+            ```proto
+            string anchor_title = 5;
+            ```
+        moves_up:
+            ```proto
+            int32 moves_up = 6;
+            ```
+        moves_down:
+            ```proto
+            int32 moves_down = 7;
+            ```
+        accuracy:
+            0..1
+
+            ```proto
+            double accuracy = 8;
+            ```
+        median_latency_ms:
+            ```proto
+            int32 median_latency_ms = 9;
+            ```
+        items:
+            ```proto
+            repeated vocab.v1.PracticeArcItem items = 10;
+            ```
+    """
+
+    __slots__ = ("session_id", "created_at", "completed_at", "total_items", "anchor_title", "moves_up", "moves_down", "accuracy", "median_latency_ms", "items")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            session_id: str = "",
+            created_at: str = "",
+            completed_at: str = "",
+            total_items: int = 0,
+            anchor_title: str = "",
+            moves_up: int = 0,
+            moves_down: int = 0,
+            accuracy: float = 0,
+            median_latency_ms: int = 0,
+            items: list[PracticeArcItem] | None = None,
+        ) -> None:
+            pass
+
+        session_id: str
+        created_at: str
+        completed_at: str
+        total_items: int
+        anchor_title: str
+        moves_up: int
+        moves_down: int
+        accuracy: float
+        median_latency_ms: int
+        items: list[PracticeArcItem]
+
+_GetPracticeSetsRequestFields: TypeAlias = Literal["language", "offset", "page_size", "sort"]
+
+class GetPracticeSetsRequest(Message[_GetPracticeSetsRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeSetsRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+        offset:
+            Offset pagination -- practice sets are few (dozens to low hundreds) and
+            the rail's IntersectionObserver bumps offset by the returned page's length.
+
+            ```proto
+            int32 offset = 2;
+            ```
+        page_size:
+            defaults to 20
+
+            ```proto
+            int32 page_size = 3;
+            ```
+        sort:
+            "" (newest first) | "oldest" | "most_moved"
+
+            ```proto
+            string sort = 5;
+            ```
+    """
+
+    __slots__ = ("language", "offset", "page_size", "sort")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+            offset: int = 0,
+            page_size: int = 0,
+            sort: str = "",
+        ) -> None:
+            pass
+
+        language: str
+        offset: int
+        page_size: int
+        sort: str
+
+_GetPracticeSetsResponseFields: TypeAlias = Literal["sets", "has_next_page", "total_count"]
+
+class GetPracticeSetsResponse(Message[_GetPracticeSetsResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeSetsResponse
+    ```
+
+    Attributes:
+        sets:
+            ```proto
+            repeated vocab.v1.PracticeSet sets = 1;
+            ```
+        has_next_page:
+            ```proto
+            bool has_next_page = 2;
+            ```
+        total_count:
+            all sets, for the rail head count
+
+            ```proto
+            int32 total_count = 3;
+            ```
+    """
+
+    __slots__ = ("sets", "has_next_page", "total_count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            sets: list[PracticeSet] | None = None,
+            has_next_page: bool = False,
+            total_count: int = 0,
+        ) -> None:
+            pass
+
+        sets: list[PracticeSet]
+        has_next_page: bool
+        total_count: int
+
+_PracticeDiscoveryFields: TypeAlias = Literal["kind", "lemma", "metric", "user_word_id"]
+
+class PracticeDiscovery(Message[_PracticeDiscoveryFields]):
+    """
+    PracticeDiscovery is one specific fact about the learner's own data for the
+    "since your last set" band. Never generic; the band is absent when empty.
+
+    ```proto
+    message vocab.v1.PracticeDiscovery
+    ```
+
+    Attributes:
+        kind:
+            "longest_gap" | "slipped_tier" | "left_rotation"
+
+            ```proto
+            string kind = 1;
+            ```
+        lemma:
+            ```proto
+            string lemma = 2;
+            ```
+        metric:
+            Kind-specific number the frontend interpolates into localized copy:
+            days away for longest_gap, days held before the slip for slipped_tier,
+            0 for left_rotation.
+
+            ```proto
+            int32 metric = 3;
+            ```
+        user_word_id:
+            ```proto
+            string user_word_id = 4;
+            ```
+    """
+
+    __slots__ = ("kind", "lemma", "metric", "user_word_id")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            kind: str = "",
+            lemma: str = "",
+            metric: int = 0,
+            user_word_id: str = "",
+        ) -> None:
+            pass
+
+        kind: str
+        lemma: str
+        metric: int
+        user_word_id: str
+
+_GetPracticeDiscoveriesRequestFields: TypeAlias = Literal["language", "session_id"]
+
+class GetPracticeDiscoveriesRequest(Message[_GetPracticeDiscoveriesRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeDiscoveriesRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+        session_id:
+            Compute from this finished session instead of the most recent one (the
+            /practice/<id> recap band). Empty = most recent set.
+
+            ```proto
+            string session_id = 2;
+            ```
+    """
+
+    __slots__ = ("language", "session_id")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+            session_id: str = "",
+        ) -> None:
+            pass
+
+        language: str
+        session_id: str
+
+_GetPracticeDiscoveriesResponseFields: TypeAlias = Literal["discoveries", "since_label"]
+
+class GetPracticeDiscoveriesResponse(Message[_GetPracticeDiscoveriesResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeDiscoveriesResponse
+    ```
+
+    Attributes:
+        discoveries:
+            ```proto
+            repeated vocab.v1.PracticeDiscovery discoveries = 1;
+            ```
+        since_label:
+            "12 minutes ago" style; empty when there is nothing new
+
+            ```proto
+            string since_label = 2;
+            ```
+    """
+
+    __slots__ = ("discoveries", "since_label")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            discoveries: list[PracticeDiscovery] | None = None,
+            since_label: str = "",
+        ) -> None:
+            pass
+
+        discoveries: list[PracticeDiscovery]
+        since_label: str
+
+_PracticeRhythmDayFields: TypeAlias = Literal["date", "set_count", "word_count"]
+
+class PracticeRhythmDay(Message[_PracticeRhythmDayFields]):
+    """
+    ```proto
+    message vocab.v1.PracticeRhythmDay
+    ```
+
+    Attributes:
+        date:
+            YYYY-MM-DD in the request timezone
+
+            ```proto
+            string date = 1;
+            ```
+        set_count:
+            ```proto
+            int32 set_count = 2;
+            ```
+        word_count:
+            ```proto
+            int32 word_count = 3;
+            ```
+    """
+
+    __slots__ = ("date", "set_count", "word_count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            date: str = "",
+            set_count: int = 0,
+            word_count: int = 0,
+        ) -> None:
+            pass
+
+        date: str
+        set_count: int
+        word_count: int
+
+_GetPracticeRhythmRequestFields: TypeAlias = Literal["language", "timezone", "days"]
+
+class GetPracticeRhythmRequest(Message[_GetPracticeRhythmRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeRhythmRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+        timezone:
+            IANA name; empty = UTC
+
+            ```proto
+            string timezone = 2;
+            ```
+        days:
+            defaults to 28
+
+            ```proto
+            int32 days = 3;
+            ```
+    """
+
+    __slots__ = ("language", "timezone", "days")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+            timezone: str = "",
+            days: int = 0,
+        ) -> None:
+            pass
+
+        language: str
+        timezone: str
+        days: int
+
+_GetPracticeRhythmResponseFields: TypeAlias = Literal["days", "timezone"]
+
+class GetPracticeRhythmResponse(Message[_GetPracticeRhythmResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeRhythmResponse
+    ```
+
+    Attributes:
+        days:
+            ```proto
+            repeated vocab.v1.PracticeRhythmDay days = 1;
+            ```
+        timezone:
+            ```proto
+            string timezone = 2;
+            ```
+    """
+
+    __slots__ = ("days", "timezone")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            days: list[PracticeRhythmDay] | None = None,
+            timezone: str = "",
+        ) -> None:
+            pass
+
+        days: list[PracticeRhythmDay]
+        timezone: str
+
+_PracticeTierTransitionFields: TypeAlias = Literal["from", "to", "count"]
+
+class PracticeTierTransition(Message[_PracticeTierTransitionFields]):
+    """
+    ```proto
+    message vocab.v1.PracticeTierTransition
+    ```
+
+    Attributes:
+        from_:
+            mastery tier name
+
+            ```proto
+            string from = 1;
+            ```
+        to:
+            ```proto
+            string to = 2;
+            ```
+        count:
+            ```proto
+            int32 count = 3;
+            ```
+    """
+
+    __slots__ = ("from_", "to", "count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            from_: str = "",
+            to: str = "",
+            count: int = 0,
+        ) -> None:
+            pass
+
+        from_: str
+        to: str
+        count: int
+
+_GetPracticeTierFlowRequestFields: TypeAlias = Literal["language", "days"]
+
+class GetPracticeTierFlowRequest(Message[_GetPracticeTierFlowRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeTierFlowRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+        days:
+            defaults to 7
+
+            ```proto
+            int32 days = 2;
+            ```
+    """
+
+    __slots__ = ("language", "days")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+            days: int = 0,
+        ) -> None:
+            pass
+
+        language: str
+        days: int
+
+_GetPracticeTierFlowResponseFields: TypeAlias = Literal["transitions", "up_count", "slipped_count"]
+
+class GetPracticeTierFlowResponse(Message[_GetPracticeTierFlowResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeTierFlowResponse
+    ```
+
+    Attributes:
+        transitions:
+            ```proto
+            repeated vocab.v1.PracticeTierTransition transitions = 1;
+            ```
+        up_count:
+            ```proto
+            int32 up_count = 2;
+            ```
+        slipped_count:
+            ```proto
+            int32 slipped_count = 3;
+            ```
+    """
+
+    __slots__ = ("transitions", "up_count", "slipped_count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            transitions: list[PracticeTierTransition] | None = None,
+            up_count: int = 0,
+            slipped_count: int = 0,
+        ) -> None:
+            pass
+
+        transitions: list[PracticeTierTransition]
+        up_count: int
+        slipped_count: int
+
+_PracticePassageFields: TypeAlias = Literal["text_id", "thread_id", "title", "known_share_now", "known_share_before", "sets_touched", "words_due", "words_saved"]
+
+class PracticePassage(Message[_PracticePassageFields]):
+    """
+    PracticePassage is one text feeding the learner's sets. known_share_* are
+    0..1 fractions of the passage's distinct lexemes the learner has moved off
+    "new"; known_share_before is the value snapshotted at the last set that
+    touched this passage (0 when never practised).
+
+    ```proto
+    message vocab.v1.PracticePassage
+    ```
+
+    Attributes:
+        text_id:
+            ```proto
+            string text_id = 1;
+            ```
+        thread_id:
+            ```proto
+            string thread_id = 2;
+            ```
+        title:
+            ```proto
+            string title = 3;
+            ```
+        known_share_now:
+            ```proto
+            double known_share_now = 4;
+            ```
+        known_share_before:
+            ```proto
+            double known_share_before = 5;
+            ```
+        sets_touched:
+            ```proto
+            int32 sets_touched = 6;
+            ```
+        words_due:
+            ```proto
+            int32 words_due = 7;
+            ```
+        words_saved:
+            ```proto
+            int32 words_saved = 8;
+            ```
+    """
+
+    __slots__ = ("text_id", "thread_id", "title", "known_share_now", "known_share_before", "sets_touched", "words_due", "words_saved")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            text_id: str = "",
+            thread_id: str = "",
+            title: str = "",
+            known_share_now: float = 0,
+            known_share_before: float = 0,
+            sets_touched: int = 0,
+            words_due: int = 0,
+            words_saved: int = 0,
+        ) -> None:
+            pass
+
+        text_id: str
+        thread_id: str
+        title: str
+        known_share_now: float
+        known_share_before: float
+        sets_touched: int
+        words_due: int
+        words_saved: int
+
+_GetPracticePassagesRequestFields: TypeAlias = Literal["language"]
+
+class GetPracticePassagesRequest(Message[_GetPracticePassagesRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticePassagesRequest
+    ```
+
+    Attributes:
+        language:
+            ```proto
+            string language = 1;
+            ```
+    """
+
+    __slots__ = ("language",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            language: str = "",
+        ) -> None:
+            pass
+
+        language: str
+
+_GetPracticePassagesResponseFields: TypeAlias = Literal["passages"]
+
+class GetPracticePassagesResponse(Message[_GetPracticePassagesResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticePassagesResponse
+    ```
+
+    Attributes:
+        passages:
+            ```proto
+            repeated vocab.v1.PracticePassage passages = 1;
+            ```
+    """
+
+    __slots__ = ("passages",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            passages: list[PracticePassage] | None = None,
+        ) -> None:
+            pass
+
+        passages: list[PracticePassage]
+
+_PracticeRecapWordFields: TypeAlias = Literal["lemma", "source_title", "strength_from", "strength_to", "outcome", "next_review_at", "user_word_id", "section", "example_sentence", "example_sentence_start", "example_sentence_end"]
+
+class PracticeRecapWord(Message[_PracticeRecapWordFields]):
+    """
+    PracticeRecapWord is one resolved row of a finished set's manifest.
+    strength_from is the learner's tier at the start of the set; strength_to
+    their tier after it. outcome is "correct" | "wrong" | "held" -- "held"
+    meaning answered correctly with no tier change.
+
+    ```proto
+    message vocab.v1.PracticeRecapWord
+    ```
+
+    Attributes:
+        lemma:
+            ```proto
+            string lemma = 1;
+            ```
+        source_title:
+            ```proto
+            string source_title = 2;
+            ```
+        strength_from:
+            ```proto
+            string strength_from = 3;
+            ```
+        strength_to:
+            ```proto
+            string strength_to = 4;
+            ```
+        outcome:
+            ```proto
+            string outcome = 5;
+            ```
+        next_review_at:
+            RFC3339; empty when not scheduled
+
+            ```proto
+            string next_review_at = 6;
+            ```
+        user_word_id:
+            ```proto
+            string user_word_id = 7;
+            ```
+        section:
+            warmup | focus | transfer
+
+            ```proto
+            string section = 8;
+            ```
+        example_sentence:
+            most recent saved context snippet; empty if none
+
+            ```proto
+            string example_sentence = 9;
+            ```
+        example_sentence_start:
+            Rune offsets of the target word within example_sentence; both 0 when
+            there is no snippet. Lets the client highlight the word in place.
+
+            ```proto
+            int32 example_sentence_start = 10;
+            ```
+        example_sentence_end:
+            ```proto
+            int32 example_sentence_end = 11;
+            ```
+    """
+
+    __slots__ = ("lemma", "source_title", "strength_from", "strength_to", "outcome", "next_review_at", "user_word_id", "section", "example_sentence", "example_sentence_start", "example_sentence_end")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            lemma: str = "",
+            source_title: str = "",
+            strength_from: str = "",
+            strength_to: str = "",
+            outcome: str = "",
+            next_review_at: str = "",
+            user_word_id: str = "",
+            section: str = "",
+            example_sentence: str = "",
+            example_sentence_start: int = 0,
+            example_sentence_end: int = 0,
+        ) -> None:
+            pass
+
+        lemma: str
+        source_title: str
+        strength_from: str
+        strength_to: str
+        outcome: str
+        next_review_at: str
+        user_word_id: str
+        section: str
+        example_sentence: str
+        example_sentence_start: int
+        example_sentence_end: int
+
+_GetPracticeSetRecapRequestFields: TypeAlias = Literal["session_id"]
+
+class GetPracticeSetRecapRequest(Message[_GetPracticeSetRecapRequestFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeSetRecapRequest
+    ```
+
+    Attributes:
+        session_id:
+            ```proto
+            string session_id = 1;
+            ```
+    """
+
+    __slots__ = ("session_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            session_id: str = "",
+        ) -> None:
+            pass
+
+        session_id: str
+
+_GetPracticeSetRecapResponseFields: TypeAlias = Literal["found", "session_id", "created_at", "completed_at", "total_items", "anchor_title", "moved_count", "held_count", "slipped_count", "duration_seconds", "words"]
+
+class GetPracticeSetRecapResponse(Message[_GetPracticeSetRecapResponseFields]):
+    """
+    ```proto
+    message vocab.v1.GetPracticeSetRecapResponse
+    ```
+
+    Attributes:
+        found:
+            ```proto
+            bool found = 1;
+            ```
+        session_id:
+            ```proto
+            string session_id = 2;
+            ```
+        created_at:
+            RFC3339
+
+            ```proto
+            string created_at = 3;
+            ```
+        completed_at:
+            RFC3339; empty while active
+
+            ```proto
+            string completed_at = 4;
+            ```
+        total_items:
+            ```proto
+            int32 total_items = 5;
+            ```
+        anchor_title:
+            ```proto
+            string anchor_title = 6;
+            ```
+        moved_count:
+            words that changed tier upward
+
+            ```proto
+            int32 moved_count = 7;
+            ```
+        held_count:
+            answered, no tier change
+
+            ```proto
+            int32 held_count = 8;
+            ```
+        slipped_count:
+            words that dropped a tier
+
+            ```proto
+            int32 slipped_count = 9;
+            ```
+        duration_seconds:
+            ```proto
+            int32 duration_seconds = 10;
+            ```
+        words:
+            ```proto
+            repeated vocab.v1.PracticeRecapWord words = 11;
+            ```
+    """
+
+    __slots__ = ("found", "session_id", "created_at", "completed_at", "total_items", "anchor_title", "moved_count", "held_count", "slipped_count", "duration_seconds", "words")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            found: bool = False,
+            session_id: str = "",
+            created_at: str = "",
+            completed_at: str = "",
+            total_items: int = 0,
+            anchor_title: str = "",
+            moved_count: int = 0,
+            held_count: int = 0,
+            slipped_count: int = 0,
+            duration_seconds: int = 0,
+            words: list[PracticeRecapWord] | None = None,
+        ) -> None:
+            pass
+
+        found: bool
+        session_id: str
+        created_at: str
+        completed_at: str
+        total_items: int
+        anchor_title: str
+        moved_count: int
+        held_count: int
+        slipped_count: int
+        duration_seconds: int
+        words: list[PracticeRecapWord]
+
 class WordSort(Enum):
     """
     WordSort selects which ListUserWordsByX query backs ListUserWords (see
@@ -2530,7 +3769,7 @@ class CheckResult(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\xf2\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n\x03pos\x18\x0c \x01(\tR\x03pos\x12&\n\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n\x16is_assessment_estimate\x18\x0e \x01(\x08R\x14isAssessmentEstimate"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xb1\x03\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x12U\n\x17effective_vocab_history\x18\x06 \x03(\x0b2\x1d.vocab.v1.EffectiveVocabPointR\x15effectiveVocabHistory\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"]\n\x13EffectiveVocabPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"=\n\x13ReviewForecastCount\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05count\x18\x02 \x01(\x05R\x05count"\xc7\x01\n\x11ReviewForecastDay\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1f\n\x0btotal_cards\x18\x02 \x01(\x05R\ntotalCards\x12;\n\tstrengths\x18\x03 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\tstrengths\x12@\n\x0creview_modes\x18\x04 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\x0breviewModes"f\n\x18GetReviewForecastRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone\x12\x12\n\x04days\x18\x03 \x01(\x05R\x04days"h\n\x19GetReviewForecastResponse\x12/\n\x04days\x18\x01 \x03(\x0b2\x1b.vocab.v1.ReviewForecastDayR\x04days\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"7\n\x16GetSavedLexemesRequest\x12\x1d\n\nlexeme_ids\x18\x01 \x03(\tR\tlexemeIds"\xa3\x01\n\x17GetSavedLexemesResponse\x12K\n\x08statuses\x18\x01 \x03(\x0b2/.vocab.v1.GetSavedLexemesResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xba\x03\n\rReviewContext\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12%\n\x0etoken_position\x18\x03 \x01(\x05R\rtokenPosition\x12\x19\n\x08saved_at\x18\x04 \x01(\tR\x07savedAt\x12\x17\n\x07lead_in\x18\x05 \x01(\tR\x06leadIn\x12\x19\n\x08lead_out\x18\x06 \x01(\tR\x07leadOut\x12#\n\rpassage_start\x18\x07 \x01(\x05R\x0cpassageStart\x12\x1f\n\x0bpassage_end\x18\x08 \x01(\x05R\npassageEnd\x12\x10\n\x03pos\x18\t \x01(\tR\x03pos\x12\x14\n\x05tense\x18\n \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x0b \x01(\tR\x04mood\x12\x16\n\x06person\x18\x0c \x01(\tR\x06person\x12\x16\n\x06number\x18\r \x01(\tR\x06number\x12*\n\x11audio_start_token\x18\x0e \x01(\x05R\x0faudioStartToken\x12&\n\x0faudio_end_token\x18\x0f \x01(\x05R\raudioEndToken"\x83\x04\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id\x121\n\x07context\x18\x08 \x01(\x0b2\x17.vocab.v1.ReviewContextR\x07context\x12-\n\x12prompt_translation\x18\t \x01(\tR\x11promptTranslation\x127\n\x18practice_session_item_id\x18\n \x01(\tR\x15practiceSessionItemId\x12\x18\n\x07section\x18\x0b \x01(\tR\x07section\x12\x1c\n\tcompleted\x18\x0c \x01(\x08R\tcompleted\x122\n\x15production_attempt_id\x18\r \x01(\tR\x13productionAttemptId"\x94\x01\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit\x12!\n\x0comit_context\x18\x04 \x01(\x08R\x0bomitContext"\xcf\x01\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x12#\n\rsession_total\x18\x03 \x01(\x05R\x0csessionTotal\x12$\n\x0eanchor_text_id\x18\x04 \x01(\tR\x0canchorTextId\x12!\n\x0canchor_title\x18\x05 \x01(\tR\x0banchorTitle"0\n\x12GetDueCountRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"+\n\x13GetDueCountResponse\x12\x14\n\x05count\x18\x01 \x01(\x05R\x05count"\xba\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId\x127\n\x18practice_session_item_id\x18\x08 \x01(\tR\x15practiceSessionItemId"\xf2\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12&\n\x0fcontext_text_id\x18\x04 \x01(\tR\rcontextTextId\x124\n\x16context_token_position\x18\x05 \x01(\x05R\x14contextTokenPosition"\xd1\x02\n\x11ProductionAttempt\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n\x06answer\x18\x03 \x01(\tR\x06answer\x12,\n\x12target_use_outcome\x18\x04 \x01(\x01R\x10targetUseOutcome\x12%\n\x0etask_fulfilled\x18\x05 \x01(\x08R\rtaskFulfilled\x12!\n\x0cdetail_bonus\x18\x06 \x01(\x08R\x0bdetailBonus\x12%\n\x0eambition_bonus\x18\x07 \x01(\x08R\rambitionBonus\x12!\n\x0ctotal_points\x18\x08 \x01(\x05R\x0btotalPoints\x12\x1a\n\x08feedback\x18\t \x01(\tR\x08feedback\x12\x1e\n\ncorrection\x18\n \x01(\tR\ncorrection"\xe5\x01\n\x17SubmitProductionRequest\x122\n\x15production_attempt_id\x18\x01 \x01(\tR\x13productionAttemptId\x127\n\x18practice_session_item_id\x18\x02 \x01(\tR\x15practiceSessionItemId\x12\x16\n\x06answer\x18\x03 \x01(\tR\x06answer\x12+\n\x11feedback_language\x18\x04 \x01(\tR\x10feedbackLanguage\x12\x18\n\x07skipped\x18\x05 \x01(\x08R\x07skipped"Q\n\x18SubmitProductionResponse\x125\n\x07attempt\x18\x01 \x01(\x0b2\x1b.vocab.v1.ProductionAttemptR\x07attempt"Q\n\x1bGetProductionAttemptRequest\x122\n\x15production_attempt_id\x18\x01 \x01(\tR\x13productionAttemptId"U\n\x1cGetProductionAttemptResponse\x125\n\x07attempt\x18\x01 \x01(\x0b2\x1b.vocab.v1.ProductionAttemptR\x07attempt"U\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form\x12\x17\n\x07item_id\x18\x03 \x01(\tR\x06itemId"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"B\n\x11ProbeResponseItem\x12\x17\n\x07item_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"\xb7\x01\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords\x12=\n\x10next_round_items\x18\x03 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x0enextRoundItems"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate"\xcb\x02\n\x0eWordContextRef\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n\x07text_id\x18\x02 \x01(\tR\x06textId\x12\x1d\n\ntext_title\x18\x03 \x01(\tR\ttextTitle\x12\x1b\n\tthread_id\x18\t \x01(\tR\x08threadId\x12\x1a\n\x08sentence\x18\x04 \x01(\tR\x08sentence\x12)\n\x10occurrence_start\x18\x05 \x01(\x05R\x0foccurrenceStart\x12%\n\x0eoccurrence_end\x18\x06 \x01(\x05R\roccurrenceEnd\x12%\n\x0etoken_position\x18\x07 \x01(\x05R\rtokenPosition\x12\x17\n\x07seen_at\x18\x08 \x01(\tR\x06seenAt\x12&\n\x0flexeme_sense_id\x18\n \x01(\tR\rlexemeSenseId"\xc3\x01\n\x0bReviewEvent\x12\x1f\n\x0breviewed_at\x18\x01 \x01(\tR\nreviewedAt\x12(\n\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n\x07correct\x18\x03 \x01(\x08R\x07correct\x12#\n\rmastery_after\x18\x04 \x01(\x01R\x0cmasteryAfter\x12*\n\x11has_mastery_after\x18\x05 \x01(\x08R\x0fhasMasteryAfter"3\n\x0bMasteryTier\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n\x03min\x18\x02 \x01(\x01R\x03min"T\n\x14GetWordDetailRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12 \n\x0cuser_word_id\x18\x02 \x01(\tR\nuserWordId"\xc9\x01\n\tWordSense\x12&\n\x0flexeme_sense_id\x18\x01 \x01(\tR\rlexemeSenseId\x12\x1d\n\nsense_rank\x18\x02 \x01(\x05R\tsenseRank\x12 \n\x0btranslation\x18\x03 \x01(\tR\x0btranslation\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12\x16\n\x06source\x18\x05 \x01(\tR\x06source\x12\x16\n\x06status\x18\x06 \x01(\tR\x06status"\xed\x02\n\x15GetWordDetailResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x124\n\x08contexts\x18\x02 \x03(\x0b2\x18.vocab.v1.WordContextRefR\x08contexts\x12/\n\x07history\x18\x03 \x03(\x0b2\x15.vocab.v1.ReviewEventR\x07history\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12!\n\x0creview_count\x18\x05 \x01(\x05R\x0breviewCount\x12#\n\rcorrect_count\x18\x06 \x01(\x05R\x0ccorrectCount\x12+\n\x05tiers\x18\x07 \x03(\x0b2\x15.vocab.v1.MasteryTierR\x05tiers\x12+\n\x06senses\x18\x08 \x03(\x0b2\x13.vocab.v1.WordSenseR\x06senses*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*\x9d\x01\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02\x12!\n\x1dREVIEW_MODE_TYPED_RECOGNITION\x10\x03\x12\x1a\n\x16REVIEW_MODE_PRODUCTION\x10\x04*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\x9b\n\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12X\n\x0fGetSavedLexemes\x12 .vocab.v1.GetSavedLexemesRequest\x1a!.vocab.v1.GetSavedLexemesResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12L\n\x0bGetDueCount\x12\x1c.vocab.v1.GetDueCountRequest\x1a\x1d.vocab.v1.GetDueCountResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12[\n\x10SubmitProduction\x12!.vocab.v1.SubmitProductionRequest\x1a".vocab.v1.SubmitProductionResponse"\x00\x12g\n\x14GetProductionAttempt\x12%.vocab.v1.GetProductionAttemptRequest\x1a&.vocab.v1.GetProductionAttemptResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00\x12^\n\x11GetReviewForecast\x12".vocab.v1.GetReviewForecastRequest\x1a#.vocab.v1.GetReviewForecastResponse"\x00\x12R\n\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
+    b'\n\x14vocab/v1/vocab.proto\x12\x08vocab.v1"\xf2\x03\n\x08UserWord\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\x14\n\x05lemma\x18\x03 \x01(\tR\x05lemma\x12\x16\n\x06status\x18\x04 \x01(\tR\x06status\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12%\n\x0efrequency_rank\x18\x06 \x01(\x05R\rfrequencyRank\x12#\n\rmastery_score\x18\x07 \x01(\x01R\x0cmasteryScore\x12$\n\x0enext_review_at\x18\x08 \x01(\tR\x0cnextReviewAt\x12 \n\x0btranslation\x18\t \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\n \x03(\tR\x0faltTranslations\x12>\n\x10next_review_mode\x18\x0b \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n\x03pos\x18\x0c \x01(\tR\x03pos\x12&\n\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n\x16is_assessment_estimate\x18\x0e \x01(\x08R\x14isAssessmentEstimate"Q\n\x0fSaveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition":\n\x10SaveWordResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word"\xeb\x01\n\x14ListUserWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0ccursor_value\x18\x02 \x01(\tR\x0bcursorValue\x12\x1b\n\tcursor_id\x18\x03 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x05 \x01(\tR\x06search\x12\x1a\n\x08statuses\x18\x06 \x03(\tR\x08statuses\x12&\n\x04sort\x18\x07 \x01(\x0e2\x12.vocab.v1.WordSortR\x04sort"e\n\x15ListUserWordsResponse\x12(\n\x05words\x18\x01 \x03(\x0b2\x12.vocab.v1.UserWordR\x05words\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"A\n\nCEFRMarker\x12\x14\n\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n\nword_count\x18\x02 \x01(\x05R\twordCount"\xb1\x03\n\nVocabStats\x12K\n\rstatus_counts\x18\x01 \x03(\x0b2&.vocab.v1.VocabStats.StatusCountsEntryR\x0cstatusCounts\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords\x127\n\x0ccefr_markers\x18\x03 \x03(\x0b2\x14.vocab.v1.CEFRMarkerR\x0bcefrMarkers\x120\n\x07ability\x18\x04 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12\x1f\n\x0bhas_ability\x18\x05 \x01(\x08R\nhasAbility\x12U\n\x17effective_vocab_history\x18\x06 \x03(\x0b2\x1d.vocab.v1.EffectiveVocabPointR\x15effectiveVocabHistory\x1a?\n\x11StatusCountsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01"]\n\x13EffectiveVocabPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x122\n\x15effective_known_words\x18\x02 \x01(\x01R\x13effectiveKnownWords"2\n\x14GetVocabStatsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"C\n\x15GetVocabStatsResponse\x12*\n\x05stats\x18\x01 \x01(\x0b2\x14.vocab.v1.VocabStatsR\x05stats"=\n\x13ReviewForecastCount\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05count\x18\x02 \x01(\x05R\x05count"\xc7\x01\n\x11ReviewForecastDay\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1f\n\x0btotal_cards\x18\x02 \x01(\x05R\ntotalCards\x12;\n\tstrengths\x18\x03 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\tstrengths\x12@\n\x0creview_modes\x18\x04 \x03(\x0b2\x1d.vocab.v1.ReviewForecastCountR\x0breviewModes"f\n\x18GetReviewForecastRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone\x12\x12\n\x04days\x18\x03 \x01(\x05R\x04days"h\n\x19GetReviewForecastResponse\x12/\n\x04days\x18\x01 \x03(\x0b2\x1b.vocab.v1.ReviewForecastDayR\x04days\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone"S\n\x11RemoveWordRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12%\n\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition"\x14\n\x12RemoveWordResponse"7\n\x16GetSavedLexemesRequest\x12\x1d\n\nlexeme_ids\x18\x01 \x03(\tR\tlexemeIds"\xa3\x01\n\x17GetSavedLexemesResponse\x12K\n\x08statuses\x18\x01 \x03(\x0b2/.vocab.v1.GetSavedLexemesResponse.StatusesEntryR\x08statuses\x1a;\n\rStatusesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01"\xba\x03\n\rReviewContext\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12%\n\x0etoken_position\x18\x03 \x01(\x05R\rtokenPosition\x12\x19\n\x08saved_at\x18\x04 \x01(\tR\x07savedAt\x12\x17\n\x07lead_in\x18\x05 \x01(\tR\x06leadIn\x12\x19\n\x08lead_out\x18\x06 \x01(\tR\x07leadOut\x12#\n\rpassage_start\x18\x07 \x01(\x05R\x0cpassageStart\x12\x1f\n\x0bpassage_end\x18\x08 \x01(\x05R\npassageEnd\x12\x10\n\x03pos\x18\t \x01(\tR\x03pos\x12\x14\n\x05tense\x18\n \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x0b \x01(\tR\x04mood\x12\x16\n\x06person\x18\x0c \x01(\tR\x06person\x12\x16\n\x06number\x18\r \x01(\tR\x06number\x12*\n\x11audio_start_token\x18\x0e \x01(\x05R\x0faudioStartToken\x12&\n\x0faudio_end_token\x18\x0f \x01(\x05R\raudioEndToken"\x83\x04\n\nReviewCard\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12%\n\x0esnippet_before\x18\x02 \x01(\tR\rsnippetBefore\x12#\n\rsnippet_after\x18\x03 \x01(\tR\x0csnippetAfter\x12(\n\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x05 \x01(\tR\rwordContextId\x12\x18\n\x07options\x18\x06 \x03(\tR\x07options\x12\x0e\n\x02id\x18\x07 \x01(\tR\x02id\x121\n\x07context\x18\x08 \x01(\x0b2\x17.vocab.v1.ReviewContextR\x07context\x12-\n\x12prompt_translation\x18\t \x01(\tR\x11promptTranslation\x127\n\x18practice_session_item_id\x18\n \x01(\tR\x15practiceSessionItemId\x12\x18\n\x07section\x18\x0b \x01(\tR\x07section\x12\x1c\n\tcompleted\x18\x0c \x01(\x08R\tcompleted\x122\n\x15production_attempt_id\x18\r \x01(\tR\x13productionAttemptId"\x94\x01\n\x13ListDueWordsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12!\n\x0creview_limit\x18\x02 \x01(\x05R\x0breviewLimit\x12\x1b\n\tnew_limit\x18\x03 \x01(\x05R\x08newLimit\x12!\n\x0comit_context\x18\x04 \x01(\x08R\x0bomitContext"\xcf\x01\n\x14ListDueWordsResponse\x12*\n\x05cards\x18\x01 \x03(\x0b2\x14.vocab.v1.ReviewCardR\x05cards\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x12#\n\rsession_total\x18\x03 \x01(\x05R\x0csessionTotal\x12$\n\x0eanchor_text_id\x18\x04 \x01(\tR\x0canchorTextId\x12!\n\x0canchor_title\x18\x05 \x01(\tR\x0banchorTitle"0\n\x12GetDueCountRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"+\n\x13GetDueCountResponse\x12\x14\n\x05count\x18\x01 \x01(\x05R\x05count"\xba\x02\n\x13SubmitAnswerRequest\x12 \n\x0cuser_word_id\x18\x01 \x01(\tR\nuserWordId\x12\x16\n\x06answer\x18\x02 \x01(\tR\x06answer\x12\x19\n\x08is_retry\x18\x03 \x01(\x08R\x07isRetry\x12\x1d\n\nlatency_ms\x18\x04 \x01(\x05R\tlatencyMs\x12(\n\x04mode\x18\x05 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12&\n\x0fword_context_id\x18\x06 \x01(\tR\rwordContextId\x12$\n\x0ereview_card_id\x18\x07 \x01(\tR\x0creviewCardId\x127\n\x18practice_session_item_id\x18\x08 \x01(\tR\x15practiceSessionItemId"\xf2\x01\n\x14SubmitAnswerResponse\x12-\n\x06result\x18\x01 \x01(\x0e2\x15.vocab.v1.CheckResultR\x06result\x12%\n\x0ecorrect_answer\x18\x02 \x01(\tR\rcorrectAnswer\x12&\n\x04word\x18\x03 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x12&\n\x0fcontext_text_id\x18\x04 \x01(\tR\rcontextTextId\x124\n\x16context_token_position\x18\x05 \x01(\x05R\x14contextTokenPosition"\xd1\x02\n\x11ProductionAttempt\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n\x06answer\x18\x03 \x01(\tR\x06answer\x12,\n\x12target_use_outcome\x18\x04 \x01(\x01R\x10targetUseOutcome\x12%\n\x0etask_fulfilled\x18\x05 \x01(\x08R\rtaskFulfilled\x12!\n\x0cdetail_bonus\x18\x06 \x01(\x08R\x0bdetailBonus\x12%\n\x0eambition_bonus\x18\x07 \x01(\x08R\rambitionBonus\x12!\n\x0ctotal_points\x18\x08 \x01(\x05R\x0btotalPoints\x12\x1a\n\x08feedback\x18\t \x01(\tR\x08feedback\x12\x1e\n\ncorrection\x18\n \x01(\tR\ncorrection"\xe5\x01\n\x17SubmitProductionRequest\x122\n\x15production_attempt_id\x18\x01 \x01(\tR\x13productionAttemptId\x127\n\x18practice_session_item_id\x18\x02 \x01(\tR\x15practiceSessionItemId\x12\x16\n\x06answer\x18\x03 \x01(\tR\x06answer\x12+\n\x11feedback_language\x18\x04 \x01(\tR\x10feedbackLanguage\x12\x18\n\x07skipped\x18\x05 \x01(\x08R\x07skipped"Q\n\x18SubmitProductionResponse\x125\n\x07attempt\x18\x01 \x01(\x0b2\x1b.vocab.v1.ProductionAttemptR\x07attempt"Q\n\x1bGetProductionAttemptRequest\x122\n\x15production_attempt_id\x18\x01 \x01(\tR\x13productionAttemptId"U\n\x1cGetProductionAttemptResponse\x125\n\x07attempt\x18\x01 \x01(\x0b2\x1b.vocab.v1.ProductionAttemptR\x07attempt"U\n\tProbeItem\x12\x1b\n\titem_type\x18\x01 \x01(\tR\x08itemType\x12\x12\n\x04form\x18\x02 \x01(\tR\x04form\x12\x17\n\x07item_id\x18\x03 \x01(\tR\x06itemId"S\n\x16StartVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nbatch_size\x18\x02 \x01(\x05R\tbatchSize"c\n\x17StartVocabProbeResponse\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12)\n\x05items\x18\x02 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x05items"B\n\x11ProbeResponseItem\x12\x17\n\x07item_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n\x05known\x18\x02 \x01(\x08R\x05known"\xc4\x01\n\x0cVocabAbility\x12\x14\n\x05theta\x18\x01 \x01(\x01R\x05theta\x12\x19\n\x08theta_se\x18\x02 \x01(\x01R\x07thetaSe\x12%\n\x0eestimated_rank\x18\x03 \x01(\x05R\restimatedRank\x12,\n\x12estimated_rank_low\x18\x04 \x01(\x05R\x10estimatedRankLow\x12.\n\x13estimated_rank_high\x18\x05 \x01(\x05R\x11estimatedRankHigh"\x8f\x01\n\x17SubmitVocabProbeRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x129\n\tresponses\x18\x03 \x03(\x0b2\x1b.vocab.v1.ProbeResponseItemR\tresponses"\xb7\x01\n\x18SubmitVocabProbeResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12*\n\x11newly_known_words\x18\x02 \x01(\x05R\x0fnewlyKnownWords\x12=\n\x10next_round_items\x18\x03 \x03(\x0b2\x13.vocab.v1.ProbeItemR\x0enextRoundItems"4\n\x16GetVocabAbilityRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"n\n\x17GetVocabAbilityResponse\x120\n\x07ability\x18\x01 \x01(\x0b2\x16.vocab.v1.VocabAbilityR\x07ability\x12!\n\x0chas_estimate\x18\x02 \x01(\x08R\x0bhasEstimate"\xcb\x02\n\x0eWordContextRef\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n\x07text_id\x18\x02 \x01(\tR\x06textId\x12\x1d\n\ntext_title\x18\x03 \x01(\tR\ttextTitle\x12\x1b\n\tthread_id\x18\t \x01(\tR\x08threadId\x12\x1a\n\x08sentence\x18\x04 \x01(\tR\x08sentence\x12)\n\x10occurrence_start\x18\x05 \x01(\x05R\x0foccurrenceStart\x12%\n\x0eoccurrence_end\x18\x06 \x01(\x05R\roccurrenceEnd\x12%\n\x0etoken_position\x18\x07 \x01(\x05R\rtokenPosition\x12\x17\n\x07seen_at\x18\x08 \x01(\tR\x06seenAt\x12&\n\x0flexeme_sense_id\x18\n \x01(\tR\rlexemeSenseId"\xc3\x01\n\x0bReviewEvent\x12\x1f\n\x0breviewed_at\x18\x01 \x01(\tR\nreviewedAt\x12(\n\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n\x07correct\x18\x03 \x01(\x08R\x07correct\x12#\n\rmastery_after\x18\x04 \x01(\x01R\x0cmasteryAfter\x12*\n\x11has_mastery_after\x18\x05 \x01(\x08R\x0fhasMasteryAfter"3\n\x0bMasteryTier\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n\x03min\x18\x02 \x01(\x01R\x03min"T\n\x14GetWordDetailRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12 \n\x0cuser_word_id\x18\x02 \x01(\tR\nuserWordId"\xc9\x01\n\tWordSense\x12&\n\x0flexeme_sense_id\x18\x01 \x01(\tR\rlexemeSenseId\x12\x1d\n\nsense_rank\x18\x02 \x01(\x05R\tsenseRank\x12 \n\x0btranslation\x18\x03 \x01(\tR\x0btranslation\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12\x16\n\x06source\x18\x05 \x01(\tR\x06source\x12\x16\n\x06status\x18\x06 \x01(\tR\x06status"\xed\x02\n\x15GetWordDetailResponse\x12&\n\x04word\x18\x01 \x01(\x0b2\x12.vocab.v1.UserWordR\x04word\x124\n\x08contexts\x18\x02 \x03(\x0b2\x18.vocab.v1.WordContextRefR\x08contexts\x12/\n\x07history\x18\x03 \x03(\x0b2\x15.vocab.v1.ReviewEventR\x07history\x12#\n\rcontext_count\x18\x04 \x01(\x05R\x0ccontextCount\x12!\n\x0creview_count\x18\x05 \x01(\x05R\x0breviewCount\x12#\n\rcorrect_count\x18\x06 \x01(\x05R\x0ccorrectCount\x12+\n\x05tiers\x18\x07 \x03(\x0b2\x15.vocab.v1.MasteryTierR\x05tiers\x12+\n\x06senses\x18\x08 \x03(\x0b2\x13.vocab.v1.WordSenseR\x06senses"c\n\x0fPracticeArcItem\x12\x18\n\x07section\x18\x01 \x01(\tR\x07section\x12\x1c\n\tcompleted\x18\x02 \x01(\x08R\tcompleted\x12\x18\n\x07outcome\x18\x03 \x01(\tR\x07outcome";\n\x1dPreviewPracticeSessionRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"\xaf\x03\n\x1ePreviewPracticeSessionResponse\x12\x1c\n\tavailable\x18\x01 \x01(\x08R\tavailable\x12\x14\n\x05total\x18\x02 \x01(\x05R\x05total\x12!\n\x0cwarmup_count\x18\x03 \x01(\x05R\x0bwarmupCount\x12\x1f\n\x0bfocus_count\x18\x04 \x01(\x05R\nfocusCount\x12%\n\x0etransfer_count\x18\x05 \x01(\x05R\rtransferCount\x12%\n\x0ehas_production\x18\x06 \x01(\x08R\rhasProduction\x12$\n\x0eanchor_text_id\x18\x07 \x01(\tR\x0canchorTextId\x12!\n\x0canchor_title\x18\x08 \x01(\tR\x0banchorTitle\x12#\n\rpassage_count\x18\t \x01(\x05R\x0cpassageCount\x12(\n\x10first_seen_count\x18\n \x01(\x05R\x0efirstSeenCount\x12/\n\x05items\x18\x0b \x03(\x0b2\x19.vocab.v1.PracticeArcItemR\x05items"=\n\x1fGetActivePracticeSessionRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"\xf5\x01\n GetActivePracticeSessionResponse\x12\x16\n\x06active\x18\x01 \x01(\x08R\x06active\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x12\x1f\n\x0btotal_items\x18\x03 \x01(\x05R\ntotalItems\x12%\n\x0eanswered_count\x18\x04 \x01(\x05R\ransweredCount\x12!\n\x0canchor_title\x18\x05 \x01(\tR\x0banchorTitle\x12/\n\x05items\x18\x06 \x03(\x0b2\x19.vocab.v1.PracticeArcItemR\x05items";\n\x1dAbandonPracticeSessionRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language">\n\x1eAbandonPracticeSessionResponse\x12\x1c\n\tabandoned\x18\x01 \x01(\x08R\tabandoned"\xe5\x02\n\x0bPracticeSet\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n\ncreated_at\x18\x02 \x01(\tR\tcreatedAt\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt\x12\x1f\n\x0btotal_items\x18\x04 \x01(\x05R\ntotalItems\x12!\n\x0canchor_title\x18\x05 \x01(\tR\x0banchorTitle\x12\x19\n\x08moves_up\x18\x06 \x01(\x05R\x07movesUp\x12\x1d\n\nmoves_down\x18\x07 \x01(\x05R\tmovesDown\x12\x1a\n\x08accuracy\x18\x08 \x01(\x01R\x08accuracy\x12*\n\x11median_latency_ms\x18\t \x01(\x05R\x0fmedianLatencyMs\x12/\n\x05items\x18\n \x03(\x0b2\x19.vocab.v1.PracticeArcItemR\x05items"\x83\x01\n\x16GetPracticeSetsRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x16\n\x06offset\x18\x02 \x01(\x05R\x06offset\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize\x12\x12\n\x04sort\x18\x05 \x01(\tR\x04sortJ\x04\x08\x04\x10\x05"\x9b\x01\n\x17GetPracticeSetsResponse\x12)\n\x04sets\x18\x01 \x03(\x0b2\x15.vocab.v1.PracticeSetR\x04sets\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage\x12\x1f\n\x0btotal_count\x18\x03 \x01(\x05R\ntotalCountJ\x04\x08\x04\x10\x05J\x04\x08\x05\x10\x06J\x04\x08\x06\x10\x07"w\n\x11PracticeDiscovery\x12\x12\n\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x16\n\x06metric\x18\x03 \x01(\x05R\x06metric\x12 \n\x0cuser_word_id\x18\x04 \x01(\tR\nuserWordId"Z\n\x1dGetPracticeDiscoveriesRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId"\x80\x01\n\x1eGetPracticeDiscoveriesResponse\x12=\n\x0bdiscoveries\x18\x01 \x03(\x0b2\x1b.vocab.v1.PracticeDiscoveryR\x0bdiscoveries\x12\x1f\n\x0bsince_label\x18\x02 \x01(\tR\nsinceLabel"c\n\x11PracticeRhythmDay\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1b\n\tset_count\x18\x02 \x01(\x05R\x08setCount\x12\x1d\n\nword_count\x18\x03 \x01(\x05R\twordCount"f\n\x18GetPracticeRhythmRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone\x12\x12\n\x04days\x18\x03 \x01(\x05R\x04days"h\n\x19GetPracticeRhythmResponse\x12/\n\x04days\x18\x01 \x03(\x0b2\x1b.vocab.v1.PracticeRhythmDayR\x04days\x12\x1a\n\x08timezone\x18\x02 \x01(\tR\x08timezone"R\n\x16PracticeTierTransition\x12\x12\n\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n\x05count\x18\x03 \x01(\x05R\x05count"L\n\x1aGetPracticeTierFlowRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\x12\n\x04days\x18\x02 \x01(\x05R\x04days"\xa1\x01\n\x1bGetPracticeTierFlowResponse\x12B\n\x0btransitions\x18\x01 \x03(\x0b2 .vocab.v1.PracticeTierTransitionR\x0btransitions\x12\x19\n\x08up_count\x18\x02 \x01(\x05R\x07upCount\x12#\n\rslipped_count\x18\x03 \x01(\x05R\x0cslippedCount"\x94\x02\n\x0fPracticePassage\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1b\n\tthread_id\x18\x02 \x01(\tR\x08threadId\x12\x14\n\x05title\x18\x03 \x01(\tR\x05title\x12&\n\x0fknown_share_now\x18\x04 \x01(\x01R\rknownShareNow\x12,\n\x12known_share_before\x18\x05 \x01(\x01R\x10knownShareBefore\x12!\n\x0csets_touched\x18\x06 \x01(\x05R\x0bsetsTouched\x12\x1b\n\twords_due\x18\x07 \x01(\x05R\x08wordsDue\x12\x1f\n\x0bwords_saved\x18\x08 \x01(\x05R\nwordsSaved"8\n\x1aGetPracticePassagesRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language"T\n\x1bGetPracticePassagesResponse\x125\n\x08passages\x18\x01 \x03(\x0b2\x19.vocab.v1.PracticePassageR\x08passages"\xa1\x03\n\x11PracticeRecapWord\x12\x14\n\x05lemma\x18\x01 \x01(\tR\x05lemma\x12!\n\x0csource_title\x18\x02 \x01(\tR\x0bsourceTitle\x12#\n\rstrength_from\x18\x03 \x01(\tR\x0cstrengthFrom\x12\x1f\n\x0bstrength_to\x18\x04 \x01(\tR\nstrengthTo\x12\x18\n\x07outcome\x18\x05 \x01(\tR\x07outcome\x12$\n\x0enext_review_at\x18\x06 \x01(\tR\x0cnextReviewAt\x12 \n\x0cuser_word_id\x18\x07 \x01(\tR\nuserWordId\x12\x18\n\x07section\x18\x08 \x01(\tR\x07section\x12)\n\x10example_sentence\x18\t \x01(\tR\x0fexampleSentence\x124\n\x16example_sentence_start\x18\n \x01(\x05R\x14exampleSentenceStart\x120\n\x14example_sentence_end\x18\x0b \x01(\x05R\x12exampleSentenceEnd";\n\x1aGetPracticeSetRecapRequest\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId"\x9b\x03\n\x1bGetPracticeSetRecapResponse\x12\x14\n\x05found\x18\x01 \x01(\x08R\x05found\x12\x1d\n\nsession_id\x18\x02 \x01(\tR\tsessionId\x12\x1d\n\ncreated_at\x18\x03 \x01(\tR\tcreatedAt\x12!\n\x0ccompleted_at\x18\x04 \x01(\tR\x0bcompletedAt\x12\x1f\n\x0btotal_items\x18\x05 \x01(\x05R\ntotalItems\x12!\n\x0canchor_title\x18\x06 \x01(\tR\x0banchorTitle\x12\x1f\n\x0bmoved_count\x18\x07 \x01(\x05R\nmovedCount\x12\x1d\n\nheld_count\x18\x08 \x01(\x05R\theldCount\x12#\n\rslipped_count\x18\t \x01(\x05R\x0cslippedCount\x12)\n\x10duration_seconds\x18\n \x01(\x05R\x0fdurationSeconds\x121\n\x05words\x18\x0b \x03(\x0b2\x1b.vocab.v1.PracticeRecapWordR\x05words*w\n\x08WordSort\x12\x19\n\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n\x16WORD_SORT_MASTERY_DESC\x10\x02\x12\x19\n\x15WORD_SORT_NEXT_REVIEW\x10\x03*\x9d\x01\n\nReviewMode\x12\x1b\n\x17REVIEW_MODE_UNSPECIFIED\x10\x00\x12\x16\n\x12REVIEW_MODE_RECALL\x10\x01\x12\x1b\n\x17REVIEW_MODE_RECOGNITION\x10\x02\x12!\n\x1dREVIEW_MODE_TYPED_RECOGNITION\x10\x03\x12\x1a\n\x16REVIEW_MODE_PRODUCTION\x10\x04*w\n\x0bCheckResult\x12\x1c\n\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n\x16CHECK_RESULT_INCORRECT\x10\x032\xc9\x11\n\x0cVocabService\x12C\n\x08SaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse"\x00\x12I\n\nRemoveWord\x12\x1b.vocab.v1.RemoveWordRequest\x1a\x1c.vocab.v1.RemoveWordResponse"\x00\x12R\n\rListUserWords\x12\x1e.vocab.v1.ListUserWordsRequest\x1a\x1f.vocab.v1.ListUserWordsResponse"\x00\x12X\n\x0fGetSavedLexemes\x12 .vocab.v1.GetSavedLexemesRequest\x1a!.vocab.v1.GetSavedLexemesResponse"\x00\x12O\n\x0cListDueWords\x12\x1d.vocab.v1.ListDueWordsRequest\x1a\x1e.vocab.v1.ListDueWordsResponse"\x00\x12L\n\x0bGetDueCount\x12\x1c.vocab.v1.GetDueCountRequest\x1a\x1d.vocab.v1.GetDueCountResponse"\x00\x12O\n\x0cSubmitAnswer\x12\x1d.vocab.v1.SubmitAnswerRequest\x1a\x1e.vocab.v1.SubmitAnswerResponse"\x00\x12[\n\x10SubmitProduction\x12!.vocab.v1.SubmitProductionRequest\x1a".vocab.v1.SubmitProductionResponse"\x00\x12g\n\x14GetProductionAttempt\x12%.vocab.v1.GetProductionAttemptRequest\x1a&.vocab.v1.GetProductionAttemptResponse"\x00\x12X\n\x0fStartVocabProbe\x12 .vocab.v1.StartVocabProbeRequest\x1a!.vocab.v1.StartVocabProbeResponse"\x00\x12[\n\x10SubmitVocabProbe\x12!.vocab.v1.SubmitVocabProbeRequest\x1a".vocab.v1.SubmitVocabProbeResponse"\x00\x12X\n\x0fGetVocabAbility\x12 .vocab.v1.GetVocabAbilityRequest\x1a!.vocab.v1.GetVocabAbilityResponse"\x00\x12R\n\rGetVocabStats\x12\x1e.vocab.v1.GetVocabStatsRequest\x1a\x1f.vocab.v1.GetVocabStatsResponse"\x00\x12^\n\x11GetReviewForecast\x12".vocab.v1.GetReviewForecastRequest\x1a#.vocab.v1.GetReviewForecastResponse"\x00\x12R\n\rGetWordDetail\x12\x1e.vocab.v1.GetWordDetailRequest\x1a\x1f.vocab.v1.GetWordDetailResponse"\x00\x12m\n\x16PreviewPracticeSession\x12\'.vocab.v1.PreviewPracticeSessionRequest\x1a(.vocab.v1.PreviewPracticeSessionResponse"\x00\x12s\n\x18GetActivePracticeSession\x12).vocab.v1.GetActivePracticeSessionRequest\x1a*.vocab.v1.GetActivePracticeSessionResponse"\x00\x12m\n\x16AbandonPracticeSession\x12\'.vocab.v1.AbandonPracticeSessionRequest\x1a(.vocab.v1.AbandonPracticeSessionResponse"\x00\x12X\n\x0fGetPracticeSets\x12 .vocab.v1.GetPracticeSetsRequest\x1a!.vocab.v1.GetPracticeSetsResponse"\x00\x12m\n\x16GetPracticeDiscoveries\x12\'.vocab.v1.GetPracticeDiscoveriesRequest\x1a(.vocab.v1.GetPracticeDiscoveriesResponse"\x00\x12^\n\x11GetPracticeRhythm\x12".vocab.v1.GetPracticeRhythmRequest\x1a#.vocab.v1.GetPracticeRhythmResponse"\x00\x12d\n\x13GetPracticeTierFlow\x12$.vocab.v1.GetPracticeTierFlowRequest\x1a%.vocab.v1.GetPracticeTierFlowResponse"\x00\x12d\n\x13GetPracticePassages\x12$.vocab.v1.GetPracticePassagesRequest\x1a%.vocab.v1.GetPracticePassagesResponse"\x00\x12d\n\x13GetPracticeSetRecap\x12$.vocab.v1.GetPracticeSetRecapRequest\x1a%.vocab.v1.GetPracticeSetRecapResponse"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3',
     [],
     {
         "UserWord": UserWord,
@@ -2579,6 +3818,31 @@ _DESC = file_desc(
         "GetWordDetailRequest": GetWordDetailRequest,
         "WordSense": WordSense,
         "GetWordDetailResponse": GetWordDetailResponse,
+        "PracticeArcItem": PracticeArcItem,
+        "PreviewPracticeSessionRequest": PreviewPracticeSessionRequest,
+        "PreviewPracticeSessionResponse": PreviewPracticeSessionResponse,
+        "GetActivePracticeSessionRequest": GetActivePracticeSessionRequest,
+        "GetActivePracticeSessionResponse": GetActivePracticeSessionResponse,
+        "AbandonPracticeSessionRequest": AbandonPracticeSessionRequest,
+        "AbandonPracticeSessionResponse": AbandonPracticeSessionResponse,
+        "PracticeSet": PracticeSet,
+        "GetPracticeSetsRequest": GetPracticeSetsRequest,
+        "GetPracticeSetsResponse": GetPracticeSetsResponse,
+        "PracticeDiscovery": PracticeDiscovery,
+        "GetPracticeDiscoveriesRequest": GetPracticeDiscoveriesRequest,
+        "GetPracticeDiscoveriesResponse": GetPracticeDiscoveriesResponse,
+        "PracticeRhythmDay": PracticeRhythmDay,
+        "GetPracticeRhythmRequest": GetPracticeRhythmRequest,
+        "GetPracticeRhythmResponse": GetPracticeRhythmResponse,
+        "PracticeTierTransition": PracticeTierTransition,
+        "GetPracticeTierFlowRequest": GetPracticeTierFlowRequest,
+        "GetPracticeTierFlowResponse": GetPracticeTierFlowResponse,
+        "PracticePassage": PracticePassage,
+        "GetPracticePassagesRequest": GetPracticePassagesRequest,
+        "GetPracticePassagesResponse": GetPracticePassagesResponse,
+        "PracticeRecapWord": PracticeRecapWord,
+        "GetPracticeSetRecapRequest": GetPracticeSetRecapRequest,
+        "GetPracticeSetRecapResponse": GetPracticeSetRecapResponse,
         "WordSort": WordSort,
         "ReviewMode": ReviewMode,
         "CheckResult": CheckResult,

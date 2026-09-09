@@ -137,6 +137,13 @@
 		padding: 3rem 1.5rem;
 	}
 
+	/* Clear the mobile BottomSheet's peek (the layout no longer reserves it). */
+	@media (max-width: 700px) {
+		main {
+			padding-bottom: calc(120px + env(safe-area-inset-bottom, 0));
+		}
+	}
+
 	.eyebrow {
 		margin: 0 0 0.75rem;
 		font-family: var(--font-mono);

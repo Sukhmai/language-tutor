@@ -3,7 +3,6 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { defaultInputLanguage } from '$lib/languages';
 	import type { VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
-	import ReviewForecast from '$lib/ReviewForecast.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -116,9 +115,15 @@
 					<h2 id="level-heading">{currentLevel}</h2>
 				</div>
 			</div>
-			<div class="effective-count">
-				<strong>{formatCount(effectiveWords)}</strong>
-				<span>{m.vocabEffectiveWordsLabel()}</span>
+			<div class="estimate-actions">
+				<div class="effective-count">
+					<strong>{formatCount(effectiveWords)}</strong>
+					<span>{m.vocabEffectiveWordsLabel()}</span>
+				</div>
+				<a href="/assessment" class="assessment-action">
+					<span>{stats?.hasAbility ? m.vocabAssessmentUpdate() : m.vocabAssessmentStart()}</span>
+					<small>{m.vocabAssessmentDuration()}</small>
+				</a>
 			</div>
 		</div>
 
@@ -161,12 +166,9 @@
 
 	<section class="mastery-card" aria-labelledby="mastery-heading">
 		<header class="mastery-card-header">
-			<div>
-				<p class="eyebrow">{m.vocabMasteryTrendLabel()}</p>
-				<h2 id="mastery-heading">{m.vocabMasteryHistoryTitle()}</h2>
-			</div>
+			<p class="eyebrow" id="mastery-heading">{m.vocabEffectiveWordsLabel()}</p>
 			{#if trendEnd}
-				<span class="mastery-latest"><strong>{formatCount(trendLatest)}</strong><span>{m.vocabEffectiveWordsLabel()} · {trendEndLabel}</span></span>
+				<span class="mastery-latest"><strong>{formatCount(trendLatest)}</strong><span>{trendEndLabel}</span></span>
 			{/if}
 		</header>
 
@@ -174,7 +176,7 @@
 			<div
 				class="mastery-chart"
 				role="img"
-				aria-label={`${m.vocabMasteryTrendLabel()}: ${trendStartLabel} to ${trendEndLabel}`}
+				aria-label={`${m.vocabEffectiveWordsLabel()}: ${trendStartLabel} to ${trendEndLabel}`}
 			>
 				<svg viewBox={`0 0 ${TREND_W} ${TREND_H}`} preserveAspectRatio="none" aria-hidden="true">
 					{#each [trendScaleMax, trendScaleMax / 2, 0] as value (value)}
@@ -188,13 +190,11 @@
 					<text x={TREND_W - TREND_RIGHT} y={TREND_H - 5} text-anchor="end" class="trend-axis-label">{trendEndLabel}</text>
 				</svg>
 			</div>
-			<p class="mastery-method">{m.vocabMasteryTrendMethod()}</p>
 		{:else}
 			<p class="mastery-empty">{m.vocabMasteryTrendEmpty()}</p>
 		{/if}
 	</section>
 
-	<ReviewForecast forecast={data.forecast} />
 </main>
 
 <style>
@@ -205,6 +205,13 @@
 		min-width: 0;
 		margin: 0 auto;
 		padding: clamp(2rem, 5vw, 4rem) clamp(1.25rem, 4vw, 3.5rem) 5rem;
+	}
+
+	/* Clear the mobile BottomSheet's peek (the layout no longer reserves it). */
+	@media (max-width: 700px) {
+		.dashboard {
+			padding-bottom: calc(120px + env(safe-area-inset-bottom, 0));
+		}
 	}
 
 	.intro {
@@ -290,6 +297,48 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+
+	.estimate-actions {
+		display: flex;
+		max-width: 18rem;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.9rem;
+	}
+
+	.assessment-action {
+		display: flex;
+		align-items: flex-end;
+		flex-direction: column;
+		gap: 0.18rem;
+		padding: 0.55rem 0.7rem;
+		border: 1px solid color-mix(in srgb, var(--main-color) 58%, transparent);
+		border-radius: 4px;
+		color: var(--text-color);
+		text-align: right;
+		text-decoration: none;
+	}
+
+	.assessment-action:hover,
+	.assessment-action:focus-visible {
+		border-color: var(--main-color);
+		background: color-mix(in srgb, var(--main-color) 8%, transparent);
+	}
+
+	.assessment-action:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 2px;
+	}
+
+	.assessment-action > span {
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+	}
+
+	.assessment-action small {
+		color: var(--sub-color);
+		font: 0.5625rem/1.4 var(--font-mono);
 	}
 
 	.level-readout {
@@ -477,15 +526,6 @@
 		gap: 1rem;
 	}
 
-	.mastery-card h2 {
-		margin: 0.4rem 0 0;
-		font-family: var(--font-display);
-		font-size: clamp(1.5rem, 3vw, 2.25rem);
-		font-weight: 400;
-		letter-spacing: -0.045em;
-		line-height: 1;
-	}
-
 	.mastery-latest {
 		display: flex;
 		align-items: flex-end;
@@ -548,7 +588,6 @@
 		stroke-width: 2;
 	}
 
-	.mastery-method,
 	.mastery-empty {
 		margin: 0.8rem 0 0;
 		font-size: 0.75rem;
@@ -568,6 +607,18 @@
 		}
 
 		.effective-count {
+			align-items: flex-start;
+			text-align: left;
+		}
+
+		.estimate-actions {
+			width: 100%;
+			max-width: none;
+			align-items: flex-start;
+		}
+
+		.assessment-action {
+			width: 100%;
 			align-items: flex-start;
 			text-align: left;
 		}

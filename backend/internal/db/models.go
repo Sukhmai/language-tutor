@@ -213,6 +213,13 @@ type PracticeSessionItem struct {
 	ProductionAttemptID pgtype.UUID
 }
 
+type PracticeSessionPassage struct {
+	SessionID        pgtype.UUID
+	TextID           pgtype.UUID
+	KnownShareBefore float64
+	CreatedAt        pgtype.Timestamptz
+}
+
 type ProbeLexeme struct {
 	Language string
 	Lemma    string

@@ -10,7 +10,7 @@
 		children,
 		mobileLabel,
 		mobileMenuLabel = 'Open menu',
-		mobileRightLabel = mobileLabel,
+		mobileAux,
 		mobileAction,
 		mobilePanel
 	}: {
@@ -19,15 +19,18 @@
 		children: Snippet;
 		mobileLabel: string;
 		mobileMenuLabel?: string;
-		mobileRightLabel?: string;
+		// Small trailing control in the mobile top bar, between the label and
+		// the action cluster (the reader uses it for the gesture-key `?`).
+		mobileAux?: Snippet;
 		mobileAction?: Snippet;
+		// The mobile bottom sheet for this route (BottomSheet-based). When a
+		// route supplies none, mobile simply has no bottom sheet -- the desktop
+		// `right` column hides itself at the mobile breakpoint.
 		mobilePanel?: Snippet;
 	} = $props();
 
 	let drawerOpen = $state(false);
-	let rightOpen = $state(false);
 	let drawerEl: HTMLElement | undefined = $state();
-	const useDefaultMobilePanel = $derived(mobilePanel === undefined);
 
 	async function openDrawer() {
 		drawerOpen = true;
@@ -40,16 +43,13 @@
 	}
 
 	function onWindowKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape') return;
-		if (drawerOpen) closeDrawer();
-		else if (rightOpen) rightOpen = false;
+		if (event.key === 'Escape' && drawerOpen) closeDrawer();
 	}
 
 	// A selected item normally navigates before the drawer transition ends.
 	// Reset locally so every route using this shell gets the same behaviour.
 	afterNavigate(() => {
 		closeDrawer();
-		rightOpen = false;
 	});
 
 	$effect(() => {
@@ -104,6 +104,7 @@
 		</svg>
 	</button>
 	<span class="mobile-label">{mobileLabel}</span>
+	{#if mobileAux}{@render mobileAux()}{/if}
 	{#if mobileAction}{@render mobileAction()}{/if}
 </header>
 
@@ -122,7 +123,7 @@
 
 <!-- The same left-slot instance is a desktop column and a mobile drawer.
      Stateful rails (search, pagination, scroll position) are never duplicated. -->
-<div class="three-column-layout" class:has-default-mobile-panel={useDefaultMobilePanel}>
+<div class="three-column-layout">
 	<div
 		bind:this={drawerEl}
 		id="mobile-layout-drawer"
@@ -134,35 +135,10 @@
 		{@render left()}
 	</div>
 	{@render children()}
-	<div
-		class="right-slot"
-		class:default-mobile-panel={useDefaultMobilePanel}
-		class:open={rightOpen}
-	>
-		{#if useDefaultMobilePanel}
-			<button
-				type="button"
-				class="mobile-panel-handle"
-				aria-label={mobileRightLabel}
-				aria-expanded={rightOpen}
-				onclick={() => (rightOpen = !rightOpen)}
-			>
-				<span class="grip" aria-hidden="true"></span>
-				<span>{mobileRightLabel}</span>
-			</button>
-		{/if}
-		<div class="right-content">{@render right()}</div>
+	<div class="right-slot">
+		{@render right()}
 	</div>
 </div>
-
-{#if mobile.active && useDefaultMobilePanel && rightOpen}
-	<button
-		type="button"
-		class="panel-scrim"
-		aria-label={`Close ${mobileRightLabel}`}
-		onclick={() => (rightOpen = false)}
-	></button>
-{/if}
 
 {#if mobile.active && mobilePanel}{@render mobilePanel()}{/if}
 
@@ -178,15 +154,13 @@
 	}
 
 	.left-slot,
-	.right-slot,
-	.right-content {
+	.right-slot {
 		display: contents;
 	}
 
 	.mobile-bar,
 	.edge-catch,
-	.drawer-scrim,
-	.mobile-panel-handle {
+	.drawer-scrim {
 		display: none;
 	}
 
@@ -194,10 +168,6 @@
 		.three-column-layout {
 			flex-direction: column;
 			padding-top: calc(44px + env(safe-area-inset-top, 0));
-		}
-
-		.three-column-layout.has-default-mobile-panel {
-			padding-bottom: calc(54px + env(safe-area-inset-bottom, 0));
 		}
 
 		.mobile-bar {
@@ -300,82 +270,11 @@
 			border: 0;
 			background: transparent;
 		}
-
-		.panel-scrim {
-			position: fixed;
-			inset: 0;
-			z-index: 19;
-			border: 0;
-			background: color-mix(in srgb, var(--bg-color) 72%, transparent);
-		}
-
-		.right-slot.default-mobile-panel {
-			position: fixed;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			z-index: 20;
-			display: flex;
-			height: min(72vh, 42rem);
-			padding-bottom: env(safe-area-inset-bottom, 0);
-			flex-direction: column;
-			background: var(--sub-alt-color);
-			border-top: 1px solid var(--sub-color);
-			box-shadow: 0 -14px 36px color-mix(in srgb, var(--bg-color) 35%, transparent);
-			transform: translateY(calc(100% - 54px - env(safe-area-inset-bottom, 0)));
-			transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
-		}
-
-		.right-slot.default-mobile-panel .right-content {
-			display: block;
-			flex: 1 1 auto;
-			min-height: 0;
-			overflow-y: auto;
-		}
-
-		.right-slot.default-mobile-panel.open {
-			transform: translateY(0);
-		}
-
-		.mobile-panel-handle {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			gap: 10px;
-			width: 100%;
-			height: 54px;
-			flex: 0 0 54px;
-			border: 0;
-			background: transparent;
-			color: var(--sub-color);
-			font-family: var(--font-mono);
-			font-size: 10px;
-			letter-spacing: 0.1em;
-			text-transform: uppercase;
-			cursor: pointer;
-		}
-
-		.grip {
-			width: 28px;
-			height: 3px;
-			border-radius: 999px;
-			background: var(--sub-color);
-			opacity: 0.65;
-		}
-
-		.right-slot.default-mobile-panel .right-content > :global(*) {
-			position: static;
-			width: 100%;
-			height: 100%;
-			min-height: 0;
-			border: 0;
-		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.drawer-scrim,
-		.left-slot,
-		.right-slot.default-mobile-panel {
+		.left-slot {
 			transition: none;
 		}
 	}

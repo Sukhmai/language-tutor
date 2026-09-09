@@ -7,6 +7,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/api"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
@@ -18,6 +19,8 @@ func main() {
 	_ = godotenv.Load() // loads .env if present; no-op in production
 
 	ctx := context.Background()
+	analyticsClient := analytics.NewFromEnv(os.Getenv, "api")
+	defer analyticsClient.Close()
 
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -65,6 +68,6 @@ func main() {
 		log.Println("AZURE_SPEECH_KEY / AZURE_SPEECH_REGION not set; shadowing pronunciation scoring is disabled")
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, []byte(jwtSecret))
+	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyticsClient, []byte(jwtSecret))
 	log.Fatal(srv.Start(":8080"))
 }

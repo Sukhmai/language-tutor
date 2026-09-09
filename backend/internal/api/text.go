@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
@@ -35,6 +36,7 @@ type TextHandler struct {
 	jobsClient    *asynq.Client
 	media         media.Store
 	pronunciation text.PronunciationScorer
+	analytics     *analytics.Client
 }
 
 // maxShadowAudioBytes caps the recording AssessShadowing will forward to the
@@ -102,6 +104,10 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(userID.String(), "video submitted", map[string]any{
+		"text_id": row.ID.String(), "thread_id": thread.ID.String(),
+		"language": language, "target_language": targetLanguage, "source": "youtube",
+	})
 
 	return connect.NewResponse(&textv1.SubmitURLResponse{
 		Text: textRowToProto(row, nil, nil), ThreadId: thread.ID.String(),
@@ -357,6 +363,13 @@ func (h *TextHandler) AssessShadowing(ctx context.Context, req *connect.Request[
 			})
 		}
 	}
+	h.analytics.Capture(userID.String(), "pronunciation attempt completed", map[string]any{
+		"text_id": id.String(), "attempt_id": attempt.ID.String(), "language": row.Language,
+		"token_count":         req.Msg.TokenEnd - req.Msg.TokenStart + 1,
+		"pronunciation_score": score.PronScore, "accuracy_score": score.Accuracy,
+		"fluency_score": score.Fluency, "completeness_score": score.Completeness,
+		"prosody_status": prosodyStatus,
+	})
 
 	return connect.NewResponse(&textv1.AssessShadowingResponse{
 		AttemptId:         uuidString(attempt.ID),

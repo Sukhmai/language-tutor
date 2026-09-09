@@ -91,6 +91,14 @@ func (h *VocabHandler) SubmitProduction(ctx context.Context, req *connect.Reques
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	event := "production attempt submitted"
+	if req.Msg.Skipped {
+		event = "production attempt skipped"
+	}
+	h.analytics.Capture(userID.String(), event, map[string]any{
+		"production_attempt_id": attempt.ID.String(), "practice_session_id": sessionID.String(),
+		"language": attempt.Language, "feedback_language": feedbackLanguage,
+	})
 
 	if !req.Msg.Skipped {
 		err := jobs.EnqueueProductionGrade(ctx, h.jobsClient, attempt.ID.String(),

@@ -9,14 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/db"
 	userv1 "github.com/sukhmai/language-tutor/internal/gen/user/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 )
 
 type UserHandler struct {
-	pool *pgxpool.Pool
-	db   *db.Queries
+	pool      *pgxpool.Pool
+	db        *db.Queries
+	analytics *analytics.Client
 }
 
 var _ userv1connect.UserServiceHandler = (*UserHandler)(nil)
@@ -29,6 +31,7 @@ func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(user.ID.String(), "guest created", map[string]any{"has_account": false})
 	return connect.NewResponse(&userv1.CreateUserResponse{
 		UserId: user.ID.String(),
 	}), nil
@@ -52,6 +55,10 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		Sub:      req.Msg.Subject,
 	})
 	if err == nil {
+		h.analytics.Capture(existing.UserID.String(), "user signed in", map[string]any{
+			"provider":    req.Msg.Provider,
+			"has_account": true,
+		})
 		return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
 			UserId: existing.UserID.String(),
 		}), nil
@@ -98,6 +105,10 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(targetUserID.String(), "user signed up", map[string]any{
+		"provider":    req.Msg.Provider,
+		"has_account": true,
+	})
 
 	return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
 		UserId:  targetUserID.String(),

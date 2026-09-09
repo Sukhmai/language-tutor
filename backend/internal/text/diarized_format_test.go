@@ -42,6 +42,22 @@ func TestSplitTurnIntoParagraphsDoesNotSplitAtWordLimitMidSentence(t *testing.T)
 	}
 }
 
+func TestSplitTurnIntoParagraphsDoesNotUseEarlierSentenceToSplitMidSentence(t *testing.T) {
+	longSentence := strings.TrimSpace(strings.Repeat("palabra ", maxParagraphWords)) + " final."
+	text := "Primera frase. " + longSentence + " Última frase."
+
+	paragraphs := splitTurnIntoParagraphs(text)
+	if got, want := len(paragraphs), 2; got != want {
+		t.Fatalf("paragraphs = %d, want %d: %q", got, want, paragraphs)
+	}
+	if got, want := paragraphs[0], "Primera frase. "+longSentence; got != want {
+		t.Errorf("first paragraph = %q, want complete sentences %q", got, want)
+	}
+	if got, want := paragraphs[1], "Última frase."; got != want {
+		t.Errorf("second paragraph = %q, want %q", got, want)
+	}
+}
+
 func TestFormatDiarizedTurnsDoesNotSplitSameSpeakerUtteranceMidSentence(t *testing.T) {
 	turns := []*db.TextTranscriptTurn{
 		{Speaker: 1, Content: "Esta oración continúa"},

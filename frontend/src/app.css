@@ -1,4 +1,5 @@
 :root {
+	--app-nav-mobile-height: calc(58px + env(safe-area-inset-bottom, 0));
 	/* Theme palette. eink is the default and lives directly on :root so
 	   it's what SSR paints before any JS runs. The other themes override
 	   via [data-theme], which app.html's blocking head-script sets from

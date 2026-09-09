@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import BottomSheet from '$lib/BottomSheet.svelte';
 	import VocabRail from '$lib/VocabRail.svelte';
 	import WordPanel from '$lib/WordPanel.svelte';
-	import MobilePracticeAction from '$lib/MobilePracticeAction.svelte';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
+	import type { SheetDetent } from '$lib/readerUi.svelte';
 	import type { GetWordDetailResponse } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { LayoutData } from './$types';
 
@@ -15,17 +17,21 @@
 	// need to know which child route is mounted.
 	const detail = $derived(page.data.detail as GetWordDetailResponse | undefined);
 	const selectedWordId = $derived((page.params.id ?? '') as string);
+
+	// The mobile word-detail sheet uses the shared BottomSheet engine. Detent is
+	// plain local state here (no cross-component readers, unlike the reader's
+	// readerUi-backed sheet). Opening a different word settles it back to peek.
+	let sheetDetent = $state<SheetDetent>('peek');
+	afterNavigate(() => {
+		sheetDetent = 'peek';
+	});
 </script>
 
 <svelte:head>
 	<title>{detail?.word ? `${detail.word.lemma} · ${m.vocabEyebrow()}` : m.vocabEyebrow()}</title>
 </svelte:head>
 
-<ThreeColumnLayout
-	mobileLabel={m.vocabEyebrow()}
-	mobileMenuLabel={m.vocabMenuLabel()}
-	mobileRightLabel={detail?.word?.lemma ?? m.vocabEyebrow()}
->
+<ThreeColumnLayout mobileLabel={m.vocabEyebrow()} mobileMenuLabel={m.vocabMenuLabel()}>
 	{#snippet left()}
 		<VocabRail
 			stats={data.stats}
@@ -47,12 +53,44 @@
 			correctCount={detail?.correctCount ?? 0}
 			contextCount={detail?.contextCount ?? 0}
 			tiers={detail?.tiers ?? []}
-			dueCount={data.dueCount}
 			hasAccount={data.hasAccount}
 		/>
 	{/snippet}
 
-	{#snippet mobileAction()}
-		<MobilePracticeAction dueCount={data.dueCount} />
+	{#snippet mobilePanel()}
+		<!-- The sheet is the word detail; the /vocab index (no word) has no sheet. -->
+		{#if detail?.word}
+			<BottomSheet
+				detent={sheetDetent}
+				onDetent={(d) => (sheetDetent = d)}
+				label={detail.word?.lemma ?? m.vocabEyebrow()}
+			>
+				{#snippet peek()}
+					<p class="word-peek">{detail?.word?.lemma ?? m.vocabEyebrow()}</p>
+				{/snippet}
+
+				<WordPanel
+					inSheet
+					word={detail?.word}
+					history={detail?.history ?? []}
+					reviewCount={detail?.reviewCount ?? 0}
+					correctCount={detail?.correctCount ?? 0}
+					contextCount={detail?.contextCount ?? 0}
+					tiers={detail?.tiers ?? []}
+				/>
+			</BottomSheet>
+		{/if}
 	{/snippet}
 </ThreeColumnLayout>
+
+<style>
+	.word-peek {
+		margin: 0;
+		padding: 4px 16px 12px;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+</style>

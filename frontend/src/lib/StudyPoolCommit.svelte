@@ -14,7 +14,7 @@
 	import { buildLexemeIndex, type TokenLocation } from '$lib/textReport';
 
 	// inSheet: rendered in the mobile bottom sheet's commit slot, where the
-	// 1100px display:none must not apply and the button grows to a touch target.
+	// button grows to a touch target and carries its own background.
 	let { inSheet = false }: { inSheet?: boolean } = $props();
 
 	type CommitTarget = TokenLocation & { key: string };
@@ -262,13 +262,9 @@
 		white-space: nowrap;
 	}
 
-	/* Goes with the report: at the icon rail there is nothing to stage. The
-	   in-sheet copy (mobile bottom sheet) keeps it -- that is its home. */
-	@media (max-width: 1100px) {
-		.commit-bar:not(.in-sheet) {
-			display: none;
-		}
-	}
+	/* The non-sheet commit bar lives only in the desktop StudyPanel, which is
+	   itself display:none below 700px (the mobile sheet renders the .in-sheet
+	   copy in its footer slot instead). */
 
 	.commit-bar.in-sheet {
 		padding: 10px 12px;

@@ -5,6 +5,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedText } from '$lib/selection.svelte';
 	import { createShadowRecorder } from '$lib/shadowRecorder.svelte';
+	import { captureAnalytics } from '$lib/analytics';
 	import {
 		weakPhonemes,
 		missedWords,
@@ -92,6 +93,10 @@
 			phase = 'error';
 			errorKey = started.reason === 'denied' ? m.shadowMicDenied() : m.shadowUnsupported();
 			selection.recording = false;
+			captureAnalytics('pronunciation attempt failed', {
+				text_id: textId,
+				reason: started.reason === 'denied' ? 'microphone_denied' : 'unsupported'
+			});
 			return;
 		}
 		phase = 'recording';
@@ -108,6 +113,7 @@
 		if (!rec.ok) {
 			phase = 'error';
 			errorKey = rec.reason === 'empty' ? m.shadowNoSpeech() : m.shadowAssessFailed();
+			captureAnalytics('pronunciation attempt failed', { text_id: textId, reason: rec.reason });
 			return;
 		}
 		youPeaks = rec.peaks;
@@ -130,6 +136,10 @@
 			if (!res.ok) {
 				phase = 'error';
 				errorKey = res.status === 422 ? m.shadowNoSpeech() : m.shadowAssessFailed();
+				captureAnalytics('pronunciation attempt failed', {
+					text_id: textId,
+					reason: res.status === 422 ? 'no_speech' : 'scoring_error'
+				});
 				return;
 			}
 			result = (await res.json()) as ShadowResult;
@@ -139,6 +149,7 @@
 		} catch {
 			phase = 'error';
 			errorKey = m.shadowAssessFailed();
+			captureAnalytics('pronunciation attempt failed', { text_id: textId, reason: 'network_error' });
 		}
 	}
 

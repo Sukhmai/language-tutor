@@ -2,27 +2,44 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { mobile } from '$lib/mobile.svelte';
 	import { rememberReturnTo } from '$lib/returnTo';
 
 	const DUE_COUNT_REFRESH_MS = 60_000;
 
 	let {
-		dueCount = 0,
-		showReturnToTexts = false
-	}: { dueCount?: number; showReturnToTexts?: boolean } = $props();
+		showReturnToTexts = false,
+		variant = 'panel',
+		paused = false
+	}: {
+		// Swap the Vocabulary link for a "return to texts" control -- used
+		// wherever this renders on top of the vocabulary route itself.
+		showReturnToTexts?: boolean;
+		// 'panel' -- the strip along the top of the desktop study / word panel.
+		// 'bar'   -- the compact cluster in the mobile top bar: same links, no
+		//            panel chrome, touch sizing.
+		variant?: 'panel' | 'bar';
+		// bar only: a reader token / phrase inspection has taken over, so the
+		// Practice link is replaced by a non-interactive "paused" pill.
+		paused?: boolean;
+	} = $props();
 
-	// Record where we're leaving from so each destination's Exit can come
-	// back here rather than dropping the reader on the default text. Written
-	// on click so the panel stays the only writer.
+	// Record where we're leaving from so each destination's Exit can come back
+	// here rather than dropping the reader on the default text. Written on click
+	// so this stays the only writer.
 	function remember() {
 		rememberReturnTo(page.url.pathname + page.url.search);
 	}
 
-	// A card can become due without any user interaction or navigation. Refresh
-	// the layout's narrow due-count dependency while this control is mounted;
-	// immediately recheck on returning to the tab because background timers are
-	// commonly throttled by browsers.
+	// A card can become due with no user interaction. Refresh the layout's
+	// narrow due-count dependency while this control is mounted; recheck on
+	// returning to the tab because background timers are commonly throttled.
+	// The reader route mounts both variants at once (panel + hidden mobile bar);
+	// only the one matching the current viewport keeps the timer.
 	$effect(() => {
+		if (variant === 'bar' && !mobile.active) return;
+		if (variant === 'panel' && mobile.active) return;
+
 		let refreshInFlight = false;
 		async function refreshDueCount() {
 			if (refreshInFlight || document.visibilityState !== 'visible') return;
@@ -47,49 +64,17 @@
 	});
 </script>
 
-<div class="strip">
-	<a
-		href="/practice"
-		class="practice"
-		onclick={remember}
-		aria-label={dueCount > 0 ? `${m.practiceLabel()} (${dueCount})` : m.practiceLabel()}
-	>
-		<!-- Icons lifted verbatim from the trigger components this panel
-		     replaces. The stacked-card knockout fill has to match whatever the
-		     button sits on; in the narrow rail (the only place this icon is
-		     shown) that is the panel background. -->
-		<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-			<rect
-				x="2.25"
-				y="4.5"
-				width="9"
-				height="6.5"
-				rx="1"
-				transform="rotate(-9 6.75 7.75)"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1"
-			/>
-			<rect
-				x="4.5"
-				y="3.25"
-				width="9"
-				height="6.5"
-				rx="1"
-				fill="var(--sub-alt-color)"
-				stroke="currentColor"
-				stroke-width="1"
-			/>
-			<path d="M6.75 6.5 h4.5" stroke="currentColor" stroke-width="0.85" stroke-linecap="round" />
-		</svg>
-		<span class="label">{m.practiceLabel()}</span>
-		{#if dueCount > 0}
-			<span class="badge">{dueCount > 99 ? '99+' : dueCount}</span>
-		{/if}
-	</a>
+<div class="strip" class:bar={variant === 'bar'}>
+	{#if paused}
+		<span class="practice paused">{m.readerPausedLabel()}</span>
+	{:else}
+		<a href="/practice" class="practice" onclick={remember}>
+			<span class="label">{m.practiceLabel()}</span>
+		</a>
+	{/if}
 
-	<!-- title as well as aria-label: these are icon-only, so sighted users
-	     need the hover affordance too. -->
+	<!-- title as well as aria-label: these are icon-only, so sighted users get
+	     the hover affordance too. -->
 	{#if showReturnToTexts}
 		<a href="/" class="icon-action return-to-texts" title={m.returnToTexts()} aria-label={m.returnToTexts()}>
 			<span aria-hidden="true">×</span>
@@ -167,18 +152,10 @@
 		background: color-mix(in srgb, var(--main-color) 88%, var(--bg-color));
 	}
 
-	.badge {
-		display: flex;
-		min-width: 1.125rem;
-		height: 1.125rem;
-		align-items: center;
-		justify-content: center;
-		padding: 0 0.3rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--bg-color) 80%, transparent);
-		color: var(--main-color);
-		font-size: 0.625rem;
-		line-height: 1;
+	.practice.paused {
+		border-color: var(--sub-color);
+		background: transparent;
+		color: var(--sub-color);
 	}
 
 	.icon-action {
@@ -215,64 +192,25 @@
 		flex-shrink: 0;
 	}
 
-	/* Wide panel: Practice reads as a labelled button, so its icon is
-	   redundant next to the word. The rail below flips this. */
-	.practice .icon {
-		display: none;
+	/* --- bar variant: the mobile top-bar cluster, no panel chrome --------- */
+	.strip.bar {
+		gap: 6px;
+		padding: 0;
+		border-bottom: none;
+		background: none;
 	}
 
-	@media (max-width: 1100px) {
-		.strip {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 0.5rem;
-			padding: 1rem 0.5rem;
-		}
-
-		.practice {
-			position: relative;
-			height: 3.5rem;
-			padding: 0;
-			border-color: var(--main-color);
-			background: color-mix(in srgb, var(--main-color) 12%, transparent);
-			color: var(--main-color);
-		}
-
-		.practice:hover {
-			background: color-mix(in srgb, var(--main-color) 20%, transparent);
-		}
-
-		.practice .icon {
-			display: block;
-			width: 1.0625rem;
-			height: 1.0625rem;
-		}
-
-		.practice .label {
-			display: none;
-		}
-
-		.badge {
-			position: absolute;
-			top: -0.375rem;
-			right: -0.375rem;
-			background: var(--main-color);
-			color: var(--bg-color);
-		}
-
-		.icon-action {
-			width: auto;
-			height: 3.5rem;
-			border-color: transparent;
-		}
-
-		.icon-action:hover {
-			border-color: var(--sub-color);
-		}
-
-		.icon-action .icon {
-			width: 1.0625rem;
-			height: 1.0625rem;
-		}
+	.strip.bar .practice {
+		flex: 0 0 auto;
+		height: 34px;
+		padding: 0 12px;
+		gap: 6px;
+		font-size: 10px;
 	}
+
+	.strip.bar .icon-action {
+		width: 34px;
+		height: 34px;
+	}
+
 </style>

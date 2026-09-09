@@ -1722,6 +1722,872 @@ export declare type GetWordDetailResponse = Message<"vocab.v1.GetWordDetailRespo
 export declare const GetWordDetailResponseSchema: GenMessage<GetWordDetailResponse>;
 
 /**
+ * PracticeArcItem is one card's slot in a session, enough to render the
+ * grouped "arc" glyph (2 warm-up / up-to-4 focus / rest transfer) without
+ * shipping the roster or any lemma. outcome is empty when the card was not
+ * answered (upcoming preview, or an in-progress card not yet reached).
+ *
+ * @generated from message vocab.v1.PracticeArcItem
+ */
+export declare type PracticeArcItem = Message<"vocab.v1.PracticeArcItem"> & {
+  /**
+   * "warmup" | "focus" | "production" | "transfer"
+   *
+   * @generated from field: string section = 1;
+   */
+  section: string;
+
+  /**
+   * @generated from field: bool completed = 2;
+   */
+  completed: boolean;
+
+  /**
+   * "" | "correct" | "wrong"
+   *
+   * @generated from field: string outcome = 3;
+   */
+  outcome: string;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeArcItem.
+ * Use `create(PracticeArcItemSchema)` to create a new message.
+ */
+export declare const PracticeArcItemSchema: GenMessage<PracticeArcItem>;
+
+/**
+ * PreviewPracticeSession returns the shape of the next bounded set WITHOUT
+ * composing or persisting one -- the hub must be able to render "Set N ·
+ * ready" on load without burning a roster. It is a read-only projection of
+ * the same composer ListDueWords runs.
+ *
+ * @generated from message vocab.v1.PreviewPracticeSessionRequest
+ */
+export declare type PreviewPracticeSessionRequest = Message<"vocab.v1.PreviewPracticeSessionRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.PreviewPracticeSessionRequest.
+ * Use `create(PreviewPracticeSessionRequestSchema)` to create a new message.
+ */
+export declare const PreviewPracticeSessionRequestSchema: GenMessage<PreviewPracticeSessionRequest>;
+
+/**
+ * @generated from message vocab.v1.PreviewPracticeSessionResponse
+ */
+export declare type PreviewPracticeSessionResponse = Message<"vocab.v1.PreviewPracticeSessionResponse"> & {
+  /**
+   * false when nothing is due
+   *
+   * @generated from field: bool available = 1;
+   */
+  available: boolean;
+
+  /**
+   * @generated from field: int32 total = 2;
+   */
+  total: number;
+
+  /**
+   * @generated from field: int32 warmup_count = 3;
+   */
+  warmupCount: number;
+
+  /**
+   * @generated from field: int32 focus_count = 4;
+   */
+  focusCount: number;
+
+  /**
+   * @generated from field: int32 transfer_count = 5;
+   */
+  transferCount: number;
+
+  /**
+   * @generated from field: bool has_production = 6;
+   */
+  hasProduction: boolean;
+
+  /**
+   * @generated from field: string anchor_text_id = 7;
+   */
+  anchorTextId: string;
+
+  /**
+   * @generated from field: string anchor_title = 8;
+   */
+  anchorTitle: string;
+
+  /**
+   * distinct source passages across the set
+   *
+   * @generated from field: int32 passage_count = 9;
+   */
+  passageCount: number;
+
+  /**
+   * cards for words never reviewed before
+   *
+   * @generated from field: int32 first_seen_count = 10;
+   */
+  firstSeenCount: number;
+
+  /**
+   * section-tagged, outcome empty
+   *
+   * @generated from field: repeated vocab.v1.PracticeArcItem items = 11;
+   */
+  items: PracticeArcItem[];
+};
+
+/**
+ * Describes the message vocab.v1.PreviewPracticeSessionResponse.
+ * Use `create(PreviewPracticeSessionResponseSchema)` to create a new message.
+ */
+export declare const PreviewPracticeSessionResponseSchema: GenMessage<PreviewPracticeSessionResponse>;
+
+/**
+ * GetActivePracticeSession reports the resumable roster without composing a
+ * new one when none is active (unlike ListDueWords, which composes as a side
+ * effect). Drives the hub's resume-vs-begin card.
+ *
+ * @generated from message vocab.v1.GetActivePracticeSessionRequest
+ */
+export declare type GetActivePracticeSessionRequest = Message<"vocab.v1.GetActivePracticeSessionRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetActivePracticeSessionRequest.
+ * Use `create(GetActivePracticeSessionRequestSchema)` to create a new message.
+ */
+export declare const GetActivePracticeSessionRequestSchema: GenMessage<GetActivePracticeSessionRequest>;
+
+/**
+ * @generated from message vocab.v1.GetActivePracticeSessionResponse
+ */
+export declare type GetActivePracticeSessionResponse = Message<"vocab.v1.GetActivePracticeSessionResponse"> & {
+  /**
+   * @generated from field: bool active = 1;
+   */
+  active: boolean;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: int32 total_items = 3;
+   */
+  totalItems: number;
+
+  /**
+   * @generated from field: int32 answered_count = 4;
+   */
+  answeredCount: number;
+
+  /**
+   * @generated from field: string anchor_title = 5;
+   */
+  anchorTitle: string;
+
+  /**
+   * @generated from field: repeated vocab.v1.PracticeArcItem items = 6;
+   */
+  items: PracticeArcItem[];
+};
+
+/**
+ * Describes the message vocab.v1.GetActivePracticeSessionResponse.
+ * Use `create(GetActivePracticeSessionResponseSchema)` to create a new message.
+ */
+export declare const GetActivePracticeSessionResponseSchema: GenMessage<GetActivePracticeSessionResponse>;
+
+/**
+ * AbandonPracticeSession marks the active session completed so the next
+ * Begin composes a fresh roster. No-op (abandoned=false) when none is active.
+ *
+ * @generated from message vocab.v1.AbandonPracticeSessionRequest
+ */
+export declare type AbandonPracticeSessionRequest = Message<"vocab.v1.AbandonPracticeSessionRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.AbandonPracticeSessionRequest.
+ * Use `create(AbandonPracticeSessionRequestSchema)` to create a new message.
+ */
+export declare const AbandonPracticeSessionRequestSchema: GenMessage<AbandonPracticeSessionRequest>;
+
+/**
+ * @generated from message vocab.v1.AbandonPracticeSessionResponse
+ */
+export declare type AbandonPracticeSessionResponse = Message<"vocab.v1.AbandonPracticeSessionResponse"> & {
+  /**
+   * @generated from field: bool abandoned = 1;
+   */
+  abandoned: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.AbandonPracticeSessionResponse.
+ * Use `create(AbandonPracticeSessionResponseSchema)` to create a new message.
+ */
+export declare const AbandonPracticeSessionResponseSchema: GenMessage<AbandonPracticeSessionResponse>;
+
+/**
+ * PracticeSet is one finished (or still-active) set as a rail row. moves_up /
+ * moves_down count words whose mastery tier changed during the set; accuracy
+ * is over graded review items only. items carries the historical arc.
+ *
+ * @generated from message vocab.v1.PracticeSet
+ */
+export declare type PracticeSet = Message<"vocab.v1.PracticeSet"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * RFC3339
+   *
+   * @generated from field: string created_at = 2;
+   */
+  createdAt: string;
+
+  /**
+   * RFC3339; empty while active
+   *
+   * @generated from field: string completed_at = 3;
+   */
+  completedAt: string;
+
+  /**
+   * @generated from field: int32 total_items = 4;
+   */
+  totalItems: number;
+
+  /**
+   * @generated from field: string anchor_title = 5;
+   */
+  anchorTitle: string;
+
+  /**
+   * @generated from field: int32 moves_up = 6;
+   */
+  movesUp: number;
+
+  /**
+   * @generated from field: int32 moves_down = 7;
+   */
+  movesDown: number;
+
+  /**
+   * 0..1
+   *
+   * @generated from field: double accuracy = 8;
+   */
+  accuracy: number;
+
+  /**
+   * @generated from field: int32 median_latency_ms = 9;
+   */
+  medianLatencyMs: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.PracticeArcItem items = 10;
+   */
+  items: PracticeArcItem[];
+};
+
+/**
+ * Describes the message vocab.v1.PracticeSet.
+ * Use `create(PracticeSetSchema)` to create a new message.
+ */
+export declare const PracticeSetSchema: GenMessage<PracticeSet>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeSetsRequest
+ */
+export declare type GetPracticeSetsRequest = Message<"vocab.v1.GetPracticeSetsRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * Offset pagination -- practice sets are few (dozens to low hundreds) and
+   * the rail's IntersectionObserver bumps offset by the returned page's length.
+   *
+   * @generated from field: int32 offset = 2;
+   */
+  offset: number;
+
+  /**
+   * defaults to 20
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * "" (newest first) | "oldest" | "most_moved"
+   *
+   * @generated from field: string sort = 5;
+   */
+  sort: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeSetsRequest.
+ * Use `create(GetPracticeSetsRequestSchema)` to create a new message.
+ */
+export declare const GetPracticeSetsRequestSchema: GenMessage<GetPracticeSetsRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeSetsResponse
+ */
+export declare type GetPracticeSetsResponse = Message<"vocab.v1.GetPracticeSetsResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.PracticeSet sets = 1;
+   */
+  sets: PracticeSet[];
+
+  /**
+   * @generated from field: bool has_next_page = 2;
+   */
+  hasNextPage: boolean;
+
+  /**
+   * all sets, for the rail head count
+   *
+   * @generated from field: int32 total_count = 3;
+   */
+  totalCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeSetsResponse.
+ * Use `create(GetPracticeSetsResponseSchema)` to create a new message.
+ */
+export declare const GetPracticeSetsResponseSchema: GenMessage<GetPracticeSetsResponse>;
+
+/**
+ * PracticeDiscovery is one specific fact about the learner's own data for the
+ * "since your last set" band. Never generic; the band is absent when empty.
+ *
+ * @generated from message vocab.v1.PracticeDiscovery
+ */
+export declare type PracticeDiscovery = Message<"vocab.v1.PracticeDiscovery"> & {
+  /**
+   * "longest_gap" | "slipped_tier" | "left_rotation"
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string lemma = 2;
+   */
+  lemma: string;
+
+  /**
+   * Kind-specific number the frontend interpolates into localized copy:
+   * days away for longest_gap, days held before the slip for slipped_tier,
+   * 0 for left_rotation.
+   *
+   * @generated from field: int32 metric = 3;
+   */
+  metric: number;
+
+  /**
+   * @generated from field: string user_word_id = 4;
+   */
+  userWordId: string;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeDiscovery.
+ * Use `create(PracticeDiscoverySchema)` to create a new message.
+ */
+export declare const PracticeDiscoverySchema: GenMessage<PracticeDiscovery>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeDiscoveriesRequest
+ */
+export declare type GetPracticeDiscoveriesRequest = Message<"vocab.v1.GetPracticeDiscoveriesRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * Compute from this finished session instead of the most recent one (the
+   * /practice/<id> recap band). Empty = most recent set.
+   *
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeDiscoveriesRequest.
+ * Use `create(GetPracticeDiscoveriesRequestSchema)` to create a new message.
+ */
+export declare const GetPracticeDiscoveriesRequestSchema: GenMessage<GetPracticeDiscoveriesRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeDiscoveriesResponse
+ */
+export declare type GetPracticeDiscoveriesResponse = Message<"vocab.v1.GetPracticeDiscoveriesResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.PracticeDiscovery discoveries = 1;
+   */
+  discoveries: PracticeDiscovery[];
+
+  /**
+   * "12 minutes ago" style; empty when there is nothing new
+   *
+   * @generated from field: string since_label = 2;
+   */
+  sinceLabel: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeDiscoveriesResponse.
+ * Use `create(GetPracticeDiscoveriesResponseSchema)` to create a new message.
+ */
+export declare const GetPracticeDiscoveriesResponseSchema: GenMessage<GetPracticeDiscoveriesResponse>;
+
+/**
+ * @generated from message vocab.v1.PracticeRhythmDay
+ */
+export declare type PracticeRhythmDay = Message<"vocab.v1.PracticeRhythmDay"> & {
+  /**
+   * YYYY-MM-DD in the request timezone
+   *
+   * @generated from field: string date = 1;
+   */
+  date: string;
+
+  /**
+   * @generated from field: int32 set_count = 2;
+   */
+  setCount: number;
+
+  /**
+   * @generated from field: int32 word_count = 3;
+   */
+  wordCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeRhythmDay.
+ * Use `create(PracticeRhythmDaySchema)` to create a new message.
+ */
+export declare const PracticeRhythmDaySchema: GenMessage<PracticeRhythmDay>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeRhythmRequest
+ */
+export declare type GetPracticeRhythmRequest = Message<"vocab.v1.GetPracticeRhythmRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * IANA name; empty = UTC
+   *
+   * @generated from field: string timezone = 2;
+   */
+  timezone: string;
+
+  /**
+   * defaults to 28
+   *
+   * @generated from field: int32 days = 3;
+   */
+  days: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeRhythmRequest.
+ * Use `create(GetPracticeRhythmRequestSchema)` to create a new message.
+ */
+export declare const GetPracticeRhythmRequestSchema: GenMessage<GetPracticeRhythmRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeRhythmResponse
+ */
+export declare type GetPracticeRhythmResponse = Message<"vocab.v1.GetPracticeRhythmResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.PracticeRhythmDay days = 1;
+   */
+  days: PracticeRhythmDay[];
+
+  /**
+   * @generated from field: string timezone = 2;
+   */
+  timezone: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeRhythmResponse.
+ * Use `create(GetPracticeRhythmResponseSchema)` to create a new message.
+ */
+export declare const GetPracticeRhythmResponseSchema: GenMessage<GetPracticeRhythmResponse>;
+
+/**
+ * @generated from message vocab.v1.PracticeTierTransition
+ */
+export declare type PracticeTierTransition = Message<"vocab.v1.PracticeTierTransition"> & {
+  /**
+   * mastery tier name
+   *
+   * @generated from field: string from = 1;
+   */
+  from: string;
+
+  /**
+   * @generated from field: string to = 2;
+   */
+  to: string;
+
+  /**
+   * @generated from field: int32 count = 3;
+   */
+  count: number;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeTierTransition.
+ * Use `create(PracticeTierTransitionSchema)` to create a new message.
+ */
+export declare const PracticeTierTransitionSchema: GenMessage<PracticeTierTransition>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeTierFlowRequest
+ */
+export declare type GetPracticeTierFlowRequest = Message<"vocab.v1.GetPracticeTierFlowRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * defaults to 7
+   *
+   * @generated from field: int32 days = 2;
+   */
+  days: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeTierFlowRequest.
+ * Use `create(GetPracticeTierFlowRequestSchema)` to create a new message.
+ */
+export declare const GetPracticeTierFlowRequestSchema: GenMessage<GetPracticeTierFlowRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeTierFlowResponse
+ */
+export declare type GetPracticeTierFlowResponse = Message<"vocab.v1.GetPracticeTierFlowResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.PracticeTierTransition transitions = 1;
+   */
+  transitions: PracticeTierTransition[];
+
+  /**
+   * @generated from field: int32 up_count = 2;
+   */
+  upCount: number;
+
+  /**
+   * @generated from field: int32 slipped_count = 3;
+   */
+  slippedCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeTierFlowResponse.
+ * Use `create(GetPracticeTierFlowResponseSchema)` to create a new message.
+ */
+export declare const GetPracticeTierFlowResponseSchema: GenMessage<GetPracticeTierFlowResponse>;
+
+/**
+ * PracticePassage is one text feeding the learner's sets. known_share_* are
+ * 0..1 fractions of the passage's distinct lexemes the learner has moved off
+ * "new"; known_share_before is the value snapshotted at the last set that
+ * touched this passage (0 when never practised).
+ *
+ * @generated from message vocab.v1.PracticePassage
+ */
+export declare type PracticePassage = Message<"vocab.v1.PracticePassage"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+
+  /**
+   * @generated from field: string thread_id = 2;
+   */
+  threadId: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: double known_share_now = 4;
+   */
+  knownShareNow: number;
+
+  /**
+   * @generated from field: double known_share_before = 5;
+   */
+  knownShareBefore: number;
+
+  /**
+   * @generated from field: int32 sets_touched = 6;
+   */
+  setsTouched: number;
+
+  /**
+   * @generated from field: int32 words_due = 7;
+   */
+  wordsDue: number;
+
+  /**
+   * @generated from field: int32 words_saved = 8;
+   */
+  wordsSaved: number;
+};
+
+/**
+ * Describes the message vocab.v1.PracticePassage.
+ * Use `create(PracticePassageSchema)` to create a new message.
+ */
+export declare const PracticePassageSchema: GenMessage<PracticePassage>;
+
+/**
+ * @generated from message vocab.v1.GetPracticePassagesRequest
+ */
+export declare type GetPracticePassagesRequest = Message<"vocab.v1.GetPracticePassagesRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticePassagesRequest.
+ * Use `create(GetPracticePassagesRequestSchema)` to create a new message.
+ */
+export declare const GetPracticePassagesRequestSchema: GenMessage<GetPracticePassagesRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticePassagesResponse
+ */
+export declare type GetPracticePassagesResponse = Message<"vocab.v1.GetPracticePassagesResponse"> & {
+  /**
+   * @generated from field: repeated vocab.v1.PracticePassage passages = 1;
+   */
+  passages: PracticePassage[];
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticePassagesResponse.
+ * Use `create(GetPracticePassagesResponseSchema)` to create a new message.
+ */
+export declare const GetPracticePassagesResponseSchema: GenMessage<GetPracticePassagesResponse>;
+
+/**
+ * PracticeRecapWord is one resolved row of a finished set's manifest.
+ * strength_from is the learner's tier at the start of the set; strength_to
+ * their tier after it. outcome is "correct" | "wrong" | "held" -- "held"
+ * meaning answered correctly with no tier change.
+ *
+ * @generated from message vocab.v1.PracticeRecapWord
+ */
+export declare type PracticeRecapWord = Message<"vocab.v1.PracticeRecapWord"> & {
+  /**
+   * @generated from field: string lemma = 1;
+   */
+  lemma: string;
+
+  /**
+   * @generated from field: string source_title = 2;
+   */
+  sourceTitle: string;
+
+  /**
+   * @generated from field: string strength_from = 3;
+   */
+  strengthFrom: string;
+
+  /**
+   * @generated from field: string strength_to = 4;
+   */
+  strengthTo: string;
+
+  /**
+   * @generated from field: string outcome = 5;
+   */
+  outcome: string;
+
+  /**
+   * RFC3339; empty when not scheduled
+   *
+   * @generated from field: string next_review_at = 6;
+   */
+  nextReviewAt: string;
+
+  /**
+   * @generated from field: string user_word_id = 7;
+   */
+  userWordId: string;
+
+  /**
+   * warmup | focus | transfer
+   *
+   * @generated from field: string section = 8;
+   */
+  section: string;
+
+  /**
+   * most recent saved context snippet; empty if none
+   *
+   * @generated from field: string example_sentence = 9;
+   */
+  exampleSentence: string;
+
+  /**
+   * Rune offsets of the target word within example_sentence; both 0 when
+   * there is no snippet. Lets the client highlight the word in place.
+   *
+   * @generated from field: int32 example_sentence_start = 10;
+   */
+  exampleSentenceStart: number;
+
+  /**
+   * @generated from field: int32 example_sentence_end = 11;
+   */
+  exampleSentenceEnd: number;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeRecapWord.
+ * Use `create(PracticeRecapWordSchema)` to create a new message.
+ */
+export declare const PracticeRecapWordSchema: GenMessage<PracticeRecapWord>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeSetRecapRequest
+ */
+export declare type GetPracticeSetRecapRequest = Message<"vocab.v1.GetPracticeSetRecapRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeSetRecapRequest.
+ * Use `create(GetPracticeSetRecapRequestSchema)` to create a new message.
+ */
+export declare const GetPracticeSetRecapRequestSchema: GenMessage<GetPracticeSetRecapRequest>;
+
+/**
+ * @generated from message vocab.v1.GetPracticeSetRecapResponse
+ */
+export declare type GetPracticeSetRecapResponse = Message<"vocab.v1.GetPracticeSetRecapResponse"> & {
+  /**
+   * @generated from field: bool found = 1;
+   */
+  found: boolean;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * RFC3339
+   *
+   * @generated from field: string created_at = 3;
+   */
+  createdAt: string;
+
+  /**
+   * RFC3339; empty while active
+   *
+   * @generated from field: string completed_at = 4;
+   */
+  completedAt: string;
+
+  /**
+   * @generated from field: int32 total_items = 5;
+   */
+  totalItems: number;
+
+  /**
+   * @generated from field: string anchor_title = 6;
+   */
+  anchorTitle: string;
+
+  /**
+   * words that changed tier upward
+   *
+   * @generated from field: int32 moved_count = 7;
+   */
+  movedCount: number;
+
+  /**
+   * answered, no tier change
+   *
+   * @generated from field: int32 held_count = 8;
+   */
+  heldCount: number;
+
+  /**
+   * words that dropped a tier
+   *
+   * @generated from field: int32 slipped_count = 9;
+   */
+  slippedCount: number;
+
+  /**
+   * @generated from field: int32 duration_seconds = 10;
+   */
+  durationSeconds: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.PracticeRecapWord words = 11;
+   */
+  words: PracticeRecapWord[];
+};
+
+/**
+ * Describes the message vocab.v1.GetPracticeSetRecapResponse.
+ * Use `create(GetPracticeSetRecapResponseSchema)` to create a new message.
+ */
+export declare const GetPracticeSetRecapResponseSchema: GenMessage<GetPracticeSetRecapResponse>;
+
+/**
  * WordSort selects which ListUserWordsByX query backs ListUserWords (see
  * internal/api/vocab.go) -- each sort needs its own keyset predicate over
  * a different column, so this isn't just a display hint.
@@ -1966,6 +2832,78 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof GetWordDetailRequestSchema;
     output: typeof GetWordDetailResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.PreviewPracticeSession
+   */
+  previewPracticeSession: {
+    methodKind: "unary";
+    input: typeof PreviewPracticeSessionRequestSchema;
+    output: typeof PreviewPracticeSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetActivePracticeSession
+   */
+  getActivePracticeSession: {
+    methodKind: "unary";
+    input: typeof GetActivePracticeSessionRequestSchema;
+    output: typeof GetActivePracticeSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.AbandonPracticeSession
+   */
+  abandonPracticeSession: {
+    methodKind: "unary";
+    input: typeof AbandonPracticeSessionRequestSchema;
+    output: typeof AbandonPracticeSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticeSets
+   */
+  getPracticeSets: {
+    methodKind: "unary";
+    input: typeof GetPracticeSetsRequestSchema;
+    output: typeof GetPracticeSetsResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticeDiscoveries
+   */
+  getPracticeDiscoveries: {
+    methodKind: "unary";
+    input: typeof GetPracticeDiscoveriesRequestSchema;
+    output: typeof GetPracticeDiscoveriesResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticeRhythm
+   */
+  getPracticeRhythm: {
+    methodKind: "unary";
+    input: typeof GetPracticeRhythmRequestSchema;
+    output: typeof GetPracticeRhythmResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticeTierFlow
+   */
+  getPracticeTierFlow: {
+    methodKind: "unary";
+    input: typeof GetPracticeTierFlowRequestSchema;
+    output: typeof GetPracticeTierFlowResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticePassages
+   */
+  getPracticePassages: {
+    methodKind: "unary";
+    input: typeof GetPracticePassagesRequestSchema;
+    output: typeof GetPracticePassagesResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetPracticeSetRecap
+   */
+  getPracticeSetRecap: {
+    methodKind: "unary";
+    input: typeof GetPracticeSetRecapRequestSchema;
+    output: typeof GetPracticeSetRecapResponseSchema;
   },
 }>;
 

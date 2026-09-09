@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
@@ -54,6 +55,7 @@ type VocabHandler struct {
 	db         *db.Queries
 	pool       *pgxpool.Pool // needed for SubmitAnswer's reschedule+log transaction
 	jobsClient *asynq.Client
+	analytics  *analytics.Client
 }
 
 var _ vocabv1connect.VocabServiceHandler = (*VocabHandler)(nil)
@@ -194,6 +196,10 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(userID.String(), "word saved", map[string]any{
+		"word_id": userWord.ID.String(), "text_id": textID.String(),
+		"language": text.Language, "source": text.Source, "part_of_speech": userWord.Pos,
+	})
 
 	return connect.NewResponse(&vocabv1.SaveWordResponse{
 		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID], false),
@@ -262,7 +268,7 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	}
 
 	// Ownership check: a user can only unsave words from their own texts.
-	_, err = h.db.GetText(ctx, db.GetTextParams{ID: textID, UserID: userID})
+	text, err := h.db.GetText(ctx, db.GetTextParams{ID: textID, UserID: userID})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
@@ -278,6 +284,9 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(userID.String(), "word removed", map[string]any{
+		"text_id": textID.String(), "language": text.Language, "source": text.Source,
+	})
 
 	return connect.NewResponse(&vocabv1.RemoveWordResponse{}), nil
 }
@@ -788,7 +797,6 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	if err != nil {
 		return nil, err
 	}
-
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
@@ -798,17 +806,42 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		return connect.NewResponse(active), nil
 	}
 
-	reviewLimit := req.Msg.ReviewLimit
+	plan, rowsByID, contextByWord, err := h.computePracticePlan(ctx, userID, req.Msg.Language, req.Msg.ReviewLimit, req.Msg.NewLimit, req.Msg.OmitContext)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if len(plan.cards) == 0 {
+		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
+	}
+
+	response, err := h.persistPracticeSession(ctx, userID, req.Msg.Language, plan, rowsByID, contextByWord)
+	if err != nil {
+		// A concurrent request may have won the one-active-session race. Prefer
+		// its durable roster over surfacing a transient uniqueness error.
+		if active, ok, loadErr := h.activePracticeSession(ctx, userID, req.Msg.Language); loadErr == nil && ok {
+			return connect.NewResponse(active), nil
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(response), nil
+}
+
+// computePracticePlan runs the full candidate pull + session composer without
+// persisting anything. ListDueWords wraps it with persistence; the practice
+// hub's PreviewPracticeSession uses it read-only so merely landing on the page
+// never mints a roster. A zero practicePlan (nil cards) means nothing is due.
+func (h *VocabHandler) computePracticePlan(ctx context.Context, userID pgtype.UUID, language string, reqReviewLimit, reqNewLimit int32, omitContext bool) (practicePlan, map[string]*db.ReviewCard, map[pgtype.UUID]*db.WordContext, error) {
+	reviewLimit := reqReviewLimit
 	if reviewLimit <= 0 {
 		reviewLimit = defaultReviewLimit
 	}
-	newLimit := req.Msg.NewLimit
+	newLimit := reqNewLimit
 	if newLimit <= 0 {
 		newLimit = defaultNewLimit
 	}
-	newToday, err := h.db.CountNewPracticeItemsToday(ctx, db.CountNewPracticeItemsTodayParams{UserID: userID, Language: req.Msg.Language})
+	newToday, err := h.db.CountNewPracticeItemsToday(ctx, db.CountNewPracticeItemsTodayParams{UserID: userID, Language: language})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 	if remaining := dailyNewLimit - newToday; remaining < newLimit {
 		newLimit = remaining
@@ -817,15 +850,15 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		newLimit = 0
 	}
 
-	dueCards, err := h.db.GetDueReviewCards(ctx, db.GetDueReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: reviewLimit})
+	dueCards, err := h.db.GetDueReviewCards(ctx, db.GetDueReviewCardsParams{UserID: userID, Language: language, Limit: reviewLimit})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 	var newCards []*db.ReviewCard
 	if newLimit > 0 {
-		newCards, err = h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: newLimit})
+		newCards, err = h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{UserID: userID, Language: language, Limit: newLimit})
 		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return practicePlan{}, nil, nil, err
 		}
 	}
 
@@ -833,7 +866,7 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	// composer below supplies variety without discarding that priority signal.
 	cardRows := append(dueCards, newCards...)
 	if len(cardRows) == 0 {
-		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
+		return practicePlan{}, nil, nil, nil
 	}
 
 	wordIDs := make([]pgtype.UUID, len(cardRows))
@@ -842,41 +875,41 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	}
 	wordRows, err := h.db.GetUserWordsByIDs(ctx, db.GetUserWordsByIDsParams{UserID: userID, Ids: wordIDs})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 	wordByID := make(map[pgtype.UUID]*db.UserWord, len(wordRows))
 	for _, row := range wordRows {
 		wordByID[row.ID] = row
 	}
-	assessmentEstimateIDs, err := h.assessmentEstimateWordIDs(ctx, userID, req.Msg.Language, wordIDs)
+	assessmentEstimateIDs, err := h.assessmentEstimateWordIDs(ctx, userID, language, wordIDs)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 	// Random, not latest -- recall should draw from every place the word
 	// has appeared, not always the same sentence.
 	contexts, err := h.db.GetRandomWordContexts(ctx, wordIDs)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 	contextByWord := make(map[pgtype.UUID]*db.WordContext, len(contexts))
 	for _, c := range contexts {
 		contextByWord[c.UserWordID] = c
 	}
-	translations, err := h.resolveWordTranslations(ctx, req.Msg.Language, wordRows)
+	translations, err := h.resolveWordTranslations(ctx, language, wordRows)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
-	promptTranslations, err := h.resolvePromptTranslations(ctx, req.Msg.Language, wordRows, contextByWord)
+	promptTranslations, err := h.resolvePromptTranslations(ctx, language, wordRows, contextByWord)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 
 	dictionaryCandidates, err := h.db.GetRecognitionCandidates(ctx, db.GetRecognitionCandidatesParams{
-		Language: req.Msg.Language,
+		Language: language,
 		Limit:    recognitionPoolLimit,
 	})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return practicePlan{}, nil, nil, err
 	}
 
 	// One pass to resolve frequency ranks and build the distractor pool.
@@ -1006,13 +1039,13 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		cards = append(cards, card)
 	}
 
-	if !req.Msg.OmitContext && len(recallContexts) > 0 {
+	if !omitContext && len(recallContexts) > 0 {
 		if err := h.attachReviewContexts(ctx, userID, recallContexts); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return practicePlan{}, nil, nil, err
 		}
 	}
 	if len(cards) == 0 {
-		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
+		return practicePlan{}, nil, nil, nil
 	}
 
 	plan := composePracticeSession(cards, rowsByID, contextByWord, defaultSessionSize-1)
@@ -1022,16 +1055,7 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		// slot on another scheduled review rather than shipping a weak prompt.
 		plan = composePracticeSession(cards, rowsByID, contextByWord, defaultSessionSize)
 	}
-	response, err := h.persistPracticeSession(ctx, userID, req.Msg.Language, plan, rowsByID)
-	if err != nil {
-		// A concurrent request may have won the one-active-session race. Prefer
-		// its durable roster over surfacing a transient uniqueness error.
-		if active, ok, loadErr := h.activePracticeSession(ctx, userID, req.Msg.Language); loadErr == nil && ok {
-			return connect.NewResponse(active), nil
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	return connect.NewResponse(response), nil
+	return plan, rowsByID, contextByWord, nil
 }
 
 // GetDueCount returns the active set's remaining size or the size of the next
@@ -1620,6 +1644,13 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	h.analytics.Capture(userID.String(), "review answered", map[string]any{
+		"review_card_id": reviewCard.ID.String(), "mode": req.Msg.Mode.String(),
+		"result": checkResultToProto(result).String(), "correct": result == review.Exact,
+		"latency_ms": req.Msg.LatencyMs, "mastery_before": priorComposite,
+		"mastery_after": masteryScore, "status_after": status,
+		"practice_session": practiceSessionItemID.Valid, "language": updated.Language,
+	})
 
 	var frequencyRank int32
 	if freq, err := h.db.GetLexemeFrequency(ctx, db.GetLexemeFrequencyParams{Language: updated.Language, Lemma: updated.Lemma, Pos: updated.Pos}); err == nil {
@@ -1722,6 +1753,10 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 		items[i] = &vocabv1.ProbeItem{ItemType: item.ItemType, Form: item.LemmaOrForm, ItemId: item.ID.String()}
 	}
 
+	h.analytics.Capture(userID.String(), "vocabulary assessment started", map[string]any{
+		"assessment_id": session.ID.String(), "language": req.Msg.Language,
+		"batch_size": batchSize, "round_size": len(items),
+	})
 	return connect.NewResponse(&vocabv1.StartVocabProbeResponse{
 		SessionId: session.ID.String(),
 		Items:     items,
@@ -2096,6 +2131,12 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			slog.Error("vocab: failed to enqueue probe word context backfill", "session_id", sessionID.String(), "err", err)
 		}
 	}
+	h.analytics.Capture(userID.String(), "vocabulary assessment completed", map[string]any{
+		"assessment_id": sessionID.String(), "language": req.Msg.Language,
+		"estimated_rank":       int32(math.Round(math.Exp(theta))),
+		"estimate_uncertainty": thetaSE, "false_alarm_rate": falseAlarmRate,
+		"newly_known_words": newlyKnown, "response_count": len(allResponses),
+	})
 
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{
 		Ability:         vocabAbilityToProto(theta, thetaSE, maxProbeRank),

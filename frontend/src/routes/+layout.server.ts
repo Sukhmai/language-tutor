@@ -8,7 +8,7 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	depends('app:threads');
 
 	if (url.pathname.startsWith('/login') || url.pathname.startsWith('/auth')) {
-		return { threads: [], hasAccount: locals.hasAccount, dueCount: 0 };
+		return { threads: [], userId: locals.userId, hasAccount: locals.hasAccount, dueCount: 0 };
 	}
 
 	const threadClient = getThreadClient(locals.userId);
@@ -20,5 +20,5 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 		vocabClient.getDueCount({ language: defaultInputLanguage })
 	]);
 
-	return { threads: list.threads, hasAccount: locals.hasAccount, dueCount: due.count };
+	return { threads: list.threads, userId: locals.userId, hasAccount: locals.hasAccount, dueCount: due.count };
 };

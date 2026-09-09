@@ -1,0 +1,204 @@
+# PostHog setup and dashboards
+
+This guide is the operational counterpart to the analytics rules in
+`AGENTS.md`. Event names and property meanings are product contracts; update
+this file when instrumentation changes.
+
+## 1. Connect the app
+
+1. Create one PostHog project and choose the US or EU region.
+2. Copy its **project token** (not a personal API key).
+3. Set these variables to the same project and ingestion region:
+
+   ```dotenv
+   # frontend
+   PUBLIC_POSTHOG_PROJECT_TOKEN=phc_...
+   PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
+   POSTHOG_PROJECT_TOKEN=phc_...
+   POSTHOG_HOST=https://us.i.posthog.com
+
+   # Go API and worker
+   POSTHOG_PROJECT_TOKEN=phc_...
+   POSTHOG_HOST=https://us.i.posthog.com
+   ```
+
+   For EU, use `https://eu.i.posthog.com` everywhere.
+
+4. Deploy/restart the frontend, API, and worker.
+5. In **Activity → Live events**, visit the app as a new guest, submit a video,
+   and confirm `$pageview`, `guest created`, and `video submitted` share the
+   same distinct ID.
+6. Confirm a replay contains layout and pointer movement but masks every text
+   node and input. Do not relax the masking globally.
+7. Add internal/test users to a PostHog cohort and exclude that cohort from all
+   production dashboards.
+
+No token means analytics is disabled; local development needs no special mock.
+
+## 2. Create reusable actions
+
+In **Data management → Actions**, create these actions before the dashboards:
+
+### Meaningful learning activity
+
+Match any of:
+
+- `word saved`
+- `review answered`
+- `practice session completed`
+- `vocabulary assessment completed`
+- `pronunciation attempt completed`
+- `production attempt submitted`
+- `video watch time recorded` where `watch_seconds >= 10`
+
+This action defines a learning-active user. Do not use page views for learning
+DAU, retention, or activation.
+
+### First value reached
+
+Match any of:
+
+- `word saved`
+- `review answered`
+- `pronunciation attempt completed`
+- `video watch milestone reached` where `milestone_percent >= 25`
+
+### Content ready
+
+Match `video processing completed`.
+
+### Content failed
+
+Match either `video submission failed` or `video processing failed`. For core
+pipeline reliability, filter worker failures to stages `text:fetch_transcript`,
+`text:format_transcript`, and `text:analyze`; translation/alignment are
+enrichments rather than initial readiness.
+
+## 3. Dashboard: Growth and retention
+
+Create a dashboard named **Growth and retention**.
+
+| Insight | PostHog setup |
+|---|---|
+| Visitor DAU | Trends → `$pageview` → unique users → daily |
+| Visitor WAU | Same, weekly interval |
+| Visitor MAU | Same, monthly interval |
+| Learning DAU/WAU/MAU | Trends → `Meaningful learning activity` → unique users; make daily, weekly, and monthly tiles |
+| Learning stickiness | Stickiness → `Meaningful learning activity`; compare daily users within each month |
+| Signups | Trends → `user signed up` → total count; breakdown by `provider` |
+| Guest-to-signup conversion | Funnel → `guest created` → `user signed up`; conversion window 30 days |
+| Learning retention | Retention → first-time `Meaningful learning activity` → return to `Meaningful learning activity`; daily cohorts, show D1, D7, D14, D30 |
+| Account retention | Retention → `user signed up` → `Meaningful learning activity`; weekly cohorts |
+
+`users` rows are not signups: every new/expired browser session receives a
+guest row. `user signed up` is emitted only when the first credential is
+attached; `user signed in` is a returning account login.
+
+## 4. Dashboard: Activation and content pipeline
+
+Create **Activation and content**.
+
+| Insight | PostHog setup |
+|---|---|
+| Core activation | Funnel → `guest created` → `video submitted` → `Content ready` → `First value reached`; ordered, 24-hour window; show conversion time |
+| Submit-to-ready | Funnel → `video submitted` → `video processing completed`; breakdown by `language` and `transcript_source` |
+| Videos submitted | Trends → `video submitted` → total count and unique users; breakdown by `language` |
+| Pipeline success rate | Funnel → `video submitted` → `video processing completed`; 24-hour window |
+| Processing latency | Trends → `video processing completed` → property value `processing_duration_ms`; show median and p90, with component tiles for `transcript_to_format_ms`, `format_to_interactive_ms`, `analyzer_rpc_ms`, and `analysis_persist_ms` |
+| Transcription latency | Trends → `video transcription completed` → property value `time_to_transcript_ready_ms`; show median and p90, with separate property-value tiles for the download, R2 store, AssemblyAI, and transcript-persist stages |
+| Failure rate | Trends with `Content failed` and `video submitted`; formula `failed / submitted * 100` |
+| Failures by stage | Trends → `video processing failed` → total count; breakdown by `stage` |
+| First-value choice | Trends → `First value reached` → total count; breakdown by event name |
+
+Review recordings for users who submitted but did not reach `video submitted`,
+and for users whose content became ready but never reached first value.
+
+## 5. Dashboard: Learning loop
+
+Create **Learning loop**.
+
+| Insight | PostHog setup |
+|---|---|
+| Assessment completion | Funnel → `vocabulary assessment started` → `vocabulary assessment completed`; 1-hour window |
+| Assessment results | Trends → completion → property averages for `estimated_rank`, `false_alarm_rate`, and `newly_known_words` |
+| Saved-to-reviewed | Funnel → `word saved` → `review answered`; 14-day window |
+| Words saved/removed | Trends with `word saved` and `word removed`; total counts and unique users; breakdown by `source` |
+| Practice completion | Funnel → `practice session started` → `practice session completed`; 24-hour window |
+| Reviews completed | Trends → `review answered` → total count; breakdown by `mode` |
+| Review accuracy | Trends → `review answered` filtered `correct = true` and unfiltered total; formula `correct / total * 100` |
+| Review latency | Trends → `review answered` → property value `latency_ms`; median and p90, breakdown by `mode` |
+| Mastery movement | Trends → `review answered`; show average `mastery_before` and `mastery_after` as two series |
+| Production participation | Funnel → `production attempt submitted` → `production attempt graded`; 1-hour window |
+| Production quality | Trends → `production attempt graded`; average `total_points` and `target_use_outcome`; breakdown by `task_fulfilled` |
+| Production grading failures | Trends → `production attempt failed` → total count and unique users |
+| Pronunciation participation | Trends → `pronunciation attempt completed` → unique users and total count |
+| Pronunciation quality | Trends → completion; average `pronunciation_score`, `accuracy_score`, `fluency_score`, and `completeness_score` |
+| Pronunciation failure | Trends → `pronunciation attempt failed`; breakdown by `reason` |
+
+For practice and assessment abandonment, use the inverse funnel cohorts
+(`started` without `completed`) instead of emitting timeout events from the
+browser.
+
+## 6. Dashboard: Engagement and time
+
+Create **Engagement and time**.
+
+| Insight | PostHog setup |
+|---|---|
+| Active learning hours | Trends → `learning time recorded` → sum of `active_seconds`; formula `/ 3600` |
+| Active time by surface | Same insight, breakdown by `route` |
+| Average and median session duration | Sessions insight → session duration; create average and median tiles. Optionally filter to sessions containing a browser-owned learning event (`practice session completed` or video watch time) |
+| Video starters | Trends → `video playback started` → unique users and total count |
+| Video watch hours | Trends → `video watch time recorded` → sum of `watch_seconds`; formula `/ 3600` |
+| Completion milestones | Trends → `video watch milestone reached` → unique users; breakdown by `milestone_percent` |
+| Transcript-assisted viewing | Trends → `video transcript seeked` → unique users and total count |
+| Video-to-learning conversion | Funnel → `video playback started` → `First value reached`; 24-hour window |
+
+Prefer median and p90 session duration over a simple average. The custom active
+time counter only advances while the tab is visible and the learner has
+interacted in the previous minute; it is the better measure of learning time.
+
+## 7. Event reference
+
+| Event | Owner | Important properties |
+|---|---|---|
+| `$pageview` | Browser | `route` |
+| `learning time recorded` | Browser | `active_seconds`, `route` |
+| `guest created` | Go API | `has_account` |
+| `user signed up`, `user signed in` | Go API | `provider`, `has_account` |
+| `video submitted` | Go API | `text_id`, `language`, `target_language` |
+| `video submission failed` | SvelteKit | `language`, `target_language`, `stage` |
+| `video transcription completed` | Worker | `text_id`, `language`, `provider`, `model`, counts, end-to-end `time_to_transcript_ready_ms`, worker `transcript_pipeline_ms`, and per-stage `*_ms` durations |
+| `video processing completed` | Worker | `text_id`, `language`, `token_count`, `processing_duration_ms`, `transcript_source`, formatting/analysis interval and analyzer/lookup/persist `*_ms` durations |
+| `video processing failed` | Worker | `text_id`, `language`, `stage`, `retry_count` |
+| `text translation completed` | Worker | `text_id`, `source`, languages, `translated_token_count` |
+| `video playback started` | Browser | `text_id`, `language`, `duration_seconds` |
+| `video watch time recorded` | Browser | `text_id`, `watch_seconds`, `position_seconds` |
+| `video watch milestone reached` | Browser | `text_id`, `milestone_percent` |
+| `video transcript seeked` | Browser | `text_id`, `position_seconds` |
+| `word saved`, `word removed` | Go API | `text_id`, `language`, `source` |
+| `vocabulary assessment started` | Go API | `assessment_id`, `language`, sizes |
+| `vocabulary assessment completed` | Go API | rank/uncertainty/false-alarm/new-word counts |
+| `practice session started` | Go API | `practice_session_id`, `total_items`, `has_anchor_text` |
+| `practice session completed` | Browser | session ID, item/accuracy counts |
+| `review answered` | Go API | `mode`, `result`, `correct`, `latency_ms`, mastery before/after |
+| `production attempt submitted`, `production attempt skipped` | Go API | attempt/session IDs, languages |
+| `production attempt graded` | Worker | outcomes, points, bonuses, mastery before/after |
+| `production attempt failed` | Worker | attempt/session IDs, language, retry count |
+| `pronunciation attempt completed` | Go API | scores, language, token count, prosody status |
+| `pronunciation attempt failed` | Browser | `reason`, `text_id` |
+
+## 8. Data-quality checks
+
+Review monthly:
+
+- Browser and backend events for one learner have the same distinct ID.
+- `video processing completed` never materially exceeds `video submitted` for
+  the same period (retries must not duplicate completion events).
+- Practice and assessment completion never exceeds starts after allowing for
+  sessions created before the reporting window.
+- No event property contains learner text, URLs, OAuth data, or provider error
+  payloads.
+- Internal/test traffic is excluded.
+- Event volume remains comfortably below the project limit; active-time events
+  should be the largest custom stream, but only one per active minute.

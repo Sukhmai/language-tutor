@@ -1,21 +1,16 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
-	import { readReturnTo } from '$lib/returnTo';
 	import type { ProbeItem, VocabAbility } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// Exit goes back to whatever the study panel recorded on the way in, so a
-	// session launched from /?id=<text> returns to that text rather than the
-	// default one. SSR has no sessionStorage, so this starts at '/' and is
-	// corrected on hydration.
-	let returnHref = $state('/');
-	onMount(() => {
-		returnHref = readReturnTo();
-	});
+	// The check is a focused action owned by Vocabulary, so every exit has one
+	// predictable parent instead of depending on whichever screen was visited
+	// before it.
+	const returnHref = '/vocab';
 
 	let items = $state<ProbeItem[]>(untrack(() => data.items));
 	let sessionId = $state(untrack(() => data.sessionId));
@@ -118,9 +113,6 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="stage">
-	<!-- This route used to have no way out at all: the layout's floating
-	     trigger stack doubled as its Exit. The study panel replaced that, so
-	     the exit has to live here. -->
 	<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
 	{#if items.length === 0}
 		<div class="session-card recap-card">

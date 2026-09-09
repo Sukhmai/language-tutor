@@ -30,6 +30,8 @@
 		"@inlang/paraglide-js": "^2.23.2",
 		"arctic": "^3.7.0",
 		"ioredis": "^6.0.0",
-		"jose": "^6.2.8"
+		"jose": "^6.2.8",
+		"posthog-js": "^1.428.11",
+		"posthog-node": "^5.21.2"
 	}
 }
