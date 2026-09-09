@@ -13,6 +13,10 @@
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { buildLexemeIndex, type TokenLocation } from '$lib/textReport';
 
+	// inSheet: rendered in the mobile bottom sheet's commit slot, where the
+	// 1100px display:none must not apply and the button grows to a touch target.
+	let { inSheet = false }: { inSheet?: boolean } = $props();
+
 	type CommitTarget = TokenLocation & { key: string };
 
 	let committing = $state(false);
@@ -126,7 +130,7 @@
 </script>
 
 {#if stagedKeys.length > 0 || lastCommit}
-	<div class="commit-bar">
+	<div class="commit-bar" class:in-sheet={inSheet}>
 		<p class="visually-hidden" role="status" aria-live="polite">{announcement}</p>
 
 		{#if lastCommit}
@@ -258,10 +262,22 @@
 		white-space: nowrap;
 	}
 
-	/* Goes with the report: at the icon rail there is nothing to stage. */
+	/* Goes with the report: at the icon rail there is nothing to stage. The
+	   in-sheet copy (mobile bottom sheet) keeps it -- that is its home. */
 	@media (max-width: 1100px) {
-		.commit-bar {
+		.commit-bar:not(.in-sheet) {
 			display: none;
 		}
+	}
+
+	.commit-bar.in-sheet {
+		padding: 10px 12px;
+		background: color-mix(in srgb, var(--sub-alt-color) 91%, black);
+	}
+
+	.commit-bar.in-sheet .commit {
+		width: 100%;
+		min-height: 48px;
+		font-size: 11px;
 	}
 </style>

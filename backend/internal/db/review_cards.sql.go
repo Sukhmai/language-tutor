@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completePracticeSessionIfFinished = `-- name: CompletePracticeSessionIfFinished :exec
+UPDATE practice_sessions ps
+SET status = 'completed', completed_at = NOW()
+WHERE ps.id = $1
+  AND ps.status = 'active'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM practice_session_items psi
+      WHERE psi.session_id = ps.id AND psi.completed_at IS NULL
+  )
+`
+
+func (q *Queries) CompletePracticeSessionIfFinished(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, completePracticeSessionIfFinished, id)
+	return err
+}
+
+const completePracticeSessionItem = `-- name: CompletePracticeSessionItem :one
+UPDATE practice_session_items psi
+SET completed_at = NOW()
+FROM practice_sessions ps
+WHERE psi.id = $1
+  AND psi.session_id = ps.id
+  AND ps.user_id = $2
+  AND psi.review_card_id = $3
+  AND psi.completed_at IS NULL
+RETURNING psi.session_id
+`
+
+type CompletePracticeSessionItemParams struct {
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	ReviewCardID pgtype.UUID
+}
+
+func (q *Queries) CompletePracticeSessionItem(ctx context.Context, arg CompletePracticeSessionItemParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, completePracticeSessionItem, arg.ID, arg.UserID, arg.ReviewCardID)
+	var session_id pgtype.UUID
+	err := row.Scan(&session_id)
+	return session_id, err
+}
+
 const countAvailableReviewCards = `-- name: CountAvailableReviewCards :one
 SELECT COUNT(*)::int
 FROM review_cards rc
@@ -36,6 +78,147 @@ func (q *Queries) CountAvailableReviewCards(ctx context.Context, arg CountAvaila
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countNewPracticeItemsToday = `-- name: CountNewPracticeItemsToday :one
+SELECT COUNT(*)::int
+FROM practice_session_items psi
+JOIN practice_sessions ps ON ps.id = psi.session_id
+WHERE ps.user_id = $1
+  AND ps.language = $2
+  AND psi.was_new
+  AND psi.created_at >= date_trunc('day', NOW())
+`
+
+type CountNewPracticeItemsTodayParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+func (q *Queries) CountNewPracticeItemsToday(ctx context.Context, arg CountNewPracticeItemsTodayParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countNewPracticeItemsToday, arg.UserID, arg.Language)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const createPracticeSession = `-- name: CreatePracticeSession :one
+INSERT INTO practice_sessions (
+    user_id, language, anchor_text_id, anchor_title, total_items
+)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at
+`
+
+type CreatePracticeSessionParams struct {
+	UserID       pgtype.UUID
+	Language     string
+	AnchorTextID pgtype.UUID
+	AnchorTitle  string
+	TotalItems   int32
+}
+
+func (q *Queries) CreatePracticeSession(ctx context.Context, arg CreatePracticeSessionParams) (*PracticeSession, error) {
+	row := q.db.QueryRow(ctx, createPracticeSession,
+		arg.UserID,
+		arg.Language,
+		arg.AnchorTextID,
+		arg.AnchorTitle,
+		arg.TotalItems,
+	)
+	var i PracticeSession
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Language,
+		&i.Status,
+		&i.AnchorTextID,
+		&i.AnchorTitle,
+		&i.TotalItems,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return &i, err
+}
+
+const createPracticeSessionItem = `-- name: CreatePracticeSessionItem :one
+INSERT INTO practice_session_items (
+    session_id, position, review_card_id, section, was_new, card_payload,
+    item_type, production_attempt_id
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, session_id, position, review_card_id, section, was_new, card_payload, completed_at, created_at, item_type, production_attempt_id
+`
+
+type CreatePracticeSessionItemParams struct {
+	SessionID           pgtype.UUID
+	Position            int32
+	ReviewCardID        pgtype.UUID
+	Section             string
+	WasNew              bool
+	CardPayload         []byte
+	ItemType            string
+	ProductionAttemptID pgtype.UUID
+}
+
+func (q *Queries) CreatePracticeSessionItem(ctx context.Context, arg CreatePracticeSessionItemParams) (*PracticeSessionItem, error) {
+	row := q.db.QueryRow(ctx, createPracticeSessionItem,
+		arg.SessionID,
+		arg.Position,
+		arg.ReviewCardID,
+		arg.Section,
+		arg.WasNew,
+		arg.CardPayload,
+		arg.ItemType,
+		arg.ProductionAttemptID,
+	)
+	var i PracticeSessionItem
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.Position,
+		&i.ReviewCardID,
+		&i.Section,
+		&i.WasNew,
+		&i.CardPayload,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.ItemType,
+		&i.ProductionAttemptID,
+	)
+	return &i, err
+}
+
+const getActivePracticeSession = `-- name: GetActivePracticeSession :one
+
+SELECT id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at
+FROM practice_sessions
+WHERE user_id = $1 AND language = $2 AND status = 'active'
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+type GetActivePracticeSessionParams struct {
+	UserID   pgtype.UUID
+	Language string
+}
+
+// FSRS scheduling state is deliberately separate from mastery/evidence state.
+func (q *Queries) GetActivePracticeSession(ctx context.Context, arg GetActivePracticeSessionParams) (*PracticeSession, error) {
+	row := q.db.QueryRow(ctx, getActivePracticeSession, arg.UserID, arg.Language)
+	var i PracticeSession
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Language,
+		&i.Status,
+		&i.AnchorTextID,
+		&i.AnchorTitle,
+		&i.TotalItems,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return &i, err
 }
 
 const getDueReviewCards = `-- name: GetDueReviewCards :many
@@ -136,6 +319,45 @@ func (q *Queries) GetNewReviewCards(ctx context.Context, arg GetNewReviewCardsPa
 			&i.NextReviewMode,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPracticeSessionItems = `-- name: GetPracticeSessionItems :many
+SELECT id, session_id, position, review_card_id, section, was_new, card_payload, completed_at, created_at, item_type, production_attempt_id
+FROM practice_session_items
+WHERE session_id = $1
+ORDER BY position ASC
+`
+
+func (q *Queries) GetPracticeSessionItems(ctx context.Context, sessionID pgtype.UUID) ([]*PracticeSessionItem, error) {
+	rows, err := q.db.Query(ctx, getPracticeSessionItems, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*PracticeSessionItem
+	for rows.Next() {
+		var i PracticeSessionItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.Position,
+			&i.ReviewCardID,
+			&i.Section,
+			&i.WasNew,
+			&i.CardPayload,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.ItemType,
+			&i.ProductionAttemptID,
 		); err != nil {
 			return nil, err
 		}
@@ -410,7 +632,6 @@ func (q *Queries) UpdateUserWordScheduleCache(ctx context.Context, arg UpdateUse
 }
 
 const upsertReviewCard = `-- name: UpsertReviewCard :one
-
 INSERT INTO review_cards (user_word_id, skill, target_form)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_word_id, skill, target_form) DO UPDATE
@@ -424,7 +645,6 @@ type UpsertReviewCardParams struct {
 	TargetForm string
 }
 
-// FSRS scheduling state is deliberately separate from mastery/evidence state.
 func (q *Queries) UpsertReviewCard(ctx context.Context, arg UpsertReviewCardParams) (*ReviewCard, error) {
 	row := q.db.QueryRow(ctx, upsertReviewCard, arg.UserWordID, arg.Skill, arg.TargetForm)
 	var i ReviewCard

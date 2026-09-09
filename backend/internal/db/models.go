@@ -187,10 +187,64 @@ type LexemeSense struct {
 	Status      string
 }
 
+type PracticeSession struct {
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	Language     string
+	Status       string
+	AnchorTextID pgtype.UUID
+	AnchorTitle  string
+	TotalItems   int32
+	CreatedAt    pgtype.Timestamptz
+	CompletedAt  pgtype.Timestamptz
+}
+
+type PracticeSessionItem struct {
+	ID                  pgtype.UUID
+	SessionID           pgtype.UUID
+	Position            int32
+	ReviewCardID        pgtype.UUID
+	Section             string
+	WasNew              bool
+	CardPayload         []byte
+	CompletedAt         pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ItemType            string
+	ProductionAttemptID pgtype.UUID
+}
+
 type ProbeLexeme struct {
 	Language string
 	Lemma    string
 	Rank     int32
+}
+
+type ProductionAttempt struct {
+	ID                pgtype.UUID
+	SessionID         pgtype.UUID
+	UserID            pgtype.UUID
+	UserWordID        pgtype.UUID
+	Language          string
+	FeedbackLanguage  string
+	TargetLemma       string
+	TargetTranslation string
+	SourceSentence    string
+	Answer            string
+	Status            string
+	TargetUseOutcome  pgtype.Float8
+	TaskFulfilled     pgtype.Bool
+	DetailBonus       bool
+	AmbitionBonus     bool
+	TotalPoints       pgtype.Int2
+	Feedback          string
+	Correction        string
+	Evidence          []byte
+	Model             string
+	PromptVersion     string
+	FailureMessage    pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+	SubmittedAt       pgtype.Timestamptz
+	GradedAt          pgtype.Timestamptz
 }
 
 type PronunciationAttempt struct {
@@ -265,6 +319,19 @@ type TextAudioTrack struct {
 	CreatedAt      pgtype.Timestamptz
 	WaveformPeaks  []byte
 	WaveformPeakHz pgtype.Int4
+}
+
+type TextSentenceTranslation struct {
+	ID                pgtype.UUID
+	TextID            pgtype.UUID
+	Position          int32
+	SourceStartOffset int32
+	SourceEndOffset   int32
+	TokenStart        int32
+	TokenEnd          int32
+	SourceText        string
+	Translation       string
+	CreatedAt         pgtype.Timestamptz
 }
 
 type TextToken struct {

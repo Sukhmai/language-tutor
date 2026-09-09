@@ -16,6 +16,7 @@
 	import {
 		CheckResult,
 		ReviewMode,
+		type ProductionAttempt,
 		type ReviewCard,
 		type UserWord
 	} from '$lib/gen/vocab/v1/vocab_pb';
@@ -33,7 +34,7 @@
 		returnHref = readReturnTo();
 	});
 
-	type Outcome = 'pending' | 'correct' | 'wrong';
+	type Outcome = 'pending' | 'completed' | 'correct' | 'wrong';
 	type TierMove = { lemma: string; from: string; to: string; nextReviewAt: string };
 	type TierTransition = { from: string; to: string };
 	type MasteryTransition = { from: number; to: number };
@@ -47,10 +48,12 @@
 	// against this, never against `queue` (which shrinks as cards are
 	// answered). Re-seeded only when the due-set itself changes (a genuinely
 	// new session/load()).
-	let lastLoadedIds = untrack(() => data.cards.map((c) => c.id).join(','));
+	let lastLoadedIds = untrack(() => data.cards.map((c) => `${c.id}:${c.completed}`).join(','));
 	let originalCards = $state<ReviewCard[]>(untrack(() => [...data.cards]));
-	let queue = $state<ReviewCard[]>(untrack(() => [...data.cards]));
-	let outcomes = $state<Outcome[]>(untrack(() => data.cards.map(() => 'pending')));
+	let queue = $state<ReviewCard[]>(untrack(() => data.cards.filter((card) => !card.completed)));
+	let outcomes = $state<Outcome[]>(
+		untrack(() => data.cards.map((card) => (card.completed ? 'completed' : 'pending')))
+	);
 	let combo = $state(0);
 	let correctCount = $state(0);
 	let latencies = $state<number[]>([]);
@@ -59,15 +62,18 @@
 	let recapMasteryTransitions = $state<Record<string, MasteryTransition>>({});
 	let dueCount = $state<number | null>(null);
 	let dueCountStatus = $state<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+	let productionResult = $state<ProductionAttempt | null>(null);
+	let productionPolling = $state(false);
+	let productionPollStarted = $state(false);
 
 	$effect(() => {
-		const incomingIds = data.cards.map((c) => c.id).join(',');
+		const incomingIds = data.cards.map((c) => `${c.id}:${c.completed}`).join(',');
 		if (incomingIds === lastLoadedIds) return;
 		lastLoadedIds = incomingIds;
 
 		originalCards = [...data.cards];
-		queue = [...data.cards];
-		outcomes = data.cards.map(() => 'pending');
+		queue = data.cards.filter((reviewCard) => !reviewCard.completed);
+		outcomes = data.cards.map((reviewCard) => (reviewCard.completed ? 'completed' : 'pending'));
 		combo = 0;
 		correctCount = 0;
 		latencies = [];
@@ -76,6 +82,9 @@
 		recapMasteryTransitions = {};
 		dueCount = null;
 		dueCountStatus = 'idle';
+		productionResult = null;
+		productionPolling = false;
+		productionPollStarted = false;
 	});
 
 	let answer = $state('');
@@ -87,7 +96,7 @@
 	let submitting = $state(false);
 	let errorMessage = $state('');
 	let shownAt = $state(Date.now());
-	let inputEl: HTMLInputElement | undefined = $state();
+	let inputEl: HTMLInputElement | HTMLTextAreaElement | undefined = $state();
 	let reviewText = $state<Text | null>(null);
 	let reviewTokenPosition = $state<number | null>(null);
 	let savedSenses = $state<Record<string, string>>({});
@@ -96,9 +105,34 @@
 	const currentIndex = $derived(total - queue.length);
 	const card = $derived(queue[0] ?? null);
 	const context = $derived(card?.context ?? null);
+	const productionCard = $derived(
+		originalCards.find((item) => item.mode === ReviewMode.PRODUCTION) ?? null
+	);
+	const currentSection = $derived(card?.section ?? 'transfer');
+	const sectionCards = $derived(originalCards.filter((item) => item.section === currentSection));
+	const sectionPosition = $derived.by(() => {
+		if (!card) return 0;
+		const position = sectionCards.findIndex((item) => item.id === card.id);
+		return position < 0 ? 0 : position + 1;
+	});
+	$effect(() => {
+		if (
+			productionCard?.completed &&
+			productionCard.productionAttemptId &&
+			!productionResult &&
+			!productionPollStarted
+		) {
+			void pollProduction(productionCard.productionAttemptId);
+		}
+	});
 	const done = $derived(feedback === 'wrong' || (feedback === null && correctAnswer !== ''));
 	const sessionFinished = $derived(total > 0 && queue.length === 0);
-	const answeredCount = $derived(outcomes.filter((outcome) => outcome !== 'pending').length);
+	// A resumed session knows that earlier items were completed, but not their
+	// result. Keep this visit's accuracy honest rather than counting those as
+	// misses through a zero numerator.
+	const answeredCount = $derived(
+		outcomes.filter((outcome) => outcome === 'correct' || outcome === 'wrong').length
+	);
 	const reviewedWords = $derived.by(() => {
 		const seen = new Set<string>();
 		return originalCards.flatMap((reviewCard) => {
@@ -256,6 +290,64 @@
 		}
 	}
 
+	async function pollProduction(attemptId: string) {
+		if (productionPolling || attemptId === '') return;
+		productionPolling = true;
+		productionPollStarted = true;
+		try {
+			for (let i = 0; i < 30; i += 1) {
+				const formData = new FormData();
+				formData.set('productionAttemptId', attemptId);
+				const response = await fetch('?/getProductionAttempt', { method: 'POST', body: formData });
+				const result = deserialize(await response.text());
+				if (result.type !== 'success') return;
+				const attempt = (result.data as { attempt?: ProductionAttempt }).attempt;
+				if (!attempt) return;
+				productionResult = attempt;
+				if (attempt.status === 'graded' || attempt.status === 'failed' || attempt.status === 'skipped') {
+					return;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 2000));
+			}
+		} finally {
+			productionPolling = false;
+		}
+	}
+
+	async function submitProduction(skipped = false) {
+		if (!card || card.mode !== ReviewMode.PRODUCTION || submitting || (!skipped && answer.trim() === '')) {
+			return;
+		}
+		submitting = true;
+		errorMessage = '';
+		const attemptId = card.productionAttemptId;
+		const formData = new FormData();
+		formData.set('productionAttemptId', attemptId);
+		formData.set('practiceSessionItemId', card.practiceSessionItemId);
+		formData.set('answer', skipped ? '' : answer.trim());
+		formData.set('feedbackLanguage', getLocale());
+		formData.set('skipped', String(skipped));
+		try {
+			const response = await fetch('?/submitProduction', { method: 'POST', body: formData });
+			const result = deserialize(await response.text());
+			if (result.type !== 'success') throw new Error('submit production failed');
+			const attempt = (result.data as { attempt?: ProductionAttempt }).attempt;
+			if (attempt) productionResult = attempt;
+			outcomes[currentIndex] = 'completed';
+			const endingSession = queue.length === 1;
+			queue = queue.slice(1);
+			resetForNextCard();
+			if (endingSession) void loadDueCount();
+			if (!skipped && attemptId) {
+				void pollProduction(attemptId);
+			}
+		} catch {
+			errorMessage = m.practiceErrorGeneric();
+		} finally {
+			submitting = false;
+		}
+	}
+
 	function advance() {
 		const endingSession = queue.length === 1;
 		queue = queue.slice(1);
@@ -287,6 +379,11 @@
 
 		const isGiveUpShortcut =
 			event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey;
+		if (isGiveUpShortcut && card?.mode === ReviewMode.PRODUCTION && !done) {
+			event.preventDefault();
+			void submitProduction();
+			return;
+		}
 		const isActionTarget =
 			event.target instanceof HTMLElement &&
 			!!event.target.closest('button, a, select, [role="button"]');
@@ -341,6 +438,7 @@
 		const formData = new FormData();
 		formData.set('userWordId', card.word?.id ?? '');
 		formData.set('reviewCardId', card.id ?? '');
+		formData.set('practiceSessionItemId', card.practiceSessionItemId);
 		formData.set('answer', giveUp ? '' : answer);
 		formData.set('isRetry', String(giveUp ? true : isRetry));
 		formData.set('latencyMs', String(latencyMs));
@@ -467,6 +565,7 @@
 					<span
 						class="segment"
 						class:correct={outcome === 'correct'}
+						class:completed={outcome === 'completed'}
 						class:wrong={outcome === 'wrong'}
 						class:current={i === currentIndex}
 					></span>
@@ -488,6 +587,48 @@
 			<section class="recap" aria-labelledby="practice-recap-title">
 				<p class="recap-kicker">{m.practiceRecapEyebrow()}</p>
 				<h1 id="practice-recap-title" class="recap-title">{m.practiceRecapTitle()}</h1>
+				<p class="recap-summary">
+					{m.practiceRecapKeptActive({ count: reviewedWords.length })}
+					{#if data.anchorTitle}
+						<span>{m.practiceRecapSource({ title: data.anchorTitle })}</span>
+					{/if}
+				</p>
+				{#if productionCard && productionResult?.status !== 'skipped'}
+					<div class="production-result" aria-live="polite">
+						{#if productionResult?.status === 'graded'}
+							<div class="production-score">
+								<span>{m.practiceProductionResultLabel()}</span>
+								<strong>{productionResult.totalPoints} / 5</strong>
+							</div>
+							<p>{productionResult.feedback}</p>
+							<div class="production-bonuses">
+								{#if productionResult.taskFulfilled}<span>{m.practiceProductionTaskMet()}</span>{/if}
+								{#if productionResult.detailBonus}<span>{m.practiceProductionDetailBonus()}</span>{/if}
+								{#if productionResult.ambitionBonus}<span>{m.practiceProductionAmbitionBonus()}</span>{/if}
+							</div>
+							{#if productionResult.correction}
+								<div class="production-correction">
+									<span>{m.practiceProductionCorrection()}</span>
+									<p>{productionResult.correction}</p>
+								</div>
+							{/if}
+						{:else if productionResult?.status === 'failed'}
+							<p>{m.practiceProductionFailed()}</p>
+						{:else}
+							<p>{m.practiceProductionPending()}</p>
+							<button
+								type="button"
+								class="production-check"
+								disabled={productionPolling}
+								onclick={() => pollProduction(productionCard.productionAttemptId)}
+							>
+								{productionPolling
+									? m.practiceProductionChecking()
+									: m.practiceProductionCheckAgain()}
+							</button>
+						{/if}
+					</div>
+				{/if}
 				<div class="reviewed-vocabulary" aria-label={m.vocabLabel()}>
 					<div class="reviewed-words">
 					{#each reviewedWords as word (word.id || word.lemma)}
@@ -588,13 +729,29 @@
 				class="column"
 				onsubmit={(e) => {
 					e.preventDefault();
-					if (done) {
+					if (card.mode === ReviewMode.PRODUCTION) {
+						submitProduction();
+					} else if (done) {
 						advance();
 					} else {
 						submit();
 					}
 				}}
 			>
+				<div class="section-heading">
+					<span class="section-name">
+						{#if currentSection === 'warmup'}
+							{m.practiceSectionWarmup()}
+						{:else if currentSection === 'focus' && data.anchorTitle}
+							{m.practiceSectionFocus({ title: data.anchorTitle })}
+						{:else if currentSection === 'production'}
+							{m.practiceSectionProduction()}
+						{:else}
+							{m.practiceSectionTransfer()}
+						{/if}
+					</span>
+					<span class="section-count">{sectionPosition} / {sectionCards.length}</span>
+				</div>
 				{#if context && card.mode === ReviewMode.RECALL}
 					<p class="source">
 						<span class="source-label">{m.practiceSourceLabel()}</span>
@@ -607,7 +764,29 @@
 					</p>
 				{/if}
 
-				{#if card.mode === ReviewMode.RECOGNITION}
+				{#if card.mode === ReviewMode.PRODUCTION}
+					<div class="production-prompt">
+						<p class="prompt-label">{m.practiceProductionPrompt()}</p>
+						<p class="prompt-lemma">{card.word?.lemma}</p>
+						{#if card.promptTranslation}
+							<p class="production-translation">{card.promptTranslation}</p>
+						{/if}
+						<p class="production-guidance">{m.practiceProductionGuidance()}</p>
+						<p class="production-stretch">{m.practiceProductionStretch()}</p>
+					</div>
+					<textarea
+						class="production-answer"
+						bind:this={inputEl}
+						bind:value={answer}
+						rows="4"
+						maxlength="1000"
+						aria-label={m.practiceProductionAnswerLabel()}
+						placeholder={m.practiceProductionPlaceholder()}
+						autocomplete="off"
+						spellcheck="false"
+						disabled={submitting}
+					></textarea>
+				{:else if card.mode === ReviewMode.RECOGNITION}
 					<p class="prompt-lemma">{card.word?.lemma}</p>
 					<div class="options" role="group" aria-label={m.practiceRecognitionPrompt()}>
 						{#each card.options as option, i (i)}
@@ -715,7 +894,26 @@
 					<p class="hint error">{errorMessage}</p>
 				{/if}
 
-				{#if done}
+				{#if card.mode === ReviewMode.PRODUCTION}
+					<div class="actions production-actions">
+						<button
+							type="submit"
+							class="button primary"
+							disabled={submitting || answer.trim() === ''}
+						>
+							{submitting ? m.practiceProductionSubmitting() : m.practiceProductionSubmit()}
+						</button>
+						<button
+							type="button"
+							class="button ghost"
+							disabled={submitting}
+							onclick={() => submitProduction(true)}
+						>
+							{m.practiceProductionSkip()}
+						</button>
+						<span class="key-hint">{m.practiceProductionKeyHint()}</span>
+					</div>
+				{:else if done}
 					<div class="outcome">
 						<span class="outcome-pill" class:missed={feedback === 'wrong'}>
 							{#if feedback === 'wrong'}
@@ -856,6 +1054,10 @@
 		background: var(--main-color);
 	}
 
+	.segment.completed {
+		background: color-mix(in srgb, var(--main-color) 55%, var(--rule));
+	}
+
 	.segment.wrong {
 		background: var(--error-color);
 	}
@@ -897,6 +1099,31 @@
 		gap: 26px;
 	}
 
+	.section-heading {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 16px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid var(--rule);
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+
+	.section-name {
+		min-width: 0;
+		overflow: hidden;
+		color: var(--main-color);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.section-count {
+		color: var(--sub-color);
+	}
+
 	.quiet {
 		margin: 0;
 		font-family: var(--font-display);
@@ -933,6 +1160,91 @@
 		font-weight: 400;
 		letter-spacing: -0.025em;
 		color: var(--text-color);
+	}
+
+	.recap-summary {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin: 0;
+		color: var(--sub-color);
+		font-size: 13px;
+	}
+
+	.production-result {
+		width: 100%;
+		box-sizing: border-box;
+		padding: 16px 18px;
+		border: 1px solid color-mix(in srgb, var(--main-color) 45%, var(--rule));
+		background: color-mix(in srgb, var(--main-color) 5%, transparent);
+		text-align: left;
+	}
+
+	.production-result p {
+		margin: 8px 0 0;
+		line-height: 1.5;
+	}
+
+	.production-check {
+		margin-top: 12px;
+		padding: 0;
+		border: 0;
+		border-bottom: 1px solid currentColor;
+		font: 11px var(--font-mono);
+		color: var(--main-color);
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.production-check:disabled {
+		opacity: 0.6;
+		cursor: wait;
+	}
+
+	.production-score {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	.production-score strong {
+		font-size: 15px;
+		color: var(--main-color);
+	}
+
+	.production-bonuses {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+		margin-top: 12px;
+	}
+
+	.production-bonuses span {
+		padding: 3px 8px;
+		border: 1px solid var(--rule);
+		border-radius: 999px;
+		font-family: var(--font-mono);
+		font-size: 9px;
+		color: var(--main-color);
+	}
+
+	.production-correction {
+		margin-top: 14px;
+		padding-top: 12px;
+		border-top: 1px solid var(--rule);
+	}
+
+	.production-correction > span {
+		font-family: var(--font-mono);
+		font-size: 9px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--sub-color);
 	}
 
 	.reviewed-vocabulary {
@@ -1242,6 +1554,53 @@
 		font-size: 26px;
 		text-align: center;
 		color: var(--text-color);
+	}
+
+	.production-prompt {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.production-translation,
+	.production-guidance,
+	.production-stretch {
+		margin: 0;
+		text-align: center;
+	}
+
+	.production-translation {
+		color: var(--sub-color);
+	}
+
+	.production-guidance {
+		margin-top: 8px;
+		color: var(--text-color);
+	}
+
+	.production-stretch {
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+		color: var(--dim);
+	}
+
+	.production-answer {
+		width: 100%;
+		box-sizing: border-box;
+		resize: vertical;
+		min-height: 112px;
+		padding: 14px 16px;
+		border: 1px solid var(--rule);
+		border-radius: 4px;
+		font: 18px/1.5 var(--font-body);
+		color: var(--text-color);
+		background: color-mix(in srgb, var(--sub-alt-color) 35%, var(--bg-color));
+		caret-color: var(--main-color);
+	}
+
+	.production-answer:focus {
+		outline: none;
+		border-color: var(--main-color);
 	}
 
 	.options {

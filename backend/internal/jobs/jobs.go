@@ -22,6 +22,7 @@ const (
 	TypeScoreShadowProsody        = "audio:score_shadow_prosody"
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
+	TypeGradeProduction           = "practice:grade_production"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -63,6 +64,12 @@ type ShadowProsodyPayload struct {
 	AttemptID string `json:"attempt_id"`
 }
 
+// ProductionAttemptPayload names one durable learner-composition attempt.
+// The worker reloads every grading input from Postgres.
+type ProductionAttemptPayload struct {
+	AttemptID string `json:"attempt_id"`
+}
+
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
 	return asynq.NewClient(r)
 }
@@ -78,6 +85,17 @@ func EnqueueShadowProsody(ctx context.Context, client *asynq.Client, attemptID s
 	}
 	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeScoreShadowProsody, payload), opts...); err != nil {
 		return fmt.Errorf("jobs: enqueue %s: %w", TypeScoreShadowProsody, err)
+	}
+	return nil
+}
+
+func EnqueueProductionGrade(ctx context.Context, client *asynq.Client, attemptID string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(ProductionAttemptPayload{AttemptID: attemptID})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal production attempt payload: %w", err)
+	}
+	if _, err := client.EnqueueContext(ctx, asynq.NewTask(TypeGradeProduction, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeGradeProduction, err)
 	}
 	return nil
 }

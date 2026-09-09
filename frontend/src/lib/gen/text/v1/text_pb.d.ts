@@ -176,6 +176,57 @@ export declare type ProcessingStep = Message<"text.v1.ProcessingStep"> & {
 export declare const ProcessingStepSchema: GenMessage<ProcessingStep>;
 
 /**
+ * A natural translation of one source sentence. Source offsets are codepoint
+ * offsets into Text.content; token_start/token_end are inclusive token
+ * positions. Keeping both lets reading interactions use token ranges while
+ * future side-by-side and exercise views preserve the exact source text.
+ *
+ * @generated from message text.v1.SentenceTranslation
+ */
+export declare type SentenceTranslation = Message<"text.v1.SentenceTranslation"> & {
+  /**
+   * @generated from field: int32 position = 1;
+   */
+  position: number;
+
+  /**
+   * @generated from field: int32 source_start = 2;
+   */
+  sourceStart: number;
+
+  /**
+   * @generated from field: int32 source_end = 3;
+   */
+  sourceEnd: number;
+
+  /**
+   * @generated from field: int32 token_start = 4;
+   */
+  tokenStart: number;
+
+  /**
+   * @generated from field: int32 token_end = 5;
+   */
+  tokenEnd: number;
+
+  /**
+   * @generated from field: string source_text = 6;
+   */
+  sourceText: string;
+
+  /**
+   * @generated from field: string translation = 7;
+   */
+  translation: string;
+};
+
+/**
+ * Describes the message text.v1.SentenceTranslation.
+ * Use `create(SentenceTranslationSchema)` to create a new message.
+ */
+export declare const SentenceTranslationSchema: GenMessage<SentenceTranslation>;
+
+/**
  * @generated from message text.v1.Text
  */
 export declare type Text = Message<"text.v1.Text"> & {
@@ -242,6 +293,11 @@ export declare type Text = Message<"text.v1.Text"> & {
    * @generated from field: repeated text.v1.ProcessingStep processing_steps = 10;
    */
   processingSteps: ProcessingStep[];
+
+  /**
+   * @generated from field: repeated text.v1.SentenceTranslation sentence_translations = 11;
+   */
+  sentenceTranslations: SentenceTranslation[];
 };
 
 /**

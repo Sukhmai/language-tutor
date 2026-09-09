@@ -50,6 +50,20 @@ message ProcessingStep {
   string               completed_at = 3; // RFC3339; empty when not complete
 }
 
+// A natural translation of one source sentence. Source offsets are codepoint
+// offsets into Text.content; token_start/token_end are inclusive token
+// positions. Keeping both lets reading interactions use token ranges while
+// future side-by-side and exercise views preserve the exact source text.
+message SentenceTranslation {
+  int32  position            = 1;
+  int32  source_start        = 2;
+  int32  source_end          = 3;
+  int32  token_start         = 4;
+  int32  token_end           = 5;
+  string source_text         = 6;
+  string translation         = 7;
+}
+
 message Text {
   string         id          = 1;
   string         content     = 2;
@@ -61,6 +75,7 @@ message Text {
   string         source        = 8; // "youtube"
   string         url           = 9; // source URL for "youtube"; empty otherwise
   repeated ProcessingStep processing_steps = 10;
+  repeated SentenceTranslation sentence_translations = 11;
 }
 
 message SubmitURLRequest {

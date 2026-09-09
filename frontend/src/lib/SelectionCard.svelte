@@ -1,61 +1,43 @@
 <script lang="ts">
-	import type { Token } from '$lib/gen/text/v1/text_pb';
+	import type { SentenceTranslation, Token } from '$lib/gen/text/v1/text_pb';
 	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedTokens } from '$lib/selection.svelte';
 	import { vocabularyKey } from '$lib/textReport';
-	import { posLabel, tenseLabel, moodLabel, personLabel, numberLabel } from '$lib/wordLabels';
 
 	let {
 		textId,
-		content,
 		tokens,
+		sentenceTranslations,
 		savedSenses
 	}: {
 		textId: string;
-		content: string;
 		tokens: Token[];
+		sentenceTranslations: SentenceTranslation[];
 		savedSenses: Record<string, string>;
 	} = $props();
 
 	const sel = $derived(selectedTokens(tokens, selection.range));
 	const words = $derived(sel.filter((t) => t.pos !== 'PUNCT'));
-	const analyzed = $derived(words.filter((t) => t.pos || t.tense || t.number));
 	const newCount = $derived(
 		words.filter((t) => savedSenses[vocabularyKey(t)] === undefined).length
 	);
 
 	const eyebrow = $derived(
-		selection.action === 'listen'
-			? m.selectionCardListen()
-			: selection.action === 'translate'
-				? m.selectionCardTranslation()
-				: m.selectionCardGrammar()
+		selection.action === 'listen' ? m.selectionCardListen() : m.selectionCardTranslation()
 	);
 
-	// --- Grammar -------------------------------------------------------------
-	const grammarRows = $derived(
-		analyzed.slice(0, 4).map((t) => ({
-			surface: t.surface,
-			labels: [
-				posLabel(t.pos),
-				tenseLabel(t.tense),
-				moodLabel(t.mood),
-				personLabel(t.person),
-				numberLabel(t.number)
-			]
-				.filter(Boolean)
-				.join(' · ')
-		}))
-	);
-	const grammarMore = $derived(Math.max(0, analyzed.length - 4));
-
-	// --- Translate (mock: stitched per-token glosses) ----------------------
-	const roughGloss = $derived(
-		words
-			.map((t) => t.translation)
-			.filter(Boolean)
-			.join(' ')
+	// --- Translate ----------------------------------------------------------
+	// Selection translation is sentence-scoped: selecting any part of a
+	// sentence shows the complete natural translation, and a selection crossing
+	// boundaries shows every intersecting sentence in document order.
+	const translatedSentences = $derived(
+		selection.range
+			? sentenceTranslations.filter(
+					(sentence) =>
+						sentence.tokenStart <= selection.range!.hi && sentence.tokenEnd >= selection.range!.lo
+				)
+			: []
 	);
 
 </script>
@@ -71,21 +53,17 @@
 				tokenEnd={selection.range.hi}
 			/>
 		{/if}
-	{:else if selection.action === 'translate'}
-		<p class="translation">{roughGloss || m.selectionTranslationPending()}</p>
-		<p class="sub">{m.selectionWordSummary({ words: words.length, new: newCount })}</p>
 	{:else}
-		<div class="grammar">
-			{#each grammarRows as row (row.surface)}
-				<div class="grow">
-					<span class="surface">{row.surface}</span>
-					<span class="labels">{row.labels}</span>
-				</div>
-			{/each}
-			{#if grammarMore > 0}
-				<p class="sub">{m.selectionGrammarMore({ count: grammarMore })}</p>
-			{/if}
-		</div>
+		{#if translatedSentences.length > 0}
+			<div class="translations">
+				{#each translatedSentences as sentence (sentence.position)}
+					<p class="translation">{sentence.translation}</p>
+				{/each}
+			</div>
+		{:else}
+			<p class="translation pending">{m.selectionTranslationPending()}</p>
+		{/if}
+		<p class="sub">{m.selectionWordSummary({ words: words.length, new: newCount })}</p>
 	{/if}
 </div>
 
@@ -111,6 +89,14 @@
 	}
 
 	/* Translate */
+	.translations {
+		display: flex;
+		max-height: 240px;
+		flex-direction: column;
+		gap: 10px;
+		overflow-y: auto;
+	}
+
 	.translation {
 		margin: 0;
 		font-family: var(--font-display);
@@ -120,45 +106,16 @@
 		color: var(--text-color);
 	}
 
+	.translation.pending {
+		color: var(--sub-color);
+	}
+
 	.sub {
 		margin: 10px 0 0;
 		font-family: var(--font-mono);
 		font-size: 10px;
 		letter-spacing: 0.04em;
 		color: var(--sub-color);
-	}
-
-	/* Grammar */
-	.grammar {
-		display: flex;
-		flex-direction: column;
-		gap: 9px;
-	}
-
-	.grow {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 10px;
-	}
-
-	.surface {
-		font-family: var(--font-display);
-		font-style: italic;
-		font-size: 15px;
-		color: var(--text-color);
-	}
-
-	.labels {
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.03em;
-		color: var(--label-mood);
-		text-align: right;
-	}
-
-	.grammar .sub {
-		margin: 0;
 	}
 
 	@keyframes sel-card-in {

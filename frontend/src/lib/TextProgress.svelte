@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import HoverToken from '$lib/HoverToken.svelte';
@@ -9,6 +9,8 @@
 	import AskTakeover from '$lib/AskTakeover.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { buildSegments, buildParagraphs, paragraphTokenPositions } from '$lib/segments';
+	import { mobile } from '$lib/mobile.svelte';
+	import { readerUi } from '$lib/readerUi.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { selection, selectedText, type SelectionRect } from '$lib/selection.svelte';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
@@ -97,9 +99,18 @@
 	const AUTO_SCROLL_SUPPRESS_MS = 4000;
 	let userScrolledAt = 0;
 
-	function onManualScroll() {
+	function onManualScroll(event: Event) {
+		// Scrolling / dragging inside the bottom sheet is not the reader looking
+		// away from the passage -- don't suppress transcript auto-follow for it.
+		if (event.target instanceof Element && event.target.closest('[data-bottom-sheet]')) return;
 		userScrolledAt = Date.now();
 	}
+
+	// Tapping a token to inspect it is an intentional "look here" -- let the
+	// passage recentre the word above the sheet.
+	$effect(() => {
+		if (readerUi.inspectedToken) userScrolledAt = 0;
+	});
 
 	$effect(() => {
 		if (!onSeek) return;
@@ -116,7 +127,20 @@
 		if (idx < 0 || !passageEl) return;
 		if (Date.now() - userScrolledAt < AUTO_SCROLL_SUPPRESS_MS) return;
 		const el = passageEl.querySelector(`[data-paragraph-index="${idx}"]`);
-		el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		if (!(el instanceof HTMLElement)) return;
+		if (mobile.active) {
+			// "Centre" means centred in the region the sheet leaves uncovered,
+			// not the viewport -- otherwise the active paragraph hides behind a
+			// half sheet. 44 = the fixed top bar. untrack the sheet height so a
+			// live sheet drag doesn't re-fire this scroll every frame.
+			const rect = el.getBoundingClientRect();
+			const sheetH = untrack(() => readerUi.sheetHeightPx);
+			const visibleH = Math.max(120, window.innerHeight - sheetH - 44);
+			const targetTop = window.scrollY + rect.top - 44 - Math.max(0, (visibleH - rect.height) / 2);
+			window.scrollTo({ top: targetTop, behavior: 'smooth' });
+		} else {
+			el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		}
 	});
 
 	function seekToParagraph(pi: number) {
@@ -265,9 +289,13 @@
 	function onPassageMouseDown(event: MouseEvent) {
 		if (event.button !== 0) return;
 		const el = event.target instanceof Element ? event.target : null;
-		// Mousedowns on the ribbon / a takeover, or on either rail, are not the
-		// start of a new selection.
-		if (el?.closest('[data-selection-ui]') || el?.closest('.sidebar, [data-study-panel]')) return;
+		// Mousedowns on the ribbon / a takeover, or on either rail / the sheet,
+		// are not the start of a new selection.
+		if (
+			el?.closest('[data-selection-ui]') ||
+			el?.closest('.sidebar, [data-study-panel], [data-bottom-sheet]')
+		)
+			return;
 		// A stray native highlight (from a drag that began outside the shell,
 		// where user-select: none never applied) does not collapse on its own
 		// when the click lands in the reader -- clear it so a dismiss click
@@ -317,6 +345,111 @@
 		};
 	});
 
+	// --- Touch: long-press then drag = phrase selection ------------------
+	// The mouse listeners above never see a real touch drag (compat mouse
+	// events only fire for taps). A 500ms stationary long-press arms the same
+	// selection.begin/extend/resolve flow; a quick tap falls through to
+	// HoverToken's onclick (single-word inspect). Desktop is untouched.
+	let lpTimer: ReturnType<typeof setTimeout> | undefined;
+	let lpStartX = 0;
+	let lpStartY = 0;
+	let lpCandidate = false;
+	let lpArmed = false;
+	let lpPos: number | null = null;
+
+	function clearLongPress() {
+		if (lpTimer !== undefined) clearTimeout(lpTimer);
+		lpTimer = undefined;
+		lpCandidate = false;
+	}
+
+	function touchSurface(): HTMLElement | null {
+		return (
+			passageEl?.closest<HTMLElement>('.three-column-layout') ??
+			passageEl?.closest<HTMLElement>('main') ??
+			null
+		);
+	}
+
+	function onPassagePointerDown(event: PointerEvent) {
+		if (event.pointerType !== 'touch') return;
+		const el = event.target instanceof Element ? event.target : null;
+		if (
+			el?.closest('[data-selection-ui]') ||
+			el?.closest('.sidebar, [data-study-panel], [data-bottom-sheet]')
+		)
+			return;
+		lpCandidate = true;
+		lpArmed = false;
+		lpStartX = event.clientX;
+		lpStartY = event.clientY;
+		lpPos = tokenPositionAt(event.target);
+		if (lpTimer !== undefined) clearTimeout(lpTimer);
+		lpTimer = setTimeout(() => {
+			if (!lpCandidate) return;
+			lpArmed = true;
+			lpCandidate = false;
+			window.getSelection()?.removeAllRanges();
+			selection.clear();
+			selection.begin(textId, lpPos);
+			navigator.vibrate?.(10);
+			const surface = touchSurface();
+			if (surface) surface.style.touchAction = 'none';
+		}, 500);
+	}
+
+	function onPassagePointerMove(event: PointerEvent) {
+		if (event.pointerType !== 'touch') return;
+		if (lpCandidate) {
+			if (Math.hypot(event.clientX - lpStartX, event.clientY - lpStartY) > 10) clearLongPress();
+			return;
+		}
+		if (!lpArmed || !selection.dragging) return;
+		event.preventDefault();
+		const pos = tokenPositionAt(document.elementFromPoint(event.clientX, event.clientY));
+		if (pos !== null && pos !== lastOverPosition) {
+			lastOverPosition = pos;
+			selection.extend(pos);
+		}
+	}
+
+	function onPassagePointerUp(event: PointerEvent) {
+		if (event.pointerType !== 'touch') return;
+		clearLongPress();
+		if (!lpArmed) return;
+		lpArmed = false;
+		lastOverPosition = -1;
+		selection.resolve(currentText?.tokens ?? [], measure);
+		const surface = touchSurface();
+		if (surface) surface.style.touchAction = '';
+	}
+
+	function onPassagePointerCancel(event: PointerEvent) {
+		if (event.pointerType !== 'touch') return;
+		clearLongPress();
+		if (!lpArmed) return;
+		lpArmed = false;
+		selection.cancelDrag();
+		const surface = touchSurface();
+		if (surface) surface.style.touchAction = '';
+	}
+
+	$effect(() => {
+		if (!mobile.active) return;
+		const surface = touchSurface();
+		if (!surface) return;
+		surface.addEventListener('pointerdown', onPassagePointerDown);
+		surface.addEventListener('pointermove', onPassagePointerMove, { passive: false });
+		surface.addEventListener('pointerup', onPassagePointerUp);
+		surface.addEventListener('pointercancel', onPassagePointerCancel);
+		return () => {
+			surface.removeEventListener('pointerdown', onPassagePointerDown);
+			surface.removeEventListener('pointermove', onPassagePointerMove);
+			surface.removeEventListener('pointerup', onPassagePointerUp);
+			surface.removeEventListener('pointercancel', onPassagePointerCancel);
+		};
+	});
+
 	// Suppress the browser's own text highlight across the shell while a token
 	// drag is live, so it does not fight the token-boundary highlight.
 	$effect(() => {
@@ -341,7 +474,8 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-{#if analyzed && currentText && currentText.tokens.length > 0}
+{#if analyzed && currentText && currentText.tokens.length > 0 && !mobile.active}
+	<!-- Mobile mounts the gesture key inside the study sheet's full detent. -->
 	<ActionKey hasVideo={!!onSeek} />
 {/if}
 
@@ -370,6 +504,7 @@
 							textId={currentText.id}
 							savedSenses={renderSavedSenses}
 							anchorId={tokenAnchorId(textId, segment.token.position)}
+							hoisted={mobile.active}
 						/>
 					{:else}
 						{segment.text}
@@ -383,11 +518,13 @@
 </div>
 
 {#if currentText && selection.textId === textId}
-	{#if selection.range && !selection.askOpen && !selection.focusOpen}
+	{#if selection.range && !selection.askOpen && !selection.focusOpen && !mobile.active}
+		<!-- Mobile renders the five phrase actions in the sheet inspector slot
+		     (GlossInspector), not as a floating toolbar. -->
 		<SelectionRibbon
 			{textId}
-			content={currentText.content}
 			tokens={currentText.tokens}
+			sentenceTranslations={currentText.sentenceTranslations}
 			savedSenses={renderSavedSenses}
 		/>
 	{/if}
@@ -483,5 +620,34 @@
 		clip-path: inset(50%);
 		overflow: hidden;
 		white-space: nowrap;
+	}
+
+	/* Mobile: no hover, so the seek gutter is always visible (brighter on the
+	   active paragraph), and it moves inside the column since the negative
+	   left margin would clip against the tighter page gutter. */
+	@media (max-width: 700px) {
+		.passage {
+			font-size: 17px;
+			line-height: 1.8;
+		}
+
+		.paragraph {
+			padding-left: 2.4rem;
+		}
+
+		.seek-gutter {
+			left: 0;
+			top: 0.15em;
+			width: 1.9rem;
+			height: 1.9rem;
+			font-size: 0.7rem;
+			opacity: 0.55;
+		}
+
+		.paragraph.active-paragraph .seek-gutter {
+			opacity: 1;
+			color: var(--main-color);
+			border-color: var(--main-color);
+		}
 	}
 </style>

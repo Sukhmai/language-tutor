@@ -39,10 +39,10 @@ type DictionarySense struct {
 	Translation string `json:"translation"`
 }
 
-// TranslatorClient produces a contextual translation for each token given,
-// using the full text for context. The returned map is keyed by each
-// token's Position; a missing key means no translation was produced for
-// that token (e.g. the response was partial).
+// TranslatorClient produces both per-token contextual glosses and natural,
+// sentence-aligned document translations. Translate's returned map is keyed
+// by each token's Position; a missing key means no token gloss was produced
+// (e.g. the response was partial).
 //
 // onChunk, when non-nil, is called with each batch's translations as that
 // batch lands, before the whole set is complete, so the caller can persist
@@ -51,6 +51,7 @@ type DictionarySense struct {
 // itself) but in completion order, and its map is the caller's to keep.
 type TranslatorClient interface {
 	Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string, onChunk func(map[int32]TokenTranslation)) (map[int32]TokenTranslation, error)
+	TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]string, error)
 
 	// GenerateLemmaSenses produces normalized, context-free senses for
 	// lemmas that have no sense at all yet -- lemma+POS in, ranked
@@ -61,6 +62,15 @@ type TranslatorClient interface {
 	// missing key means no senses were produced for that entry (e.g. the
 	// model judged it a name/typo, or the response was partial).
 	GenerateLemmaSenses(ctx context.Context, lemmas []LemmaPOS, sourceLang, targetLang string) (map[int]LemmaSenseResult, error)
+}
+
+// TranslateSentence is one immutable source sentence prepared by the worker.
+// Position is stable document order; offsets stay in the database rather than
+// being sent to the model, which only needs the source text and neighbouring
+// sentences for discourse context.
+type TranslateSentence struct {
+	Position int32
+	Source   string
 }
 
 // LemmaPOS identifies a lexeme by its lemma and part of speech, with no
@@ -216,6 +226,12 @@ For each entry (identified by its index i, given as a lemma and its part of spee
 
 Respond with only a JSON array, one entry per input in the same order, shaped exactly like {"i": <int>, "senses": [{"rank": <int>, "translation": "<string>"}, ...]}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
+const translateSentencesPrompt = `You are translating sentences from a %s document into %s.
+
+Translate every entry in sentences as a complete, natural sentence. Preserve meaning, tone, names, and discourse references. The optional context_before and context_after fields are neighbouring source sentences supplied only to resolve context; do not translate or include them in the response.
+
+Respond with only a JSON array, one entry per input sentence in the same order, each shaped exactly like {"i": <int>, "translation": "<string>"}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+
 const (
 	// translateChunkSize caps how many dictionary-backed tokens go into one
 	// call. Their entries are now three short fields, so this is nowhere near
@@ -244,6 +260,11 @@ const (
 	// cache against), and each entry is tiny -- a lemma, a POS, and up to
 	// three short generated strings back.
 	generateLemmaSensesChunkSize = 50
+
+	// Whole-sentence output is much larger than a token gloss. Keeping batches
+	// small stays comfortably under the response limit while still sharing
+	// nearby discourse context across adjacent sentences.
+	translateSentenceChunkSize = 12
 
 	// localContextBatchRunes bounds the unique sentence-centred text in one
 	// model call. It keeps sparse ambiguous words from assembling a disguised
@@ -636,6 +657,158 @@ func batchContextIndex(contexts []string) map[string]int {
 		index[context] = i
 	}
 	return index
+}
+
+type sentenceBatchRequest struct {
+	ContextBefore string                    `json:"context_before,omitempty"`
+	Sentences     []sentenceTranslationItem `json:"sentences"`
+	ContextAfter  string                    `json:"context_after,omitempty"`
+}
+
+type sentenceTranslationItem struct {
+	I      int32  `json:"i"`
+	Source string `json:"source"`
+}
+
+type sentenceTranslationResponse struct {
+	I           int32  `json:"i"`
+	Translation string `json:"translation"`
+}
+
+// TranslateSentences translates immutable, worker-defined sentence spans.
+// Adjacent sentences share a request so pronouns and discourse references have
+// context, while the sentence ids keep every result aligned to its source span.
+func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]string, error) {
+	if len(sentences) == 0 {
+		return map[int32]string{}, nil
+	}
+
+	type batch struct {
+		request sentenceBatchRequest
+	}
+	var batches []batch
+	for start := 0; start < len(sentences); start += translateSentenceChunkSize {
+		end := min(start+translateSentenceChunkSize, len(sentences))
+		items := make([]sentenceTranslationItem, end-start)
+		for i, sentence := range sentences[start:end] {
+			items[i] = sentenceTranslationItem{I: sentence.Position, Source: sentence.Source}
+		}
+		request := sentenceBatchRequest{Sentences: items}
+		if start > 0 {
+			request.ContextBefore = sentences[start-1].Source
+		}
+		if end < len(sentences) {
+			request.ContextAfter = sentences[end].Source
+		}
+		batches = append(batches, batch{request: request})
+	}
+
+	var (
+		g       errgroup.Group
+		failed  atomic.Int32
+		lastMu  sync.Mutex
+		lastErr error
+	)
+	results := make([]map[int32]string, len(batches))
+	for i, batch := range batches {
+		g.Go(func() error {
+			select {
+			case c.sem <- struct{}{}:
+			case <-ctx.Done():
+				failed.Add(1)
+				lastMu.Lock()
+				lastErr = ctx.Err()
+				lastMu.Unlock()
+				return nil
+			}
+			defer func() { <-c.sem }()
+
+			result, err := c.translateSentenceChunk(ctx, batch.request, sourceLang, targetLang)
+			if err != nil {
+				failed.Add(1)
+				lastMu.Lock()
+				lastErr = err
+				lastMu.Unlock()
+				slog.Error("translator: sentence chunk failed, continuing with the rest",
+					"chunk_index", i, "chunk_size", len(batch.request.Sentences), "err", err)
+				return nil
+			}
+			results[i] = result
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	if failed.Load() > 0 {
+		return nil, fmt.Errorf("translator: %d of %d sentence chunk(s) failed, last error: %w", failed.Load(), len(batches), lastErr)
+	}
+
+	merged := make(map[int32]string, len(sentences))
+	for _, result := range results {
+		for position, translation := range result {
+			merged[position] = translation
+		}
+	}
+	return merged, nil
+}
+
+func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, request sentenceBatchRequest, sourceLang, targetLang string) (map[int32]string, error) {
+	requestJSON, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("translator: marshal sentences: %w", err)
+	}
+
+	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:       c.model,
+		MaxTokens:   4096,
+		Temperature: anthropic.Float(0),
+		System: []anthropic.TextBlockParam{
+			{Text: fmt.Sprintf(translateSentencesPrompt, sourceLang, targetLang)},
+		},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(string(requestJSON))),
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("translator: anthropic sentence messages.new: %w", err)
+	}
+
+	var response strings.Builder
+	for _, block := range resp.Content {
+		if b := block.AsText(); b.Text != "" {
+			response.WriteString(b.Text)
+		}
+	}
+	responseText := strings.TrimSpace(stripCodeFence(response.String()))
+	if responseText == "" {
+		return nil, fmt.Errorf("translator: empty sentence response (stop_reason=%s)", resp.StopReason)
+	}
+
+	var entries []sentenceTranslationResponse
+	if err := json.Unmarshal([]byte(responseText), &entries); err != nil {
+		return nil, fmt.Errorf("translator: unmarshal sentence response (response_chars=%d): %w", len(responseText), err)
+	}
+
+	expected := make(map[int32]struct{}, len(request.Sentences))
+	for _, sentence := range request.Sentences {
+		expected[sentence.I] = struct{}{}
+	}
+	result := make(map[int32]string, len(entries))
+	for _, entry := range entries {
+		if _, ok := expected[entry.I]; !ok {
+			return nil, fmt.Errorf("translator: sentence response contains unexpected index %d", entry.I)
+		}
+		if _, duplicate := result[entry.I]; duplicate {
+			return nil, fmt.Errorf("translator: sentence response contains duplicate index %d", entry.I)
+		}
+		if translation := strings.TrimSpace(entry.Translation); translation != "" {
+			result[entry.I] = translation
+		}
+	}
+	if len(result) != len(expected) {
+		return nil, fmt.Errorf("translator: partial sentence response returned %d of %d entries", len(result), len(expected))
+	}
+	return result, nil
 }
 
 // lemmaSenseRequest is the per-entry payload sent to the model for

@@ -104,7 +104,7 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	}
 
 	return connect.NewResponse(&textv1.SubmitURLResponse{
-		Text: textRowToProto(row, nil), ThreadId: thread.ID.String(),
+		Text: textRowToProto(row, nil, nil), ThreadId: thread.ID.String(),
 	}), nil
 }
 
@@ -132,9 +132,13 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	sentenceTranslations, err := h.db.GetTextSentenceTranslations(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	return connect.NewResponse(&textv1.GetTextResponse{
-		Text: textRowToProto(row, tokens),
+		Text: textRowToProto(row, tokens, sentenceTranslations),
 	}), nil
 }
 
@@ -527,7 +531,7 @@ func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1
 
 	texts := make([]*textv1.Text, len(rows))
 	for i, row := range rows {
-		texts[i] = textRowToProto(row, tokensByTextID[row.ID])
+		texts[i] = textRowToProto(row, tokensByTextID[row.ID], nil)
 	}
 
 	return connect.NewResponse(&textv1.ListTextsResponse{
@@ -536,7 +540,7 @@ func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1
 	}), nil
 }
 
-func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
+func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations []*db.TextSentenceTranslation) *textv1.Text {
 	t := &textv1.Text{
 		Id:              row.ID.String(),
 		Content:         row.Content,
@@ -571,6 +575,18 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken) *textv1.Text {
 			Position:        tok.Position,
 			LexemeSenseId:   uuidString(tok.LexemeSenseID),
 			LexemeId:        uuidString(tok.LexemeID),
+		}
+	}
+	t.SentenceTranslations = make([]*textv1.SentenceTranslation, len(sentenceTranslations))
+	for i, sentence := range sentenceTranslations {
+		t.SentenceTranslations[i] = &textv1.SentenceTranslation{
+			Position:    sentence.Position,
+			SourceStart: sentence.SourceStartOffset,
+			SourceEnd:   sentence.SourceEndOffset,
+			TokenStart:  sentence.TokenStart,
+			TokenEnd:    sentence.TokenEnd,
+			SourceText:  sentence.SourceText,
+			Translation: sentence.Translation,
 		}
 	}
 	return t

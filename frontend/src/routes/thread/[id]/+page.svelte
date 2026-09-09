@@ -1,9 +1,19 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import TextProgress from '$lib/TextProgress.svelte';
+	import { m } from '$lib/paraglide/messages.js';
+	import { mobile } from '$lib/mobile.svelte';
+	import { readerUi } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// Feed the mobile top-bar eyebrow ({LANG} · material).
+	$effect(() => {
+		readerUi.setEyebrowLang(data.text.language);
+	});
+	onDestroy(() => readerUi.setEyebrowLang(''));
 
 	function extractVideoId(rawUrl: string): string | null {
 		try {
@@ -42,10 +52,13 @@
 	let playerReady = false;
 	let pendingSeekMillis: number | null = null;
 	let currentTimeMillis = $state<number | null>(null);
+	let durationMillis = $state<number | null>(null);
+	let isPlaying = $state(false);
 	let pollTimer: number | undefined;
 
 	type YTPlayer = {
 		getCurrentTime(): number;
+		getDuration(): number;
 		getPlayerState(): number;
 		seekTo(seconds: number, allowSeekAhead: boolean): void;
 		playVideo(): void;
@@ -59,6 +72,20 @@
 		) => YTPlayer;
 		PlayerState: { PLAYING: number };
 	};
+
+	function formatClock(millis: number | null): string {
+		if (millis === null || !Number.isFinite(millis)) return '0:00';
+		const total = Math.max(0, Math.round(millis / 1000));
+		const mm = Math.floor(total / 60);
+		const ss = total % 60;
+		return `${mm}:${ss.toString().padStart(2, '0')}`;
+	}
+
+	function togglePlay() {
+		if (!player) return;
+		if (isPlaying) player.pauseVideo();
+		else player.playVideo();
+	}
 	// The IFrame Player API attaches itself to the global `window` object;
 	// there's no module to import. Cast at the boundary rather than widening
 	// the ambient Window type for the whole app.
@@ -120,6 +147,7 @@
 						if (cancelled || !ownedPlayer) return;
 						player = ownedPlayer;
 						playerReady = true;
+						durationMillis = Math.round(ownedPlayer.getDuration() * 1000);
 						startPolling();
 
 						const pending = pendingSeekMillis;
@@ -129,12 +157,17 @@
 							ownedPlayer.playVideo();
 						}
 					},
-					onStateChange: () => {
+					onStateChange: (event: { data: number }) => {
 						// A state change (play/pause/seek) means the poll loop's
 						// throttled read is stale until the next tick; refresh
 						// immediately so a seek is reflected without a 250ms lag.
 						if (!cancelled && ownedPlayer) {
 							currentTimeMillis = Math.round(ownedPlayer.getCurrentTime() * 1000);
+							const YT = ytWindow().YT;
+							isPlaying = YT ? event.data === YT.PlayerState.PLAYING : event.data === 1;
+							if (durationMillis === null || durationMillis === 0) {
+								durationMillis = Math.round(ownedPlayer.getDuration() * 1000);
+							}
 						}
 					}
 				}
@@ -146,6 +179,8 @@
 			playerReady = false;
 			pendingSeekMillis = null;
 			currentTimeMillis = null;
+			durationMillis = null;
+			isPlaying = false;
 			if (player === ownedPlayer) player = undefined;
 			ownedPlayer?.destroy();
 		};
@@ -188,6 +223,11 @@
 	$effect(() => {
 		if (selection.askOpen || selection.focusOpen) player?.pauseVideo();
 	});
+
+	// Mobile: the video shrinks to a transport strip once the study sheet
+	// passes peek. The iframe is never unmounted -- this is a CSS size change
+	// only, so playback position and the API handshake survive.
+	const videoCollapsed = $derived(mobile.active && readerUi.videoCollapsed);
 </script>
 
 <svelte:head>
@@ -196,7 +236,7 @@
 
 <main>
 	{#if videoId}
-		<div class="video-frame">
+		<div class="video-frame" class:collapsed={videoCollapsed}>
 			{#key videoId}
 				<iframe
 					bind:this={iframeEl}
@@ -206,6 +246,21 @@
 					allowfullscreen
 				></iframe>
 			{/key}
+			{#if videoCollapsed}
+				<div class="transport" aria-label={m.videoTransportLabel()}>
+					<button
+						type="button"
+						class="transport-play"
+						aria-label={isPlaying ? m.videoPauseLabel() : m.videoPlayLabel()}
+						onclick={togglePlay}
+					>
+						{isPlaying ? '❚❚' : '▶'}
+					</button>
+					<span class="transport-time">
+						{formatClock(currentTimeMillis)} / {formatClock(durationMillis)}
+					</span>
+				</div>
+			{/if}
 		</div>
 	{/if}
 	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>
@@ -242,4 +297,61 @@
 	.eyebrow { margin: 0 0 .6rem; font-family: var(--font-mono); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--sub-color); }
 	h1 { margin: 0; font-family: var(--font-display); font-size: clamp(1.55rem, 3vw, 2.2rem); font-weight: 500; line-height: 1.15; }
 	hr { margin: 1.6rem 0 2rem; border: none; border-top: 1px solid var(--sub-color); opacity: .35; }
+
+	.transport {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 12px;
+		background: color-mix(in srgb, var(--sub-alt-color) 94%, transparent);
+	}
+
+	.transport-play {
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		flex: 0 0 auto;
+		border: 1px solid var(--main-color);
+		border-radius: 50%;
+		background: var(--bg-color);
+		color: var(--main-color);
+		font-size: 10px;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.transport-time {
+		font-family: var(--font-mono);
+		font-size: 9px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	@media (max-width: 700px) {
+		main {
+			padding: 0.5rem 1.25rem calc(120px + env(safe-area-inset-bottom, 0));
+		}
+
+		.video-frame {
+			top: calc(44px + env(safe-area-inset-top, 0));
+			margin-bottom: 1.25rem;
+			transition:
+				height 220ms ease,
+				aspect-ratio 220ms ease;
+		}
+
+		.video-frame.collapsed {
+			height: 74px;
+			aspect-ratio: auto;
+		}
+
+		h1 {
+			font-size: 25px;
+		}
+	}
 </style>

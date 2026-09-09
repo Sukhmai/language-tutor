@@ -19,7 +19,12 @@
 	import { statusLabel, statusUnderlineOpacity } from '$lib/wordLabels';
 	import { readActionKeyOpen, writeActionKeyOpen } from '$lib/actionKeyPref';
 
-	let { hasVideo = false }: { hasVideo?: boolean } = $props();
+	// variant 'sheet': mounted inside the mobile study sheet's full detent, so
+	// the floating left-gutter anchor is dropped and the card sits in flow.
+	let {
+		hasVideo = false,
+		variant = 'float'
+	}: { hasVideo?: boolean; variant?: 'float' | 'sheet' } = $props();
 
 	let open = $state(readActionKeyOpen());
 
@@ -38,7 +43,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="action-key-anchor" data-selection-ui onkeydown={onKeydown}>
+<div class="action-key-anchor" class:sheet={variant === 'sheet'} data-selection-ui onkeydown={onKeydown}>
 	<div class="action-key-sticky">
 		{#if open}
 			<div class="action-key">
@@ -314,5 +319,18 @@
 			width: 100%;
 			box-shadow: none;
 		}
+	}
+
+	/* Sheet variant: same in-flow treatment, at any width, no bottom margin. */
+	.action-key-anchor.sheet,
+	.action-key-anchor.sheet .action-key-sticky {
+		position: static;
+		width: auto;
+	}
+
+	.action-key-anchor.sheet .action-key {
+		width: 100%;
+		box-shadow: none;
+		margin-bottom: 0;
 	}
 </style>

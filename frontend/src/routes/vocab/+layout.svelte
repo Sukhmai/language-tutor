@@ -3,6 +3,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import VocabRail from '$lib/VocabRail.svelte';
 	import WordPanel from '$lib/WordPanel.svelte';
+	import MobilePracticeAction from '$lib/MobilePracticeAction.svelte';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import type { GetWordDetailResponse } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { LayoutData } from './$types';
@@ -20,7 +21,11 @@
 	<title>{detail?.word ? `${detail.word.lemma} · ${m.vocabEyebrow()}` : m.vocabEyebrow()}</title>
 </svelte:head>
 
-<ThreeColumnLayout>
+<ThreeColumnLayout
+	mobileLabel={m.vocabEyebrow()}
+	mobileMenuLabel={m.vocabMenuLabel()}
+	mobileRightLabel={detail?.word?.lemma ?? m.vocabEyebrow()}
+>
 	{#snippet left()}
 		<VocabRail
 			stats={data.stats}
@@ -45,5 +50,9 @@
 			dueCount={data.dueCount}
 			hasAccount={data.hasAccount}
 		/>
+	{/snippet}
+
+	{#snippet mobileAction()}
+		<MobilePracticeAction dueCount={data.dueCount} />
 	{/snippet}
 </ThreeColumnLayout>

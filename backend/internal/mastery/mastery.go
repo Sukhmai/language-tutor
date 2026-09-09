@@ -20,9 +20,13 @@ import "math"
 const (
 	SkillMeaningRecognition = "meaning_recognition"
 	SkillCuedRecall         = "cued_recall"
-	SkillProduction         = "production"
+	// SkillLegacyTypedRecognition is the pre-free-composition key. Historical
+	// typed-translation answers used it when that exercise was mislabeled as
+	// production; retaining the key avoids rewriting learner evidence.
+	SkillLegacyTypedRecognition = "production"
+	SkillProduction             = "free_composition"
 
-	ModelVersion      = "beta-v3"
+	ModelVersion      = "beta-v4"
 	ProbeModelVersion = "probe-v1"
 
 	// Used only when a skill has neither a probe prior nor an inheritable
@@ -71,7 +75,7 @@ func DifficultyWeight(skill string) float64 {
 	switch skill {
 	case SkillProduction:
 		return 2.0
-	case SkillCuedRecall:
+	case SkillCuedRecall, SkillLegacyTypedRecognition:
 		return 1.5
 	case SkillMeaningRecognition:
 		return 1.0

@@ -85,6 +85,10 @@ func TestDifficultyWeightKeepsProductionAboveRecall(t *testing.T) {
 			DifficultyWeight(SkillProduction), DifficultyWeight(SkillCuedRecall),
 			DifficultyWeight(SkillMeaningRecognition))
 	}
+	if DifficultyWeight(SkillLegacyTypedRecognition) != DifficultyWeight(SkillCuedRecall) {
+		t.Fatalf("legacy typed-recognition weight = %v, want cued-recall weight %v",
+			DifficultyWeight(SkillLegacyTypedRecognition), DifficultyWeight(SkillCuedRecall))
+	}
 }
 
 func TestSourceWeightDiscountsPassiveEncounters(t *testing.T) {

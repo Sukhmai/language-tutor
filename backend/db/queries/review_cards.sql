@@ -1,5 +1,64 @@
 -- FSRS scheduling state is deliberately separate from mastery/evidence state.
 
+-- name: GetActivePracticeSession :one
+SELECT *
+FROM practice_sessions
+WHERE user_id = $1 AND language = $2 AND status = 'active'
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: GetPracticeSessionItems :many
+SELECT *
+FROM practice_session_items
+WHERE session_id = $1
+ORDER BY position ASC;
+
+-- name: CreatePracticeSession :one
+INSERT INTO practice_sessions (
+    user_id, language, anchor_text_id, anchor_title, total_items
+)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: CreatePracticeSessionItem :one
+INSERT INTO practice_session_items (
+    session_id, position, review_card_id, section, was_new, card_payload,
+    item_type, production_attempt_id
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING *;
+
+-- name: CompletePracticeSessionItem :one
+UPDATE practice_session_items psi
+SET completed_at = NOW()
+FROM practice_sessions ps
+WHERE psi.id = $1
+  AND psi.session_id = ps.id
+  AND ps.user_id = $2
+  AND psi.review_card_id = $3
+  AND psi.completed_at IS NULL
+RETURNING psi.session_id;
+
+-- name: CompletePracticeSessionIfFinished :exec
+UPDATE practice_sessions ps
+SET status = 'completed', completed_at = NOW()
+WHERE ps.id = $1
+  AND ps.status = 'active'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM practice_session_items psi
+      WHERE psi.session_id = ps.id AND psi.completed_at IS NULL
+  );
+
+-- name: CountNewPracticeItemsToday :one
+SELECT COUNT(*)::int
+FROM practice_session_items psi
+JOIN practice_sessions ps ON ps.id = psi.session_id
+WHERE ps.user_id = $1
+  AND ps.language = $2
+  AND psi.was_new
+  AND psi.created_at >= date_trunc('day', NOW());
+
 -- name: UpsertReviewCard :one
 INSERT INTO review_cards (user_word_id, skill, target_form)
 VALUES ($1, $2, $3)

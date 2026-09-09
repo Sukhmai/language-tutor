@@ -25,6 +25,11 @@
 		type StudyChip
 	} from '$lib/textReport';
 
+	// inSheet: rendered inside the mobile bottom sheet -- the 1100px display:none
+	// must not apply, and tap targets grow. expanded: the sheet is at its full
+	// detent, so the coverage breakdown and the completed checklist open.
+	let { inSheet = false, expanded = false }: { inSheet?: boolean; expanded?: boolean } = $props();
+
 	// How much of the unknown list is shown before the +N control. The pool is
 	// the primary surface now; the list below it is a source to reach into.
 	const UNKNOWN_PREVIEW = 8;
@@ -72,6 +77,15 @@
 	// breakdown and the counts strip are a disclosure, so the pool sits high
 	// enough in a 316px panel to be reachable without scrolling.
 	let coverageOpen = $state(false);
+
+	// The full sheet detent opens both disclosures -- that detent exists to
+	// show exactly the parts the desktop panel keeps behind a toggle.
+	$effect(() => {
+		if (expanded) {
+			coverageOpen = true;
+			completedChecklistOpen = true;
+		}
+	});
 
 	let occurrenceIndexes = $state<Record<string, number>>({});
 	let unknownExpanded = $state(false);
@@ -360,7 +374,7 @@
 	{/if}
 {/snippet}
 
-<div class="report" class:no-scroll={dragging}>
+<div class="report" class:no-scroll={dragging} class:in-sheet={inSheet}>
 	{#if hasData}
 		<section class="coverage">
 			<button
@@ -1060,10 +1074,61 @@
 		text-transform: uppercase;
 	}
 
-	/* The panel collapses to a 68px icon rail here; none of this fits. */
+	/* The panel collapses to a 68px icon rail here; none of this fits. The
+	   in-sheet copy (mobile bottom sheet) is exempt -- that is where it lives. */
 	@media (max-width: 1100px) {
-		.report {
+		.report:not(.in-sheet) {
 			display: none;
 		}
+	}
+
+	/* --- touch sizing inside the bottom sheet --------------------------- */
+	/* The sheet's own .body is the scroll container; let the report flow. */
+	.report.in-sheet {
+		padding: 0 12px;
+		gap: 11px;
+		flex: 0 0 auto;
+		overflow-y: visible;
+	}
+
+	.report.in-sheet .preset {
+		min-height: 38px;
+		font-size: 10px;
+	}
+
+	.report.in-sheet .chip {
+		height: 36px;
+		align-items: stretch;
+		font-size: 15px;
+	}
+
+	.report.in-sheet .grip {
+		min-width: 26px;
+		justify-content: center;
+		padding: 0;
+		font-size: 14px;
+	}
+
+	.report.in-sheet .chip-action {
+		min-width: 30px;
+		display: grid;
+		place-items: center;
+		font-size: 15px;
+	}
+
+	.report.in-sheet .chip-link {
+		padding: 0 6px 0 2px;
+		align-items: center;
+	}
+
+	.report.in-sheet .chip-more {
+		min-height: 36px;
+		padding: 0 14px;
+		font-size: 15px;
+	}
+
+	.report.in-sheet .coverage-head,
+	.report.in-sheet .processing-head {
+		min-height: 34px;
 	}
 </style>

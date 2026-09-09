@@ -1,12 +1,17 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
+	import BottomSheet from '$lib/BottomSheet.svelte';
+	import MobilePracticeAction from '$lib/MobilePracticeAction.svelte';
 	import StudyPanel from '$lib/StudyPanel.svelte';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { invalidate } from '$app/navigation';
+	import { afterNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { mobile } from '$lib/mobile.svelte';
+	import { readerUi } from '$lib/readerUi.svelte';
+	import { selection } from '$lib/selection.svelte';
 	import '../app.css';
 
 	let { data, children } = $props();
@@ -20,6 +25,13 @@
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
 	const isAuthRoute = $derived(
 		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
+	);
+	const isReaderRoute = $derived(page.url.pathname.startsWith('/thread/'));
+	const mobileLabel = $derived(
+		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
+	);
+	const mobilePaused = $derived(
+		readerUi.inspectedToken !== null || selection.range !== null
 	);
 
 	const timestampFormatter = $derived(
@@ -48,12 +60,17 @@
 	// request. Persist it after hydration so later loads—and this one after
 	// invalidation—define calendar days the same way the learner does.
 	onMount(() => {
+		mobile.start();
+
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (!timezone || document.cookie.includes(`timezone=${encodeURIComponent(timezone)}`)) return;
 
 		document.cookie = `timezone=${encodeURIComponent(timezone)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 		void invalidate('app:reviewForecast');
 	});
+
+	// Route changes park reader-specific transient state back at its baseline.
+	afterNavigate(() => readerUi.reset());
 </script>
 
 <svelte:head>
@@ -71,38 +88,42 @@
 	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
 		{@render children()}
 	{:else}
-		<ThreeColumnLayout>
-			{#snippet left()}
-				<nav class="sidebar">
-				<p class="eyebrow">{m.sidebarTitle()}</p>
-				<hr />
-				<ul>
+		{#snippet threadList()}
+			<p class="eyebrow">{m.sidebarTitle()}</p>
+			<hr />
+			<ul>
+				<li>
+					<a
+						href="/submit"
+						class="new-entry"
+						class:active={onSubmitRoute}
+						aria-label={m.newTextLabel()}
+					>
+						<span class="entry-text">
+							<span class="timestamp">{m.newEntryTimestamp()}</span>
+							<span class="preview">{m.newEntryLabel()}</span>
+						</span>
+						<span class="new-icon" aria-hidden="true">+</span>
+					</a>
+				</li>
+				{#each data.threads as t (t.id)}
 					<li>
-						<a
-							href="/submit"
-							class="new-entry"
-							class:active={onSubmitRoute}
-							aria-label={m.newTextLabel()}
-						>
-							<span class="entry-text">
-								<span class="timestamp">{m.newEntryTimestamp()}</span>
-								<span class="preview">{m.newEntryLabel()}</span>
-							</span>
-							<span class="new-icon" aria-hidden="true">+</span>
+						<a href={threadHref(t)} class:active={threadActive(t)}>
+							<span class="timestamp">{formatTimestamp(t.lastActivityAt)}</span>
+							<span class="preview">{preview(t.title || t.preview)}</span>
 						</a>
 					</li>
-					{#each data.threads as t (t.id)}
-						<li>
-							<a href={threadHref(t)} class:active={threadActive(t)}>
-								<span class="timestamp">{formatTimestamp(t.lastActivityAt)}</span>
-								<span class="preview">{preview(t.title || t.preview)}</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
-				{#if data.threads.length === 0}
-					<p class="status">{m.noTextsYet()}</p>
-				{/if}
+				{/each}
+			</ul>
+			{#if data.threads.length === 0}
+				<p class="status">{m.noTextsYet()}</p>
+			{/if}
+		{/snippet}
+
+		<ThreeColumnLayout mobileLabel={mobileLabel} mobileMenuLabel={m.readerMenuLabel()}>
+			{#snippet left()}
+				<nav class="sidebar">
+					{@render threadList()}
 				</nav>
 			{/snippet}
 
@@ -110,6 +131,14 @@
 
 			{#snippet right()}
 				<StudyPanel dueCount={data.dueCount} hasAccount={data.hasAccount} />
+			{/snippet}
+
+			{#snippet mobileAction()}
+				<MobilePracticeAction dueCount={data.dueCount} paused={mobilePaused} />
+			{/snippet}
+
+			{#snippet mobilePanel()}
+				<BottomSheet isReader={isReaderRoute} />
 			{/snippet}
 		</ThreeColumnLayout>
 	{/if}
@@ -226,4 +255,5 @@
 		font-style: italic;
 		color: var(--sub-color);
 	}
+
 </style>

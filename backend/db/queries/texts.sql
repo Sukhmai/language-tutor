@@ -166,6 +166,33 @@ FROM text_tokens
 WHERE text_id = $1
 ORDER BY position ASC;
 
+-- name: GetTextSentenceTranslations :many
+SELECT *
+FROM text_sentence_translations
+WHERE text_id = $1
+ORDER BY position ASC;
+
+-- name: ReplaceTextSentenceTranslations :exec
+WITH deleted AS (
+  DELETE FROM text_sentence_translations WHERE text_id = sqlc.arg(text_id)
+)
+INSERT INTO text_sentence_translations (
+  text_id, position, source_start_offset, source_end_offset,
+  token_start, token_end, source_text, translation
+)
+SELECT
+  sqlc.arg(text_id), sentence.position, sentence.source_start_offset, sentence.source_end_offset,
+  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation
+FROM jsonb_to_recordset(sqlc.arg(sentences)::jsonb) AS sentence(
+  position INTEGER,
+  source_start_offset INTEGER,
+  source_end_offset INTEGER,
+  token_start INTEGER,
+  token_end INTEGER,
+  source_text TEXT,
+  translation TEXT
+);
+
 -- name: GetTextTokensForTexts :many
 SELECT *
 FROM text_tokens

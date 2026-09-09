@@ -389,6 +389,44 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 	return &i, err
 }
 
+const getTextSentenceTranslations = `-- name: GetTextSentenceTranslations :many
+SELECT id, text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, created_at
+FROM text_sentence_translations
+WHERE text_id = $1
+ORDER BY position ASC
+`
+
+func (q *Queries) GetTextSentenceTranslations(ctx context.Context, textID pgtype.UUID) ([]*TextSentenceTranslation, error) {
+	rows, err := q.db.Query(ctx, getTextSentenceTranslations, textID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*TextSentenceTranslation
+	for rows.Next() {
+		var i TextSentenceTranslation
+		if err := rows.Scan(
+			&i.ID,
+			&i.TextID,
+			&i.Position,
+			&i.SourceStartOffset,
+			&i.SourceEndOffset,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.SourceText,
+			&i.Translation,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTextTokenAudioTimingsInRange = `-- name: GetTextTokenAudioTimingsInRange :many
 SELECT tt.position, tt.surface, ttat.start_millis, ttat.end_millis
 FROM text_audio_tracks tat
@@ -915,6 +953,38 @@ UPDATE texts SET translated_at = NOW() WHERE id = $1
 
 func (q *Queries) MarkTextTranslated(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextTranslated, id)
+	return err
+}
+
+const replaceTextSentenceTranslations = `-- name: ReplaceTextSentenceTranslations :exec
+WITH deleted AS (
+  DELETE FROM text_sentence_translations WHERE text_id = $1
+)
+INSERT INTO text_sentence_translations (
+  text_id, position, source_start_offset, source_end_offset,
+  token_start, token_end, source_text, translation
+)
+SELECT
+  $1, sentence.position, sentence.source_start_offset, sentence.source_end_offset,
+  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation
+FROM jsonb_to_recordset($2::jsonb) AS sentence(
+  position INTEGER,
+  source_start_offset INTEGER,
+  source_end_offset INTEGER,
+  token_start INTEGER,
+  token_end INTEGER,
+  source_text TEXT,
+  translation TEXT
+)
+`
+
+type ReplaceTextSentenceTranslationsParams struct {
+	TextID    pgtype.UUID
+	Sentences []byte
+}
+
+func (q *Queries) ReplaceTextSentenceTranslations(ctx context.Context, arg ReplaceTextSentenceTranslationsParams) error {
+	_, err := q.db.Exec(ctx, replaceTextSentenceTranslations, arg.TextID, arg.Sentences)
 	return err
 }
 

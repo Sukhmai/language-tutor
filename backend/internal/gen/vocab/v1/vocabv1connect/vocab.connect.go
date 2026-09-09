@@ -52,6 +52,12 @@ const (
 	// VocabServiceSubmitAnswerProcedure is the fully-qualified name of the VocabService's SubmitAnswer
 	// RPC.
 	VocabServiceSubmitAnswerProcedure = "/vocab.v1.VocabService/SubmitAnswer"
+	// VocabServiceSubmitProductionProcedure is the fully-qualified name of the VocabService's
+	// SubmitProduction RPC.
+	VocabServiceSubmitProductionProcedure = "/vocab.v1.VocabService/SubmitProduction"
+	// VocabServiceGetProductionAttemptProcedure is the fully-qualified name of the VocabService's
+	// GetProductionAttempt RPC.
+	VocabServiceGetProductionAttemptProcedure = "/vocab.v1.VocabService/GetProductionAttempt"
 	// VocabServiceStartVocabProbeProcedure is the fully-qualified name of the VocabService's
 	// StartVocabProbe RPC.
 	VocabServiceStartVocabProbeProcedure = "/vocab.v1.VocabService/StartVocabProbe"
@@ -81,6 +87,8 @@ type VocabServiceClient interface {
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
+	SubmitProduction(context.Context, *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error)
+	GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error)
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
@@ -142,6 +150,18 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("SubmitAnswer")),
 			connect.WithClientOptions(opts...),
 		),
+		submitProduction: connect.NewClient[v1.SubmitProductionRequest, v1.SubmitProductionResponse](
+			httpClient,
+			baseURL+VocabServiceSubmitProductionProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("SubmitProduction")),
+			connect.WithClientOptions(opts...),
+		),
+		getProductionAttempt: connect.NewClient[v1.GetProductionAttemptRequest, v1.GetProductionAttemptResponse](
+			httpClient,
+			baseURL+VocabServiceGetProductionAttemptProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetProductionAttempt")),
+			connect.WithClientOptions(opts...),
+		),
 		startVocabProbe: connect.NewClient[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse](
 			httpClient,
 			baseURL+VocabServiceStartVocabProbeProcedure,
@@ -183,19 +203,21 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // vocabServiceClient implements VocabServiceClient.
 type vocabServiceClient struct {
-	saveWord          *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
-	removeWord        *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
-	listUserWords     *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
-	getSavedLexemes   *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
-	listDueWords      *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
-	getDueCount       *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
-	submitAnswer      *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
-	startVocabProbe   *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
-	submitVocabProbe  *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
-	getVocabAbility   *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
-	getVocabStats     *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
-	getReviewForecast *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
-	getWordDetail     *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
+	saveWord             *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
+	removeWord           *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
+	listUserWords        *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
+	getSavedLexemes      *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
+	listDueWords         *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
+	getDueCount          *connect.Client[v1.GetDueCountRequest, v1.GetDueCountResponse]
+	submitAnswer         *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
+	submitProduction     *connect.Client[v1.SubmitProductionRequest, v1.SubmitProductionResponse]
+	getProductionAttempt *connect.Client[v1.GetProductionAttemptRequest, v1.GetProductionAttemptResponse]
+	startVocabProbe      *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
+	submitVocabProbe     *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
+	getVocabAbility      *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
+	getVocabStats        *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
+	getReviewForecast    *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
+	getWordDetail        *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
 }
 
 // SaveWord calls vocab.v1.VocabService.SaveWord.
@@ -231,6 +253,16 @@ func (c *vocabServiceClient) GetDueCount(ctx context.Context, req *connect.Reque
 // SubmitAnswer calls vocab.v1.VocabService.SubmitAnswer.
 func (c *vocabServiceClient) SubmitAnswer(ctx context.Context, req *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error) {
 	return c.submitAnswer.CallUnary(ctx, req)
+}
+
+// SubmitProduction calls vocab.v1.VocabService.SubmitProduction.
+func (c *vocabServiceClient) SubmitProduction(ctx context.Context, req *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error) {
+	return c.submitProduction.CallUnary(ctx, req)
+}
+
+// GetProductionAttempt calls vocab.v1.VocabService.GetProductionAttempt.
+func (c *vocabServiceClient) GetProductionAttempt(ctx context.Context, req *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error) {
+	return c.getProductionAttempt.CallUnary(ctx, req)
 }
 
 // StartVocabProbe calls vocab.v1.VocabService.StartVocabProbe.
@@ -272,6 +304,8 @@ type VocabServiceHandler interface {
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
 	GetDueCount(context.Context, *connect.Request[v1.GetDueCountRequest]) (*connect.Response[v1.GetDueCountResponse], error)
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
+	SubmitProduction(context.Context, *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error)
+	GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error)
 	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
 	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
 	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
@@ -329,6 +363,18 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("SubmitAnswer")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceSubmitProductionHandler := connect.NewUnaryHandler(
+		VocabServiceSubmitProductionProcedure,
+		svc.SubmitProduction,
+		connect.WithSchema(vocabServiceMethods.ByName("SubmitProduction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceGetProductionAttemptHandler := connect.NewUnaryHandler(
+		VocabServiceGetProductionAttemptProcedure,
+		svc.GetProductionAttempt,
+		connect.WithSchema(vocabServiceMethods.ByName("GetProductionAttempt")),
+		connect.WithHandlerOptions(opts...),
+	)
 	vocabServiceStartVocabProbeHandler := connect.NewUnaryHandler(
 		VocabServiceStartVocabProbeProcedure,
 		svc.StartVocabProbe,
@@ -381,6 +427,10 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetDueCountHandler.ServeHTTP(w, r)
 		case VocabServiceSubmitAnswerProcedure:
 			vocabServiceSubmitAnswerHandler.ServeHTTP(w, r)
+		case VocabServiceSubmitProductionProcedure:
+			vocabServiceSubmitProductionHandler.ServeHTTP(w, r)
+		case VocabServiceGetProductionAttemptProcedure:
+			vocabServiceGetProductionAttemptHandler.ServeHTTP(w, r)
 		case VocabServiceStartVocabProbeProcedure:
 			vocabServiceStartVocabProbeHandler.ServeHTTP(w, r)
 		case VocabServiceSubmitVocabProbeProcedure:
@@ -428,6 +478,14 @@ func (UnimplementedVocabServiceHandler) GetDueCount(context.Context, *connect.Re
 
 func (UnimplementedVocabServiceHandler) SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.SubmitAnswer is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) SubmitProduction(context.Context, *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.SubmitProduction is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetProductionAttempt is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error) {

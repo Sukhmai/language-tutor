@@ -930,7 +930,8 @@
 
 		.list {
 			flex: 0 1 auto;
-			max-height: 40vh;
+			max-height: var(--mobile-rail-list-max-height, 40vh);
+			overflow-y: var(--mobile-rail-list-overflow, auto);
 		}
 	}
 </style>

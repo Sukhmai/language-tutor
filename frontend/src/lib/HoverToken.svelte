@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { deserialize } from '$app/forms';
-	import { invalidate } from '$app/navigation';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import {
 		statusUnderlineOpacity
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
+	import { mobile } from '$lib/mobile.svelte';
+	import { readerUi } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
+	import { toggleSavedWord } from '$lib/saveWord';
 	import { vocabularyKey } from '$lib/textReport';
 	import WordCard from '$lib/WordCard.svelte';
 	import MorphologyChip, { type MorphologyCategory } from '$lib/MorphologyChip.svelte';
@@ -17,8 +18,19 @@
 		token,
 		textId,
 		savedSenses,
-		anchorId = ''
-	}: { token: Token; textId: string; savedSenses: Record<string, string>; anchorId?: string } = $props();
+		anchorId = '',
+		// On mobile the passage passes hoisted=true: a plain tap loads the sheet
+		// inspector instead of toggling a save, and the floating .card never
+		// renders (the gloss lives in the sheet). Default false keeps every
+		// other caller -- notably /practice -- on the desktop behaviour exactly.
+		hoisted = false
+	}: {
+		token: Token;
+		textId: string;
+		savedSenses: Record<string, string>;
+		anchorId?: string;
+		hoisted?: boolean;
+	} = $props();
 
 	const domId = $derived(anchorId || `token-${token.position}`);
 
@@ -52,52 +64,19 @@
 	const pooled = $derived(studyReport.isPooled(vocabularyKey(token)));
 	const underDrag = $derived(studyReport.draggingKey === vocabularyKey(token));
 
-	// Applied alongside the local mutation on every save/unsave. The local
-	// write is what /practice relies on (it renders HoverToken against its own
-	// map, with no TextProgress and so no registered slot, where this is a
-	// no-op); the registry write is what updates the study panel and any other
-	// passage containing the same lemma.
-	function mirror(next: string | undefined) {
-		studyReport.applySenseStatus(vocabularyKey(token), next);
-	}
-
 	async function persistToggle(wasSaved: boolean) {
-		const previousStatus = status;
-		const key = vocabularyKey(token);
-		if (wasSaved) {
-			delete savedSenses[key];
-		} else {
-			savedSenses[key] = 'new';
-		}
-		mirror(wasSaved ? undefined : 'new');
 		saving = true;
-		iconPop = true;
-		setTimeout(() => (iconPop = false), 220);
-
-		const formData = new FormData();
-		formData.set('textId', textId);
-		formData.set('tokenPosition', String(token.position));
-
-		try {
-			const response = await fetch(wasSaved ? '?/unsaveWord' : '?/saveWord', {
-				method: 'POST',
-				body: formData
-			});
-			const result = deserialize(await response.text());
-			if (result.type === 'failure' || result.type === 'error') {
-				throw new Error('save toggle failed');
+		await toggleSavedWord({
+			textId,
+			token,
+			savedSenses,
+			wasSaved,
+			onOptimistic: () => {
+				iconPop = true;
+				setTimeout(() => (iconPop = false), 220);
 			}
-			await invalidate('app:dueCount');
-		} catch {
-			if (previousStatus === undefined) {
-				delete savedSenses[key];
-			} else {
-				savedSenses[key] = previousStatus;
-			}
-			mirror(previousStatus);
-		} finally {
-			saving = false;
-		}
+		});
+		saving = false;
 	}
 
 	async function toggleSave(event: Event) {
@@ -112,6 +91,13 @@
 			return;
 		}
 		if (token.pos === 'PUNCT' || saving) return;
+
+		// Mobile: the tap is spent on inspection, not saving. The sheet's
+		// bookmark is the save affordance. Save-toggle stays the desktop path.
+		if (hoisted) {
+			readerUi.inspect({ textId, position: token.position });
+			return;
+		}
 
 		if (isSaved) {
 			confirmOpen = true;
@@ -161,7 +147,10 @@
 	);
 
 	$effect(() => {
-		if (!active || !wrapperEl || !cardEl) {
+		// The card does not float on mobile (it lives in the sheet), and the
+		// [data-study-panel] rail is display:none there so its rect would be
+		// all-zeros and clamp every card hard left. Bail before measuring.
+		if (mobile.active || !active || !wrapperEl || !cardEl) {
 			shift = 0;
 			return;
 		}
@@ -205,6 +194,13 @@
 	const inSelection = $derived(
 		selection.textId === textId && selection.contains(token.position)
 	);
+
+	// Mobile: the tapped token wears the ring the desktop :hover state gives.
+	const inspected = $derived(
+		hoisted &&
+			readerUi.inspectedToken?.textId === textId &&
+			readerUi.inspectedToken?.position === token.position
+	);
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -215,6 +211,7 @@
 	data-token-position={token.position}
 	class="token"
 	class:active
+	class:inspected
 	class:pooled
 	class:under-drag={underDrag}
 	class:in-selection={inSelection}
@@ -236,7 +233,7 @@
 		}
 	}}
 >
-	{token.surface}{#if active}
+	{token.surface}{#if active && !hoisted}
 		<div
 			bind:this={cardEl}
 			id={`gloss-${token.start}`}
@@ -354,8 +351,15 @@
 
 	.token:hover,
 	.token.active,
+	.token.inspected,
 	.token:focus-visible {
 		text-decoration-color: var(--main-color);
+	}
+
+	/* Mobile: the tapped token gains a ring, replacing the desktop hover card
+	   as the "this word is being looked at" signal. */
+	.token.inspected {
+		box-shadow: 0 0 0 2px var(--main-color);
 	}
 
 	.token:focus-visible {

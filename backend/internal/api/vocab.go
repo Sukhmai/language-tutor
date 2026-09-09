@@ -28,8 +28,10 @@ import (
 )
 
 const (
-	defaultReviewLimit  = 50
-	defaultNewLimit     = 10 // Refold's ~5-10 new words/day guidance
+	defaultReviewLimit  = 30 // candidate pool; the session composer selects ten
+	defaultNewLimit     = 3
+	defaultSessionSize  = 10
+	dailyNewLimit       = 5
 	defaultForecastDays = 90
 	maxForecastDays     = 180
 
@@ -739,16 +741,12 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 // only the skill and must label the review log). Splitting them across the
 // file is how the two halves drift.
 //
-// The relation is not a bijection -- cued_recall is what any unrecognised
-// skill collapses to, which is also SubmitAnswer's default -- so a mode that
-// round-trips is a property of the three modes we actually schedule, not of
-// the mapping in general.
+// Free composition is the only production evidence. Typing a lemma from its
+// translation is cued recall even though its UI mode remains distinct.
 func skillForReviewMode(mode vocabv1.ReviewMode) string {
 	switch mode {
 	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
 		return mastery.SkillMeaningRecognition
-	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
-		return mastery.SkillProduction
 	default:
 		return mastery.SkillCuedRecall
 	}
@@ -759,6 +757,8 @@ func reviewModeForSkill(skill string) vocabv1.ReviewMode {
 	case mastery.SkillMeaningRecognition:
 		return vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION
 	case mastery.SkillProduction:
+		return vocabv1.ReviewMode_REVIEW_MODE_PRODUCTION
+	case mastery.SkillLegacyTypedRecognition:
 		return vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION
 	default:
 		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
@@ -783,16 +783,6 @@ func toSkillStates(rows []*db.WordMastery) []mastery.SkillState {
 	return states
 }
 
-func shuffleReviewCards(cards []*db.ReviewCard) {
-	rand.Shuffle(len(cards), func(i, j int) { cards[i], cards[j] = cards[j], cards[i] })
-}
-
-// shuffleReviewCardsWithRand keeps the queue-ordering behavior testable
-// without making production ordering depend on a caller-owned random source.
-func shuffleReviewCardsWithRand(cards []*db.ReviewCard, rng *rand.Rand) {
-	rng.Shuffle(len(cards), func(i, j int) { cards[i], cards[j] = cards[j], cards[i] })
-}
-
 func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vocabv1.ListDueWordsRequest]) (*connect.Response[vocabv1.ListDueWordsResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -801,6 +791,11 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+	if active, ok, err := h.activePracticeSession(ctx, userID, req.Msg.Language); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	} else if ok {
+		return connect.NewResponse(active), nil
 	}
 
 	reviewLimit := req.Msg.ReviewLimit
@@ -811,21 +806,31 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	if newLimit <= 0 {
 		newLimit = defaultNewLimit
 	}
+	newToday, err := h.db.CountNewPracticeItemsToday(ctx, db.CountNewPracticeItemsTodayParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if remaining := dailyNewLimit - newToday; remaining < newLimit {
+		newLimit = remaining
+	}
+	if newLimit < 0 {
+		newLimit = 0
+	}
 
 	dueCards, err := h.db.GetDueReviewCards(ctx, db.GetDueReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: reviewLimit})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	newCards, err := h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: newLimit})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	var newCards []*db.ReviewCard
+	if newLimit > 0 {
+		newCards, err = h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{UserID: userID, Language: req.Msg.Language, Limit: newLimit})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
 	}
 
-	// Preserve the due-before-new policy, but avoid exposing the database's
-	// stable completion/creation order as the study order. The selected set is
-	// shuffled once here; the frontend then keeps that order for the session.
-	shuffleReviewCards(dueCards)
-	shuffleReviewCards(newCards)
+	// Candidate order remains due-before-new and urgency-ordered. The session
+	// composer below supplies variety without discarding that priority signal.
 	cardRows := append(dueCards, newCards...)
 	if len(cardRows) == 0 {
 		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
@@ -909,6 +914,10 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 	}
 
 	cards := make([]*vocabv1.ReviewCard, 0, len(cardRows))
+	rowsByID := make(map[string]*db.ReviewCard, len(cardRows))
+	for _, row := range cardRows {
+		rowsByID[row.ID.String()] = row
+	}
 	// Collected during the loop rather than re-derived after it: a card's
 	// mode can still fall back to recall partway through, so which cards
 	// need a passage isn't known until each one has settled.
@@ -1002,14 +1011,32 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 	}
+	if len(cards) == 0 {
+		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
+	}
 
-	return connect.NewResponse(&vocabv1.ListDueWordsResponse{Cards: cards}), nil
+	plan := composePracticeSession(cards, rowsByID, contextByWord, defaultSessionSize-1)
+	plan = addProductionChallenge(plan, rowsByID, contextByWord)
+	if plan.productionSourceSentence == "" {
+		// No suitable previously encountered content word: spend the reserved
+		// slot on another scheduled review rather than shipping a weak prompt.
+		plan = composePracticeSession(cards, rowsByID, contextByWord, defaultSessionSize)
+	}
+	response, err := h.persistPracticeSession(ctx, userID, req.Msg.Language, plan, rowsByID)
+	if err != nil {
+		// A concurrent request may have won the one-active-session race. Prefer
+		// its durable roster over surfacing a transient uniqueness error.
+		if active, ok, loadErr := h.activePracticeSession(ctx, userID, req.Msg.Language); loadErr == nil && ok {
+			return connect.NewResponse(active), nil
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(response), nil
 }
 
-// GetDueCount returns the complete available-practice count without building
-// review prompts. It intentionally is not capped by ListDueWords' per-session
-// review/new limits: the badge and session recap describe the learner's whole
-// outstanding queue, not just the next page of cards.
+// GetDueCount returns the active set's remaining size or the size of the next
+// bounded set. The complete due pool remains an internal ranking input rather
+// than becoming a learner-facing debt counter.
 func (h *VocabHandler) GetDueCount(ctx context.Context, req *connect.Request[vocabv1.GetDueCountRequest]) (*connect.Response[vocabv1.GetDueCountResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -1019,15 +1046,43 @@ func (h *VocabHandler) GetDueCount(ctx context.Context, req *connect.Request[voc
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
+	if active, ok, err := h.activePracticeSession(ctx, userID, req.Msg.Language); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	} else if ok {
+		var remaining int32
+		for _, card := range active.Cards {
+			if !card.Completed {
+				remaining++
+			}
+		}
+		return connect.NewResponse(&vocabv1.GetDueCountResponse{Count: remaining}), nil
+	}
 
-	count, err := h.db.CountAvailableReviewCards(ctx, db.CountAvailableReviewCardsParams{
-		UserID:   userID,
-		Language: req.Msg.Language,
+	due, err := h.db.GetDueReviewCards(ctx, db.GetDueReviewCardsParams{
+		UserID: userID, Language: req.Msg.Language, Limit: defaultSessionSize,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-
+	count := int32(len(due))
+	if count < defaultSessionSize {
+		newToday, err := h.db.CountNewPracticeItemsToday(ctx, db.CountNewPracticeItemsTodayParams{
+			UserID: userID, Language: req.Msg.Language,
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		newLimit := min(defaultNewLimit, dailyNewLimit-newToday, defaultSessionSize-count)
+		if newLimit > 0 {
+			newCards, err := h.db.GetNewReviewCards(ctx, db.GetNewReviewCardsParams{
+				UserID: userID, Language: req.Msg.Language, Limit: newLimit,
+			})
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInternal, err)
+			}
+			count += int32(len(newCards))
+		}
+	}
 	return connect.NewResponse(&vocabv1.GetDueCountResponse{Count: count}), nil
 }
 
@@ -1270,6 +1325,13 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	reviewCardID, err := apiutil.ParseUUID(req.Msg.ReviewCardId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid review_card_id"))
+	}
+	practiceSessionItemID, err := parseOptionalUUID(req.Msg.PracticeSessionItemId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid practice_session_item_id"))
+	}
+	if req.Msg.Mode == vocabv1.ReviewMode_REVIEW_MODE_PRODUCTION {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("production answers use SubmitProduction"))
 	}
 
 	// Ownership check doubles as existence check for the scheduled card.
@@ -1542,6 +1604,17 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if practiceSessionItemID.Valid {
+		sessionID, err := qtx.CompletePracticeSessionItem(ctx, db.CompletePracticeSessionItemParams{
+			ID: practiceSessionItemID, UserID: userID, ReviewCardID: reviewCard.ID,
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("practice session item is not active"))
+		}
+		if err := qtx.CompletePracticeSessionIfFinished(ctx, sessionID); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

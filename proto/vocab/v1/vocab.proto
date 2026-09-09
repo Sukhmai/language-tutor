@@ -176,6 +176,7 @@ enum ReviewMode {
   REVIEW_MODE_RECALL               = 1; // fill the blank in a sentence
   REVIEW_MODE_RECOGNITION          = 2; // multiple-choice: pick the word's meaning
   REVIEW_MODE_TYPED_RECOGNITION    = 3; // type the saved lemma from its translation
+  REVIEW_MODE_PRODUCTION           = 4; // write an original sentence using the word
 }
 
 // ReviewContext is the source passage a REVIEW_MODE_RECALL card was drawn
@@ -249,12 +250,23 @@ message ReviewCard {
   // (e.g. "book" rather than "books" for the lemma "libro"). Empty for
   // recall cards.
   string prompt_translation = 9;
+  // Practice-session metadata. section is warmup | focus | transfer. The
+  // item id binds a submitted answer to the persisted roster, and completed
+  // lets a reloaded client render prior progress without reviewing it again.
+  string practice_session_item_id = 10;
+  string section                  = 11;
+  bool   completed                = 12;
+  // Set only for REVIEW_MODE_PRODUCTION. Production is a session challenge,
+  // not an FSRS review card, and is submitted through SubmitProduction.
+  string production_attempt_id    = 13;
 }
 
 message ListDueWordsRequest {
   string language     = 1;
-  int32  review_limit = 2; // words already due for review; defaults to 50
-  int32  new_limit     = 3; // never-reviewed words; defaults to 10 (Refold's ~5-10/day guidance)
+  // Candidate-pool controls retained for internal callers. The session
+  // composer returns a bounded set (ten by default), not both limits' sum.
+  int32  review_limit = 2;
+  int32  new_limit     = 3;
   // Skip assembling ReviewCard.context when a caller needs cards but not
   // source passages. Callers that need only a count should use GetDueCount.
   bool   omit_context = 4;
@@ -262,11 +274,14 @@ message ListDueWordsRequest {
 
 message ListDueWordsResponse {
   repeated ReviewCard cards = 1;
+  string session_id         = 2;
+  int32  session_total      = 3;
+  string anchor_text_id     = 4;
+  string anchor_title       = 5;
 }
 
-// Returns the total number of review cards currently available to the
-// learner: all new cards plus cards whose scheduled review time has arrived.
-// Unlike ListDueWords, this never assembles prompts, contexts, or distractors.
+// Returns the number of cards remaining in the active practice set, or the
+// size of the next bounded set. This is deliberately not total review debt.
 message GetDueCountRequest {
   string language = 1;
 }
@@ -294,6 +309,7 @@ message SubmitAnswerRequest {
   ReviewMode mode         = 5; // echoes ReviewCard.mode
   string word_context_id  = 6; // echoes ReviewCard.word_context_id
   string review_card_id   = 7; // echoes ReviewCard.id
+  string practice_session_item_id = 8; // echoes ReviewCard.practice_session_item_id
 }
 
 // result is always set. correct_answer/word are only set when the call was
@@ -310,6 +326,39 @@ message SubmitAnswerResponse {
   // review without exposing it before the answer is submitted.
   string      context_text_id       = 4;
   int32       context_token_position = 5;
+}
+
+message ProductionAttempt {
+  string id                 = 1;
+  string status             = 2; // draft | queued | grading | graded | failed | skipped
+  string answer             = 3;
+  double target_use_outcome = 4;
+  bool task_fulfilled       = 5;
+  bool detail_bonus         = 6;
+  bool ambition_bonus       = 7;
+  int32 total_points        = 8; // engagement score, deliberately separate from mastery
+  string feedback           = 9;
+  string correction         = 10;
+}
+
+message SubmitProductionRequest {
+  string production_attempt_id     = 1;
+  string practice_session_item_id  = 2;
+  string answer                    = 3;
+  string feedback_language         = 4;
+  bool skipped                     = 5;
+}
+
+message SubmitProductionResponse {
+  ProductionAttempt attempt = 1;
+}
+
+message GetProductionAttemptRequest {
+  string production_attempt_id = 1;
+}
+
+message GetProductionAttemptResponse {
+  ProductionAttempt attempt = 1;
 }
 
 // ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a
@@ -470,6 +519,8 @@ service VocabService {
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
   rpc GetDueCount(GetDueCountRequest) returns (GetDueCountResponse) {}
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
+  rpc SubmitProduction(SubmitProductionRequest) returns (SubmitProductionResponse) {}
+  rpc GetProductionAttempt(GetProductionAttemptRequest) returns (GetProductionAttemptResponse) {}
   rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}

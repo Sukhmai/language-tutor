@@ -762,6 +762,33 @@ export declare type ReviewCard = Message<"vocab.v1.ReviewCard"> & {
    * @generated from field: string prompt_translation = 9;
    */
   promptTranslation: string;
+
+  /**
+   * Practice-session metadata. section is warmup | focus | transfer. The
+   * item id binds a submitted answer to the persisted roster, and completed
+   * lets a reloaded client render prior progress without reviewing it again.
+   *
+   * @generated from field: string practice_session_item_id = 10;
+   */
+  practiceSessionItemId: string;
+
+  /**
+   * @generated from field: string section = 11;
+   */
+  section: string;
+
+  /**
+   * @generated from field: bool completed = 12;
+   */
+  completed: boolean;
+
+  /**
+   * Set only for REVIEW_MODE_PRODUCTION. Production is a session challenge,
+   * not an FSRS review card, and is submitted through SubmitProduction.
+   *
+   * @generated from field: string production_attempt_id = 13;
+   */
+  productionAttemptId: string;
 };
 
 /**
@@ -780,15 +807,14 @@ export declare type ListDueWordsRequest = Message<"vocab.v1.ListDueWordsRequest"
   language: string;
 
   /**
-   * words already due for review; defaults to 50
+   * Candidate-pool controls retained for internal callers. The session
+   * composer returns a bounded set (ten by default), not both limits' sum.
    *
    * @generated from field: int32 review_limit = 2;
    */
   reviewLimit: number;
 
   /**
-   * never-reviewed words; defaults to 10 (Refold's ~5-10/day guidance)
-   *
    * @generated from field: int32 new_limit = 3;
    */
   newLimit: number;
@@ -816,6 +842,26 @@ export declare type ListDueWordsResponse = Message<"vocab.v1.ListDueWordsRespons
    * @generated from field: repeated vocab.v1.ReviewCard cards = 1;
    */
   cards: ReviewCard[];
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: int32 session_total = 3;
+   */
+  sessionTotal: number;
+
+  /**
+   * @generated from field: string anchor_text_id = 4;
+   */
+  anchorTextId: string;
+
+  /**
+   * @generated from field: string anchor_title = 5;
+   */
+  anchorTitle: string;
 };
 
 /**
@@ -825,9 +871,8 @@ export declare type ListDueWordsResponse = Message<"vocab.v1.ListDueWordsRespons
 export declare const ListDueWordsResponseSchema: GenMessage<ListDueWordsResponse>;
 
 /**
- * Returns the total number of review cards currently available to the
- * learner: all new cards plus cards whose scheduled review time has arrived.
- * Unlike ListDueWords, this never assembles prompts, contexts, or distractors.
+ * Returns the number of cards remaining in the active practice set, or the
+ * size of the next bounded set. This is deliberately not total review debt.
  *
  * @generated from message vocab.v1.GetDueCountRequest
  */
@@ -913,6 +958,13 @@ export declare type SubmitAnswerRequest = Message<"vocab.v1.SubmitAnswerRequest"
    * @generated from field: string review_card_id = 7;
    */
   reviewCardId: string;
+
+  /**
+   * echoes ReviewCard.practice_session_item_id
+   *
+   * @generated from field: string practice_session_item_id = 8;
+   */
+  practiceSessionItemId: string;
 };
 
 /**
@@ -966,6 +1018,155 @@ export declare type SubmitAnswerResponse = Message<"vocab.v1.SubmitAnswerRespons
  * Use `create(SubmitAnswerResponseSchema)` to create a new message.
  */
 export declare const SubmitAnswerResponseSchema: GenMessage<SubmitAnswerResponse>;
+
+/**
+ * @generated from message vocab.v1.ProductionAttempt
+ */
+export declare type ProductionAttempt = Message<"vocab.v1.ProductionAttempt"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * draft | queued | grading | graded | failed | skipped
+   *
+   * @generated from field: string status = 2;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string answer = 3;
+   */
+  answer: string;
+
+  /**
+   * @generated from field: double target_use_outcome = 4;
+   */
+  targetUseOutcome: number;
+
+  /**
+   * @generated from field: bool task_fulfilled = 5;
+   */
+  taskFulfilled: boolean;
+
+  /**
+   * @generated from field: bool detail_bonus = 6;
+   */
+  detailBonus: boolean;
+
+  /**
+   * @generated from field: bool ambition_bonus = 7;
+   */
+  ambitionBonus: boolean;
+
+  /**
+   * engagement score, deliberately separate from mastery
+   *
+   * @generated from field: int32 total_points = 8;
+   */
+  totalPoints: number;
+
+  /**
+   * @generated from field: string feedback = 9;
+   */
+  feedback: string;
+
+  /**
+   * @generated from field: string correction = 10;
+   */
+  correction: string;
+};
+
+/**
+ * Describes the message vocab.v1.ProductionAttempt.
+ * Use `create(ProductionAttemptSchema)` to create a new message.
+ */
+export declare const ProductionAttemptSchema: GenMessage<ProductionAttempt>;
+
+/**
+ * @generated from message vocab.v1.SubmitProductionRequest
+ */
+export declare type SubmitProductionRequest = Message<"vocab.v1.SubmitProductionRequest"> & {
+  /**
+   * @generated from field: string production_attempt_id = 1;
+   */
+  productionAttemptId: string;
+
+  /**
+   * @generated from field: string practice_session_item_id = 2;
+   */
+  practiceSessionItemId: string;
+
+  /**
+   * @generated from field: string answer = 3;
+   */
+  answer: string;
+
+  /**
+   * @generated from field: string feedback_language = 4;
+   */
+  feedbackLanguage: string;
+
+  /**
+   * @generated from field: bool skipped = 5;
+   */
+  skipped: boolean;
+};
+
+/**
+ * Describes the message vocab.v1.SubmitProductionRequest.
+ * Use `create(SubmitProductionRequestSchema)` to create a new message.
+ */
+export declare const SubmitProductionRequestSchema: GenMessage<SubmitProductionRequest>;
+
+/**
+ * @generated from message vocab.v1.SubmitProductionResponse
+ */
+export declare type SubmitProductionResponse = Message<"vocab.v1.SubmitProductionResponse"> & {
+  /**
+   * @generated from field: vocab.v1.ProductionAttempt attempt = 1;
+   */
+  attempt?: ProductionAttempt | undefined;
+};
+
+/**
+ * Describes the message vocab.v1.SubmitProductionResponse.
+ * Use `create(SubmitProductionResponseSchema)` to create a new message.
+ */
+export declare const SubmitProductionResponseSchema: GenMessage<SubmitProductionResponse>;
+
+/**
+ * @generated from message vocab.v1.GetProductionAttemptRequest
+ */
+export declare type GetProductionAttemptRequest = Message<"vocab.v1.GetProductionAttemptRequest"> & {
+  /**
+   * @generated from field: string production_attempt_id = 1;
+   */
+  productionAttemptId: string;
+};
+
+/**
+ * Describes the message vocab.v1.GetProductionAttemptRequest.
+ * Use `create(GetProductionAttemptRequestSchema)` to create a new message.
+ */
+export declare const GetProductionAttemptRequestSchema: GenMessage<GetProductionAttemptRequest>;
+
+/**
+ * @generated from message vocab.v1.GetProductionAttemptResponse
+ */
+export declare type GetProductionAttemptResponse = Message<"vocab.v1.GetProductionAttemptResponse"> & {
+  /**
+   * @generated from field: vocab.v1.ProductionAttempt attempt = 1;
+   */
+  attempt?: ProductionAttempt | undefined;
+};
+
+/**
+ * Describes the message vocab.v1.GetProductionAttemptResponse.
+ * Use `create(GetProductionAttemptResponseSchema)` to create a new message.
+ */
+export declare const GetProductionAttemptResponseSchema: GenMessage<GetProductionAttemptResponse>;
 
 /**
  * ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a
@@ -1596,6 +1797,13 @@ export enum ReviewMode {
    * @generated from enum value: REVIEW_MODE_TYPED_RECOGNITION = 3;
    */
   TYPED_RECOGNITION = 3,
+
+  /**
+   * write an original sentence using the word
+   *
+   * @generated from enum value: REVIEW_MODE_PRODUCTION = 4;
+   */
+  PRODUCTION = 4,
 }
 
 /**
@@ -1694,6 +1902,22 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof SubmitAnswerRequestSchema;
     output: typeof SubmitAnswerResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.SubmitProduction
+   */
+  submitProduction: {
+    methodKind: "unary";
+    input: typeof SubmitProductionRequestSchema;
+    output: typeof SubmitProductionResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.GetProductionAttempt
+   */
+  getProductionAttempt: {
+    methodKind: "unary";
+    input: typeof GetProductionAttemptRequestSchema;
+    output: typeof GetProductionAttemptResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.StartVocabProbe

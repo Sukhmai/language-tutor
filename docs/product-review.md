@@ -13,9 +13,9 @@ stronger than most shipped products. Everything below is a product gap.
 2. **Cap the review debt** (see §7). Bounded sessions, overdue as a ranking
    signal. Deletes the problem that reminders would otherwise have to solve,
    and fixes §6's missing new-card cap with the same mechanism.
-3. **Ship form-production cards** (see §5). One card type closes §5, opens
-   §4, and corrects the `SkillProduction` mislabeling — on a schema column
-   that already ships.
+3. **Ship one free-composition challenge per session** (see §5). It closes
+   §5 without disguising sentence recall as production, and corrects the
+   `SkillProduction` mislabeling.
 
 
 ## Words learned from this video
@@ -202,6 +202,21 @@ recall was always meant to be recall; the mislabeling is the bug.
 
 ### Discussed — what to build instead
 
+**Decision (implemented):** use the Tier 3 free-composition exercise, once
+per eligible session. It follows the source-focused movement and precedes the
+final transfer movement, so the learner keeps moving while an asynchronous
+worker grades the answer. The warm analyzer verifies lemma/form evidence; an
+LLM judges meaning, originality, communicative completeness, useful detail,
+and successful ambition. The result appears in the recap when ready and is
+durable if grading finishes later.
+
+Points reward demonstrated quality rather than raw length: 3 for a correct,
+meaningful use, +1 for a useful detail, and +1 for a successfully ambitious
+construction. Mastery evidence is separate and receives no credit for a bare
+fragment, copied source sentence, or missing communicative task. This makes
+the points motivational without letting verbosity or “Yo aprovecho” game the
+learning model.
+
 Two facts decide the design:
 
 - `target_form` is in the primary key of `word_mastery`, the unique key of
@@ -218,7 +233,7 @@ native material today. Run it on a learner's sentence and it returns lemma +
 POS + full morphology — so production can be graded objectively, feature by
 feature, with no LLM in the loop. That changes what's affordable.
 
-#### Tier 1 — form production from real contexts (build first)
+#### Tier 1 — form production from real contexts (alternative considered)
 
 The recall card with the prompt inverted:
 
@@ -240,7 +255,7 @@ card test subjunctive triggers, preterite/imperfect aspect, and ser/estar —
 the actual B1→B2 plateau, i.e. §4. Reveal the morphology as a hint after a
 miss.
 
-Why first:
+Why it was initially attractive:
 
 - **Grading is objective and free.** The answer is `Token.surface`, already
   stored. Exact match short-circuits through `review.Compare`, which already
@@ -283,15 +298,17 @@ near-misses to Anthropic (already wired in `segmenter_client.go`, no new
 dependency) for a yes/no and a one-line correction. Most answers never touch
 the LLM.
 
-Build after Tier 1; it shares the whole analyzer-grading path.
+Retain as a possible later exercise; it can share the analyzer-grading path.
 
-#### Tier 3 — one free composition per session, not a card
+#### Tier 3 — one free composition per session (selected)
 
-"Write a sentence using *aprovechar*." Genuinely generative, but slow,
-LLM-graded, high friction, and trivially gamed ("Yo aprovecho."). Don't make
-it an FSRS card type competing for slots — make it one item at the end of a
-session, drawn from the words that just came up. One is worth something;
-forty would kill the session.
+"Write a sentence using *aprovechar*." Genuinely generative, but slow and
+LLM-graded. Don't make it an FSRS card competing for scheduled slots: make it
+one session item drawn from a content word that just came up. Place it before
+the final transfer movement rather than at the end, giving the grader time to
+finish before the recap. The communicative-task gate and quality rubric above
+close the trivial “Yo aprovecho” exploit. One is worth something; forty would
+kill the session.
 
 #### Not now
 

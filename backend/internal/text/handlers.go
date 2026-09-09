@@ -606,8 +606,9 @@ func (h *Handlers) HandleAlignTextAudio(ctx context.Context, t *asynq.Task) erro
 }
 
 // HandleTranslate backfills contextual translations onto tokens already
-// written by HandleAnalyze. Translations feed recognition-mode practice (and
-// future features), so a failure gets the same MaxRetry budget as
+// written by HandleAnalyze and persists natural translations of the source
+// sentences. Both forms feed reading and practice features, so a failure gets
+// the same MaxRetry budget as
 // analysis/transcript-fetching (see the asynq.MaxRetry(6) passed at each
 // Enqueue call site) rather than being treated as skippable -- the error is
 // returned so Asynq retries with backoff, and it's only swallowed
@@ -647,6 +648,30 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	targetLang := row.TargetLanguage
 	if targetLang == "" {
 		targetLang = "en"
+	}
+
+	// Full-document jobs also produce sentence-aligned translations. A
+	// token-specific enrichment job must not replace the document's sentence
+	// records: it exists only to fill one saved word's missing sense.
+	var translatedSentenceSpans []sentenceSpan
+	sentenceTranslationsReady := false
+	if tokenPosition == nil {
+		spans := buildSentenceSpans(row.Content, tokens)
+		results, sentenceErr := h.translator.TranslateSentences(
+			ctx, sentenceTranslationInputs(spans), row.Language, targetLang,
+		)
+		if sentenceErr != nil {
+			retried, _ := asynq.GetRetryCount(ctx)
+			maxRetry, _ := asynq.GetMaxRetry(ctx)
+			if retried < maxRetry {
+				return fmt.Errorf("translate sentences for %q: %w", id, sentenceErr)
+			}
+			slog.Error("text worker: sentence translation failed after final retry, continuing without sentence translations",
+				"text_id", row.ID.String(), "err", sentenceErr)
+		} else {
+			translatedSentenceSpans = applySentenceTranslations(spans, results)
+			sentenceTranslationsReady = true
+		}
 	}
 
 	analyzerTokens := make([]*analyzerv1.AnalyzerToken, len(tokens))
@@ -750,6 +775,19 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	defer tx.Rollback(ctx)
 
 	qtx := h.queries.WithTx(tx)
+
+	if tokenPosition == nil && sentenceTranslationsReady {
+		sentenceJSON, err := json.Marshal(translatedSentenceSpans)
+		if err != nil {
+			return fmt.Errorf("marshal sentence translations for %q: %w", id, err)
+		}
+		if err := qtx.ReplaceTextSentenceTranslations(ctx, db.ReplaceTextSentenceTranslationsParams{
+			TextID:    id,
+			Sentences: sentenceJSON,
+		}); err != nil {
+			return fmt.Errorf("persist sentence translations for %q: %w", id, err)
+		}
+	}
 
 	// Any word already saved from this text before this job ran (SaveWord
 	// reads the token's translation at save time) got written with an empty

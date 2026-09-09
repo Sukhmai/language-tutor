@@ -44,4 +44,14 @@
 			flex: 0 0 68px;
 		}
 	}
+
+	/* Mobile: the panel becomes ThreeColumnLayout's supplied bottom sheet. The element
+	   stays in the DOM (display:none, not removed) so [data-study-panel]
+	   selectors in HoverToken / SelectionRibbon still resolve -- those effects
+	   bail on mobile.active before measuring it. */
+	@media (max-width: 700px) {
+		.study-panel {
+			display: none;
+		}
+	}
 </style>

@@ -13,6 +13,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/practice"
 	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
@@ -62,6 +63,7 @@ func main() {
 	}
 	translator := text.NewAnthropicTranslatorClient(anthropicAPIKey, anthropicModel)
 	segmenter := text.NewAnthropicSegmenterClient(anthropicAPIKey, anthropicModel)
+	productionGrader := practice.NewAnthropicProductionGrader(anthropicAPIKey, anthropicModel)
 	var transcriber text.AudioTranscriber
 	if assemblyAIAPIKey := os.Getenv("ASSEMBLYAI_API_KEY"); assemblyAIAPIKey != "" {
 		transcriber = text.NewAssemblyAITranscriber(assemblyAIAPIKey)
@@ -82,6 +84,7 @@ func main() {
 	}
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient)
+	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.HandleAnalyze)
@@ -92,6 +95,7 @@ func main() {
 	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody)
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses)
 	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts)
+	mux.HandleFunc(jobs.TypeGradeProduction, practiceHandlers.HandleGradeProduction)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 
