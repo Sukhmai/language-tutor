@@ -683,13 +683,7 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	}
 	history := make([]*vocabv1.ReviewEvent, len(eventRows))
 	for i, e := range eventRows {
-		history[i] = &vocabv1.ReviewEvent{
-			ReviewedAt:      e.CreatedAt.Time.Format(time.RFC3339Nano),
-			Mode:            reviewModeForSkill(e.Skill),
-			Correct:         e.Outcome >= 1.0,
-			MasteryAfter:    e.MasteryAfter.Float64,
-			HasMasteryAfter: e.MasteryAfter.Valid,
-		}
+		history[i] = evidenceEventToProto(e)
 	}
 
 	var frequencyRank int32
@@ -744,11 +738,24 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	}), nil
 }
 
+func evidenceEventToProto(e *db.EvidenceEvent) *vocabv1.ReviewEvent {
+	return &vocabv1.ReviewEvent{
+		ReviewedAt:      e.CreatedAt.Time.Format(time.RFC3339Nano),
+		Mode:            reviewModeForSkill(e.Skill),
+		Correct:         e.Outcome >= 1.0,
+		MasteryAfter:    e.MasteryAfter.Float64,
+		HasMasteryAfter: e.MasteryAfter.Valid,
+		Skill:           e.Skill,
+		Source:          e.Source,
+		Outcome:         e.Outcome,
+	}
+}
+
 // skillForReviewMode and reviewModeForSkill are deliberately adjacent: the
 // mapping is written on the way in (SubmitAnswer, which records the skill on
-// the evidence_events row) and read on the way out (GetWordDetail, which has
-// only the skill and must label the review log). Splitting them across the
-// file is how the two halves drift.
+// the evidence_events row) and retained on the way out for older clients that
+// only understand ReviewMode. Splitting them across the file is how the two
+// halves drift.
 //
 // Free composition is the only production evidence. Typing a lemma from its
 // translation is cued recall even though its UI mode remains distinct.
@@ -769,8 +776,10 @@ func reviewModeForSkill(skill string) vocabv1.ReviewMode {
 		return vocabv1.ReviewMode_REVIEW_MODE_PRODUCTION
 	case mastery.SkillLegacyTypedRecognition:
 		return vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION
-	default:
+	case mastery.SkillCuedRecall:
 		return vocabv1.ReviewMode_REVIEW_MODE_RECALL
+	default:
+		return vocabv1.ReviewMode_REVIEW_MODE_UNSPECIFIED
 	}
 }
 
@@ -1337,6 +1346,19 @@ func usableTranslation(translation string) bool {
 	return trimmed != "" && trimmed != "…"
 }
 
+func compareDictionaryAlternative(answer, prompt string, candidates []*db.GetCanonicalDictionarySensesForLemmaRow) (review.CheckResult, bool) {
+	for _, candidate := range candidates {
+		if !review.StrongGlossOverlap(prompt, candidate.Translation) {
+			continue
+		}
+		result := review.Compare(answer, candidate.Lemma)
+		if result != review.Incorrect {
+			return result, true
+		}
+	}
+	return review.Incorrect, false
+}
+
 func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vocabv1.SubmitAnswerRequest]) (*connect.Response[vocabv1.SubmitAnswerResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -1392,6 +1414,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		result        review.CheckResult
 		grade         review.Grade
 		correctAnswer string
+		answerMatch   string
 	)
 
 	switch req.Msg.Mode {
@@ -1428,6 +1451,27 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		}
 		correctAnswer = userWord.Lemma
 		result = review.Compare(req.Msg.Answer, correctAnswer)
+		answerMatch = "none"
+		if result != review.Incorrect {
+			answerMatch = "canonical"
+		} else if strings.TrimSpace(req.Msg.Answer) != "" {
+			// The prompt asks for one saved lemma, but dictionary definitions are
+			// not necessarily one-to-one. On a canonical miss, cheaply validate
+			// the entered lemma against canonical same-POS senses rather than
+			// paying for a semantic grader or accepting arbitrary fuzzy matches.
+			candidateSenses, lookupErr := h.db.GetCanonicalDictionarySensesForLemma(ctx, db.GetCanonicalDictionarySensesForLemmaParams{
+				Language: userWord.Language,
+				Lemma:    req.Msg.Answer,
+				Pos:      userWord.Pos,
+			})
+			if lookupErr != nil {
+				return nil, connect.NewError(connect.CodeInternal, lookupErr)
+			}
+			if candidateResult, matched := compareDictionaryAlternative(req.Msg.Answer, userWord.Translation, candidateSenses); matched {
+				result = candidateResult
+				answerMatch = "dictionary_alternative"
+			}
+		}
 
 		// Typed recognition gets the same one-attempt retry as sentence recall:
 		// accent, case, and adjacent-transposition differences are close rather
@@ -1644,13 +1688,17 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	h.analytics.Capture(userID.String(), "review answered", map[string]any{
+	analyticsProperties := map[string]any{
 		"review_card_id": reviewCard.ID.String(), "mode": req.Msg.Mode.String(),
 		"result": checkResultToProto(result).String(), "correct": result == review.Exact,
 		"latency_ms": req.Msg.LatencyMs, "mastery_before": priorComposite,
 		"mastery_after": masteryScore, "status_after": status,
 		"practice_session": practiceSessionItemID.Valid, "language": updated.Language,
-	})
+	}
+	if req.Msg.Mode == vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION {
+		analyticsProperties["answer_match"] = answerMatch
+	}
+	h.analytics.Capture(userID.String(), "review answered", analyticsProperties)
 
 	var frequencyRank int32
 	if freq, err := h.db.GetLexemeFrequency(ctx, db.GetLexemeFrequencyParams{Language: updated.Language, Lemma: updated.Lemma, Pos: updated.Pos}); err == nil {

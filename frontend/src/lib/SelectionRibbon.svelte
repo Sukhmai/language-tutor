@@ -1,7 +1,12 @@
 <script lang="ts">
 	import type { SentenceTranslation, Token } from '$lib/gen/text/v1/text_pb';
 	import { m } from '$lib/paraglide/messages.js';
-	import { selection, type SelectionAction } from '$lib/selection.svelte';
+	import {
+		actionHasCard,
+		PHRASE_ACTIONS,
+		selection,
+		type SelectionAction
+	} from '$lib/selection.svelte';
 	import SelectionActionIcon from '$lib/SelectionActionIcon.svelte';
 	import SelectionCard from '$lib/SelectionCard.svelte';
 
@@ -17,14 +22,7 @@
 		savedSenses: Record<string, string>;
 	} = $props();
 
-	const buttons: { id: SelectionAction; label: () => string }[] = [
-		{ id: 'listen', label: m.selectionActionListen },
-		{ id: 'shadow', label: m.selectionActionShadow },
-		{ id: 'translate', label: m.selectionActionTranslate },
-		{ id: 'ask', label: m.selectionActionAsk }
-	];
-
-	const cardOpen = $derived(selection.action === 'listen' || selection.action === 'translate');
+	const cardOpen = $derived(actionHasCard(selection.action));
 
 	let wrapperEl: HTMLDivElement | undefined = $state();
 	let clampX = $state(selection.rect?.centreX ?? 0);
@@ -61,7 +59,7 @@
 	role="presentation"
 >
 	<div class="ribbon" role="toolbar" aria-label={m.selectionRibbonLabel()}>
-		{#each buttons as b (b.id)}
+		{#each PHRASE_ACTIONS as b (b.id)}
 			<button
 				type="button"
 				class="act"

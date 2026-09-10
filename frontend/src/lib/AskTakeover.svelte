@@ -208,7 +208,10 @@
 		position: fixed;
 		top: 0;
 		bottom: 0;
-		z-index: 40;
+		/* Above the mobile bottom nav and top bar (both z-index 40 / 25): this
+		   is a modal takeover and must cover the app chrome, or the composer
+		   ends up hidden behind the nav bar on mobile. */
+		z-index: 50;
 		display: flex;
 		flex-direction: column;
 		background: var(--bg-color);
@@ -353,6 +356,36 @@
 		to {
 			opacity: 1;
 			transform: none;
+		}
+	}
+
+	@media (max-width: 700px) {
+		/* iOS Safari maps `bottom: 0` on a fixed element to the *large*
+		   viewport, so the composer lands behind the browser toolbar. Pin the
+		   height to the dynamic viewport and let the safe-area inset keep the
+		   input clear of the home indicator. */
+		.takeover {
+			bottom: auto;
+			height: 100dvh;
+		}
+
+		.header {
+			padding: calc(16px + env(safe-area-inset-top, 0)) 16px 14px;
+		}
+
+		.pinned {
+			margin-top: 10px;
+			font-size: 20px;
+			line-height: 1.3;
+		}
+
+		.thread {
+			padding: 18px 16px;
+			gap: 18px;
+		}
+
+		.composer {
+			padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0));
 		}
 	}
 </style>

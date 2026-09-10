@@ -63,6 +63,60 @@ func MatchesTranslation(selected, correct string, alts []string) bool {
 	return false
 }
 
+// StrongGlossOverlap reports whether two dictionary glosses are equivalent
+// enough to make either lemma a fair answer to the other one's prompt. A
+// single shared item in a multi-meaning gloss is deliberately insufficient:
+// broad translations such as "good" otherwise connect many words that are
+// not interchangeable. Parenthetical usage labels do not affect meaning.
+func StrongGlossOverlap(a, b string) bool {
+	left, right := glossMeanings(a), glossMeanings(b)
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+
+	shared := 0
+	for meaning := range left {
+		if _, ok := right[meaning]; ok {
+			shared++
+		}
+	}
+	return shared >= 2 || (shared == 1 && len(left) == 1 && len(right) == 1)
+}
+
+func glossMeanings(gloss string) map[string]struct{} {
+	meanings := make(map[string]struct{})
+	var item strings.Builder
+	parenthesisDepth := 0
+	flush := func() {
+		normalized := strings.ToLower(strings.Join(strings.Fields(item.String()), " "))
+		if normalized != "" {
+			meanings[normalized] = struct{}{}
+		}
+		item.Reset()
+	}
+
+	for _, r := range gloss {
+		switch r {
+		case '(':
+			parenthesisDepth++
+		case ')':
+			if parenthesisDepth > 0 {
+				parenthesisDepth--
+			}
+		case ',':
+			if parenthesisDepth == 0 {
+				flush()
+			}
+		default:
+			if parenthesisDepth == 0 {
+				item.WriteRune(r)
+			}
+		}
+	}
+	flush()
+	return meanings
+}
+
 // isAdjacentTransposition reports whether b is exactly a with two
 // neighboring runes swapped.
 func isAdjacentTransposition(a, b string) bool {

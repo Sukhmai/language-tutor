@@ -7,7 +7,7 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	depends('app:dueCount');
 	depends('app:threads');
 
-	if (url.pathname.startsWith('/login') || url.pathname.startsWith('/auth')) {
+	if (url.pathname.startsWith('/auth')) {
 		return { threads: [], userId: locals.userId, hasAccount: locals.hasAccount, dueCount: 0 };
 	}
 

@@ -16,9 +16,32 @@
 // the server, so the guards are belt-and-braces.
 
 import { browser } from '$app/environment';
+import { m } from '$lib/paraglide/messages.js';
 import type { Token } from '$lib/gen/text/v1/text_pb';
 
-export type SelectionAction = 'listen' | 'shadow' | 'translate' | 'grammar' | 'ask';
+export type SelectionAction = 'listen' | 'shadow' | 'translate' | 'ask';
+
+/**
+ * The phrase-selection actions, in ribbon order. Single source of truth for
+ * both the desktop SelectionRibbon (floating toolbar) and the mobile
+ * GlossInspector (sheet slot), so the two can't drift apart. Labels are thunks,
+ * not strings, so they re-evaluate when the locale changes.
+ */
+export const PHRASE_ACTIONS: { id: SelectionAction; label: () => string }[] = [
+	{ id: 'listen', label: m.selectionActionListen },
+	{ id: 'shadow', label: m.selectionActionShadow },
+	{ id: 'translate', label: m.selectionActionTranslate },
+	{ id: 'ask', label: m.selectionActionAsk }
+];
+
+/**
+ * Whether an action's result renders in an inline card, as opposed to a
+ * full-screen takeover (`shadow`, `ask`) or nothing. Gates the card in both
+ * ribbons.
+ */
+export function actionHasCard(action: SelectionAction | null): boolean {
+	return action === 'listen' || action === 'translate';
+}
 
 export type SelectionRect = {
 	centreX: number;

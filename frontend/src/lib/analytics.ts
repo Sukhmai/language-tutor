@@ -11,7 +11,10 @@ export type AnalyticsEvent =
 	| 'practice session completed'
 	| 'pronunciation attempt failed'
 	| 'settings opened'
-	| 'setting changed';
+	| 'setting changed'
+	| 'account prompt shown'
+	| 'account prompt dismissed'
+	| 'account prompt accepted';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { googleSignInHref } from '$lib/googleSignInHref';
 	import SettingsMenu from '$lib/SettingsMenu.svelte';
 	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
 
@@ -16,7 +18,7 @@
 			<button type="submit" class="sign-out">{m.signOut()}</button>
 		</form>
 	{:else}
-		<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
+		<a href={googleSignInHref(page.url)} class="sign-in">{m.signInWithGoogle()}</a>
 	{/if}
 </div>
 

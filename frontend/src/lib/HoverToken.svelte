@@ -312,6 +312,10 @@
 		display: inline-block;
 		border-radius: 2px;
 		cursor: pointer;
+		/* inline-block is a block container, so it re-applies the paragraph's
+		   inherited text-indent (the mobile first-line seek-button indent) to
+		   its own text -- prepending that gap to every token. Reset it here. */
+		text-indent: 0;
 		text-decoration: underline;
 		/* Persistent marker: fades from full opacity at 'learning' to none
 		   at 'known' (see --underline-opacity, set per-token from

@@ -3054,9 +3054,10 @@ func (x *WordContextRef) GetLexemeSenseId() string {
 	return ""
 }
 
-// ReviewEvent is one graded review, projected from evidence_events. Only
-// scheduled reviews appear: probe and passive-text evidence carries a
-// fractional outcome and no review the learner would recognise.
+// ReviewEvent is one mastery event projected from evidence_events. The stable
+// skill/source strings let clients render future exercise types immediately;
+// mode is retained as a convenient mapping for the exercise types known to
+// this API version.
 type ReviewEvent struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	ReviewedAt   string                 `protobuf:"bytes,1,opt,name=reviewed_at,json=reviewedAt,proto3" json:"reviewed_at,omitempty"` // RFC3339
@@ -3066,7 +3067,10 @@ type ReviewEvent struct {
 	// False for events written before mastery_after was recorded (migration
 	// 00007). Consumers must skip those points rather than plot mastery_after's
 	// zero value as a real score.
-	HasMasteryAfter bool `protobuf:"varint,5,opt,name=has_mastery_after,json=hasMasteryAfter,proto3" json:"has_mastery_after,omitempty"`
+	HasMasteryAfter bool    `protobuf:"varint,5,opt,name=has_mastery_after,json=hasMasteryAfter,proto3" json:"has_mastery_after,omitempty"`
+	Skill           string  `protobuf:"bytes,6,opt,name=skill,proto3" json:"skill,omitempty"`       // stable evidence_events.skill identifier
+	Source          string  `protobuf:"bytes,7,opt,name=source,proto3" json:"source,omitempty"`     // stable evidence_events.source identifier
+	Outcome         float64 `protobuf:"fixed64,8,opt,name=outcome,proto3" json:"outcome,omitempty"` // 0-1 evidence outcome; may be fractional
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -3134,6 +3138,27 @@ func (x *ReviewEvent) GetHasMasteryAfter() bool {
 		return x.HasMasteryAfter
 	}
 	return false
+}
+
+func (x *ReviewEvent) GetSkill() string {
+	if x != nil {
+		return x.Skill
+	}
+	return ""
+}
+
+func (x *ReviewEvent) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ReviewEvent) GetOutcome() float64 {
+	if x != nil {
+		return x.Outcome
+	}
+	return 0
 }
 
 // MasteryTier mirrors internal/review.MasteryTiers. Sent to the client so the
@@ -5394,14 +5419,17 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x0etoken_position\x18\a \x01(\x05R\rtokenPosition\x12\x17\n" +
 	"\aseen_at\x18\b \x01(\tR\x06seenAt\x12&\n" +
 	"\x0flexeme_sense_id\x18\n" +
-	" \x01(\tR\rlexemeSenseId\"\xc3\x01\n" +
+	" \x01(\tR\rlexemeSenseId\"\x8b\x02\n" +
 	"\vReviewEvent\x12\x1f\n" +
 	"\vreviewed_at\x18\x01 \x01(\tR\n" +
 	"reviewedAt\x12(\n" +
 	"\x04mode\x18\x02 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12\x18\n" +
 	"\acorrect\x18\x03 \x01(\bR\acorrect\x12#\n" +
 	"\rmastery_after\x18\x04 \x01(\x01R\fmasteryAfter\x12*\n" +
-	"\x11has_mastery_after\x18\x05 \x01(\bR\x0fhasMasteryAfter\"3\n" +
+	"\x11has_mastery_after\x18\x05 \x01(\bR\x0fhasMasteryAfter\x12\x14\n" +
+	"\x05skill\x18\x06 \x01(\tR\x05skill\x12\x16\n" +
+	"\x06source\x18\a \x01(\tR\x06source\x12\x18\n" +
+	"\aoutcome\x18\b \x01(\x01R\aoutcome\"3\n" +
 	"\vMasteryTier\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03min\x18\x02 \x01(\x01R\x03min\"T\n" +

@@ -5,6 +5,7 @@
 	import StudySettings from '$lib/StudySettings.svelte';
 	import { ReviewMode } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { MasteryTier, ReviewEvent, UserWord } from '$lib/gen/vocab/v1/vocab_pb';
+	import { masteryEventKind } from '$lib/masteryEvent';
 	import { statusColorVar, statusLabel } from '$lib/wordLabels';
 
 	let {
@@ -39,10 +40,19 @@
 		timeStyle: 'short'
 	});
 
-	function reviewTypeLabel(mode: ReviewMode): string {
-		if (mode === ReviewMode.RECOGNITION) return m.vocabReviewTypeRecognition();
-		if (mode === ReviewMode.TYPED_RECOGNITION) return m.vocabReviewTypeTypedRecognition();
-		return m.vocabReviewTypeRecall();
+	function reviewTypeLabel(mode: ReviewMode, skill = '', source = ''): string {
+		switch (masteryEventKind(skill, source, mode)) {
+			case 'production':
+				return m.vocabReviewTypeProduction();
+			case 'recognition':
+				return m.vocabReviewTypeRecognition();
+			case 'typed_recognition':
+				return m.vocabReviewTypeTypedRecognition();
+			case 'recall':
+				return m.vocabReviewTypeRecall();
+			default:
+				return m.vocabReviewTypeOther();
+		}
 	}
 
 	const correctPercent = $derived(
@@ -156,8 +166,17 @@
 						{#each history as event, i (event.reviewedAt + i)}
 							<li>
 								<span class="left">
-									<span class="dot" class:miss={!event.correct} aria-hidden="true"></span>
-									{dateFormatter.format(new Date(event.reviewedAt))} · {reviewTypeLabel(event.mode)}
+									<span
+										class="dot"
+										class:partial={event.outcome > 0 && event.outcome < 1}
+										class:miss={event.outcome <= 0}
+										aria-hidden="true"
+									></span>
+									{dateFormatter.format(new Date(event.reviewedAt))} · {reviewTypeLabel(
+										event.mode,
+										event.skill,
+										event.source
+									)}
 								</span>
 								<span class="delta">{deltaFor(i)}</span>
 							</li>
@@ -403,6 +422,10 @@
 
 	.log .dot.miss {
 		background: var(--error-color);
+	}
+
+	.log .dot.partial {
+		background: var(--main-color);
 	}
 
 	.log .delta {

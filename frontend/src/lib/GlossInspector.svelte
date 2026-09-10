@@ -2,7 +2,9 @@
 	// The mobile home of HoverToken's gloss card: a card on the study sheet
 	// rather than a floating popup, so it never covers the sentence. Shows the
 	// single tapped word (readerUi.inspectedToken); when a phrase selection is
-	// live it swaps to the five phrase actions in the same slot.
+	// live it swaps to the phrase actions in the same slot -- the same
+	// PHRASE_ACTIONS the desktop SelectionRibbon renders, and, for the actions
+	// that show an inline result (listen / translate), the same SelectionCard.
 	//
 	// Composition is duplicated from HoverToken's .card rather than shared, to
 	// keep HoverToken (and /practice, which renders it) untouched. Persistence
@@ -13,14 +15,23 @@
 	import StrengthChip from '$lib/StrengthChip.svelte';
 	import WordCard from '$lib/WordCard.svelte';
 	import SelectionActionIcon from '$lib/SelectionActionIcon.svelte';
+	import SelectionCard from '$lib/SelectionCard.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { readerUi } from '$lib/readerUi.svelte';
-	import { selection, type SelectionAction } from '$lib/selection.svelte';
+	import { actionHasCard, PHRASE_ACTIONS, selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { toggleSavedWord } from '$lib/saveWord';
 	import { vocabularyKey } from '$lib/textReport';
 
 	const phraseMode = $derived(selection.range !== null);
+
+	// Phrase mode is scoped to selection.textId, not readerUi.inspectedToken
+	// (which is null while a range is live), so it needs its own slot lookup.
+	const phraseSlot = $derived(
+		selection.range
+			? (studyReport.slots.find((s) => s.textId === selection.textId) ?? null)
+			: null
+	);
 
 	const target = $derived(readerUi.inspectedToken);
 
@@ -105,37 +116,40 @@
 	$effect(() => {
 		if (confirmOpen) confirmButtonEl?.focus();
 	});
-
-	const phraseButtons: { id: SelectionAction; label: () => string }[] = [
-		{ id: 'listen', label: m.selectionActionListen },
-		{ id: 'shadow', label: m.selectionActionShadow },
-		{ id: 'translate', label: m.selectionActionTranslate },
-		{ id: 'grammar', label: m.selectionActionGrammar },
-		{ id: 'ask', label: m.selectionActionAsk }
-	];
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
 
 {#if phraseMode}
 	<div class="inspector phrase" role="group" aria-label={m.selectionRibbonLabel()}>
-		<div class="phrase-actions">
-			{#each phraseButtons as b (b.id)}
-				<button
-					type="button"
-					class="phrase-act"
-					class:active={selection.action === b.id}
-					aria-pressed={selection.action === b.id}
-					onclick={() => selection.pick(b.id)}
-				>
-					<SelectionActionIcon name={b.id} />
-					<span>{b.label()}</span>
-				</button>
-			{/each}
+		<div class="phrase-row">
+			<div class="phrase-actions">
+				{#each PHRASE_ACTIONS as b (b.id)}
+					<button
+						type="button"
+						class="phrase-act"
+						class:active={selection.action === b.id}
+						aria-pressed={selection.action === b.id}
+						onclick={() => selection.pick(b.id)}
+					>
+						<SelectionActionIcon name={b.id} />
+						<span>{b.label()}</span>
+					</button>
+				{/each}
+			</div>
+			<button type="button" class="phrase-dismiss" onclick={() => selection.clear()}>
+				{m.selectionDismiss()}
+			</button>
 		</div>
-		<button type="button" class="phrase-dismiss" onclick={() => selection.clear()}>
-			{m.selectionDismiss()}
-		</button>
+		{#if phraseSlot && actionHasCard(selection.action)}
+			<SelectionCard
+				inSheet
+				textId={phraseSlot.textId}
+				tokens={phraseSlot.tokens}
+				sentenceTranslations={phraseSlot.sentenceTranslations}
+				savedSenses={phraseSlot.savedSenses}
+			/>
+		{/if}
 	</div>
 {:else if token}
 	<div class="inspector">
@@ -308,6 +322,12 @@
 
 	/* --- phrase actions ------------------------------------------------- */
 	.inspector.phrase {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.phrase-row {
 		display: flex;
 		align-items: center;
 		gap: 8px;

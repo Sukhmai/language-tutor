@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { deserialize } from '$app/forms';
+	import { page } from '$app/state';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
+	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import NextSetCard from '$lib/practice/NextSetCard.svelte';
 	import {
 		hasProductionCorrection,
@@ -92,6 +95,20 @@
 		}
 
 		return () => activePoll?.abort();
+	});
+
+	// Finishing a set is a natural moment to ask a guest to keep their
+	// progress -- acctPrompt applies its own once-per-tab / backoff guards.
+	onMount(() => {
+		if (recap?.found && recap.completedAt && !page.data.hasAccount) {
+			acctPrompt.maybeShow({
+				hasAccount: false,
+				pathname: page.url.pathname,
+				threadCount: 0,
+				dueCount: 0,
+				trigger: 'practice_complete'
+			});
+		}
 	});
 
 	// A set with no completed_at is still being answered. The recap manifest and
@@ -377,7 +394,12 @@
 	}
 
 	.lemma.right {
-		color: var(--main-color);
+		/* Match how "correct" is coloured everywhere else (quiz correct-option,
+		   StudyPoolCommit, MovementSummary): --label-number green, not the
+		   theme accent. In warm-accent themes (linen/ember/codex) --main-color
+		   sits in the same hue family as --error-color, making right vs missed
+		   nearly indistinguishable. */
+		color: var(--label-number);
 	}
 
 	.lemma.missed {
@@ -584,11 +606,20 @@
 
 	.sentence-row.wrong .target {
 		color: var(--error-color);
+		/* Hue-independent "wrong" affordance: in warm-accent themes
+		   (linen/ember/codex) --error-color sits close to the default
+		   --main-color, so the colour swap alone isn't legible. */
+		text-decoration: underline wavy var(--error-color);
+		text-underline-offset: 2px;
 	}
 
 	.sentence-row:hover .target {
 		text-decoration: underline;
 		text-underline-offset: 2px;
+	}
+
+	.sentence-row.wrong:hover .target {
+		text-decoration-style: solid;
 	}
 
 	.missing {

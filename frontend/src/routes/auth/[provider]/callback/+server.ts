@@ -2,6 +2,7 @@ import { redirect, error } from '@sveltejs/kit';
 import { getUserClient } from '$lib/server/userClient';
 import { createSession, SESSION_COOKIE } from '$lib/server/session';
 import { getProvider } from '$lib/server/oauth';
+import { sanitizeReturnTo, withSignedInFlag } from '$lib/server/authRedirect';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, url, cookies, locals }) => {
@@ -34,9 +35,12 @@ export const GET: RequestHandler = async ({ params, url, cookies, locals }) => {
 
 	const sessionId = await createSession(userId, true);
 
+	const returnTo = sanitizeReturnTo(cookies.get('oauth_return_to')) ?? '/';
+
 	cookies.delete('oauth_state', { path: '/' });
 	cookies.delete('oauth_code_verifier', { path: '/' });
+	cookies.delete('oauth_return_to', { path: '/' });
 	cookies.set(SESSION_COOKIE.name, sessionId, { ...SESSION_COOKIE, path: '/' });
 
-	redirect(302, '/');
+	redirect(302, withSignedInFlag(returnTo));
 };

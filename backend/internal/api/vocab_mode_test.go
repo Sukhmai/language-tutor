@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sukhmai/language-tutor/internal/db"
 	vocabv1 "github.com/sukhmai/language-tutor/internal/gen/vocab/v1"
+	"github.com/sukhmai/language-tutor/internal/review"
 )
 
 func TestNextReviewModeForWord(t *testing.T) {
@@ -150,5 +151,21 @@ func TestPromptTranslationUsesTheSavedSenseNotARandomContext(t *testing.T) {
 	}
 	if got := translations[id]; got != "to flow" {
 		t.Fatalf("prompt translation = %q, want saved sense translation %q", got, "to flow")
+	}
+}
+
+func TestCompareDictionaryAlternative(t *testing.T) {
+	candidates := []*db.GetCanonicalDictionarySensesForLemmaRow{
+		{Lemma: "gracioso", Translation: "funny, amusing"},
+	}
+
+	if result, matched := compareDictionaryAlternative("gracioso", "entertaining, amusing, funny", candidates); !matched || result != review.Exact {
+		t.Fatalf("gracioso result = (%v, %v), want (Exact, true)", result, matched)
+	}
+	if result, matched := compareDictionaryAlternative("Gracioso", "entertaining, amusing, funny", candidates); !matched || result != review.Close {
+		t.Fatalf("Gracioso result = (%v, %v), want (Close, true)", result, matched)
+	}
+	if result, matched := compareDictionaryAlternative("gracioso", "graceful, pleasing", candidates); matched || result != review.Incorrect {
+		t.Fatalf("unrelated sense result = (%v, %v), want (Incorrect, false)", result, matched)
 	}
 }

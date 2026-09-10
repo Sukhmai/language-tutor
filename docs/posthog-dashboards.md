@@ -181,7 +181,7 @@ interacted in the previous minute; it is the better measure of learning time.
 | `vocabulary assessment completed` | Go API | rank/uncertainty/false-alarm/new-word counts |
 | `practice session started` | Go API | `practice_session_id`, `total_items`, `has_anchor_text` |
 | `practice session completed` | Browser | session ID, item/accuracy counts |
-| `review answered` | Go API | `mode`, `result`, `correct`, `latency_ms`, mastery before/after |
+| `review answered` | Go API | `mode`, `result`, `correct`, `latency_ms`, mastery before/after; typed recognition also includes `answer_match` (`canonical`, `dictionary_alternative`, or `none`) |
 | `production attempt submitted`, `production attempt skipped` | Go API | attempt/session IDs, languages |
 | `production attempt graded` | Worker | outcomes, points, bonuses, mastery before/after |
 | `production attempt failed` | Worker | attempt/session IDs, language, retry count |

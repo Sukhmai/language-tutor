@@ -32,6 +32,13 @@
 
 	const isPopover = $derived(variant === 'popover');
 
+	// The gesture list differs by input model, not by placement: the desktop
+	// gutter card ('float') documents hover / click / drag; the two mobile
+	// mounts ('popover' now, 'sheet' reserved) document tap / hold / bookmark,
+	// because on touch a plain tap is spent opening the sheet inspector
+	// (HoverToken) and saving moves to the sheet's bookmark (GlossInspector).
+	const isTouch = $derived(variant !== 'float');
+
 	// float/sheet keep their own collapse state; popover defers to readerUi.
 	let open = $state(readActionKeyOpen());
 
@@ -88,18 +95,43 @@
 		</div>
 
 		<div class="rows">
-			<div class="row">
-				<span class="sample sample-hover">{m.actionKeySampleWord()}</span>
-				<span class="label">{m.actionKeyHoverLabel()}</span>
-			</div>
-			<div class="row">
-				<span class="sample sample-pooled">{m.actionKeySampleWord()}</span>
-				<span class="label label-pooled">{m.actionKeyClickLabel()}</span>
-			</div>
-			<div class="row">
-				<span class="sample sample-selection">{m.actionKeySampleWords()}</span>
-				<span class="label">{m.actionKeyDragLabel()}</span>
-			</div>
+			{#if isTouch}
+				<div class="row">
+					<span class="sample sample-inspected">{m.actionKeySampleWord()}</span>
+					<span class="label">{m.actionKeyTapLabel()}</span>
+				</div>
+				<div class="row">
+					<span class="sample sample-selection">{m.actionKeySampleWords()}</span>
+					<span class="label">{m.actionKeyHoldLabel()}</span>
+				</div>
+				<div class="row row-icon">
+					<span class="bookmark" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="15" height="15">
+							<path
+								d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
+								fill="none"
+								stroke="var(--tier-learning)"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</span>
+					<span class="label label-pooled">{m.actionKeySaveLabel()}</span>
+				</div>
+			{:else}
+				<div class="row">
+					<span class="sample sample-hover">{m.actionKeySampleWord()}</span>
+					<span class="label">{m.actionKeyHoverLabel()}</span>
+				</div>
+				<div class="row">
+					<span class="sample sample-pooled">{m.actionKeySampleWord()}</span>
+					<span class="label label-pooled">{m.actionKeyClickLabel()}</span>
+				</div>
+				<div class="row">
+					<span class="sample sample-selection">{m.actionKeySampleWords()}</span>
+					<span class="label">{m.actionKeyDragLabel()}</span>
+				</div>
+			{/if}
 			{#if showVideoRow}
 				<div class="row row-play">
 					<span class="ring" aria-hidden="true">▶</span>
@@ -282,7 +314,8 @@
 		gap: 10px;
 	}
 
-	.row-play {
+	.row-play,
+	.row-icon {
 		align-items: center;
 	}
 
@@ -301,6 +334,12 @@
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 		text-decoration-color: var(--main-color);
+	}
+
+	/* The ring a tapped word wears on mobile (mirrors HoverToken .inspected). */
+	.sample-inspected {
+		border-radius: 2px;
+		box-shadow: 0 0 0 2px var(--main-color);
 	}
 
 	.sample-pooled {
@@ -325,6 +364,13 @@
 		color: var(--main-color);
 		border: 1px solid var(--main-color);
 		border-radius: 50%;
+	}
+
+	/* The sheet's save toggle, shown at rest (mirrors GlossInspector .save-icon). */
+	.bookmark {
+		display: grid;
+		place-items: center;
+		flex: 0 0 auto;
 	}
 
 	.label {

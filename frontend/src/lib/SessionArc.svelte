@@ -49,10 +49,14 @@
 				: 'color-mix(in srgb, var(--sub-color) 55%, transparent)';
 		}
 		if (variant === 'live' && flat === current) return 'var(--main-color)';
+		// Correct == --label-number (green), matching every other correctness
+		// signal (.lemma.right, .correct-option, the rail's tier accent). Not
+		// --main-color: in warm-accent themes it collides with --error-color,
+		// making correct and wrong segments indistinguishable.
 		if (it.outcome === 'correct') {
 			return variant === 'historical'
-				? 'color-mix(in srgb, var(--main-color) 40%, transparent)'
-				: 'var(--main-color)';
+				? 'color-mix(in srgb, var(--label-number) 45%, transparent)'
+				: 'var(--label-number)';
 		}
 		if (it.outcome === 'wrong') {
 			return variant === 'historical'

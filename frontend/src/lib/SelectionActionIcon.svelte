@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Phrase-action glyphs shared by the desktop SelectionRibbon and mobile
-	// GlossInspector. The mobile inspector also retains its grammar action.
+	// GlossInspector. Both render the same PHRASE_ACTIONS list from
+	// selection.svelte.ts, so this only needs a branch per action in it.
 	import type { SelectionAction } from '$lib/selection.svelte';
 
 	let { name }: { name: SelectionAction } = $props();
@@ -21,11 +22,6 @@
 		<path d="M8 3L10.5 5.5L8 8" />
 		<path d="M13.5 10.5H5.5" />
 		<path d="M8 8L5.5 10.5L8 13" />
-	{:else if name === 'grammar'}
-		<path d="M4 3.7H12" />
-		<path d="M4 6.6H12" />
-		<path d="M4 9.4H9" />
-		<path d="M4 12.3H10.5" />
 	{:else if name === 'ask'}
 		<path d="M3 3.5H13V10.5H7L4.5 13V10.5H3Z" />
 		<path d="M6.6 6A1.5 1.5 0 0 1 9.4 6.6C9.4 7.6 8 7.7 8 8.6" />

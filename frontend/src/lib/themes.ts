@@ -73,7 +73,8 @@ export const themes: Record<ThemeName, Theme> = {
 	},
 	// Paper-and-ink palette modeled on e-reader displays: near-white bg,
 	// near-black text, and everything else desaturated grays — no color
-	// used for anything but the (still muted) error states.
+	// used for anything but the error states, which carry a saturated
+	// brick-red so "wrong" still registers against the warm paper.
 	eink: {
 		bg: '#eeebe1',
 		caret: '#000000',
@@ -81,10 +82,10 @@ export const themes: Record<ThemeName, Theme> = {
 		sub: '#8a8578',
 		subAlt: '#e0dccd',
 		text: '#1c1c1a',
-		error: '#6b4646',
-		errorExtra: '#4a2e2e',
-		colorfulError: '#6b4646',
-		colorfulErrorExtra: '#4a2e2e',
+		error: '#9e2b2b',
+		errorExtra: '#6e1f1f',
+		colorfulError: '#9e2b2b',
+		colorfulErrorExtra: '#6e1f1f',
 		...lightLabels
 	},
 	// Blue-gray dusk: cool near-black ground, cold reading text, and a pale

@@ -114,4 +114,7 @@ func TestReviewModeForSkillKeepsLegacyTypedEvidenceDistinct(t *testing.T) {
 	if got := reviewModeForSkill(mastery.SkillProduction); got != vocabv1.ReviewMode_REVIEW_MODE_PRODUCTION {
 		t.Fatalf("free-composition mode = %v, want production", got)
 	}
+	if got := reviewModeForSkill("future_listening_exercise"); got != vocabv1.ReviewMode_REVIEW_MODE_UNSPECIFIED {
+		t.Fatalf("future mode = %v, want unspecified", got)
+	}
 }

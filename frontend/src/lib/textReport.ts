@@ -7,7 +7,12 @@
 // that set normally has exactly one member. Making the single-text case the
 // N=1 case of the same code path is the whole reason the study registry exists.
 
-import { ProcessingStepStatus, type ProcessingStep, type Token } from './gen/text/v1/text_pb';
+import {
+	ProcessingStepStatus,
+	type ProcessingStep,
+	type SentenceTranslation,
+	type Token
+} from './gen/text/v1/text_pb';
 
 /** One registered text's contribution to the report. */
 export type StudySlot = {
@@ -19,6 +24,10 @@ export type StudySlot = {
 	tokens: Token[];
 	/** The live sense-status map from TextProgress, mutated by HoverToken. */
 	savedSenses: Record<string, string>;
+	/** Sentence-scoped natural translations, for the mobile phrase card in the
+	    study sheet (the desktop SelectionRibbon gets them straight from
+	    TextProgress). Empty until the translate pass has run. */
+	sentenceTranslations: SentenceTranslation[];
 	steps: ProcessingStep[];
 	analyzed: boolean;
 };

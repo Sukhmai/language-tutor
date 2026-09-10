@@ -1504,9 +1504,10 @@ export declare type WordContextRef = Message<"vocab.v1.WordContextRef"> & {
 export declare const WordContextRefSchema: GenMessage<WordContextRef>;
 
 /**
- * ReviewEvent is one graded review, projected from evidence_events. Only
- * scheduled reviews appear: probe and passive-text evidence carries a
- * fractional outcome and no review the learner would recognise.
+ * ReviewEvent is one mastery event projected from evidence_events. The stable
+ * skill/source strings let clients render future exercise types immediately;
+ * mode is retained as a convenient mapping for the exercise types known to
+ * this API version.
  *
  * @generated from message vocab.v1.ReviewEvent
  */
@@ -1545,6 +1546,27 @@ export declare type ReviewEvent = Message<"vocab.v1.ReviewEvent"> & {
    * @generated from field: bool has_mastery_after = 5;
    */
   hasMasteryAfter: boolean;
+
+  /**
+   * stable evidence_events.skill identifier
+   *
+   * @generated from field: string skill = 6;
+   */
+  skill: string;
+
+  /**
+   * stable evidence_events.source identifier
+   *
+   * @generated from field: string source = 7;
+   */
+  source: string;
+
+  /**
+   * 0-1 evidence outcome; may be fractional
+   *
+   * @generated from field: double outcome = 8;
+   */
+  outcome: number;
 };
 
 /**

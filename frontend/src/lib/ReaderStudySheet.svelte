@@ -7,7 +7,7 @@
 
 	import { m } from '$lib/paraglide/messages.js';
 	import { readerUi } from '$lib/readerUi.svelte';
-	import { selection } from '$lib/selection.svelte';
+	import { actionHasCard, selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import {
 		buildCoverage,
@@ -35,9 +35,14 @@
 		if (poolCount > 0 && detent === 'retracted') readerUi.setDetent('peek');
 	});
 
-	// A resolved phrase selection opens the sheet so its actions are reachable.
+	// A resolved phrase selection opens the sheet so its actions are reachable;
+	// so does opening a card action (listen / translate) afterwards, in case the
+	// sheet was dragged back down while the selection stayed live.
 	$effect(() => {
-		if (selection.range && (detent === 'retracted' || detent === 'peek')) {
+		if (
+			(selection.range || actionHasCard(selection.action)) &&
+			(detent === 'retracted' || detent === 'peek')
+		) {
 			readerUi.setDetent('half');
 		}
 	});

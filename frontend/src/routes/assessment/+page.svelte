@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
+	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import type { ProbeItem, VocabAbility } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
@@ -104,6 +106,20 @@
 	function playAgain() {
 		window.location.reload();
 	}
+
+	// Finishing the probe is a strong moment to ask a guest to save progress;
+	// acctPrompt keeps it from nagging (once per tab, 72h backoff, caps out).
+	$effect(() => {
+		if (sessionDone && !page.data.hasAccount) {
+			acctPrompt.maybeShow({
+				hasAccount: false,
+				pathname: page.url.pathname,
+				threadCount: 0,
+				dueCount: 0,
+				trigger: 'probe_complete'
+			});
+		}
+	});
 </script>
 
 <svelte:head>

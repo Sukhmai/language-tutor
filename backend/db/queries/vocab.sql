@@ -476,6 +476,21 @@ WHERE id = $1 AND user_word_id = $2;
 SELECT * FROM user_words
 WHERE id = $1 AND user_id = $2;
 
+-- name: GetCanonicalDictionarySensesForLemma :many
+-- Typed recognition can accept a different lemma only when the existing
+-- offline dictionary provides strong evidence that it answers the displayed
+-- gloss. Restrict by language and POS before comparing meanings in Go; this
+-- avoids both an LLM call and cross-POS homograph matches.
+SELECT l.lemma, s.translation
+FROM lexemes l
+JOIN lexeme_senses s ON s.lexeme_id = l.id
+WHERE l.language = sqlc.arg(language)::text
+  AND l.lemma = lower(btrim(sqlc.arg(lemma)::text))
+  AND l.pos = sqlc.arg(pos)::text
+  AND s.source = 'dictionary'
+  AND s.status = 'canonical'
+ORDER BY s.sense_rank;
+
 -- name: GetReviewContextTokens :many
 -- The target token behind each of a page's word_contexts, for the practice
 -- screen's grammar line and for locating the target within its source text.
@@ -523,25 +538,24 @@ FROM word_contexts
 WHERE user_word_id = @user_word_id;
 
 -- name: ListReviewEventsForWord :many
--- The word page's review log and mastery-over-time chart. Newest first to
--- match the log's reading order; the chart reverses it. Restricted to
--- scheduled reviews: probe and passive-text evidence has no review to show,
--- and its fractional outcome would render as a misleading "miss" against the
--- log's correct/incorrect square.
+-- The word page's complete mastery log and mastery-over-time chart. Newest
+-- first to match the log's reading order; the chart reverses it. Do not filter
+-- by source or skill: newly added exercise types must appear without a query
+-- change.
 SELECT * FROM evidence_events
-WHERE user_word_id = @user_word_id AND source = 'scheduled_review'
+WHERE user_word_id = @user_word_id
 ORDER BY created_at DESC
 LIMIT @row_limit;
 
 -- name: CountReviewEventsForWord :one
 -- Totals for the counts strip, so it stays correct when the log above is
--- capped. Same source filter as ListReviewEventsForWord, or the percentage
--- would be computed over a different population than the rows shown.
+-- capped. This intentionally has the same all-evidence scope as
+-- ListReviewEventsForWord.
 SELECT
   count(*)::int AS review_count,
   count(*) FILTER (WHERE outcome >= 1.0)::int AS correct_count
 FROM evidence_events
-WHERE user_word_id = @user_word_id AND source = 'scheduled_review';
+WHERE user_word_id = @user_word_id;
 
 -- name: GetTextTitlesByIDs :many
 -- Display titles for the texts a word's contexts point at. A lean sibling of

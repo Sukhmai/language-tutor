@@ -240,6 +240,7 @@
 			textId,
 			tokens: currentText?.tokens ?? [],
 			savedSenses: renderSavedSenses,
+			sentenceTranslations: currentText?.sentenceTranslations ?? [],
 			steps,
 			analyzed
 		});
@@ -616,9 +617,10 @@
 		border-radius: 4px;
 	}
 
-	/* Sits in the margin the reading column already has to spare. Hidden
-	   until the paragraph is hovered/focused, so it never competes with the
-	   token-level hover card or the drag-selection affordance. */
+	/* Sits in the margin the reading column already has to spare. Kept faint
+	   (0.55) at rest so it never competes with the token-level hover card or
+	   the drag-selection affordance; brightens on paragraph hover/focus and
+	   on the active (video-synced) paragraph. */
 	.seek-gutter {
 		position: absolute;
 		left: -1.75rem;
@@ -634,13 +636,19 @@
 		border: 1px solid transparent;
 		border-radius: 50%;
 		cursor: pointer;
-		opacity: 0;
+		opacity: 0.55;
 		transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
 	}
 
 	.paragraph:hover .seek-gutter,
 	.seek-gutter:focus-visible {
 		opacity: 1;
+	}
+
+	.paragraph.active-paragraph .seek-gutter {
+		opacity: 1;
+		color: var(--main-color);
+		border-color: var(--main-color);
 	}
 
 	.seek-gutter:hover,
@@ -668,9 +676,11 @@
 		white-space: nowrap;
 	}
 
-	/* Mobile: no hover, so the seek gutter is always visible (brighter on the
-	   active paragraph), and it moves inside the column since the negative
-	   left margin would clip against the tighter page gutter. */
+	/* Mobile: the seek gutter moves inside the column since the negative left
+	   margin would clip against the tighter page gutter. Rather than reserving
+	   a full-height left column, only the first line is indented (text-indent)
+	   so the button has room beside it; wrapped lines and the active-paragraph
+	   tint use the full column width. */
 	@media (max-width: 700px) {
 		.passage {
 			font-size: 17px;
@@ -678,7 +688,7 @@
 		}
 
 		.paragraph {
-			padding-left: 2.4rem;
+			text-indent: 2.6rem;
 		}
 
 		.seek-gutter {
@@ -687,13 +697,7 @@
 			width: 1.9rem;
 			height: 1.9rem;
 			font-size: 0.7rem;
-			opacity: 0.55;
-		}
-
-		.paragraph.active-paragraph .seek-gutter {
-			opacity: 1;
-			color: var(--main-color);
-			border-color: var(--main-color);
+			text-indent: 0;
 		}
 	}
 </style>

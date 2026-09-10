@@ -11,10 +11,10 @@
 	--sub-color: #8a8578;
 	--sub-alt-color: #e0dccd;
 	--text-color: #1c1c1a;
-	--error-color: #6b4646;
-	--error-extra-color: #4a2e2e;
-	--colorful-error-color: #6b4646;
-	--colorful-error-extra-color: #4a2e2e;
+	--error-color: #9e2b2b;
+	--error-extra-color: #6e1f1f;
+	--colorful-error-color: #9e2b2b;
+	--colorful-error-extra-color: #6e1f1f;
 
 	/* One distinct color per grammatical-information category shown on hover. */
 	--label-pos: #2f5f75;

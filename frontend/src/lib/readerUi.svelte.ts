@@ -111,13 +111,19 @@ class ReaderUiState {
 		this.#actionKeyOpen = !this.#actionKeyOpen;
 	}
 
-	/** Route change / teardown: drop transient reader chrome. */
+	/** Route change / teardown: drop transient reader chrome.
+
+	    Note: `keyAvailable` / `keyHasVideo` are deliberately NOT cleared here.
+	    They track whether an analyzed TextProgress is mounted, and TextProgress
+	    owns that lifecycle -- it sets them from a mount effect and clears them
+	    in onDestroy. This reset runs from `afterNavigate`, which SvelteKit fires
+	    *after* the incoming page's child effects, so clearing them here would
+	    clobber the just-mounted reader's setKeyContext(true) and leave the
+	    mobile top-bar `?` permanently hidden (the effect never re-runs). */
 	reset(): void {
 		if (!browser) return;
 		this.#inspectedToken = null;
 		this.#sheetDetent = 'peek';
-		this.#keyAvailable = false;
-		this.#keyHasVideo = false;
 		this.#actionKeyOpen = false;
 	}
 }

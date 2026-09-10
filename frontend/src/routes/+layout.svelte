@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '$lib/assets/favicon.svg';
+	import AccountPrompt from '$lib/AccountPrompt.svelte';
 	import ActionKey from '$lib/ActionKey.svelte';
 	import AppNav from '$lib/AppNav.svelte';
 	import ReaderStudySheet from '$lib/ReaderStudySheet.svelte';
@@ -7,11 +8,12 @@
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { afterNavigate, invalidate } from '$app/navigation';
+	import { afterNavigate, invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
+	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import { capturePageview, initializeAnalytics } from '$lib/analytics';
 	import '../app.css';
 
@@ -27,9 +29,7 @@
 	// too, and would otherwise inherit the global sidebar and StudyPanel
 	// alongside them.
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
-	const isAuthRoute = $derived(
-		page.url.pathname === '/login' || page.url.pathname.startsWith('/auth')
-	);
+	const isAuthRoute = $derived(page.url.pathname.startsWith('/auth'));
 	const isReaderRoute = $derived(page.url.pathname.startsWith('/thread/'));
 	const mobileLabel = $derived(
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
@@ -37,6 +37,23 @@
 	const showAppNav = $derived(
 		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
 	);
+
+	// One-off confirmation after the OAuth round trip / sign-out redirect.
+	let authToast = $state<string | null>(null);
+
+	// Run the sign-in nudge triggers off the layout data already loaded on
+	// every navigation. acctPrompt decides whether anything actually shows.
+	function evaluateAccountPrompt(isReturnVisit = false) {
+		acctPrompt.maybeShow(
+			{
+				hasAccount: data.hasAccount,
+				pathname: page.url.pathname,
+				threadCount: data.threads.length,
+				dueCount: data.dueCount
+			},
+			{ isReturnVisit }
+		);
+	}
 
 	const timestampFormatter = $derived(
 		new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
@@ -68,6 +85,19 @@
 		initializeAnalytics(data.userId, data.hasAccount, getLocale());
 		capturePageview(page.url);
 
+		const signedIn = page.url.searchParams.get('signedIn') === '1';
+		const signedOut = page.url.searchParams.get('signedOut') === '1';
+		if (signedIn || signedOut) {
+			authToast = signedIn ? m.acctPromptConfirmSaved() : m.acctPromptConfirmSignedOut();
+			const clean = new URL(page.url);
+			clean.searchParams.delete('signedIn');
+			clean.searchParams.delete('signedOut');
+			replaceState(clean, page.state);
+			setTimeout(() => (authToast = null), 4500);
+		}
+
+		evaluateAccountPrompt(acctPrompt.touch());
+
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (!timezone || document.cookie.includes(`timezone=${encodeURIComponent(timezone)}`)) return;
 
@@ -79,6 +109,7 @@
 	afterNavigate(() => {
 		readerUi.reset();
 		capturePageview(page.url);
+		evaluateAccountPrompt();
 	});
 </script>
 
@@ -171,9 +202,40 @@
 	{#if showAppNav}
 		<AppNav variant="bottom" />
 	{/if}
+
+	<AccountPrompt />
+
+	{#if authToast}
+		<p class="signed-in-toast" role="status">{authToast}</p>
+	{/if}
 {/if}
 
 <style>
+	/* One-off confirmation after returning from the OAuth round trip. */
+	.signed-in-toast {
+		position: fixed;
+		left: 50%;
+		bottom: 1.5rem;
+		z-index: 46;
+		margin: 0;
+		padding: 0.55rem 1.1rem;
+		border: 1px solid var(--main-color);
+		border-radius: 999px;
+		background: var(--sub-alt-color);
+		color: var(--main-color);
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.03em;
+		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+		transform: translateX(-50%);
+	}
+
+	@media (max-width: 700px) {
+		.signed-in-toast {
+			bottom: calc(var(--app-nav-mobile-height) + 0.75rem + env(safe-area-inset-bottom, 0));
+		}
+	}
+
 	/* The gesture-key `?` in the mobile top bar. Mirrors ActionKey's own
 	   collapsed toggle, sized to sit between the label and the action cluster. */
 	.action-key-trigger {

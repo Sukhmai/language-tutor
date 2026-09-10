@@ -115,7 +115,7 @@ SELECT
   count(*)::int AS review_count,
   count(*) FILTER (WHERE outcome >= 1.0)::int AS correct_count
 FROM evidence_events
-WHERE user_word_id = $1 AND source = 'scheduled_review'
+WHERE user_word_id = $1
 `
 
 type CountReviewEventsForWordRow struct {
@@ -124,8 +124,8 @@ type CountReviewEventsForWordRow struct {
 }
 
 // Totals for the counts strip, so it stays correct when the log above is
-// capped. Same source filter as ListReviewEventsForWord, or the percentage
-// would be computed over a different population than the rows shown.
+// capped. This intentionally has the same all-evidence scope as
+// ListReviewEventsForWord.
 func (q *Queries) CountReviewEventsForWord(ctx context.Context, userWordID pgtype.UUID) (*CountReviewEventsForWordRow, error) {
 	row := q.db.QueryRow(ctx, countReviewEventsForWord, userWordID)
 	var i CountReviewEventsForWordRow
@@ -350,6 +350,53 @@ func (q *Queries) FindOtherSenseOccurrences(ctx context.Context, arg FindOtherSe
 			&i.StartOffset,
 			&i.EndOffset,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCanonicalDictionarySensesForLemma = `-- name: GetCanonicalDictionarySensesForLemma :many
+SELECT l.lemma, s.translation
+FROM lexemes l
+JOIN lexeme_senses s ON s.lexeme_id = l.id
+WHERE l.language = $1::text
+  AND l.lemma = lower(btrim($2::text))
+  AND l.pos = $3::text
+  AND s.source = 'dictionary'
+  AND s.status = 'canonical'
+ORDER BY s.sense_rank
+`
+
+type GetCanonicalDictionarySensesForLemmaParams struct {
+	Language string
+	Lemma    string
+	Pos      string
+}
+
+type GetCanonicalDictionarySensesForLemmaRow struct {
+	Lemma       string
+	Translation string
+}
+
+// Typed recognition can accept a different lemma only when the existing
+// offline dictionary provides strong evidence that it answers the displayed
+// gloss. Restrict by language and POS before comparing meanings in Go; this
+// avoids both an LLM call and cross-POS homograph matches.
+func (q *Queries) GetCanonicalDictionarySensesForLemma(ctx context.Context, arg GetCanonicalDictionarySensesForLemmaParams) ([]*GetCanonicalDictionarySensesForLemmaRow, error) {
+	rows, err := q.db.Query(ctx, getCanonicalDictionarySensesForLemma, arg.Language, arg.Lemma, arg.Pos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetCanonicalDictionarySensesForLemmaRow
+	for rows.Next() {
+		var i GetCanonicalDictionarySensesForLemmaRow
+		if err := rows.Scan(&i.Lemma, &i.Translation); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -1246,7 +1293,7 @@ func (q *Queries) ListLexemeSensesForWord(ctx context.Context, arg ListLexemeSen
 
 const listReviewEventsForWord = `-- name: ListReviewEventsForWord :many
 SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at FROM evidence_events
-WHERE user_word_id = $1 AND source = 'scheduled_review'
+WHERE user_word_id = $1
 ORDER BY created_at DESC
 LIMIT $2
 `
@@ -1256,11 +1303,10 @@ type ListReviewEventsForWordParams struct {
 	RowLimit   int32
 }
 
-// The word page's review log and mastery-over-time chart. Newest first to
-// match the log's reading order; the chart reverses it. Restricted to
-// scheduled reviews: probe and passive-text evidence has no review to show,
-// and its fractional outcome would render as a misleading "miss" against the
-// log's correct/incorrect square.
+// The word page's complete mastery log and mastery-over-time chart. Newest
+// first to match the log's reading order; the chart reverses it. Do not filter
+// by source or skill: newly added exercise types must appear without a query
+// change.
 func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEventsForWordParams) ([]*EvidenceEvent, error) {
 	rows, err := q.db.Query(ctx, listReviewEventsForWord, arg.UserWordID, arg.RowLimit)
 	if err != nil {

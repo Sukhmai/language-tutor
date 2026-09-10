@@ -1,18 +1,15 @@
 <script lang="ts">
-	// The mobile settings sheet: theme, the three language pickers, sign in/out.
+	// The mobile settings sheet: theme, interface language, sign in/out.
 	// Modal (scrim blocks, focus trapped, page behind inert, body scroll locked)
 	// and two-state -- no detents, no drag. The sheet *chrome* is SheetShell,
 	// shared with BottomSheet so the two can't visually diverge; everything
-	// modal-specific lives here.
+	// modal-specific lives here. Text/translation language is picked on the
+	// submit form, not here.
 
+	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
-	import { languageDisplayName } from '$lib/languages';
-	import {
-		inputLanguages,
-		inputLanguageStore,
-		targetLanguages,
-		targetLanguageStore
-	} from '$lib/languageSettings.svelte';
+	import { defaultInputLanguage } from '$lib/languages';
+	import { googleSignInHref } from '$lib/googleSignInHref';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
 	import { themeStore } from '$lib/theme.svelte';
@@ -50,12 +47,9 @@
 		};
 	});
 
-	function recordChange(
-		setting: 'theme' | 'interface_language' | 'text_language' | 'translation_language',
-		value: string
-	) {
+	function recordChange(setting: 'theme' | 'interface_language', value: string) {
 		captureAnalytics('setting changed', {
-			language: inputLanguageStore.current,
+			language: defaultInputLanguage,
 			source: 'mobile_sheet',
 			setting,
 			value
@@ -72,18 +66,6 @@
 		if (locale === getLocale()) return;
 		recordChange('interface_language', locale);
 		setLocale(locale);
-	}
-
-	function selectInputLanguage(language: (typeof inputLanguages)[number]) {
-		if (language === inputLanguageStore.current) return;
-		inputLanguageStore.set(language);
-		recordChange('text_language', language);
-	}
-
-	function selectTargetLanguage(language: (typeof targetLanguages)[number]) {
-		if (language === targetLanguageStore.current) return;
-		targetLanguageStore.set(language);
-		recordChange('translation_language', language);
 	}
 
 	function onWindowKeydown(event: KeyboardEvent) {
@@ -178,39 +160,6 @@
 			</div>
 		</div>
 
-		<div class="group">
-			<p class="group-label">{m.inputLanguageLabel()}</p>
-			<div class="chip-row">
-				{#each inputLanguages as language (language)}
-					<button
-						type="button"
-						class="chip"
-						class:active={language === inputLanguageStore.current}
-						aria-pressed={language === inputLanguageStore.current}
-						onclick={() => selectInputLanguage(language)}
-					>
-						{languageDisplayName(language, getLocale())}
-					</button>
-				{/each}
-			</div>
-		</div>
-
-		<div class="group">
-			<p class="group-label">{m.targetLanguageLabel()}</p>
-			<div class="chip-row">
-				{#each targetLanguages as language (language)}
-					<button
-						type="button"
-						class="chip"
-						class:active={language === targetLanguageStore.current}
-						aria-pressed={language === targetLanguageStore.current}
-						onclick={() => selectTargetLanguage(language)}
-					>
-						{languageDisplayName(language, getLocale())}
-					</button>
-				{/each}
-			</div>
-		</div>
 	</div>
 
 	<footer>
@@ -219,7 +168,7 @@
 				<button type="submit" class="sign-out">{m.signOut()}</button>
 			</form>
 		{:else}
-			<a href="/auth/google" class="sign-in">{m.signInWithGoogle()}</a>
+			<a href={googleSignInHref(page.url)} class="sign-in">{m.signInWithGoogle()}</a>
 		{/if}
 	</footer>
 </SheetShell>
@@ -273,7 +222,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1.15rem;
-		padding: 0 16px 4px;
+		padding: 0 16px 1.5rem;
 		overflow-y: auto;
 	}
 

@@ -8,5 +8,7 @@ export const POST: RequestHandler = async ({ cookies }) => {
 		await destroySession(sessionId);
 		cookies.delete(SESSION_COOKIE.name, { path: '/' });
 	}
-	redirect(302, '/login');
+	// No login page: hooks.server.ts mints a fresh guest on the next request,
+	// so land on the app with a one-off "signed out" confirmation.
+	redirect(302, '/?signedOut=1');
 };

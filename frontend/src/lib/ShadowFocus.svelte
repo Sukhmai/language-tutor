@@ -556,7 +556,9 @@
 		position: fixed;
 		top: 0;
 		bottom: 0;
-		z-index: 40;
+		/* Above the mobile bottom nav / top bar (z-index 40 / 25) -- a modal
+		   takeover must cover the app chrome, not sit level with it. */
+		z-index: 50;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -565,6 +567,15 @@
 		padding: 24px 36px;
 		background: var(--bg-color);
 		animation: sel-take-in 180ms ease;
+	}
+
+	@media (max-width: 700px) {
+		.takeover {
+			bottom: auto;
+			height: 100dvh;
+			padding: calc(24px + env(safe-area-inset-top, 0)) 16px
+				calc(24px + env(safe-area-inset-bottom, 0));
+		}
 	}
 
 	.hrow {

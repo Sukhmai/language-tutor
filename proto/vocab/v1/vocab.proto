@@ -454,9 +454,10 @@ message WordContextRef {
   string lexeme_sense_id  = 10;
 }
 
-// ReviewEvent is one graded review, projected from evidence_events. Only
-// scheduled reviews appear: probe and passive-text evidence carries a
-// fractional outcome and no review the learner would recognise.
+// ReviewEvent is one mastery event projected from evidence_events. The stable
+// skill/source strings let clients render future exercise types immediately;
+// mode is retained as a convenient mapping for the exercise types known to
+// this API version.
 message ReviewEvent {
   string     reviewed_at = 1; // RFC3339
   ReviewMode mode        = 2; // derived from evidence_events.skill
@@ -466,6 +467,9 @@ message ReviewEvent {
   // 00007). Consumers must skip those points rather than plot mastery_after's
   // zero value as a real score.
   bool       has_mastery_after = 5;
+  string     skill       = 6; // stable evidence_events.skill identifier
+  string     source      = 7; // stable evidence_events.source identifier
+  double     outcome     = 8; // 0-1 evidence outcome; may be fractional
 }
 
 // MasteryTier mirrors internal/review.MasteryTiers. Sent to the client so the

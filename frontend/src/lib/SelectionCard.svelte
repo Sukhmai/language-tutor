@@ -9,12 +9,17 @@
 		textId,
 		tokens,
 		sentenceTranslations,
-		savedSenses
+		savedSenses,
+		inSheet = false
 	}: {
 		textId: string;
 		tokens: Token[];
 		sentenceTranslations: SentenceTranslation[];
 		savedSenses: Record<string, string>;
+		// Rendered inside the mobile study sheet's phrase inspector rather than
+		// as a floating popover under the desktop ribbon: full-width, flat, and
+		// padded to match the sheet's other cards.
+		inSheet?: boolean;
 	} = $props();
 
 	const sel = $derived(selectedTokens(tokens, selection.range));
@@ -42,7 +47,7 @@
 
 </script>
 
-<div class="card" role="group" aria-label={eyebrow}>
+<div class="card" class:in-sheet={inSheet} role="group" aria-label={eyebrow}>
 	<p class="eyebrow">{eyebrow}</p>
 
 	{#if selection.action === 'listen'}
@@ -77,6 +82,15 @@
 		border-radius: 5px;
 		box-shadow: 0 12px 32px color-mix(in srgb, var(--text-color) 22%, transparent);
 		animation: sel-card-in 140ms ease;
+	}
+
+	.card.in-sheet {
+		width: 100%;
+		margin-top: 0;
+		padding: 11px 12px;
+		background: var(--bg-color);
+		border-radius: 6px;
+		box-shadow: none;
 	}
 
 	.eyebrow {

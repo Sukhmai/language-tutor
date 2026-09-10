@@ -688,6 +688,14 @@
 						{#if feedback === 'wrong' && attempt !== ''}
 							<span class="attempt">{attempt}</span>
 						{/if}
+						{#if card.mode === ReviewMode.TYPED_RECOGNITION &&
+							feedback !== 'wrong' &&
+							card.word?.lemma &&
+							correctAnswer !== card.word.lemma}
+							<span class="outcome-note">
+								{m.practiceAlternativeAccepted({ lemma: card.word.lemma })}
+							</span>
+						{/if}
 						{#if tierMove && tierMove.nextReviewAt}
 							<span class="outcome-note">
 								{#if tierMove.to !== tierMove.from}

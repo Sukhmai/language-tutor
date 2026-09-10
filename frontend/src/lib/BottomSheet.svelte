@@ -50,8 +50,10 @@
 
 	let viewportH = $state(0);
 	let peekVisiblePx = $state(150); // measured: handle + peek block, incl. safe-area
+	let footerPx = $state(0); // measured: pinned footer slot, 0 when absent
 	let sheetEl: HTMLElement | undefined = $state();
 	let peekWrapEl: HTMLElement | undefined = $state();
+	let footerEl: HTMLElement | undefined = $state();
 
 	const sheetHeightPx = $derived(viewportH * SHEET_VH);
 
@@ -88,6 +90,18 @@
 	let translateY = $state(0);
 	let dragActive = $state(false);
 
+	// The sheet element is always SHEET_VH tall and slid down to make a detent,
+	// so at 'half'/'peek' the body's own box extends below the viewport fold and
+	// its overflow scrollport bottom is unreachable. Cap the body to the part
+	// that's actually on screen (visible sheet height minus the fixed chrome) so
+	// it can scroll to its end. Left uncapped while dragging and at 'full', where
+	// the box already ends at the viewport edge.
+	const bodyMaxPx = $derived.by(() => {
+		if (dragActive || detent === 'full') return 0;
+		const cap = visibleHeightFor(detent) - peekVisiblePx - footerPx;
+		return cap > 0 ? cap : 0;
+	});
+
 	// Keep the sheet parked on the settled detent whenever a drag isn't
 	// driving it (the caller moves `detent` for scroll-retract, pins, inspect).
 	$effect(() => {
@@ -100,6 +114,7 @@
 	function remeasure() {
 		viewportH = window.innerHeight;
 		if (peekWrapEl) peekVisiblePx = peekWrapEl.offsetHeight;
+		footerPx = footerEl?.offsetHeight ?? 0;
 	}
 
 	$effect(() => {
@@ -107,12 +122,12 @@
 		void tick().then(remeasure);
 		window.addEventListener('resize', remeasure);
 		window.addEventListener('orientationchange', remeasure);
-		// The peek slot's height changes with its content (a commit button
-		// appears, a headline lands once analysis finishes); observe it rather
-		// than making the caller signal every such change.
-		const observed = peekWrapEl;
-		const ro = observed ? new ResizeObserver(() => remeasure()) : null;
-		if (observed && ro) ro.observe(observed);
+		// The peek and footer slots change height with their content (a commit
+		// button appears, a headline lands once analysis finishes); observe them
+		// rather than making the caller signal every such change.
+		const ro = new ResizeObserver(() => remeasure());
+		if (peekWrapEl) ro.observe(peekWrapEl);
+		if (footerEl) ro.observe(footerEl);
 		return () => {
 			window.removeEventListener('resize', remeasure);
 			window.removeEventListener('orientationchange', remeasure);
@@ -239,12 +254,16 @@
 		{@render peek()}
 	{/snippet}
 
-	<div class="body" class:locked>
+	<div
+		class="body"
+		class:locked
+		style:max-height={bodyMaxPx ? `${bodyMaxPx}px` : null}
+	>
 		{@render children()}
 	</div>
 
 	{#if footer}
-		<div class="footer-slot">
+		<div bind:this={footerEl} class="footer-slot">
 			{@render footer()}
 		</div>
 	{/if}

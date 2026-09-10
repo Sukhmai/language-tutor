@@ -282,9 +282,13 @@
 		};
 	});
 
-	// --- Auto-pause on Ask/Shadow takeover -----------------------------------
+	// --- Auto-pause on Ask/Shadow takeover, or phrase-audio playback --------
+	// The phrase "Listen" action plays its own audio clip; let it not fight the
+	// video for the ear.
 	$effect(() => {
-		if (selection.askOpen || selection.focusOpen) player?.pauseVideo();
+		if (selection.askOpen || selection.focusOpen || selection.action === 'listen') {
+			player?.pauseVideo();
+		}
 	});
 
 	// Mobile: the video shrinks to a transport strip once the study sheet

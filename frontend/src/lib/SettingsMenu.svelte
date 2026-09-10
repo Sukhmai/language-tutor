@@ -1,21 +1,12 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
-	import { languageDisplayName } from '$lib/languages';
-	import {
-		inputLanguages,
-		targetLanguages,
-		inputLanguageStore,
-		targetLanguageStore
-	} from '$lib/languageSettings.svelte';
 
 	// Language endonyms -- shown in their own language regardless of the
 	// current interface language, same convention as native OS language
 	// pickers (and consistent with ThemeSwitcher showing theme names
-	// untranslated). Only used for the interface-language picker; input/
-	// target language options are shown translated into the current
-	// interface language instead, since those aren't a "pick your own
-	// language" identity choice.
+	// untranslated). The text/translation language of a submission is picked
+	// on the submit form, not here.
 	const localeNames: Record<Locale, string> = {
 		en: 'English',
 		es: 'Español'
@@ -84,39 +75,6 @@
 				</div>
 			</div>
 
-			<div class="group">
-				<p class="group-label">{m.inputLanguageLabel()}</p>
-				<div class="chip-row">
-					{#each inputLanguages as language (language)}
-						<button
-							type="button"
-							class="chip"
-							class:active={language === inputLanguageStore.current}
-							aria-pressed={language === inputLanguageStore.current}
-							onclick={() => inputLanguageStore.set(language)}
-						>
-							{languageDisplayName(language, getLocale())}
-						</button>
-					{/each}
-				</div>
-			</div>
-
-			<div class="group">
-				<p class="group-label">{m.targetLanguageLabel()}</p>
-				<div class="chip-row">
-					{#each targetLanguages as language (language)}
-						<button
-							type="button"
-							class="chip"
-							class:active={language === targetLanguageStore.current}
-							aria-pressed={language === targetLanguageStore.current}
-							onclick={() => targetLanguageStore.set(language)}
-						>
-							{languageDisplayName(language, getLocale())}
-						</button>
-					{/each}
-				</div>
-			</div>
 		</div>
 	{/if}
 </div>
