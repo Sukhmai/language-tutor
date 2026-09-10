@@ -10,11 +10,13 @@ import (
 	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
+	askv1connect "github.com/sukhmai/language-tutor/internal/gen/ask/v1/askv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 	"github.com/sukhmai/language-tutor/internal/media"
+	"github.com/sukhmai/language-tutor/internal/omnara"
 	"github.com/sukhmai/language-tutor/internal/text"
 )
 
@@ -23,7 +25,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyticsClient *analytics.Client, jwtSecret []byte) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyticsClient *analytics.Client, jwtSecret []byte, omnaraClient *omnara.Client, askTokenSecret []byte) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -53,6 +55,19 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 		db:        queries,
 		analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor)))
+
+	// "Ask a tutor" is optional: without OMNARA_* the AskService RPCs and the
+	// SSE stream are simply not mounted, and the RPC client the BFF calls
+	// returns Unimplemented (surfaced to the UI as "tutor unavailable").
+	if omnaraClient != nil {
+		mux.Handle(askv1connect.NewAskServiceHandler(&AskHandler{
+			db:          queries,
+			omnara:      omnaraClient,
+			tokenSecret: askTokenSecret,
+			analytics:   analyticsClient,
+		}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+		mux.HandleFunc("GET /ask/v1/stream", newAskStreamHandler(omnaraClient, jwtSecret, askTokenSecret))
+	}
 
 	handler := middleware.Logger(middleware.Recoverer(mux))
 

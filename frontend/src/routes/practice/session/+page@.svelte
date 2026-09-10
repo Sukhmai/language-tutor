@@ -478,7 +478,7 @@
 			<span class="arc-spacer"></span>
 		{/if}
 		<div class="header-controls">
-			<ExitControl href={returnHref} label={m.exitPracticeLabel()} />
+			<ExitControl href={returnHref} label={m.exitLabel()} />
 		</div>
 	</header>
 
@@ -1284,23 +1284,114 @@
 		}
 	}
 
-	@media (max-width: 720px) {
+	@media (max-width: 700px) {
 		header,
-		.session-stats {
-			padding-inline: 20px;
-		}
-
+		.session-stats,
 		.stage {
 			padding-inline: 20px;
 		}
 
+		.screen {
+			min-height: 100dvh;
+		}
+
+		/* Top-anchored + scrollable so tall PRODUCTION / answered-cloze cards
+		   are never clipped and a focused input can scroll above the on-screen
+		   keyboard. justify-content:center + overflow clips both ends, so
+		   flex-start is required here. */
+		.stage {
+			justify-content: flex-start;
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
+			padding-block: 24px;
+		}
+
+		.column {
+			gap: 18px;
+		}
+
 		.passage {
 			font-size: 20px;
+			line-height: 1.6;
+		}
+
+		/* 128px + text overflows a ~280px content box on a small phone; the
+		   blank still can't reflow as you type at 88px. */
+		.blank {
+			min-width: 88px;
 		}
 
 		.options {
 			grid-template-columns: 1fr;
 		}
 
+		.option {
+			padding: 12px 16px;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
+		/* Keyboard-only affordances: the numeric keycap maps to number-key
+		   shortcuts that don't exist on touch; the hint text is "press Enter". */
+		.option-key,
+		.key-hint {
+			display: none;
+		}
+
+		/* StrengthChip + PosChip + two MorphologyChips can exceed a phone row. */
+		.grammar {
+			flex-wrap: wrap;
+		}
+
+		.actions,
+		.outcome,
+		.actions.production-actions {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+		}
+
+		.button {
+			width: 100%;
+			min-height: 44px;
+		}
+
+		.button.next {
+			margin-left: 0;
+		}
+
+		/* Hide the live stat row (streak / accuracy / pace / passages) -- the
+		   header SessionArc + "n / total" counter already carry progress. The
+		   settings strip must stay reachable (this route deliberately owns
+		   theme / language / sign-out), so it takes the full width instead. */
+		.session-stats {
+			display: none;
+		}
+
+		.practice-settings {
+			flex: 1 1 auto;
+			border-left: none;
+			border-top: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
+		}
+
+		/* HoverToken's gloss card is a fixed 14rem and its JS edge-clamp is a
+		   no-op on mobile, so it overflows near a viewport edge. Pin it to the
+		   bottom edge as a sheet-lite, leaving HoverToken.svelte untouched (no
+		   ancestor of .token has a transform, so position:fixed resolves to the
+		   viewport). This is deliberately not the reader's tap-to-gloss sheet --
+		   the runner is built without the sheet / readerUi stack and stays that
+		   way; the post-answer HoverToken is a minor secondary affordance. */
+		.review-token :global(.card) {
+			position: fixed;
+			left: 1rem;
+			right: 1rem;
+			bottom: 1rem;
+			top: auto;
+			width: auto;
+			transform: none;
+			max-height: 50dvh;
+			overflow-y: auto;
+			z-index: 50;
+		}
 	}
 </style>

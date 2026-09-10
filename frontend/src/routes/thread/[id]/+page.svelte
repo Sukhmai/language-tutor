@@ -49,6 +49,7 @@
 	// player constructor to attach to. Everything below is a no-op (embedUrl
 	// stays null, no video) for pasted-text threads.
 	let iframeEl: HTMLIFrameElement | undefined = $state();
+	let videoFrameEl: HTMLDivElement | undefined = $state();
 	let player: YTPlayer | undefined;
 	let playerReady = false;
 	let pendingSeekMillis: number | null = null;
@@ -298,7 +299,7 @@
 
 <main>
 	{#if videoId}
-		<div class="video-frame" class:collapsed={videoCollapsed}>
+		<div bind:this={videoFrameEl} class="video-frame" class:collapsed={videoCollapsed}>
 			{#key videoId}
 				<iframe
 					bind:this={iframeEl}
@@ -337,6 +338,7 @@
 			{tokenTimings}
 			{currentTimeMillis}
 			onSeek={videoId ? seekTo : undefined}
+			scrollObstruction={videoFrameEl}
 		/>
 	{/key}
 </main>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { m } from '$lib/paraglide/messages.js';
 	import { ProcessingStepStatus } from '$lib/gen/text/v1/text_pb';
@@ -73,17 +74,17 @@
 	});
 	const checklistOpen = $derived(processing || completedChecklistOpen);
 
-	// The bar alone is the resting state of the coverage summary; the tier
-	// breakdown and the counts strip are a disclosure, so the pool sits high
-	// enough in a 316px panel to be reachable without scrolling.
-	let coverageOpen = $state(false);
+	// Use the desktop rail's available height to show the complete text summary
+	// immediately. The mobile sheet keeps the compact summary as its resting
+	// state and opens the detail only when the user expands it to full height.
+	let coverageOpen = $state(untrack(() => !inSheet));
 
-	// The full sheet detent opens both disclosures -- that detent exists to
-	// show exactly the parts the desktop panel keeps behind a toggle.
+	// The full sheet detent opens the coverage detail so the taller layout is
+	// useful immediately. Keep the completed processing checklist collapsed,
+	// matching its desktop resting state; it remains available on demand.
 	$effect(() => {
 		if (expanded) {
 			coverageOpen = true;
-			completedChecklistOpen = true;
 		}
 	});
 
@@ -566,7 +567,7 @@
 		/* Tighter than the old 1.5rem: the pool card brings its own padding. */
 		gap: 1rem;
 		overflow-y: auto;
-		padding: 1.375rem 1.125rem;
+		padding: 0rem 1.125rem 1.375rem;
 	}
 
 	/* A drag inside a scrolling panel otherwise scrolls the panel out from

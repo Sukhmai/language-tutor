@@ -720,6 +720,7 @@ message GetPracticeSetRecapResponse {
   int32  slipped_count    = 9; // words that dropped a tier
   int32  duration_seconds  = 10;
   repeated PracticeRecapWord words = 11;
+  ProductionAttempt production_attempt = 12;
 }
 
 service VocabService {

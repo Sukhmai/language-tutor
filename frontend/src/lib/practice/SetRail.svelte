@@ -120,8 +120,8 @@
 		return out;
 	});
 
-	function tierColorVar(movesDown: number): string {
-		return movesDown > 0 ? 'var(--label-tense)' : 'var(--label-number)';
+	function tierColorVar(movesUp: number, movesDown: number): string {
+		return movesUp >= movesDown ? 'var(--label-number)' : 'var(--label-tense)';
 	}
 
 	// --- sort menu (same anatomy as VocabRail) -----------------------------
@@ -315,11 +315,12 @@
 			<p class="day-heading">{section.label}</p>
 			{#each section.rows as row (row.sessionId)}
 				{@const isSelected = row.sessionId === selectedSessionId}
+				{@const correctCount = row.items.filter((item) => item.outcome === 'correct').length}
 				<a
 					class="row"
 					class:selected={isSelected}
 					href={`/practice/${row.sessionId}${querySuffix}`}
-					style={`--tier-color: ${tierColorVar(row.movesDown)}`}
+					style={`--tier-color: ${tierColorVar(row.movesUp, row.movesDown)}`}
 					aria-current={isSelected ? 'page' : undefined}
 				>
 					<span class="row-text">
@@ -328,7 +329,15 @@
 							<span class="time">{timeFmt.format(new Date(row.createdAt))}</span>
 						</span>
 						<SessionArc items={row.items} size="rail" variant="historical" />
-						<span class="outcome"><MovementSummary up={row.movesUp} down={row.movesDown} /></span>
+						<span class="outcome">
+							<MovementSummary up={row.movesUp} down={row.movesDown} />
+							<span
+								class="score"
+								aria-label={m.practiceRailScore({ correct: correctCount, total: row.totalItems })}
+							>
+								{correctCount}/{row.totalItems}
+							</span>
+						</span>
 					</span>
 					<span class="accent" aria-hidden="true"></span>
 				</a>
@@ -555,11 +564,19 @@
 	}
 
 	.outcome {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem;
 		font-family: var(--font-mono);
 		font-size: 0.5625rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
+	}
+
+	.score {
+		font-variant-numeric: tabular-nums;
 	}
 
 	.accent {
@@ -584,15 +601,11 @@
 		flex: 0 0 auto;
 	}
 
+	/* Inside the mobile drawer the shell (ThreeColumnLayout) owns the rail's
+	   position, sizing and chrome; only the list's scroll behaviour is still
+	   ours to tune -- it stops grabbing all the height and defers to the
+	   drawer's own scroll. */
 	@media (max-width: 700px) {
-		.rail {
-			position: static;
-			height: auto;
-			flex: 1 1 auto;
-			border-right: none;
-			border-bottom: 1px solid var(--sub-color);
-		}
-
 		.list {
 			flex: 0 1 auto;
 			max-height: var(--mobile-rail-list-max-height, 40vh);

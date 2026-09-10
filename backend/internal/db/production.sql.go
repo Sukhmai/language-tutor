@@ -264,6 +264,51 @@ func (q *Queries) GetProductionAttempt(ctx context.Context, arg GetProductionAtt
 	return &i, err
 }
 
+const getProductionAttemptBySession = `-- name: GetProductionAttemptBySession :one
+SELECT id, session_id, user_id, user_word_id, language, feedback_language, target_lemma, target_translation, source_sentence, answer, status, target_use_outcome, task_fulfilled, detail_bonus, ambition_bonus, total_points, feedback, correction, evidence, model, prompt_version, failure_message, created_at, submitted_at, graded_at
+FROM production_attempts
+WHERE session_id = $1 AND user_id = $2
+LIMIT 1
+`
+
+type GetProductionAttemptBySessionParams struct {
+	SessionID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) GetProductionAttemptBySession(ctx context.Context, arg GetProductionAttemptBySessionParams) (*ProductionAttempt, error) {
+	row := q.db.QueryRow(ctx, getProductionAttemptBySession, arg.SessionID, arg.UserID)
+	var i ProductionAttempt
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.UserID,
+		&i.UserWordID,
+		&i.Language,
+		&i.FeedbackLanguage,
+		&i.TargetLemma,
+		&i.TargetTranslation,
+		&i.SourceSentence,
+		&i.Answer,
+		&i.Status,
+		&i.TargetUseOutcome,
+		&i.TaskFulfilled,
+		&i.DetailBonus,
+		&i.AmbitionBonus,
+		&i.TotalPoints,
+		&i.Feedback,
+		&i.Correction,
+		&i.Evidence,
+		&i.Model,
+		&i.PromptVersion,
+		&i.FailureMessage,
+		&i.CreatedAt,
+		&i.SubmittedAt,
+		&i.GradedAt,
+	)
+	return &i, err
+}
+
 const queueProductionAttempt = `-- name: QueueProductionAttempt :one
 UPDATE production_attempts
 SET answer = $3, feedback_language = $4, status = 'queued',

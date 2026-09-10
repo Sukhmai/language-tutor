@@ -108,11 +108,6 @@
 					{/each}
 				</div>
 			</div>
-			{#if poolCount > 0}
-				<button type="button" class="peek-commit-open" onclick={() => readerUi.setDetent('half')}>
-					{m.studyAddWords({ count: poolCount })}
-				</button>
-			{/if}
 		</div>
 	{/snippet}
 
@@ -171,21 +166,6 @@
 		border-radius: 4px;
 		background: var(--bg-color);
 		overflow: hidden;
-	}
-
-	.peek-commit-open {
-		flex: 0 0 auto;
-		height: 48px;
-		padding: 0 16px;
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		background: var(--main-color);
-		color: var(--bg-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		cursor: pointer;
 	}
 
 	.report-slot {

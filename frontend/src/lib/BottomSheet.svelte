@@ -13,6 +13,7 @@
 	import { tick, type Snippet } from 'svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { DETENT_ORDER, type SheetDetent } from '$lib/readerUi.svelte';
+	import SheetShell from '$lib/SheetShell.svelte';
 
 	let {
 		detent,
@@ -214,34 +215,29 @@
 	<div class="hairline" aria-hidden="true">{@render hairline()}</div>
 {/if}
 
-<div class="scrim" class:visible={bodyOpen} onclick={scrimTap} role="presentation"></div>
-
-<section
-	bind:this={sheetEl}
-	class="sheet"
-	class:dragging={dragActive}
-	class:hidden-retracted={detent === 'retracted'}
-	data-bottom-sheet
-	style="height: {SHEET_VH * 100}vh; transform: translateY({translateY}px)"
-	aria-label={label ?? m.studyPanelLabel()}
+<SheetShell
+	bind:sheetEl
+	bind:peekWrapEl
+	label={label ?? m.studyPanelLabel()}
+	scrimVisible={bodyOpen}
+	onScrimClick={scrimTap}
+	dataBottomSheet
+	motion="detent"
+	dragging={dragActive}
+	flat={detent === 'retracted'}
+	sheetStyle="height: {SHEET_VH * 100}vh; transform: translateY({translateY}px)"
+	gripInteractive
+	gripLabel={m.sheetHandleLabel()}
+	gripExpanded={detent === 'full'}
+	onGripPointerdown={onHandleDown}
+	onGripPointermove={onHandleMove}
+	onGripPointerup={onHandleUp}
+	onGripPointercancel={onHandleUp}
+	onGripKeydown={onHandleKeydown}
 >
-	<div bind:this={peekWrapEl} class="peek-wrap">
-		<button
-			type="button"
-			class="handle"
-			aria-label={m.sheetHandleLabel()}
-			aria-expanded={detent === 'full'}
-			onpointerdown={onHandleDown}
-			onpointermove={onHandleMove}
-			onpointerup={onHandleUp}
-			onpointercancel={onHandleUp}
-			onkeydown={onHandleKeydown}
-		>
-			<span class="grip-bar"></span>
-		</button>
-
+	{#snippet header()}
 		{@render peek()}
-	</div>
+	{/snippet}
 
 	<div class="body" class:locked>
 		{@render children()}
@@ -252,7 +248,7 @@
 			{@render footer()}
 		</div>
 	{/if}
-</section>
+</SheetShell>
 
 <style>
 	.hairline {
@@ -264,68 +260,6 @@
 		display: flex;
 		height: 3px;
 		overflow: hidden;
-	}
-
-	.scrim {
-		position: fixed;
-		inset: 0 0 var(--app-nav-mobile-height);
-		z-index: 19;
-		background: color-mix(in srgb, var(--bg-color) 55%, transparent);
-		opacity: 0;
-		pointer-events: none;
-		transition: opacity 200ms ease;
-	}
-
-	.scrim.visible {
-		opacity: 1;
-		pointer-events: auto;
-	}
-
-	.sheet {
-		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: var(--app-nav-mobile-height);
-		z-index: 21;
-		display: flex;
-		flex-direction: column;
-		background: var(--sub-alt-color);
-		border-top: 1px solid var(--sub-color);
-		border-radius: 16px 16px 0 0;
-		box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.16);
-		padding-bottom: 0;
-		transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
-		touch-action: none;
-	}
-
-	.sheet.dragging {
-		transition: none;
-	}
-
-	.sheet.hidden-retracted {
-		box-shadow: none;
-	}
-
-	.peek-wrap {
-		flex: 0 0 auto;
-	}
-
-	.handle {
-		display: grid;
-		place-items: center;
-		width: 100%;
-		padding: 7px 0 3px;
-		border: none;
-		background: none;
-		cursor: grab;
-		touch-action: none;
-	}
-
-	.grip-bar {
-		width: 38px;
-		height: 4px;
-		border-radius: 99px;
-		background: color-mix(in srgb, var(--sub-color) 70%, transparent);
 	}
 
 	.body {

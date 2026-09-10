@@ -9,7 +9,9 @@ export type AnalyticsEvent =
 	| 'video watch time recorded'
 	| 'video transcript seeked'
 	| 'practice session completed'
-	| 'pronunciation attempt failed';
+	| 'pronunciation attempt failed'
+	| 'settings opened'
+	| 'setting changed';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

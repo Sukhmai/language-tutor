@@ -583,6 +583,10 @@ func (h *VocabHandler) GetPracticeSetRecap(ctx context.Context, req *connect.Req
 		TotalItems:  session.TotalItems,
 		AnchorTitle: session.AnchorTitle,
 	}
+	resp.ProductionAttempt, err = productionAttemptForRecap(ctx, h.db, sessionID, userID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	if session.CompletedAt.Valid {
 		resp.DurationSeconds = int32(session.CompletedAt.Time.Sub(session.CreatedAt.Time).Seconds())
 	}
@@ -637,6 +641,24 @@ func (h *VocabHandler) GetPracticeSetRecap(ctx context.Context, req *connect.Req
 		})
 	}
 	return connect.NewResponse(resp), nil
+}
+
+type productionAttemptBySessionQuerier interface {
+	GetProductionAttemptBySession(context.Context, db.GetProductionAttemptBySessionParams) (*db.ProductionAttempt, error)
+}
+
+func productionAttemptForRecap(ctx context.Context, q productionAttemptBySessionQuerier, sessionID, userID pgtype.UUID) (*vocabv1.ProductionAttempt, error) {
+	attempt, err := q.GetProductionAttemptBySession(ctx, db.GetProductionAttemptBySessionParams{
+		SessionID: sessionID,
+		UserID:    userID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return productionAttemptToProto(attempt), nil
 }
 
 // GetPracticePassages lists the texts feeding the learner's sets, with a live

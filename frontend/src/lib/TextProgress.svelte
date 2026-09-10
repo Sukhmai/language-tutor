@@ -30,6 +30,9 @@
 		tokenTimings?: Map<number, TokenTiming> | null;
 		currentTimeMillis?: number | null;
 		onSeek?: (millis: number) => void;
+		// Optional sticky chrome rendered above the passage. Deep links position
+		// their token below its live bottom edge instead of behind it.
+		scrollObstruction?: HTMLElement;
 	};
 
 	let {
@@ -39,7 +42,8 @@
 		threadTitle = '',
 		tokenTimings = null,
 		currentTimeMillis = null,
-		onSeek
+		onSeek,
+		scrollObstruction
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -150,6 +154,37 @@
 		onSeek?.(millis);
 	}
 
+	function scrollDeepLinkedTokenIntoView(target: HTMLElement) {
+		const targetRect = target.getBoundingClientRect();
+		const gap = 24;
+		const sheetHeight = mobile.active ? untrack(() => readerUi.sheetHeightPx) : 0;
+		const visibleBottom = Math.max(gap, window.innerHeight - sheetHeight - gap);
+
+		if (scrollObstruction) {
+			const obstructionBottom = Math.min(
+				window.innerHeight,
+				Math.max(0, scrollObstruction.getBoundingClientRect().bottom)
+			);
+			const desiredTop = Math.min(obstructionBottom + gap, visibleBottom - targetRect.height);
+			window.scrollTo({
+				top: window.scrollY + targetRect.top - Math.max(gap, desiredTop),
+				behavior: 'auto'
+			});
+			return;
+		}
+
+		// Preserve the old centred landing position when the reader has no
+		// floating media, while keeping mobile's bottom sheet out of the usable
+		// viewport.
+		const visibleTop = mobile.active ? 44 : 0;
+		const visibleHeight = Math.max(120, visibleBottom - visibleTop);
+		const desiredTop = visibleTop + Math.max(0, (visibleHeight - targetRect.height) / 2);
+		window.scrollTo({
+			top: window.scrollY + targetRect.top - desiredTop,
+			behavior: 'auto'
+		});
+	}
+
 	// /vocab/[id]'s contexts use the legacy `#token-<position>` hash. Report
 	// chips use `#token-<textId>-<position>` so identical positions across
 	// passages remain unambiguous. The browser cannot honour either hash on its
@@ -173,7 +208,7 @@
 		tick().then(() => {
 			const target = passageEl?.querySelector(`[data-token-position="${tokenPosition}"]`);
 			if (!(target instanceof HTMLElement)) return;
-			target.scrollIntoView({ block: 'center', behavior: 'auto' });
+			scrollDeepLinkedTokenIntoView(target);
 			target.focus({ preventScroll: true });
 			// A brief mark so the eye lands on the right word in a wall of
 			// text. Removed on animation end rather than a timer, so the

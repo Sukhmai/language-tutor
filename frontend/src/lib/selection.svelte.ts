@@ -173,6 +173,20 @@ class SelectionStore {
 		this.thread = [...this.thread, { role, text }];
 	}
 
+	/**
+	 * Replace the last tutor turn's text, or append a new tutor turn if the
+	 * last message is the learner's. Used to accumulate a streamed reply
+	 * without pushing a bubble per delta.
+	 */
+	setLastTutor(text: string): void {
+		const last = this.thread.at(-1);
+		if (last?.role === 'tutor') {
+			this.thread = [...this.thread.slice(0, -1), { role: 'tutor', text }];
+		} else {
+			this.thread = [...this.thread, { role: 'tutor', text }];
+		}
+	}
+
 	clear(): void {
 		if (!browser) return;
 		this.#reset();

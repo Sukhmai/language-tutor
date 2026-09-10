@@ -24,6 +24,12 @@ SELECT *
 FROM production_attempts
 WHERE id = $1 AND user_id = $2;
 
+-- name: GetProductionAttemptBySession :one
+SELECT *
+FROM production_attempts
+WHERE session_id = $1 AND user_id = $2
+LIMIT 1;
+
 -- name: ClaimProductionAttempt :one
 UPDATE production_attempts
 SET status = 'grading'

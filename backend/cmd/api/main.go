@@ -11,6 +11,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/api"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
+	"github.com/sukhmai/language-tutor/internal/omnara"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
 )
@@ -68,6 +69,34 @@ func main() {
 		log.Println("AZURE_SPEECH_KEY / AZURE_SPEECH_REGION not set; shadowing pronunciation scoring is disabled")
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyticsClient, []byte(jwtSecret))
+	// "Ask a tutor" is optional: without OMNARA_TOKEN the feature is disabled
+	// and the rest of the API is unaffected (mirrors the pronunciation scorer
+	// and R2 media store above). When the token is set, the org/project/config
+	// ids are mandatory — a half-configured client would fail every call.
+	var omnaraClient *omnara.Client
+	if omnaraToken := os.Getenv("OMNARA_TOKEN"); omnaraToken != "" {
+		orgID, projectID, agentConfig := os.Getenv("OMNARA_ORG_ID"), os.Getenv("OMNARA_PROJECT_ID"), os.Getenv("OMNARA_AGENT_CONFIG")
+		if orgID == "" || projectID == "" || agentConfig == "" {
+			log.Fatal("OMNARA_TOKEN is set but OMNARA_ORG_ID / OMNARA_PROJECT_ID / OMNARA_AGENT_CONFIG are missing")
+		}
+		omnaraClient = omnara.New(omnara.Config{
+			BaseURL:     os.Getenv("OMNARA_API"), // empty -> omnara.DefaultBaseURL
+			Token:       omnaraToken,
+			OrgID:       orgID,
+			ProjectID:   projectID,
+			AgentConfig: agentConfig,
+		})
+	} else {
+		log.Println("OMNARA_TOKEN not set; the ask-a-tutor feature is disabled")
+	}
+
+	// Conversation tokens get their own secret when provided, else they ride
+	// the shared JWT secret. Either way they are opaque to the browser.
+	askTokenSecret := []byte(jwtSecret)
+	if s := os.Getenv("ASK_TOKEN_SECRET"); s != "" {
+		askTokenSecret = []byte(s)
+	}
+
+	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret)
 	log.Fatal(srv.Start(":8080"))
 }

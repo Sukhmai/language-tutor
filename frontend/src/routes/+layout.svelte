@@ -177,6 +177,7 @@
 	/* The gesture-key `?` in the mobile top bar. Mirrors ActionKey's own
 	   collapsed toggle, sized to sit between the label and the action cluster. */
 	.action-key-trigger {
+		position: relative;
 		flex: 0 0 auto;
 		width: 24px;
 		height: 24px;
@@ -189,6 +190,17 @@
 		color: var(--sub-color);
 		font: 11px var(--font-mono);
 		cursor: pointer;
+	}
+
+	.action-key-trigger::after {
+		position: absolute;
+		inset: -10px;
+		content: '';
+	}
+
+	.action-key-trigger:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 2px;
 	}
 
 	.action-key-trigger[aria-expanded='true'] {

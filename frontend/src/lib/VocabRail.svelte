@@ -916,18 +916,11 @@
 		white-space: nowrap;
 	}
 
-	/* Below the study panel's own breakpoint the rail stops being a column and
-	   becomes a header row: the filters keep a home, the list stacks above the
-	   word. */
+	/* Inside the mobile drawer the shell (ThreeColumnLayout) owns the rail's
+	   position, sizing and chrome; only the list's scroll behaviour is still
+	   ours to tune -- it stops grabbing all the height and defers to the
+	   drawer's own scroll. */
 	@media (max-width: 700px) {
-		.rail {
-			position: static;
-			height: auto;
-			flex: 1 1 auto;
-			border-right: none;
-			border-bottom: 1px solid var(--sub-color);
-		}
-
 		.list {
 			flex: 0 1 auto;
 			max-height: var(--mobile-rail-list-max-height, 40vh);

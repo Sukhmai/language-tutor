@@ -148,8 +148,25 @@
 	}
 
 	@media (max-width: 700px) {
+		/* Two-line row: transition + count on line 1, full-width bar on line 2.
+		   The StrengthChips are white-space:nowrap and overflow a fixed width. */
+		.row {
+			flex-wrap: wrap;
+			gap: 0.5rem 0.875rem;
+		}
+
 		.transition {
-			width: 9rem;
+			width: auto;
+			flex: 1 1 auto;
+		}
+
+		.count {
+			order: 2;
+		}
+
+		.bar {
+			order: 3;
+			flex-basis: 100%;
 		}
 	}
 </style>

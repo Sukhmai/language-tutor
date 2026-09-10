@@ -1,15 +1,98 @@
 <script lang="ts">
+	import { deserialize } from '$app/forms';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import NextSetCard from '$lib/practice/NextSetCard.svelte';
+	import {
+		hasProductionCorrection,
+		productionFeedbackState
+	} from '$lib/practice/productionFeedback';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
+	import type { ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	const recap = $derived(data.recap);
 	const words = $derived(recap?.words ?? []);
+	let refreshedProduction = $state<{ sessionId: string; attempt: ProductionAttempt } | undefined>();
+	const productionResult = $derived(
+		refreshedProduction?.sessionId === recap?.sessionId
+			? refreshedProduction.attempt
+			: recap?.productionAttempt
+	);
+	let productionPolling = $state(false);
+	let activePoll: AbortController | undefined;
+
+	function isProductionPending(attempt: ProductionAttempt | undefined): boolean {
+		return attempt?.status === 'queued' || attempt?.status === 'grading';
+	}
+
+	function waitForNextPoll(signal: AbortSignal): Promise<void> {
+		return new Promise((resolve) => {
+			const timeout = window.setTimeout(resolve, 2000);
+			signal.addEventListener(
+				'abort',
+				() => {
+					window.clearTimeout(timeout);
+					resolve();
+				},
+				{ once: true }
+			);
+		});
+	}
+
+	async function pollProduction(attemptId: string, automatic = false) {
+		if (attemptId === '') return;
+		activePoll?.abort();
+		const controller = new AbortController();
+		activePoll = controller;
+		productionPolling = true;
+		const sessionId = recap?.sessionId;
+
+		try {
+			const checks = automatic ? 30 : 1;
+			for (let i = 0; i < checks && !controller.signal.aborted; i += 1) {
+				const formData = new FormData();
+				formData.set('productionAttemptId', attemptId);
+				const response = await fetch('?/getProductionAttempt', {
+					method: 'POST',
+					body: formData,
+					signal: controller.signal
+				});
+				const result = deserialize(await response.text());
+				if (controller.signal.aborted || recap?.sessionId !== sessionId) return;
+				if (result.type !== 'success') return;
+
+				const attempt = (result.data as { attempt?: ProductionAttempt }).attempt;
+				if (!attempt || attempt.id !== attemptId) return;
+				refreshedProduction = { sessionId: sessionId ?? '', attempt };
+				if (!isProductionPending(attempt) || i === checks - 1) return;
+				await waitForNextPoll(controller.signal);
+			}
+		} catch (error) {
+			if (!(error instanceof DOMException && error.name === 'AbortError')) return;
+		} finally {
+			if (activePoll === controller) {
+				activePoll = undefined;
+				productionPolling = false;
+			}
+		}
+	}
+
+	$effect(() => {
+		const sessionId = recap?.sessionId;
+		const attempt = recap?.productionAttempt;
+		activePoll?.abort();
+		productionPolling = false;
+
+		if (sessionId && attempt && isProductionPending(attempt)) {
+			void pollProduction(attempt.id, true);
+		}
+
+		return () => activePoll?.abort();
+	});
 
 	// A set with no completed_at is still being answered. The recap manifest and
 	// reviewed sentences would spoil the remaining prompts, so hold them back and
@@ -138,6 +221,56 @@
 			</div>
 
 		</section>
+
+		{#if productionFeedbackState(productionResult) !== 'hidden'}
+			<section
+				class="production-result"
+				aria-labelledby="production-result-title"
+				aria-live="polite"
+				aria-busy={productionPolling}
+			>
+				{#if productionResult && productionFeedbackState(productionResult) === 'graded'}
+					<div class="production-score">
+						<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
+						<strong>{productionResult.totalPoints} / 5</strong>
+					</div>
+					<p class="production-feedback">{productionResult.feedback}</p>
+					<div class="production-bonuses">
+						{#if productionResult.taskFulfilled}<span>{m.practiceProductionTaskMet()}</span>{/if}
+						{#if productionResult.detailBonus}<span>{m.practiceProductionDetailBonus()}</span>{/if}
+						{#if productionResult.ambitionBonus}<span>{m.practiceProductionAmbitionBonus()}</span>{/if}
+					</div>
+					{#if productionResult.answer}
+						<div class="production-answer">
+							<span>{m.practiceProductionAnswerLabel()}</span>
+							<p>{productionResult.answer}</p>
+						</div>
+					{/if}
+					{#if hasProductionCorrection(productionResult)}
+						<div class="production-correction">
+							<span>{m.practiceProductionCorrection()}</span>
+							<p>{productionResult.correction}</p>
+						</div>
+					{/if}
+				{:else if productionFeedbackState(productionResult) === 'failed'}
+					<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
+					<p class="production-feedback">{m.practiceProductionFailed()}</p>
+				{:else}
+					<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
+					<p class="production-feedback">{m.practiceProductionPending()}</p>
+					<button
+						type="button"
+						class="production-check"
+						disabled={productionPolling}
+						onclick={() => pollProduction(productionResult?.id ?? '')}
+					>
+						{productionPolling
+							? m.practiceProductionChecking()
+							: m.practiceProductionCheckAgain()}
+					</button>
+				{/if}
+			</section>
+		{/if}
 
 		{#if words.length > 0}
 			<section class="reviewed" aria-label={m.vocabLabel()}>
@@ -295,6 +428,113 @@
 		color: var(--error-color);
 	}
 
+	.production-result {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 1.375rem 1.5rem;
+		border-block: 1px solid color-mix(in srgb, var(--main-color) 45%, var(--rule));
+		background: color-mix(in srgb, var(--main-color) 5%, var(--bg-color));
+	}
+
+	.production-result h2,
+	.production-result p {
+		margin: 0;
+	}
+
+	.production-result h2 {
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		font-weight: 400;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	.production-score {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.production-score strong {
+		font-family: var(--font-display);
+		font-size: 1.5rem;
+		font-weight: 500;
+		color: var(--main-color);
+	}
+
+	.production-feedback {
+		max-width: 46rem;
+		font-family: var(--font-body);
+		font-size: 1rem;
+		line-height: 1.65;
+		color: var(--text-color);
+		text-wrap: pretty;
+	}
+
+	.production-bonuses {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+
+	.production-bonuses span {
+		padding: 0.1875rem 0.5rem;
+		border: 1px solid var(--rule);
+		border-radius: 999px;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		color: var(--main-color);
+	}
+
+	.production-answer,
+	.production-correction {
+		margin-top: 0.125rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+	}
+
+	.production-answer > span,
+	.production-correction > span {
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	.production-answer p,
+	.production-correction p {
+		margin-top: 0.375rem;
+		font-family: var(--font-body);
+		font-size: 1rem;
+		line-height: 1.6;
+		color: var(--text-color);
+	}
+
+	.production-check {
+		align-self: flex-start;
+		padding: 0.125rem 0;
+		border: 0;
+		border-bottom: 1px solid currentColor;
+		font: 0.6875rem var(--font-mono);
+		color: var(--main-color);
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.production-check:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 4px;
+	}
+
+	.production-check:disabled {
+		opacity: 0.55;
+		cursor: wait;
+	}
+
 	.reviewed {
 		display: flex;
 		flex-direction: column;
@@ -367,6 +607,10 @@
 			padding: 1.125rem;
 		}
 
+		.production-result {
+			padding: 1.125rem;
+		}
+
 		.head-top {
 			flex-direction: column;
 			gap: 0.75rem;
@@ -378,9 +622,27 @@
 			padding-top: 0;
 		}
 
+		/* Drop the desktop rem widths so the row reflows to content instead of
+		   wrapping at hard-coded columns: lemma + next on line 1 (next
+		   right-aligned), transition chips size to content and wrap as needed,
+		   source on its own full-width line. */
 		.row {
 			flex-wrap: wrap;
-			gap: 0.375rem 1rem;
+			gap: 0.375rem 0.75rem;
+		}
+
+		.lemma {
+			width: auto;
+		}
+
+		.transition {
+			width: auto;
+			flex: 1 1 auto;
+		}
+
+		.next {
+			width: auto;
+			margin-left: auto;
 		}
 
 		.source {

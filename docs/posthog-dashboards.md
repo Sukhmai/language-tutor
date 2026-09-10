@@ -187,6 +187,8 @@ interacted in the previous minute; it is the better measure of learning time.
 | `production attempt failed` | Worker | attempt/session IDs, language, retry count |
 | `pronunciation attempt completed` | Go API | scores, language, token count, prosody status |
 | `pronunciation attempt failed` | Browser | `reason`, `text_id` |
+| `settings opened` | Browser | `language`, `source` (`mobile_bar`) |
+| `setting changed` | Browser | `language`, `source` (`mobile_sheet`), `setting`, `value` |
 
 ## 8. Data-quality checks
 

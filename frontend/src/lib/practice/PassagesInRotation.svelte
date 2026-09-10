@@ -90,4 +90,25 @@
 	.due .saved {
 		color: var(--sub-color);
 	}
+
+	@media (max-width: 700px) {
+		/* Title gets the full row width (keeps its ellipsis); sets/due flow
+		   left-aligned onto a second line instead of squeezing the title. */
+		.row {
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0.35rem 1rem;
+			padding: 0.75rem 0;
+		}
+
+		.title {
+			flex-basis: 100%;
+		}
+
+		.sets,
+		.due {
+			width: auto;
+			text-align: left;
+		}
+	}
 </style>

@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { captureAnalytics } from '$lib/analytics';
 	import { mobile } from '$lib/mobile.svelte';
+	import { inputLanguageStore } from '$lib/languageSettings.svelte';
+	import { m } from '$lib/paraglide/messages.js';
+	import SettingsSheet from '$lib/SettingsSheet.svelte';
 	import { tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -31,6 +36,9 @@
 
 	let drawerOpen = $state(false);
 	let drawerEl: HTMLElement | undefined = $state();
+	let settingsOpen = $state(false);
+	let settingsTriggerEl: HTMLButtonElement | undefined = $state();
+	const hasAccount = $derived(Boolean(page.data.hasAccount));
 
 	async function openDrawer() {
 		drawerOpen = true;
@@ -42,6 +50,23 @@
 		drawerOpen = false;
 	}
 
+	function openSettings() {
+		settingsOpen = true;
+		captureAnalytics('settings opened', {
+			language: inputLanguageStore.current,
+			source: 'mobile_bar'
+		});
+	}
+
+	async function closeSettings(restoreFocus = true) {
+		if (!settingsOpen) return;
+		settingsOpen = false;
+		if (restoreFocus) {
+			await tick();
+			settingsTriggerEl?.focus();
+		}
+	}
+
 	function onWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && drawerOpen) closeDrawer();
 	}
@@ -50,10 +75,15 @@
 	// Reset locally so every route using this shell gets the same behaviour.
 	afterNavigate(() => {
 		closeDrawer();
+		void closeSettings(false);
 	});
 
 	$effect(() => {
 		if (!mobile.active && drawerOpen) closeDrawer();
+	});
+
+	$effect(() => {
+		if (!mobile.active && settingsOpen) void closeSettings(false);
 	});
 
 	let edgeStartX = 0;
@@ -106,6 +136,18 @@
 	<span class="mobile-label">{mobileLabel}</span>
 	{#if mobileAux}{@render mobileAux()}{/if}
 	{#if mobileAction}{@render mobileAction()}{/if}
+	<button
+		bind:this={settingsTriggerEl}
+		type="button"
+		class="settings-trigger"
+		aria-label={m.settingsOpenLabel()}
+		aria-haspopup="dialog"
+		aria-expanded={settingsOpen}
+		aria-controls="mobile-settings-sheet"
+		onclick={openSettings}
+	>
+		<span aria-hidden="true">⚙</span>
+	</button>
 </header>
 
 {#if !drawerOpen}
@@ -123,7 +165,7 @@
 
 <!-- The same left-slot instance is a desktop column and a mobile drawer.
      Stateful rails (search, pagination, scroll position) are never duplicated. -->
-<div class="three-column-layout">
+<div class="three-column-layout" inert={settingsOpen ? true : undefined}>
 	<div
 		bind:this={drawerEl}
 		id="mobile-layout-drawer"
@@ -134,13 +176,26 @@
 	>
 		{@render left()}
 	</div>
-	{@render children()}
+	<div class="center-slot">
+		{@render children()}
+	</div>
 	<div class="right-slot">
 		{@render right()}
 	</div>
 </div>
 
-{#if mobile.active && mobilePanel}{@render mobilePanel()}{/if}
+{#if mobile.active}
+	{#if mobilePanel}
+		<div
+			class="mobile-panel"
+			class:settings-open={settingsOpen}
+			inert={settingsOpen ? true : undefined}
+		>
+			{@render mobilePanel()}
+		</div>
+	{/if}
+	<SettingsSheet open={settingsOpen} {hasAccount} onClose={() => void closeSettings()} />
+{/if}
 
 <style>
 	.three-column-layout {
@@ -158,16 +213,38 @@
 		display: contents;
 	}
 
+	/* Real element (not display:contents) so the page it wraps is a normal
+	   block, centred by its own `max-width; margin: 0 auto`, rather than a
+	   flex item whose auto side-margins cancel align-stretch and let it size
+	   to content -- which overflowed the viewport once stacked on mobile. */
+	.center-slot {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
 	.mobile-bar,
 	.edge-catch,
-	.drawer-scrim {
+	.drawer-scrim,
+	.settings-trigger {
 		display: none;
+	}
+
+	/* Keep the route-owned sheet mounted at its current detent, but prevent its
+	   own translucent scrim from stacking beneath the modal settings scrim. */
+	.mobile-panel.settings-open {
+		visibility: hidden;
 	}
 
 	@media (max-width: 700px) {
 		.three-column-layout {
 			flex-direction: column;
 			padding-top: calc(44px + env(safe-area-inset-top, 0));
+		}
+
+		/* Stacked, the cross axis is horizontal: pin the centre column to the
+		   viewport so the page inside can't hold it open past screen width. */
+		.center-slot {
+			width: 100%;
 		}
 
 		.mobile-bar {
@@ -208,6 +285,39 @@
 			letter-spacing: 0.12em;
 			text-transform: uppercase;
 			color: var(--sub-color);
+		}
+
+		.settings-trigger {
+			position: relative;
+			flex: 0 0 auto;
+			display: grid;
+			place-items: center;
+			width: 24px;
+			height: 24px;
+			padding: 0;
+			border: 1px solid var(--sub-color);
+			border-radius: 50%;
+			background: var(--sub-alt-color);
+			color: var(--sub-color);
+			font-size: 12px;
+			line-height: 1;
+			cursor: pointer;
+		}
+
+		.settings-trigger::after {
+			position: absolute;
+			inset: -10px;
+			content: '';
+		}
+
+		.settings-trigger[aria-expanded='true'] {
+			border-color: var(--main-color);
+			color: var(--main-color);
+		}
+
+		.settings-trigger:focus-visible {
+			outline: 2px solid var(--main-color);
+			outline-offset: 2px;
 		}
 
 		.edge-catch {
@@ -260,15 +370,19 @@
 		}
 
 		/* Route rails retain their own desktop geometry. Inside the mobile drawer,
-		   the shell owns height and scrolling so the same instance can be reused. */
+		   the shell owns height, scrolling and chrome so the same instance can be
+		   reused. `!important` because a rail's root rule is Svelte-scoped to a
+		   single class + hash (0,0,2,0) and would otherwise out-specify this
+		   reset -- rails must not draw their own border/background here, since the
+		   drawer supplies both. */
 		.left-slot > :global(*) {
-			position: static;
-			width: 100%;
-			height: auto;
-			min-height: 0;
-			padding: 0;
-			border: 0;
-			background: transparent;
+			position: static !important;
+			width: 100% !important;
+			height: auto !important;
+			min-height: 0 !important;
+			padding: 0 !important;
+			border: 0 !important;
+			background: transparent !important;
 		}
 	}
 

@@ -2579,6 +2579,11 @@ export declare type GetPracticeSetRecapResponse = Message<"vocab.v1.GetPracticeS
    * @generated from field: repeated vocab.v1.PracticeRecapWord words = 11;
    */
   words: PracticeRecapWord[];
+
+  /**
+   * @generated from field: vocab.v1.ProductionAttempt production_attempt = 12;
+   */
+  productionAttempt?: ProductionAttempt | undefined;
 };
 
 /**

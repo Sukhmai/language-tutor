@@ -371,9 +371,11 @@
 	aria-label={m.selectionActionShadow()}
 	style="left: {box.left}px; width: {box.width}px"
 >
-	<div class="exit-wrap"><ExitControl label={m.shadowExit()} onclick={onExit} /></div>
+	<div class="hrow">
+		<p class="eyebrow">{m.shadowEyebrow()}</p>
+		<ExitControl label={m.exitLabel()} onclick={onExit} />
+	</div>
 
-	<p class="eyebrow">{m.shadowEyebrow()}</p>
 	<p class="line">
 		{#if result && wordScores.length > 0}
 			{#each phraseWords as w, i (i)}
@@ -565,10 +567,16 @@
 		animation: sel-take-in 180ms ease;
 	}
 
-	.exit-wrap {
+	.hrow {
 		position: absolute;
-		top: 16px;
-		right: 18px;
+		top: 0;
+		left: 0;
+		right: 0;
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 22px 40px 18px;
 	}
 
 	.eyebrow {

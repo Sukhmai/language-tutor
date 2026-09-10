@@ -142,4 +142,28 @@
 	.today-label {
 		color: var(--main-color);
 	}
+
+	@media (max-width: 700px) {
+		/* All 28 columns stay in the DOM (no hydration mismatch); show only the
+		   last 14 so bars stay legible on a phone. nth-last-child is
+		   count-agnostic, so a <14-day-old account still shows all its days. */
+		.col:nth-last-child(n + 15) {
+			display: none;
+		}
+
+		.frame {
+			padding: 0.75rem 0.75rem 0.625rem;
+		}
+
+		.bars {
+			gap: 1px;
+		}
+
+		/* startLabel is derived from shown[0] (up to 28d ago) and no longer
+		   matches what's visible; hide it but keep its slot so "today" stays
+		   right-aligned. */
+		.axis span:first-child {
+			visibility: hidden;
+		}
+	}
 </style>

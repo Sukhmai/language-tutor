@@ -630,11 +630,11 @@
 		}
 
 		.level-track {
-			overflow-x: hidden;
+			display: none;
 		}
 
-		.marker-count {
-			font-size: 0.5rem;
+		.progress-summary {
+			margin-top: 2rem;
 		}
 
 	}

@@ -113,7 +113,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="stage">
-	<a href={returnHref} class="exit">{m.exitPracticeLabel()}</a>
+	<a href={returnHref} class="exit">{m.exitLabel()}</a>
 	{#if items.length === 0}
 		<div class="session-card recap-card">
 			<p class="error">{m.assessmentErrorNoItems()}</p>

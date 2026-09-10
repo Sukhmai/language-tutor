@@ -72,27 +72,42 @@ func (i *Interceptor) authenticate(ctx context.Context, header string) (context.
 		return ctx, nil
 	}
 
-	tokenStr, ok := strings.CutPrefix(header, "Bearer ")
+	userID, err := BearerUserID(header, i.secret)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, err)
+	}
+
+	return context.WithValue(ctx, contextKey{}, userID), nil
+}
+
+// BearerUserID verifies an "Authorization: Bearer <jwt>" header the same way
+// the Connect interceptor does — HMAC signing method, expiration required,
+// non-empty subject — and returns the subject claim (the user UUID string).
+//
+// It exists for plain http.Handler routes that sit outside the Connect
+// interceptor chain (e.g. the ask SSE stream endpoint), which still receive a
+// BFF-minted JWT and need the same verification.
+func BearerUserID(authHeader string, secret []byte) (string, error) {
+	tokenStr, ok := strings.CutPrefix(authHeader, "Bearer ")
 	if !ok {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("malformed Authorization header"))
+		return "", errors.New("malformed Authorization header")
 	}
 
 	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")
 		}
-		return i.secret, nil
+		return secret, nil
 	}, jwt.WithExpirationRequired())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, err)
+		return "", err
 	}
 
 	userID, err := token.Claims.GetSubject()
 	if err != nil || userID == "" {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing subject claim"))
+		return "", errors.New("missing subject claim")
 	}
-
-	return context.WithValue(ctx, contextKey{}, userID), nil
+	return userID, nil
 }
 
 // RequiredUserID extracts the authenticated user's UUID from context as a pgtype.UUID.

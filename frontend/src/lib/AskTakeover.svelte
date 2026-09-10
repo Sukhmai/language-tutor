@@ -1,33 +1,125 @@
 <script lang="ts">
 	import type { Token } from '$lib/gen/text/v1/text_pb';
+	import ExitControl from '$lib/ExitControl.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedText } from '$lib/selection.svelte';
 
 	let {
+		textId,
 		content,
 		tokens,
 		threadTitle = ''
 	}: { textId: string; content: string; tokens: Token[]; threadTitle?: string } = $props();
 
 	const phrase = $derived(selectedText(content, tokens, selection.range));
-	const suggestions = $derived([m.askSuggestion1(), m.askSuggestion2(), m.askSuggestion3()]);
 
 	let draft = $state('');
 	let sending = $state(false);
 	let threadEl: HTMLDivElement | undefined = $state();
 
-	function send(text?: string) {
-		const q = (text ?? draft).trim();
+	// One conversation per open takeover. The token carries the (server-side
+	// only) agent id. One short-lived stream per turn: Omnara resets an idle
+	// SSE stream after a few seconds, so we open a fresh one on each send and
+	// close it when the turn's `done` arrives.
+	let conversationToken: string | null = null;
+	let es: EventSource | null = null;
+	let partial = ''; // accumulated text of the tutor turn in flight
+	let lastSeq = 0; // highest Omnara event sequence seen, for stream resume
+
+	function closeStream() {
+		es?.close();
+		es = null;
+	}
+
+	function openStream() {
+		if (!conversationToken) return;
+		closeStream();
+		es = new EventSource(
+			`/api/text/${encodeURIComponent(textId)}/ask/stream` +
+				`?conversation=${encodeURIComponent(conversationToken)}&after=${lastSeq}`
+		);
+		es.addEventListener('message', (e) => {
+			let d: { text?: string; replace?: boolean; seq?: number };
+			try {
+				d = JSON.parse(e.data);
+			} catch {
+				return;
+			}
+			if (typeof d.seq === 'number' && d.seq > lastSeq) lastSeq = d.seq;
+			partial = d.replace ? (d.text ?? '') : partial + (d.text ?? '');
+			selection.setLastTutor(partial);
+		});
+		es.addEventListener('done', (e) => {
+			try {
+				const d = JSON.parse((e as MessageEvent).data);
+				if (typeof d?.seq === 'number' && d.seq > lastSeq) lastSeq = d.seq;
+			} catch {
+				/* done may carry no seq */
+			}
+			partial = '';
+			sending = false;
+			closeStream();
+		});
+		es.addEventListener('error', (e) => {
+			// A server-sent `event: error` carries a data payload; a bare
+			// connection blip does not -- leave those for EventSource's own
+			// retry (the server replays from ?after=lastSeq).
+			const data = (e as MessageEvent).data;
+			if (typeof data === 'string' && data) {
+				let msg = m.askError();
+				try {
+					msg = JSON.parse(data).message || msg;
+				} catch {
+					/* keep default */
+				}
+				selection.setLastTutor(msg);
+				partial = '';
+				sending = false;
+				closeStream();
+			}
+		});
+	}
+
+	async function send() {
+		const q = draft.trim();
 		if (!q || sending) return;
 		selection.pushMessage('you', q);
 		draft = '';
 		sending = true;
-		// Mock tutor turn -- no chat backend yet (see plan Part C4).
-		setTimeout(() => {
-			selection.pushMessage('tutor', m.askTutorReply());
+		partial = '';
+
+		const first = conversationToken === null;
+		const range = selection.range;
+		let path = `/api/text/${encodeURIComponent(textId)}/ask`;
+		if (first && range) path += `?start=${range.lo}&end=${range.hi}`;
+		const body = first ? { message: q } : { message: q, conversationToken };
+
+		try {
+			const r = await fetch(path, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+			if (!r.ok) {
+				const detail = await r.json().catch(() => null);
+				selection.setLastTutor(detail?.message || m.askError());
+				sending = false;
+				return;
+			}
+			conversationToken = (await r.json()).conversationToken;
+			openStream();
+		} catch {
+			selection.setLastTutor(m.askError());
 			sending = false;
-		}, 400);
+		}
 	}
+
+	// Close the stream when the takeover goes away (Exit, Escape,
+	// selection cleared) or the component unmounts.
+	$effect(() => {
+		if (!selection.askOpen) closeStream();
+	});
+	$effect(() => () => closeStream());
 
 	function onKeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && !e.shiftKey) {
@@ -73,9 +165,7 @@
 	<div class="header">
 		<div class="hrow">
 			<p class="eyebrow">{m.askEyebrow({ title: threadTitle })}</p>
-			<button type="button" class="back" onclick={() => selection.closeAsk()}>
-				{m.backToText()} ×
-			</button>
+			<ExitControl label={m.exitLabel()} onclick={() => selection.closeAsk()} />
 		</div>
 		<p class="pinned">{phrase}</p>
 	</div>
@@ -94,16 +184,6 @@
 	</div>
 
 	<div class="composer">
-		<div class="suggest">
-			<span class="slabel">
-				{selection.thread.length === 0 ? m.askTryLabel() : m.askFollowUpLabel()}
-			</span>
-			<div class="pills">
-				{#each suggestions as s (s)}
-					<button type="button" class="pill" onclick={() => send(s)} disabled={sending}>{s}</button>
-				{/each}
-			</div>
-		</div>
 		<div class="inputrow">
 			<input
 				class="field"
@@ -128,7 +208,7 @@
 		position: fixed;
 		top: 0;
 		bottom: 0;
-		z-index: 38;
+		z-index: 40;
 		display: flex;
 		flex-direction: column;
 		background: var(--bg-color);
@@ -157,25 +237,15 @@
 		color: var(--sub-color);
 	}
 
-	.back {
-		border: none;
-		background: none;
-		color: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		cursor: pointer;
-	}
-
 	.pinned {
-		margin: 12px 0 0;
-		max-width: 620px;
+		margin: 14px auto 0;
+		max-width: 920px;
+		text-align: center;
 		font-family: var(--font-display);
-		font-style: italic;
-		font-size: 18px;
-		line-height: 1.45;
-		color: color-mix(in srgb, var(--text-color) 80%, var(--bg-color));
+		font-size: 29px;
+		font-weight: 400;
+		line-height: 1.35;
+		color: var(--text-color);
 	}
 
 	.thread {
@@ -234,49 +304,9 @@
 		background: color-mix(in srgb, var(--sub-alt-color) 60%, var(--bg-color));
 	}
 
-	.suggest {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		max-width: 660px;
-		flex-wrap: wrap;
-	}
-
-	.slabel {
-		flex: 0 0 auto;
-		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-
-	.pill {
-		padding: 4px 11px;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
-		border-radius: 999px;
-		background: none;
-		color: color-mix(in srgb, var(--text-color) 80%, var(--bg-color));
-		font-family: var(--font-body);
-		font-size: 13.5px;
-		cursor: pointer;
-	}
-
-	.pill:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-
 	.inputrow {
 		display: flex;
 		gap: 8px;
-		margin-top: 14px;
 		max-width: 660px;
 	}
 
@@ -309,8 +339,6 @@
 		cursor: default;
 	}
 
-	.back:focus-visible,
-	.pill:focus-visible,
 	.field:focus-visible,
 	.send:focus-visible {
 		outline: 1px solid var(--main-color);

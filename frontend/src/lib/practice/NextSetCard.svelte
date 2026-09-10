@@ -278,8 +278,17 @@
 			font-size: 1.375rem;
 		}
 
+		/* Restack rather than hide: after the other hub widgets drop below the
+		   fold on mobile, these set-size / difficulty numbers appear nowhere
+		   else. Title above, stats keep their horizontal 3-up row. */
+		.top {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 1.1rem;
+		}
+
 		.stats {
-			display: none;
+			gap: 1.5rem;
 		}
 
 		.actions {
