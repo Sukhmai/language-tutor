@@ -3,6 +3,8 @@
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
+	import BrandLockup from '$lib/BrandLockup.svelte';
 	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import type { ProbeItem, VocabAbility } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
@@ -123,13 +125,22 @@
 </script>
 
 <svelte:head>
-	<title>{m.assessmentEyebrow()}</title>
+	<title>{m.assessmentEyebrow()} · {APP_NAME}</title>
 </svelte:head>
 
 <svelte:window onkeydown={onKeydown} />
 
 <div class="stage">
 	<a href={returnHref} class="exit">{m.exitLabel()}</a>
+	{#if currentItem && !sessionDone && index === 0}
+		<!-- The one full-size lockup in the product: the check is the one screen
+		     a first-time learner reliably meets before any of their own material
+		     exists, so the brand takes the full width of attention -- but only at
+		     the entry moment, not once they are tapping through items. -->
+		<div class="brand-intro">
+			<BrandLockup size={44} wordmarkSize="2.25rem" />
+		</div>
+	{/if}
 	{#if items.length === 0}
 		<div class="session-card recap-card">
 			<p class="error">{m.assessmentErrorNoItems()}</p>
@@ -211,6 +222,11 @@
 		gap: 1.25rem;
 		min-height: 100vh;
 		padding: 4rem 1.5rem;
+	}
+
+	.brand-intro {
+		display: flex;
+		justify-content: center;
 	}
 
 	.item-count {

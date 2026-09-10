@@ -2518,6 +2518,125 @@ export declare type PracticeRecapWord = Message<"vocab.v1.PracticeRecapWord"> & 
 export declare const PracticeRecapWordSchema: GenMessage<PracticeRecapWord>;
 
 /**
+ * PracticeReviewItem is one answered exercise of a finished set, in the order
+ * it was presented -- the per-exercise breakdown shown beneath the manifest.
+ * Covers both scheduled-review cards and the production challenge (item_type).
+ * The prompt is reconstructed server-side from the persisted card payload;
+ * correct/submitted_answer/latency are the terminal attempt only (retries are
+ * not surfaced).
+ *
+ * @generated from message vocab.v1.PracticeReviewItem
+ */
+export declare type PracticeReviewItem = Message<"vocab.v1.PracticeReviewItem"> & {
+  /**
+   * @generated from field: int32 position = 1;
+   */
+  position: number;
+
+  /**
+   * warmup | focus | transfer
+   *
+   * @generated from field: string section = 2;
+   */
+  section: string;
+
+  /**
+   * review | production
+   *
+   * @generated from field: string item_type = 3;
+   */
+  itemType: string;
+
+  /**
+   * set for item_type = review
+   *
+   * @generated from field: vocab.v1.ReviewMode mode = 4;
+   */
+  mode: ReviewMode;
+
+  /**
+   * link target; empty for probe-inferred words
+   *
+   * @generated from field: string user_word_id = 5;
+   */
+  userWordId: string;
+
+  /**
+   * @generated from field: string lemma = 6;
+   */
+  lemma: string;
+
+  /**
+   * Prompt as shown, rebuilt from practice_session_items.card_payload.
+   * recall: prompt_before/after are the sentence split around the blank.
+   * recognition / typed_recognition: prompt_before carries the gloss asked
+   * for, prompt_after is empty. options is set for recognition only.
+   *
+   * @generated from field: string prompt_before = 7;
+   */
+  promptBefore: string;
+
+  /**
+   * @generated from field: string prompt_after = 8;
+   */
+  promptAfter: string;
+
+  /**
+   * @generated from field: repeated string options = 9;
+   */
+  options: string[];
+
+  /**
+   * raw answer as typed/picked; may be ''
+   *
+   * @generated from field: string submitted_answer = 10;
+   */
+  submittedAnswer: string;
+
+  /**
+   * @generated from field: string correct_answer = 11;
+   */
+  correctAnswer: string;
+
+  /**
+   * terminal attempt outcome >= 1.0
+   *
+   * @generated from field: bool correct = 12;
+   */
+  correct: boolean;
+
+  /**
+   * @generated from field: int32 latency_ms = 13;
+   */
+  latencyMs: number;
+
+  /**
+   * Set only for item_type = production.
+   *
+   * 0-5
+   *
+   * @generated from field: int32 production_points = 14;
+   */
+  productionPoints: number;
+
+  /**
+   * @generated from field: string production_feedback = 15;
+   */
+  productionFeedback: string;
+
+  /**
+   * @generated from field: string production_correction = 16;
+   */
+  productionCorrection: string;
+};
+
+/**
+ * Describes the message vocab.v1.PracticeReviewItem.
+ * Use `create(PracticeReviewItemSchema)` to create a new message.
+ */
+export declare const PracticeReviewItemSchema: GenMessage<PracticeReviewItem>;
+
+/**
  * @generated from message vocab.v1.GetPracticeSetRecapRequest
  */
 export declare type GetPracticeSetRecapRequest = Message<"vocab.v1.GetPracticeSetRecapRequest"> & {
@@ -2606,6 +2725,14 @@ export declare type GetPracticeSetRecapResponse = Message<"vocab.v1.GetPracticeS
    * @generated from field: vocab.v1.ProductionAttempt production_attempt = 12;
    */
   productionAttempt?: ProductionAttempt | undefined;
+
+  /**
+   * Per-exercise breakdown, ordered by position. Replaces the old
+   * example-sentence list in the recap UI; production is folded in here.
+   *
+   * @generated from field: repeated vocab.v1.PracticeReviewItem review_items = 13;
+   */
+  reviewItems: PracticeReviewItem[];
 };
 
 /**

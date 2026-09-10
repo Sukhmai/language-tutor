@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import SetRail from '$lib/practice/SetRail.svelte';
 	import PracticePanel from '$lib/practice/PracticePanel.svelte';
@@ -12,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.practiceHubTitleTab()}</title>
+	<title>{m.practiceHubTitleTab()} · {APP_NAME}</title>
 </svelte:head>
 
 <ThreeColumnLayout

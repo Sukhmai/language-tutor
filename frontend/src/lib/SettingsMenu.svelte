@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeedbackForm from '$lib/FeedbackForm.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
 
@@ -74,6 +75,10 @@
 					{/each}
 				</div>
 			</div>
+			<div class="group feedback-group">
+				<p class="group-label">{m.feedbackLabel()}</p>
+				<FeedbackForm source="desktop_menu" />
+			</div>
 
 		</div>
 	{/if}
@@ -124,6 +129,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
+	}
+
+	.feedback-group {
+		padding-top: 0.75rem;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
 	}
 
 	.group-label {

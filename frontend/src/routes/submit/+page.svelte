@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { inputLanguageStore, targetLanguageStore } from '$lib/languageSettings.svelte';
 	import {
@@ -34,7 +35,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.newTextHeading()}</title>
+	<title>{m.newTextHeading()} · {APP_NAME}</title>
 </svelte:head>
 
 <main>

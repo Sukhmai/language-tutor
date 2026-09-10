@@ -220,6 +220,113 @@ CREATE INDEX ON text_tokens (LOWER(lemma));
 -- tokens are ever useful for this lookup.
 CREATE INDEX ON text_tokens (lexeme_id) WHERE lexeme_id IS NOT NULL;
 
+-- Sentence-level translations are stored separately from token annotations so
+-- the reader can render aligned source/target sentences without recomputing
+-- sentence boundaries on every view.
+CREATE TABLE text_sentence_translations (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    text_id             UUID        NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    position            INTEGER     NOT NULL,
+    source_start_offset INTEGER     NOT NULL,
+    source_end_offset   INTEGER     NOT NULL,
+    token_start         INTEGER     NOT NULL,
+    token_end           INTEGER     NOT NULL,
+    source_text         TEXT        NOT NULL,
+    translation         TEXT        NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (text_id, position),
+    CHECK (source_start_offset >= 0),
+    CHECK (source_end_offset > source_start_offset),
+    CHECK (token_end >= token_start)
+);
+
+CREATE INDEX text_sentence_translations_token_range_idx
+    ON text_sentence_translations (text_id, token_start, token_end);
+
+-- Audio is durable media, not an implementation detail of transcription.
+-- Keep object storage metadata in Postgres; media bytes remain private in R2.
+CREATE TABLE audio_assets (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    storage_provider TEXT NOT NULL CHECK (storage_provider IN ('r2')),
+    storage_key      TEXT NOT NULL UNIQUE,
+    content_type     TEXT NOT NULL,
+    byte_size        BIGINT NOT NULL CHECK (byte_size >= 0),
+    sha256           TEXT NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE text_audio_tracks (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    text_id          UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    audio_asset_id   UUID NOT NULL REFERENCES audio_assets(id) ON DELETE RESTRICT,
+    kind             TEXT NOT NULL CHECK (kind IN ('original')),
+    language         TEXT NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    waveform_peaks   BYTEA,
+    waveform_peak_hz INT,
+    UNIQUE (text_id, kind)
+);
+
+CREATE INDEX text_audio_tracks_text_id_idx ON text_audio_tracks (text_id);
+
+-- Provider word timings are immutable source evidence. They are deliberately
+-- separate from text_tokens because re-analysis replaces those token rows.
+CREATE TABLE audio_transcript_words (
+    track_id     UUID NOT NULL REFERENCES text_audio_tracks(id) ON DELETE CASCADE,
+    position     INT NOT NULL,
+    surface      TEXT NOT NULL,
+    start_millis INT NOT NULL CHECK (start_millis >= 0),
+    end_millis   INT NOT NULL CHECK (end_millis >= start_millis),
+    confidence   DOUBLE PRECISION NOT NULL DEFAULT 0,
+    speaker      INT NOT NULL DEFAULT 0 CHECK (speaker >= 0),
+    PRIMARY KEY (track_id, position)
+);
+
+-- These rows are rebuilt after every linguistic analysis and cascade when
+-- text_tokens are replaced. They make selections and sentence contexts direct
+-- timestamp ranges instead of creating duplicate audio clips.
+CREATE TABLE text_token_audio_timings (
+    track_id      UUID NOT NULL REFERENCES text_audio_tracks(id) ON DELETE CASCADE,
+    text_token_id UUID NOT NULL REFERENCES text_tokens(id) ON DELETE CASCADE,
+    start_millis  INT NOT NULL CHECK (start_millis >= 0),
+    end_millis    INT NOT NULL CHECK (end_millis >= start_millis),
+    confidence    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    PRIMARY KEY (track_id, text_token_id)
+);
+
+CREATE INDEX text_token_audio_timings_track_token_idx
+    ON text_token_audio_timings (track_id, text_token_id);
+
+-- One learner recording scored against a selected phrase. The mic audio itself
+-- is never kept here: audio_storage_key points at a transient R2 object that
+-- the prosody worker deletes once it has run, after which the column is NULL.
+CREATE TABLE pronunciation_attempts (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text_id            UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    token_start        INT  NOT NULL,
+    token_end          INT  NOT NULL CHECK (token_end >= token_start),
+    reference_text     TEXT NOT NULL,
+    language           TEXT NOT NULL,
+    provider           TEXT NOT NULL,
+    pron_score         DOUBLE PRECISION,
+    accuracy_score     DOUBLE PRECISION,
+    fluency_score      DOUBLE PRECISION,
+    completeness_score DOUBLE PRECISION,
+    provider_raw       JSONB NOT NULL,
+    prosody_status     TEXT NOT NULL DEFAULT 'pending'
+                       CHECK (prosody_status IN ('pending', 'complete', 'unavailable')),
+    pace_ratio         DOUBLE PRECISION,
+    rhythm_score       DOUBLE PRECISION,
+    intonation_score   DOUBLE PRECISION,
+    prosody_detail     JSONB,
+    audio_storage_key  TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX pronunciation_attempts_user_text_idx
+    ON pronunciation_attempts (user_id, text_id, created_at DESC);
+
 -- Generated non-words used as the "catch" items in the Yes/No vocabulary
 -- probe (see internal/vocab/probe.go): a user claiming to know a
 -- pseudoword is a direct, per-item signal of overclaiming (guessing,
@@ -457,11 +564,21 @@ CREATE TABLE evidence_events (
     source_id       UUID,
     metadata        JSONB            NOT NULL DEFAULT '{}',
     mastery_after   DOUBLE PRECISION,
-    created_at      TIMESTAMPTZ      NOT NULL DEFAULT NOW()
+    created_at      TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    -- The learner's raw submitted answer (typed string or picked option),
+    -- snapshotted so the set-review recap can show "you answered X". Capped
+    -- in the app layer; '' for sources that carry no free-form answer
+    -- (passive encounters, probes).
+    submitted_answer TEXT            NOT NULL DEFAULT ''
 );
 
 CREATE INDEX ON evidence_events (user_word_id, created_at);
 CREATE INDEX ON evidence_events (review_card_id, created_at);
+-- One successful production-grading completion may produce at most one
+-- mastery event, even if the worker task is delivered more than once.
+CREATE UNIQUE INDEX evidence_events_one_production_attempt
+    ON evidence_events (source, source_id)
+    WHERE source = 'free_composition';
 
 -- Where a saved word was encountered. Snapshots offsets/snippet at save
 -- time rather than FK'ing to text_tokens, since tokens are deleted and
@@ -535,53 +652,96 @@ CREATE TABLE chat_messages (
 
 CREATE INDEX ON chat_messages (thread_id, created_at);
 
-CREATE TYPE comprehension_generation_status AS ENUM ('queued', 'generating', 'ready', 'failed');
-CREATE TYPE comprehension_attempt_status AS ENUM ('draft', 'grading', 'graded', 'failed');
-
-CREATE TABLE comprehension_sessions (
-    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    thread_id         UUID NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
-    source_text_id    UUID NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
-    question_count    INT NOT NULL CHECK (question_count BETWEEN 1 AND 10),
-    generation_status comprehension_generation_status NOT NULL DEFAULT 'queued',
-    failure_message   TEXT,
-    model             TEXT NOT NULL DEFAULT '',
-    prompt_version    TEXT NOT NULL DEFAULT 'comprehension-v1',
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    generated_at      TIMESTAMPTZ
+CREATE TABLE practice_sessions (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id        UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    language       TEXT        NOT NULL,
+    status         TEXT        NOT NULL DEFAULT 'active'
+                               CHECK (status IN ('active', 'completed')),
+    anchor_text_id UUID        REFERENCES texts(id) ON DELETE SET NULL,
+    anchor_title   TEXT        NOT NULL DEFAULT '',
+    total_items    INT         NOT NULL CHECK (total_items > 0),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at   TIMESTAMPTZ
 );
 
-CREATE TABLE comprehension_questions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id UUID NOT NULL REFERENCES comprehension_sessions(id) ON DELETE CASCADE,
-    position INT NOT NULL, prompt TEXT NOT NULL, reference_answer TEXT NOT NULL,
-    rubric TEXT NOT NULL, evidence TEXT NOT NULL, UNIQUE (session_id, position)
+CREATE UNIQUE INDEX practice_sessions_one_active_per_language
+    ON practice_sessions (user_id, language)
+    WHERE status = 'active';
+CREATE INDEX practice_sessions_user_created_at
+    ON practice_sessions (user_id, created_at DESC);
+
+CREATE TABLE production_attempts (
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id            UUID        NOT NULL REFERENCES practice_sessions(id) ON DELETE CASCADE,
+    user_id               UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_word_id          UUID        NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
+    language              TEXT        NOT NULL,
+    feedback_language     TEXT        NOT NULL DEFAULT 'en',
+    target_lemma          TEXT        NOT NULL,
+    target_translation    TEXT        NOT NULL,
+    source_sentence       TEXT        NOT NULL DEFAULT '',
+    answer                TEXT        NOT NULL DEFAULT '',
+    status                TEXT        NOT NULL DEFAULT 'draft'
+                                      CHECK (status IN ('draft', 'queued', 'grading', 'graded', 'failed', 'skipped')),
+    target_use_outcome    DOUBLE PRECISION CHECK (target_use_outcome BETWEEN 0 AND 1),
+    task_fulfilled        BOOLEAN,
+    detail_bonus          BOOLEAN     NOT NULL DEFAULT FALSE,
+    ambition_bonus        BOOLEAN     NOT NULL DEFAULT FALSE,
+    total_points          SMALLINT    CHECK (total_points BETWEEN 0 AND 5),
+    feedback              TEXT        NOT NULL DEFAULT '',
+    correction            TEXT        NOT NULL DEFAULT '',
+    evidence              JSONB       NOT NULL DEFAULT '{}',
+    model                 TEXT        NOT NULL DEFAULT '',
+    prompt_version        TEXT        NOT NULL DEFAULT 'production-grade-v1',
+    failure_message       TEXT,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    submitted_at          TIMESTAMPTZ,
+    graded_at             TIMESTAMPTZ
 );
 
-CREATE TABLE comprehension_attempts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id UUID NOT NULL REFERENCES comprehension_sessions(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status comprehension_attempt_status NOT NULL DEFAULT 'draft',
-    overall_feedback TEXT NOT NULL DEFAULT '', failure_message TEXT,
-    model TEXT NOT NULL DEFAULT '', prompt_version TEXT NOT NULL DEFAULT 'comprehension-grade-v1',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), submitted_at TIMESTAMPTZ, graded_at TIMESTAMPTZ
-);
-CREATE INDEX ON comprehension_attempts (session_id, user_id, created_at DESC);
+CREATE INDEX production_attempts_user_created_at
+    ON production_attempts (user_id, created_at DESC);
 
-CREATE TABLE comprehension_answers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    attempt_id UUID NOT NULL REFERENCES comprehension_attempts(id) ON DELETE CASCADE,
-    question_id UUID NOT NULL REFERENCES comprehension_questions(id) ON DELETE CASCADE,
-    answer TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (attempt_id, question_id)
+CREATE TABLE practice_session_items (
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id            UUID        NOT NULL REFERENCES practice_sessions(id) ON DELETE CASCADE,
+    position              INT         NOT NULL CHECK (position >= 0),
+    review_card_id        UUID        REFERENCES review_cards(id) ON DELETE SET NULL,
+    section               TEXT        NOT NULL CHECK (section IN ('warmup', 'focus', 'production', 'transfer')),
+    was_new               BOOLEAN     NOT NULL DEFAULT FALSE,
+    card_payload          JSONB       NOT NULL,
+    completed_at          TIMESTAMPTZ,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    item_type             TEXT        NOT NULL DEFAULT 'review'
+                                      CHECK (item_type IN ('review', 'production')),
+    production_attempt_id UUID        REFERENCES production_attempts(id) ON DELETE SET NULL,
+    UNIQUE (session_id, position),
+    UNIQUE (session_id, review_card_id),
+    CONSTRAINT practice_session_items_target_check CHECK (
+        (item_type = 'review' AND production_attempt_id IS NULL)
+        OR
+        (item_type = 'production' AND review_card_id IS NULL AND production_attempt_id IS NOT NULL)
+    )
 );
 
-CREATE TABLE comprehension_answer_grades (
-    answer_id UUID PRIMARY KEY REFERENCES comprehension_answers(id) ON DELETE CASCADE,
-    score SMALLINT NOT NULL CHECK (score BETWEEN 0 AND 3), feedback TEXT NOT NULL,
-    correction TEXT NOT NULL, evidence TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE INDEX practice_session_items_session_position
+    ON practice_session_items (session_id, position);
+CREATE UNIQUE INDEX practice_session_items_production_attempt_key
+    ON practice_session_items (production_attempt_id)
+    WHERE production_attempt_id IS NOT NULL;
+
+CREATE TABLE practice_session_passages (
+    session_id         UUID             NOT NULL REFERENCES practice_sessions(id) ON DELETE CASCADE,
+    text_id            UUID             NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
+    known_share_before DOUBLE PRECISION NOT NULL DEFAULT 0
+                                        CHECK (known_share_before BETWEEN 0 AND 1),
+    created_at         TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (session_id, text_id)
 );
+
+CREATE INDEX practice_session_passages_text_id
+    ON practice_session_passages (text_id);
 
 -- +goose Down
 -- Every DROP is CASCADE so this block is order-independent. The tables
@@ -592,13 +752,10 @@ CREATE TABLE comprehension_answer_grades (
 -- outright, halfway through, leaving a half-dropped schema. CASCADE can
 -- only reach objects that are already on this list, since the whole
 -- schema is listed.
-DROP TABLE IF EXISTS comprehension_answer_grades CASCADE;
-DROP TABLE IF EXISTS comprehension_answers CASCADE;
-DROP TABLE IF EXISTS comprehension_attempts CASCADE;
-DROP TABLE IF EXISTS comprehension_questions CASCADE;
-DROP TABLE IF EXISTS comprehension_sessions CASCADE;
-DROP TYPE IF EXISTS comprehension_attempt_status;
-DROP TYPE IF EXISTS comprehension_generation_status;
+DROP TABLE IF EXISTS practice_session_passages CASCADE;
+DROP TABLE IF EXISTS practice_session_items CASCADE;
+DROP TABLE IF EXISTS production_attempts CASCADE;
+DROP TABLE IF EXISTS practice_sessions CASCADE;
 DROP TABLE IF EXISTS chat_messages CASCADE;
 DROP TYPE IF EXISTS chat_message_role;
 -- The IF EXISTS on review_events keeps this development reset compatible
@@ -621,6 +778,12 @@ DROP TABLE IF EXISTS lexeme_senses CASCADE;
 DROP TABLE IF EXISTS lexemes CASCADE;
 DROP TABLE IF EXISTS lexeme_frequencies CASCADE;
 DROP TABLE IF EXISTS lemma_frequencies CASCADE;
+DROP TABLE IF EXISTS pronunciation_attempts CASCADE;
+DROP TABLE IF EXISTS text_token_audio_timings CASCADE;
+DROP TABLE IF EXISTS audio_transcript_words CASCADE;
+DROP TABLE IF EXISTS text_audio_tracks CASCADE;
+DROP TABLE IF EXISTS audio_assets CASCADE;
+DROP TABLE IF EXISTS text_sentence_translations CASCADE;
 DROP TABLE IF EXISTS text_transcript_turns CASCADE;
 DROP TABLE IF EXISTS text_tokens CASCADE;
 DROP TABLE IF EXISTS texts CASCADE;

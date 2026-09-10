@@ -5,6 +5,7 @@
 	import { mobile } from '$lib/mobile.svelte';
 	import { inputLanguageStore } from '$lib/languageSettings.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import BrandMark from '$lib/BrandMark.svelte';
 	import SettingsSheet from '$lib/SettingsSheet.svelte';
 	import { tick } from 'svelte';
 	import type { Snippet } from 'svelte';
@@ -15,6 +16,7 @@
 		children,
 		mobileLabel,
 		mobileMenuLabel = 'Open menu',
+		brandMark = false,
 		mobileAux,
 		mobileAction,
 		mobilePanel
@@ -24,6 +26,11 @@
 		children: Snippet;
 		mobileLabel: string;
 		mobileMenuLabel?: string;
+		// Show the standalone brand mark in the mobile top bar, between the menu
+		// button and the label. Only when the label is chrome (the sidebar
+		// title) -- on the reader the label is the learner's own material and
+		// the material owns the bar.
+		brandMark?: boolean;
 		// Small trailing control in the mobile top bar, between the label and
 		// the action cluster (the reader uses it for the gesture-key `?`).
 		mobileAux?: Snippet;
@@ -133,6 +140,7 @@
 			/>
 		</svg>
 	</button>
+	{#if brandMark}<BrandMark size={18} label="Amari" />{/if}
 	<span class="mobile-label">{mobileLabel}</span>
 	{#if mobileAux}{@render mobileAux()}{/if}
 	{#if mobileAction}{@render mobileAction()}{/if}

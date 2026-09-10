@@ -708,6 +708,39 @@ message PracticeRecapWord {
   int32  example_sentence_end   = 11;
 }
 
+// PracticeReviewItem is one answered exercise of a finished set, in the order
+// it was presented -- the per-exercise breakdown shown beneath the manifest.
+// Covers both scheduled-review cards and the production challenge (item_type).
+// The prompt is reconstructed server-side from the persisted card payload;
+// correct/submitted_answer/latency are the terminal attempt only (retries are
+// not surfaced).
+message PracticeReviewItem {
+  int32      position     = 1;
+  string     section      = 2; // warmup | focus | transfer
+  string     item_type    = 3; // review | production
+  ReviewMode mode         = 4; // set for item_type = review
+  string     user_word_id = 5; // link target; empty for probe-inferred words
+  string     lemma        = 6;
+
+  // Prompt as shown, rebuilt from practice_session_items.card_payload.
+  // recall: prompt_before/after are the sentence split around the blank.
+  // recognition / typed_recognition: prompt_before carries the gloss asked
+  // for, prompt_after is empty. options is set for recognition only.
+  string          prompt_before = 7;
+  string          prompt_after  = 8;
+  repeated string options       = 9;
+
+  string submitted_answer = 10; // raw answer as typed/picked; may be ''
+  string correct_answer   = 11;
+  bool   correct          = 12; // terminal attempt outcome >= 1.0
+  int32  latency_ms       = 13;
+
+  // Set only for item_type = production.
+  int32  production_points     = 14; // 0-5
+  string production_feedback   = 15;
+  string production_correction = 16;
+}
+
 message GetPracticeSetRecapRequest {
   string session_id = 1;
 }
@@ -725,6 +758,9 @@ message GetPracticeSetRecapResponse {
   int32  duration_seconds  = 10;
   repeated PracticeRecapWord words = 11;
   ProductionAttempt production_attempt = 12;
+  // Per-exercise breakdown, ordered by position. Replaces the old
+  // example-sentence list in the recap UI; production is folded in here.
+  repeated PracticeReviewItem review_items = 13;
 }
 
 service VocabService {

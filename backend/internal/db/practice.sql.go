@@ -453,6 +453,115 @@ func (q *Queries) GetPracticeSetRecap(ctx context.Context, arg GetPracticeSetRec
 	return items, nil
 }
 
+const getPracticeSetReviewItems = `-- name: GetPracticeSetReviewItems :many
+WITH sess AS (
+  SELECT ps.id, ps.created_at, COALESCE(ps.completed_at, NOW()) AS end_at
+  FROM practice_sessions ps
+  WHERE ps.id = $1 AND ps.user_id = $2
+),
+term_ev AS (
+  SELECT DISTINCT ON (psi.id)
+    psi.id AS item_id,
+    ee.skill,
+    ee.target_form,
+    ee.submitted_answer,
+    ee.outcome,
+    ee.latency_ms
+  FROM practice_session_items psi
+  CROSS JOIN sess
+  JOIN evidence_events ee ON ee.review_card_id = psi.review_card_id
+    AND ee.source = 'scheduled_review'
+    AND ee.created_at >= sess.created_at
+    AND ee.created_at <= sess.end_at
+  WHERE psi.session_id = sess.id
+  ORDER BY psi.id, ee.created_at DESC, ee.id DESC
+)
+SELECT
+  psi.position,
+  psi.section,
+  psi.item_type,
+  psi.card_payload,
+  COALESCE(uw.id, pa.user_word_id, '00000000-0000-0000-0000-000000000000'::uuid) AS user_word_id,
+  COALESCE(uw.lemma, pa.target_lemma, '')::text AS lemma,
+  COALESCE(te.skill, '')::text AS skill,
+  COALESCE(te.target_form, '')::text AS correct_answer,
+  COALESCE(te.submitted_answer, pa.answer, '')::text AS submitted_answer,
+  COALESCE(te.outcome, pa.target_use_outcome, 0)::float8 AS outcome,
+  COALESCE(te.latency_ms, 0)::int AS latency_ms,
+  COALESCE(pa.total_points, 0)::int AS production_points,
+  COALESCE(pa.feedback, '')::text AS production_feedback,
+  COALESCE(pa.correction, '')::text AS production_correction
+FROM practice_session_items psi
+LEFT JOIN review_cards rc ON rc.id = psi.review_card_id
+LEFT JOIN user_words uw ON uw.id = rc.user_word_id
+LEFT JOIN production_attempts pa ON pa.id = psi.production_attempt_id
+LEFT JOIN term_ev te ON te.item_id = psi.id
+WHERE psi.session_id = $1
+ORDER BY psi.position
+`
+
+type GetPracticeSetReviewItemsParams struct {
+	SessionID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+type GetPracticeSetReviewItemsRow struct {
+	Position             int32
+	Section              string
+	ItemType             string
+	CardPayload          []byte
+	UserWordID           pgtype.UUID
+	Lemma                string
+	Skill                string
+	CorrectAnswer        string
+	SubmittedAnswer      string
+	Outcome              float64
+	LatencyMs            int32
+	ProductionPoints     int32
+	ProductionFeedback   string
+	ProductionCorrection string
+}
+
+// Per-exercise breakdown of a finished set: one row per practice_session_items
+// row, ordered by position, for the recap's detail list. Review-item fields
+// come from the terminal (latest) in-window scheduled_review evidence row;
+// production-item fields from the linked production_attempts row. card_payload
+// is returned raw for the caller to rebuild the answer-safe prompt.
+func (q *Queries) GetPracticeSetReviewItems(ctx context.Context, arg GetPracticeSetReviewItemsParams) ([]*GetPracticeSetReviewItemsRow, error) {
+	rows, err := q.db.Query(ctx, getPracticeSetReviewItems, arg.SessionID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetPracticeSetReviewItemsRow
+	for rows.Next() {
+		var i GetPracticeSetReviewItemsRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.Section,
+			&i.ItemType,
+			&i.CardPayload,
+			&i.UserWordID,
+			&i.Lemma,
+			&i.Skill,
+			&i.CorrectAnswer,
+			&i.SubmittedAnswer,
+			&i.Outcome,
+			&i.LatencyMs,
+			&i.ProductionPoints,
+			&i.ProductionFeedback,
+			&i.ProductionCorrection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPracticeSets = `-- name: GetPracticeSets :many
 WITH ev AS (
   SELECT ee.review_card_id, ee.created_at, ee.outcome, ee.latency_ms, ee.mastery_after,

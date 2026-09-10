@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { defaultInputLanguage } from '$lib/languages';
 	import type { VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
@@ -102,7 +103,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.vocabEyebrow()}</title>
+	<title>{m.vocabEyebrow()} · {APP_NAME}</title>
 </svelte:head>
 
 <main class="dashboard">

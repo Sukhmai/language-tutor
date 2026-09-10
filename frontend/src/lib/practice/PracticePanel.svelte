@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
 	import AppNav from '$lib/AppNav.svelte';
+	import PanelSignature from '$lib/PanelSignature.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 
 	// Mirrors WordPanel's idle footprint on the practice route: shared right-rail
@@ -24,6 +25,7 @@
 		<div class="app-nav"><AppNav variant="rail" /></div>
 		<div class="body"></div>
 		<div class="bottom">
+			<PanelSignature />
 			<StudySettings {hasAccount} />
 		</div>
 	{/if}

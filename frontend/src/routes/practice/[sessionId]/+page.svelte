@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
 	import { getLocale } from '$lib/paraglide/runtime.js';
@@ -12,13 +12,41 @@
 	} from '$lib/practice/productionFeedback';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
-	import type { ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
+	import MovementSummary from '$lib/practice/MovementSummary.svelte';
+	import { masteryEventKind } from '$lib/masteryEvent';
+	import { ReviewMode } from '$lib/gen/vocab/v1/vocab_pb';
+	import type {
+		PracticeRecapWord,
+		PracticeReviewItem,
+		ProductionAttempt
+	} from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	const recap = $derived(data.recap);
 	const words = $derived(recap?.words ?? []);
+	const reviewItems = $derived(recap?.reviewItems ?? []);
+
+	function reviewTypeLabel(item: PracticeReviewItem): string {
+		const source = item.itemType === 'production' ? 'free_composition' : 'scheduled_review';
+		switch (masteryEventKind('', source, item.mode)) {
+			case 'production':
+				return m.vocabReviewTypeProduction();
+			case 'recognition':
+				return m.vocabReviewTypeRecognition();
+			case 'typed_recognition':
+				return m.vocabReviewTypeTypedRecognition();
+			case 'recall':
+				return m.vocabReviewTypeRecall();
+			default:
+				return m.vocabReviewTypeOther();
+		}
+	}
+
+	function latencyLabel(ms: number): string {
+		return ms > 0 ? `${(ms / 1000).toFixed(1)}s` : '';
+	}
 	let refreshedProduction = $state<{ sessionId: string; attempt: ProductionAttempt } | undefined>();
 	const productionResult = $derived(
 		refreshedProduction?.sessionId === recap?.sessionId
@@ -121,6 +149,74 @@
 	// active set's place in today's log -- matching the hub's resume label.
 	const setsToday = $derived(data.rhythm?.days?.at(-1)?.setCount ?? 0);
 
+	// One row per exercise, in presentation order (never re-sorted or grouped),
+	// left-joined to its word by userWordId. A word with several exercises
+	// yields several rows; only the first carries the word-level mastery pills
+	// and "Next" value, later ones read as continuations.
+	type RecapRow = {
+		item: PracticeReviewItem;
+		word?: PracticeRecapWord;
+		isFirstForWord: boolean;
+		isContinuation: boolean;
+	};
+
+	const rows = $derived.by<RecapRow[]>(() => {
+		const wordById = new Map<string, PracticeRecapWord>();
+		for (const w of words) {
+			if (w.userWordId !== '' && !wordById.has(w.userWordId)) wordById.set(w.userWordId, w);
+		}
+		const seen = new Set<string>();
+		const out: RecapRow[] = [];
+		for (const item of reviewItems) {
+			// Production rows whose attempt is still hidden are omitted, as today.
+			if (
+				item.itemType === 'production' &&
+				productionFeedbackState(productionResult) === 'hidden'
+			) {
+				continue;
+			}
+			const wid = item.userWordId;
+			const isFirstForWord = wid === '' || !seen.has(wid);
+			if (wid !== '') seen.add(wid);
+			out.push({
+				item,
+				word: wid !== '' ? wordById.get(wid) : undefined,
+				isFirstForWord,
+				isContinuation: wid !== '' && !isFirstForWord
+			});
+		}
+		return out;
+	});
+
+	// Open rows, keyed by item.position. Seeded once per set -- every missed
+	// exercise expanded -- and re-seeded only when the rail switches sets, so a
+	// production grade landing mid-view (which grows `rows`) never wipes the
+	// learner's manual toggles.
+	let open = $state<Set<number>>(new Set());
+	let seededFor: string | undefined;
+	$effect(() => {
+		const id = recap?.sessionId;
+		if (id === seededFor) return;
+		seededFor = id;
+		const seeded = untrack(() => rows);
+		open = new Set(seeded.filter((r) => !r.item.correct).map((r) => r.item.position));
+	});
+
+	const openCount = $derived(open.size);
+	const allOpen = $derived(rows.length > 0 && openCount === rows.length);
+	const allClosed = $derived(openCount === 0);
+	const correctCount = $derived(words.filter((w) => w.outcome !== 'wrong').length);
+
+	function toggle(position: number) {
+		const next = new Set(open);
+		if (next.has(position)) next.delete(position);
+		else next.add(position);
+		open = next;
+	}
+	function setAll(on: boolean) {
+		open = on ? new Set(rows.map((r) => r.item.position)) : new Set();
+	}
+
 	const arcItems = $derived<ArcItem[]>(
 		words.map((w) => ({
 			section: w.section,
@@ -168,25 +264,6 @@
 		return '·';
 	}
 
-	// Split the saved sentence around the target word. Offsets are rune
-	// offsets into example_sentence (see word_contexts), so iterate by code
-	// point rather than by UTF-16 unit.
-	function sentenceParts(w: {
-		exampleSentence: string;
-		exampleSentenceStart: number;
-		exampleSentenceEnd: number;
-	}): { before: string; target: string; after: string } {
-		const chars = [...w.exampleSentence];
-		const { exampleSentenceStart: start, exampleSentenceEnd: end } = w;
-		if (end <= start || start < 0 || end > chars.length) {
-			return { before: w.exampleSentence, target: '', after: '' };
-		}
-		return {
-			before: chars.slice(0, start).join(''),
-			target: chars.slice(start, end).join(''),
-			after: chars.slice(end).join('')
-		};
-	}
 </script>
 
 <main class="recap">
@@ -204,118 +281,208 @@
 							· {durationLabel(recap.durationSeconds)}
 						{/if}
 					</p>
+					<p class="stat-line">
+						<span class="accuracy"
+							>{m.practiceRecapAccuracy({ correct: correctCount, total: words.length })}</span
+						>
+						<MovementSummary up={recap.movedCount} down={recap.slippedCount} />
+					</p>
 				</div>
 				<div class="head-arc">
 					<SessionArc items={arcItems} size="recap" variant="historical" />
 				</div>
 			</div>
 
-			<div class="manifest">
-				{#each words as w (w.userWordId + w.lemma)}
-					<div class="row" class:wrong={w.outcome === 'wrong'}>
-						<span
-							class="lemma"
-							class:right={w.outcome !== 'wrong'}
-							class:missed={w.outcome === 'wrong'}
+			<div class="ledger">
+				<div class="control-line">
+					<span class="open-count">
+						{#if openCount === 0}
+							{m.practiceRecapExerciseCount({ total: rows.length })}
+						{:else}
+							{m.practiceRecapOpenCount({ open: openCount, total: rows.length })}
+						{/if}
+					</span>
+					<div class="controls">
+						<button
+							type="button"
+							class="control-btn"
+							disabled={allOpen}
+							onclick={() => setAll(true)}>{m.practiceRecapExpandAll()}</button
 						>
-							{w.lemma}
-						</span>
-						<span class="source">{w.sourceTitle}</span>
-						<span class="transition">
-							<StrengthChip status={w.strengthFrom} />
-							<span class="arrow" class:down={arrow(w) === '↓'}>{arrow(w)}</span>
-							<StrengthChip status={w.strengthTo} />
-						</span>
-						<span class="next" class:soon={w.outcome === 'wrong'}>
-							{#if w.nextReviewAt === ''}
-								{m.vocabNotScheduledLabel()}
-							{:else}
-								{relative(w.nextReviewAt)}
-							{/if}
-						</span>
+						<span class="sep" aria-hidden="true">·</span>
+						<button
+							type="button"
+							class="control-btn"
+							disabled={allClosed}
+							onclick={() => setAll(false)}>{m.practiceRecapCollapseAll()}</button
+						>
+					</div>
+				</div>
+
+				<div class="col-head" aria-hidden="true">
+					<span class="c-word">{m.practiceRecapColWord()}</span>
+					<span class="c-exercise">{m.practiceRecapColExercise()}</span>
+					<span class="c-passage">{m.practiceRecapColPassage()}</span>
+					<span class="c-mastery">{m.practiceRecapColMastery()}</span>
+					<span class="c-next">{m.practiceRecapColNext()}</span>
+					<span class="c-caret"></span>
+				</div>
+
+				{#each rows as r (r.item.position)}
+					{@const item = r.item}
+					{@const word = r.word}
+					{@const isOpen = open.has(item.position)}
+					{@const isProduction = item.itemType === 'production'}
+					{@const isRecall = !isProduction && item.mode === ReviewMode.RECALL}
+					{@const missed = !item.correct}
+					{@const detailId = `recap-detail-${item.position}`}
+					{@const said = isProduction
+						? productionResult?.answer || item.submittedAnswer
+						: item.submittedAnswer}
+					<div class="exercise-row" class:open={isOpen}>
+						<button
+							type="button"
+							class="row-header"
+							aria-expanded={isOpen}
+							aria-controls={detailId}
+							onclick={() => toggle(item.position)}
+						>
+							<span class="c-word lemma" class:right={!missed} class:missed>
+								{#if r.isContinuation}<span class="cont" aria-hidden="true">↳</span>{/if}
+								<span class="lemma-text">{word?.lemma ?? item.lemma}</span>
+							</span>
+							<span class="c-exercise ex-type" class:production={isProduction}
+								>{reviewTypeLabel(item)}</span
+							>
+							<span class="c-passage passage">{word?.sourceTitle ?? ''}</span>
+							<span class="c-mastery mastery">
+								{#if r.isFirstForWord && word}
+									<StrengthChip status={word.strengthFrom} />
+									<span class="arrow" class:down={arrow(word) === '↓'}>{arrow(word)}</span>
+									<StrengthChip status={word.strengthTo} />
+								{/if}
+							</span>
+							<span class="c-next next" class:soon={missed}>
+								{#if r.isFirstForWord && word}
+									{#if word.nextReviewAt === ''}
+										{m.vocabNotScheduledLabel()}
+									{:else}
+										{relative(word.nextReviewAt)}
+									{/if}
+								{/if}
+							</span>
+							<span class="c-caret caret" class:open={isOpen} aria-hidden="true">▸</span>
+						</button>
+
+						{#if isOpen}
+							<div class="detail" id={detailId}>
+								<span class="label prompt-label"
+									>{isProduction ? m.practiceRecapDetailTask() : m.practiceRecapDetailPrompt()}</span
+								>
+								<p class="prompt" class:italic={!isRecall}>
+									{#if isRecall}
+										{item.promptBefore}<span
+											class="blank"
+											class:filled={item.correct && item.submittedAnswer !== ''}
+											>{item.correct && item.submittedAnswer !== ''
+												? item.submittedAnswer
+												: '——'}</span
+										>{item.promptAfter}
+									{:else if isProduction}
+										{m.practiceProductionPrompt()}
+									{:else}
+										{item.promptBefore}
+									{/if}
+								</p>
+
+								<span class="label"
+									>{isProduction
+										? m.practiceRecapDetailWrote()
+										: m.practiceRecapDetailAnswer()}</span
+								>
+								<div class="answers">
+									<span class="ans-you" class:wrong={missed}
+										>{said !== '' ? said : m.practiceRecapNoAnswer()}</span
+									>
+									{#if !isProduction && missed && item.correctAnswer !== ''}
+										<span class="ans-correct">{item.correctAnswer}</span>
+									{/if}
+								</div>
+
+								{#if isProduction}
+									{@const prodState = productionFeedbackState(productionResult)}
+									<span class="label">{m.practiceRecapDetailCoach()}</span>
+									<div class="coach">
+										{#if productionResult && prodState === 'graded'}
+											<p class="coach-feedback">{productionResult.feedback}</p>
+											<div class="pills">
+												<span class="pill">{productionResult.totalPoints} / 5</span>
+												{#if productionResult.taskFulfilled}
+													<span class="pill">{m.practiceProductionTaskMet()}</span>
+												{/if}
+												{#if productionResult.detailBonus}
+													<span class="pill">{m.practiceProductionDetailBonus()}</span>
+												{/if}
+												{#if productionResult.ambitionBonus}
+													<span class="pill">{m.practiceProductionAmbitionBonus()}</span>
+												{/if}
+											</div>
+										{:else if prodState === 'failed'}
+											<p class="coach-feedback">{m.practiceProductionFailed()}</p>
+										{:else}
+											<p class="coach-feedback">{m.practiceProductionPending()}</p>
+											<button
+												type="button"
+												class="prod-check"
+												disabled={productionPolling}
+												onclick={() => pollProduction(productionResult?.id ?? '')}
+											>
+												{productionPolling
+													? m.practiceProductionChecking()
+													: m.practiceProductionCheckAgain()}
+											</button>
+										{/if}
+									</div>
+
+									{#if hasProductionCorrection(productionResult)}
+										<span class="label">{m.practiceProductionCorrection()}</span>
+										<p class="correction">{productionResult?.correction}</p>
+									{/if}
+								{/if}
+
+								{#if word?.exampleSentence}
+									<span class="label">{m.practiceRecapDetailSeenIn()}</span>
+									<p class="seen-in">
+										{word.exampleSentence}
+										{#if word.sourceTitle}
+											<span class="seen-in-title">{word.sourceTitle}</span>
+										{/if}
+									</p>
+								{/if}
+
+								<span class="label">{m.practiceRecapDetailLatency()}</span>
+								<div class="answered-in">
+									{#if !isProduction && latencyLabel(item.latencyMs)}
+										<span class="latency">{latencyLabel(item.latencyMs)}</span>
+									{:else}
+										<span></span>
+									{/if}
+									{#if item.userWordId !== ''}
+										<a
+											class="vocab-link"
+											href={`/vocab/${encodeURIComponent(item.userWordId)}`}
+											>{m.practiceRecapOpenInVocab({ lemma: word?.lemma ?? item.lemma })}</a
+										>
+									{/if}
+								</div>
+							</div>
+						{/if}
 					</div>
 				{/each}
 			</div>
-
 		</section>
 
-		{#if productionFeedbackState(productionResult) !== 'hidden'}
-			<section
-				class="production-result"
-				aria-labelledby="production-result-title"
-				aria-live="polite"
-				aria-busy={productionPolling}
-			>
-				{#if productionResult && productionFeedbackState(productionResult) === 'graded'}
-					<div class="production-score">
-						<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
-						<strong>{productionResult.totalPoints} / 5</strong>
-					</div>
-					<p class="production-feedback">{productionResult.feedback}</p>
-					<div class="production-bonuses">
-						{#if productionResult.taskFulfilled}<span>{m.practiceProductionTaskMet()}</span>{/if}
-						{#if productionResult.detailBonus}<span>{m.practiceProductionDetailBonus()}</span>{/if}
-						{#if productionResult.ambitionBonus}<span>{m.practiceProductionAmbitionBonus()}</span>{/if}
-					</div>
-					{#if productionResult.answer}
-						<div class="production-answer">
-							<span>{m.practiceProductionAnswerLabel()}</span>
-							<p>{productionResult.answer}</p>
-						</div>
-					{/if}
-					{#if hasProductionCorrection(productionResult)}
-						<div class="production-correction">
-							<span>{m.practiceProductionCorrection()}</span>
-							<p>{productionResult.correction}</p>
-						</div>
-					{/if}
-				{:else if productionFeedbackState(productionResult) === 'failed'}
-					<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
-					<p class="production-feedback">{m.practiceProductionFailed()}</p>
-				{:else}
-					<h2 id="production-result-title">{m.practiceProductionResultLabel()}</h2>
-					<p class="production-feedback">{m.practiceProductionPending()}</p>
-					<button
-						type="button"
-						class="production-check"
-						disabled={productionPolling}
-						onclick={() => pollProduction(productionResult?.id ?? '')}
-					>
-						{productionPolling
-							? m.practiceProductionChecking()
-							: m.practiceProductionCheckAgain()}
-					</button>
-				{/if}
-			</section>
-		{/if}
-
-		{#if words.length > 0}
-			<section class="reviewed" aria-label={m.vocabLabel()}>
-				<p class="section-eyebrow">{m.practiceRecapReviewedHeading()}</p>
-				<ul class="sentences">
-					{#each words as w (w.userWordId + w.lemma)}
-						{@const parts = sentenceParts(w)}
-						<li>
-							<a
-								class="sentence-row"
-								class:wrong={w.outcome === 'wrong'}
-								href={`/vocab/${encodeURIComponent(w.userWordId)}`}
-							>
-								{#if parts.target !== ''}
-									<span class="sentence"
-										>{parts.before}<span class="target">{parts.target}</span>{parts.after}</span
-									>
-								{:else if w.exampleSentence !== ''}
-									<span class="sentence">{w.exampleSentence}</span>
-								{:else}
-									<span class="sentence"><span class="target">{w.lemma}</span></span>
-								{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+		<p class="footnote">{m.practiceRecapFootnote()}</p>
 	{/if}
 </main>
 
@@ -327,7 +494,7 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 2.25rem;
+		gap: 1.5rem;
 		max-width: 58rem;
 		margin: 0 auto;
 		padding: 2.75rem 2.25rem 3rem;
@@ -337,8 +504,8 @@
 	.head {
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
-		padding: 1.75rem 1.875rem;
+		gap: 1.125rem;
+		padding: 1.75rem 1.875rem 1.375rem;
 		border: 1px solid var(--main-color);
 		background: color-mix(in srgb, var(--sub-alt-color) 42%, var(--bg-color));
 	}
@@ -353,7 +520,7 @@
 	.titles {
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
+		gap: 0.5rem;
 	}
 
 	.eyebrow {
@@ -365,6 +532,22 @@
 		color: var(--main-color);
 	}
 
+	.stat-line {
+		margin: 0;
+		display: flex;
+		align-items: baseline;
+		gap: 0.875rem;
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	.accuracy {
+		color: var(--main-color);
+		font-variant-numeric: tabular-nums;
+	}
+
 	.head-arc {
 		flex: 0 0 168px;
 		display: flex;
@@ -372,43 +555,180 @@
 		padding-top: 0.5rem;
 	}
 
-	.manifest {
+	.ledger {
 		display: flex;
 		flex-direction: column;
 	}
 
-	.row {
+	.control-line {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0 0 0.5rem;
+	}
+
+	.open-count {
+		font-family: var(--font-mono);
+		font-size: 0.5rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
+	}
+
+	.controls {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+	}
+
+	.control-btn {
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--main-color);
+		cursor: pointer;
+		border-bottom: 1px solid transparent;
+	}
+
+	.control-btn:hover:not(:disabled) {
+		border-bottom-color: currentColor;
+	}
+
+	.control-btn:disabled {
+		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
+		cursor: default;
+	}
+
+	.control-btn:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 4px;
+	}
+
+	.sep {
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
+	}
+
+	.col-head {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+		padding: 0 0 0.4375rem;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 45%, var(--bg-color));
+		font-family: var(--font-mono);
+		font-size: 0.5rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
+	}
+
+	/* Shared column geometry -- the header row and every exercise row use these
+	   so the columns line up. */
+	.c-word {
+		width: 7.5rem;
+		flex: 0 0 auto;
+	}
+	.c-exercise {
+		width: 6.25rem;
+		flex: 0 0 auto;
+	}
+	.c-passage {
+		flex: 1;
+		min-width: 0;
+	}
+	.c-mastery {
+		width: 11.5rem;
+		flex: 0 0 auto;
+	}
+	.c-next {
+		width: 5rem;
+		flex: 0 0 auto;
+		text-align: right;
+	}
+	.c-caret {
+		width: 0.75rem;
+		flex: 0 0 auto;
+	}
+
+	.exercise-row {
+		border-bottom: 1px solid var(--rule);
+		background: transparent;
+	}
+
+	.exercise-row.open {
+		background: color-mix(in srgb, var(--sub-alt-color) 55%, var(--bg-color));
+	}
+
+	.row-header {
+		width: 100%;
 		display: flex;
 		align-items: center;
 		gap: 1rem;
-		padding: 0.5625rem 0;
-		border-bottom: 1px solid var(--rule);
+		padding: 0.5625rem 0.5rem 0.5625rem 0;
+		border: 0;
+		background: none;
+		text-align: left;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.row-header:hover {
+		background: color-mix(in srgb, var(--main-color) 5%, transparent);
+	}
+
+	.row-header:focus-visible {
+		outline: 2px solid var(--main-color);
+		outline-offset: 4px;
 	}
 
 	.lemma {
-		width: 8.5rem;
-		flex: 0 0 auto;
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
 		font-family: var(--font-display);
 		font-size: 1rem;
 		color: var(--text-color);
 	}
 
-	.lemma.right {
-		/* Match how "correct" is coloured everywhere else (quiz correct-option,
-		   StudyPoolCommit, MovementSummary): --label-number green, not the
-		   theme accent. In warm-accent themes (linen/ember/codex) --main-color
-		   sits in the same hue family as --error-color, making right vs missed
-		   nearly indistinguishable. */
+	/* Correct == --label-number (green), missed == --error-color (red) plus a
+	   wavy underline -- a redundant, hue-independent "wrong" cue that also
+	   carries for red-green colour-blindness. */
+	.lemma.right .lemma-text {
 		color: var(--label-number);
 	}
 
-	.lemma.missed {
+	.lemma.missed .lemma-text {
 		color: var(--error-color);
+		text-decoration: underline wavy var(--error-color);
+		text-underline-offset: 2px;
 	}
 
-	.source {
-		flex: 1;
-		min-width: 0;
+	.lemma .cont {
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		color: var(--sub-color);
+	}
+
+	.ex-type {
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+	}
+
+	.ex-type.production {
+		color: var(--main-color);
+	}
+
+	.passage {
 		font-family: var(--font-body);
 		font-size: 0.8125rem;
 		color: var(--sub-color);
@@ -417,12 +737,10 @@
 		white-space: nowrap;
 	}
 
-	.transition {
+	.mastery {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.375rem;
-		width: 12.5rem;
-		flex: 0 0 auto;
 	}
 
 	.arrow {
@@ -436,9 +754,6 @@
 	}
 
 	.next {
-		width: 5.5rem;
-		flex: 0 0 auto;
-		text-align: right;
 		font-family: var(--font-mono);
 		font-size: 0.5625rem;
 		letter-spacing: 0.04em;
@@ -450,93 +765,127 @@
 		color: var(--error-color);
 	}
 
-	.production-result {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		padding: 1.375rem 1.5rem;
-		border-block: 1px solid color-mix(in srgb, var(--main-color) 45%, var(--rule));
-		background: color-mix(in srgb, var(--main-color) 5%, var(--bg-color));
-	}
-
-	.production-result h2,
-	.production-result p {
-		margin: 0;
-	}
-
-	.production-result h2 {
+	.caret {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		font-weight: 400;
-		letter-spacing: 0.14em;
+		font-size: 0.5625rem;
+		color: var(--sub-color);
+		transition: transform 150ms ease;
+	}
+
+	.caret.open {
+		transform: rotate(90deg);
+	}
+
+	.detail {
+		display: grid;
+		grid-template-columns: 5.5rem 1fr;
+		gap: 0.5rem 1rem;
+		/* 7.5rem Word column + 1rem gap: the rule hangs just past the lemma. */
+		margin: 0 0 1.125rem 8.5rem;
+		padding: 0.875rem 0 0 1.125rem;
+		border-left: 1px solid color-mix(in srgb, var(--sub-color) 45%, var(--bg-color));
+	}
+
+	.label {
+		font-family: var(--font-mono);
+		font-size: 0.5rem;
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
 		color: var(--sub-color);
+		padding-top: 0.2rem;
 	}
 
-	.production-score {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
+	.prompt-label {
+		padding-top: 0.35rem;
 	}
 
-	.production-score strong {
-		font-family: var(--font-display);
-		font-size: 1.5rem;
-		font-weight: 500;
-		color: var(--main-color);
-	}
-
-	.production-feedback {
-		max-width: 46rem;
+	.prompt {
+		margin: 0;
 		font-family: var(--font-body);
-		font-size: 1rem;
+		font-size: 1.0625rem;
 		line-height: 1.65;
 		color: var(--text-color);
 		text-wrap: pretty;
 	}
 
-	.production-bonuses {
+	.prompt.italic {
+		font-style: italic;
+	}
+
+	.blank {
+		font-weight: 600;
+		color: var(--label-number);
+	}
+
+	.blank:not(.filled) {
+		color: var(--sub-color);
+		letter-spacing: 0.05em;
+	}
+
+	.answers {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.375rem 0.875rem;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+	}
+
+	.ans-you {
+		font-weight: 600;
+		color: var(--label-number);
+	}
+
+	.ans-you.wrong {
+		color: var(--error-color);
+		text-decoration: underline wavy var(--error-color);
+		text-underline-offset: 2px;
+	}
+
+	.ans-correct {
+		font-weight: 600;
+		color: var(--main-color);
+	}
+
+	.ans-correct::before {
+		content: '\2192\00a0';
+		color: var(--sub-color);
+		font-weight: 400;
+	}
+
+	.coach {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.coach-feedback {
+		margin: 0;
+		max-width: 38rem;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		color: var(--text-color);
+		text-wrap: pretty;
+	}
+
+	.pills {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: 0.375rem;
 	}
 
-	.production-bonuses span {
+	.pill {
 		padding: 0.1875rem 0.5rem;
-		border: 1px solid var(--rule);
+		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, var(--bg-color));
 		border-radius: 999px;
 		font-family: var(--font-mono);
 		font-size: 0.5625rem;
 		color: var(--main-color);
 	}
 
-	.production-answer,
-	.production-correction {
-		margin-top: 0.125rem;
-		padding-top: 0.75rem;
-		border-top: 1px solid var(--rule);
-	}
-
-	.production-answer > span,
-	.production-correction > span {
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.production-answer p,
-	.production-correction p {
-		margin-top: 0.375rem;
-		font-family: var(--font-body);
-		font-size: 1rem;
-		line-height: 1.6;
-		color: var(--text-color);
-	}
-
-	.production-check {
+	.prod-check {
 		align-self: flex-start;
 		padding: 0.125rem 0;
 		border: 0;
@@ -547,79 +896,83 @@
 		cursor: pointer;
 	}
 
-	.production-check:focus-visible {
+	.prod-check:focus-visible {
 		outline: 2px solid var(--main-color);
 		outline-offset: 4px;
 	}
 
-	.production-check:disabled {
+	.prod-check:disabled {
 		opacity: 0.55;
 		cursor: wait;
 	}
 
-	.reviewed {
-		display: flex;
-		flex-direction: column;
-		gap: 0.875rem;
-	}
-
-	.section-eyebrow {
+	.correction {
 		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.sentences {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.sentence-row {
-		display: block;
-		padding: 0.6875rem 0;
-		border-bottom: 1px solid var(--rule);
-		text-decoration: none;
-	}
-
-	.sentences li:last-child .sentence-row {
-		border-bottom: none;
-	}
-
-	.sentence {
 		font-family: var(--font-body);
-		font-size: 1.0625rem;
-		line-height: 1.7;
+		font-size: 0.9375rem;
+		line-height: 1.6;
 		color: var(--text-color);
 		text-wrap: pretty;
 	}
 
-	.target {
-		font-weight: 600;
+	.seen-in {
+		margin: 0;
+		max-width: 38rem;
+		font-family: var(--font-body);
+		font-size: 0.9375rem;
+		font-style: italic;
+		line-height: 1.6;
+		color: color-mix(in srgb, var(--sub-color) 30%, var(--text-color));
+		text-wrap: pretty;
+	}
+
+	.seen-in-title {
+		display: block;
+		margin-top: 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		font-style: normal;
+		letter-spacing: 0.04em;
+		color: var(--sub-color);
+	}
+
+	.answered-in {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.latency {
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.04em;
 		color: var(--main-color);
+		font-variant-numeric: tabular-nums;
 	}
 
-	.sentence-row.wrong .target {
-		color: var(--error-color);
-		/* Hue-independent "wrong" affordance: in warm-accent themes
-		   (linen/ember/codex) --error-color sits close to the default
-		   --main-color, so the colour swap alone isn't legible. */
-		text-decoration: underline wavy var(--error-color);
-		text-underline-offset: 2px;
+	.vocab-link {
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--main-color);
+		text-decoration: none;
+		border-bottom: 1px solid color-mix(in srgb, var(--main-color) 45%, transparent);
 	}
 
-	.sentence-row:hover .target {
-		text-decoration: underline;
-		text-underline-offset: 2px;
+	.vocab-link:hover {
+		border-bottom-color: var(--main-color);
 	}
 
-	.sentence-row.wrong:hover .target {
-		text-decoration-style: solid;
+	.footnote {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
 	}
 
 	.missing {
@@ -638,10 +991,6 @@
 			padding: 1.125rem;
 		}
 
-		.production-result {
-			padding: 1.125rem;
-		}
-
 		.head-top {
 			flex-direction: column;
 			gap: 0.75rem;
@@ -653,32 +1002,41 @@
 			padding-top: 0;
 		}
 
-		/* Drop the desktop rem widths so the row reflows to content instead of
-		   wrapping at hard-coded columns: lemma + next on line 1 (next
-		   right-aligned), transition chips size to content and wrap as needed,
-		   source on its own full-width line. */
-		.row {
+		/* Labelled columns don't survive wrapping; the rows carry their own
+		   context once expanded. */
+		.col-head {
+			display: none;
+		}
+
+		.row-header {
 			flex-wrap: wrap;
 			gap: 0.375rem 0.75rem;
 		}
 
-		.lemma {
+		.row-header .c-word,
+		.row-header .c-mastery,
+		.row-header .c-next {
 			width: auto;
 		}
 
-		.transition {
-			width: auto;
-			flex: 1 1 auto;
-		}
-
-		.next {
-			width: auto;
+		.row-header .c-next {
 			margin-left: auto;
 		}
 
-		.source {
+		.row-header .c-passage {
 			order: 3;
 			flex-basis: 100%;
+		}
+
+		.detail {
+			margin-left: 0;
+			padding-left: 0.875rem;
+			grid-template-columns: 1fr;
+			gap: 0.25rem;
+		}
+
+		.label {
+			padding-top: 0;
 		}
 	}
 </style>

@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import TextProgress from '$lib/TextProgress.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
@@ -298,7 +299,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.thread.title || data.thread.preview || 'Study thread'}</title>
+	<title>{data.thread.title || data.thread.preview || 'Study thread'} · {APP_NAME}</title>
 </svelte:head>
 
 <main>

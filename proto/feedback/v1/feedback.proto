@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package feedback.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/feedback/v1;feedbackv1";
+
+message SubmitFeedbackRequest {
+  string category = 1;
+  string message = 2;
+  string route = 3;
+  string language = 4;
+  string source = 5;
+}
+
+message SubmitFeedbackResponse {
+  string feedback_id = 1;
+}
+
+service FeedbackService {
+  rpc SubmitFeedback(SubmitFeedbackRequest) returns (SubmitFeedbackResponse) {}
+}

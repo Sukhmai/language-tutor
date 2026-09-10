@@ -1292,7 +1292,7 @@ func (q *Queries) ListLexemeSensesForWord(ctx context.Context, arg ListLexemeSen
 }
 
 const listReviewEventsForWord = `-- name: ListReviewEventsForWord :many
-SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at FROM evidence_events
+SELECT id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at, submitted_answer FROM evidence_events
 WHERE user_word_id = $1
 ORDER BY created_at DESC
 LIMIT $2
@@ -1330,6 +1330,7 @@ func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEve
 			&i.Metadata,
 			&i.MasteryAfter,
 			&i.CreatedAt,
+			&i.SubmittedAnswer,
 		); err != nil {
 			return nil, err
 		}

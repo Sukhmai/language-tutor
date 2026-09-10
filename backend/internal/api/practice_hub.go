@@ -14,6 +14,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
 	vocabv1 "github.com/sukhmai/language-tutor/internal/gen/vocab/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -640,7 +641,89 @@ func (h *VocabHandler) GetPracticeSetRecap(ctx context.Context, req *connect.Req
 			ExampleSentenceEnd:   row.ExampleSentenceEnd,
 		})
 	}
+
+	itemRows, err := h.db.GetPracticeSetReviewItems(ctx, db.GetPracticeSetReviewItemsParams{SessionID: sessionID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	for _, row := range itemRows {
+		item := &vocabv1.PracticeReviewItem{
+			Position:        row.Position,
+			Section:         row.Section,
+			ItemType:        row.ItemType,
+			Lemma:           row.Lemma,
+			SubmittedAnswer: row.SubmittedAnswer,
+			CorrectAnswer:   row.CorrectAnswer,
+			Correct:         row.Outcome >= 1.0,
+			LatencyMs:       row.LatencyMs,
+		}
+		if id := row.UserWordID.String(); id != zeroUUIDString {
+			item.UserWordId = id
+		}
+		// card_payload is the answer-safe ReviewCard shown to the learner;
+		// rebuild the prompt from it rather than duplicating the per-mode
+		// shape in SQL. Production items may carry an empty payload.
+		if len(row.CardPayload) > 0 {
+			card := new(vocabv1.ReviewCard)
+			if err := protojson.Unmarshal(row.CardPayload, card); err == nil {
+				item.Mode = card.Mode
+				item.PromptBefore, item.PromptAfter, item.Options = reviewItemPrompt(card)
+				// The two meaning skills carry an empty evidence target_form,
+				// so correct_answer arrives blank; recover it from the payload.
+				item.CorrectAnswer = reviewItemCorrectAnswer(card, row.CorrectAnswer, row.Lemma)
+			}
+		}
+		if row.ItemType == "production" {
+			item.ProductionPoints = row.ProductionPoints
+			item.ProductionFeedback = row.ProductionFeedback
+			item.ProductionCorrection = row.ProductionCorrection
+		}
+		resp.ReviewItems = append(resp.ReviewItems, item)
+	}
 	return connect.NewResponse(resp), nil
+}
+
+const zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+// reviewItemPrompt splits a persisted ReviewCard into the recap detail's
+// prompt fields -- the question exactly as the learner saw it.
+//   - recall shows the sentence split around the blank.
+//   - recognition (multiple choice) shows the saved lemma; the learner picks
+//     its meaning from options, which are English translations.
+//   - typed recognition shows the English gloss; the learner types the lemma.
+func reviewItemPrompt(card *vocabv1.ReviewCard) (before, after string, options []string) {
+	switch card.Mode {
+	case vocabv1.ReviewMode_REVIEW_MODE_RECALL:
+		return card.SnippetBefore, card.SnippetAfter, nil
+	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
+		return card.GetWord().GetLemma(), "", card.Options
+	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+		return card.PromptTranslation, "", nil
+	default:
+		return card.PromptTranslation, "", card.Options
+	}
+}
+
+// reviewItemCorrectAnswer resolves the exercise's correct answer for the recap
+// detail. The evidence row's target_form is authoritative when set, but it is
+// empty for the lemma-level meaning skills, so those fall back to the payload:
+// recognition is graded against the canonical English gloss, typed recognition
+// against the saved lemma.
+func reviewItemCorrectAnswer(card *vocabv1.ReviewCard, fromEvidence, lemma string) string {
+	if fromEvidence != "" {
+		return fromEvidence
+	}
+	switch card.GetMode() {
+	case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
+		return card.GetPromptTranslation()
+	case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+		if l := card.GetWord().GetLemma(); l != "" {
+			return l
+		}
+		return lemma
+	default:
+		return fromEvidence
+	}
 }
 
 type productionAttemptBySessionQuerier interface {

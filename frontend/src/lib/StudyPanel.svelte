@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
 	import AppNav from '$lib/AppNav.svelte';
+	import PanelSignature from '$lib/PanelSignature.svelte';
 	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import TextReport from '$lib/TextReport.svelte';
@@ -15,6 +16,7 @@
 	<div class="app-nav"><AppNav variant="rail" /></div>
 	<TextReport />
 	<StudyPoolCommit />
+	<PanelSignature />
 	<StudySettings {hasAccount} />
 </aside>
 

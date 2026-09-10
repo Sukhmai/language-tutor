@@ -8,6 +8,7 @@
 
 	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
+	import FeedbackForm from '$lib/FeedbackForm.svelte';
 	import { defaultInputLanguage } from '$lib/languages';
 	import { googleSignInHref } from '$lib/googleSignInHref';
 	import { m } from '$lib/paraglide/messages.js';
@@ -160,6 +161,13 @@
 			</div>
 		</div>
 
+		{#if open}
+			<div class="group feedback-group">
+				<p class="group-label">{m.feedbackLabel()}</p>
+				<FeedbackForm source="mobile_sheet" />
+			</div>
+		{/if}
+
 	</div>
 
 	<footer>
@@ -234,6 +242,11 @@
 
 	.group-label {
 		letter-spacing: 0.04em;
+	}
+
+	.feedback-group {
+		padding-top: 1rem;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
 	}
 
 	.theme-grid {

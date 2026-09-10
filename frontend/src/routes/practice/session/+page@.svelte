@@ -11,6 +11,7 @@
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import { readReturnTo } from '$lib/returnTo';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { buildSegments } from '$lib/segments';
@@ -459,7 +460,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <svelte:head>
-	<title>{m.practiceEyebrow()}</title>
+	<title>{m.practiceEyebrow()} · {APP_NAME}</title>
 </svelte:head>
 
 <div class="screen">

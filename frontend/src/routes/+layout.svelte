@@ -1,6 +1,6 @@
 <script lang="ts">
-	import favicon from '$lib/assets/favicon.svg';
 	import AccountPrompt from '$lib/AccountPrompt.svelte';
+	import BrandLockup from '$lib/BrandLockup.svelte';
 	import ActionKey from '$lib/ActionKey.svelte';
 	import AppNav from '$lib/AppNav.svelte';
 	import ReaderStudySheet from '$lib/ReaderStudySheet.svelte';
@@ -113,10 +113,6 @@
 	});
 </script>
 
-<svelte:head>
-	<link rel="icon" href={favicon} />
-</svelte:head>
-
 {#if isAuthRoute}
 	{@render children()}
 {:else}
@@ -129,6 +125,14 @@
 		{@render children()}
 	{:else}
 		{#snippet threadList()}
+			<div class="rail-lockup">
+				<BrandLockup
+					size={20}
+					wordmarkSize="1.125rem"
+					gap="0.5rem"
+					glyph="var(--sub-alt-color)"
+				/>
+			</div>
 			<p class="eyebrow">{m.sidebarTitle()}</p>
 			<hr />
 			<ul>
@@ -160,7 +164,11 @@
 			{/if}
 		{/snippet}
 
-		<ThreeColumnLayout mobileLabel={mobileLabel} mobileMenuLabel={m.readerMenuLabel()}>
+		<ThreeColumnLayout
+			mobileLabel={mobileLabel}
+			mobileMenuLabel={m.readerMenuLabel()}
+			brandMark={!readerUi.eyebrowLang}
+		>
 			{#snippet left()}
 				<nav class="sidebar">
 					{@render threadList()}
@@ -357,6 +365,10 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.rail-lockup {
+		margin-bottom: 1.25rem;
 	}
 
 	.eyebrow {

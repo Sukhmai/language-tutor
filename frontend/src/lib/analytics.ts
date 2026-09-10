@@ -12,6 +12,8 @@ export type AnalyticsEvent =
 	| 'pronunciation attempt failed'
 	| 'settings opened'
 	| 'setting changed'
+	| 'feedback form opened'
+	| 'feedback submission failed'
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted';

@@ -5013,6 +5013,181 @@ func (x *PracticeRecapWord) GetExampleSentenceEnd() int32 {
 	return 0
 }
 
+// PracticeReviewItem is one answered exercise of a finished set, in the order
+// it was presented -- the per-exercise breakdown shown beneath the manifest.
+// Covers both scheduled-review cards and the production challenge (item_type).
+// The prompt is reconstructed server-side from the persisted card payload;
+// correct/submitted_answer/latency are the terminal attempt only (retries are
+// not surfaced).
+type PracticeReviewItem struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Position   int32                  `protobuf:"varint,1,opt,name=position,proto3" json:"position,omitempty"`
+	Section    string                 `protobuf:"bytes,2,opt,name=section,proto3" json:"section,omitempty"`                           // warmup | focus | transfer
+	ItemType   string                 `protobuf:"bytes,3,opt,name=item_type,json=itemType,proto3" json:"item_type,omitempty"`         // review | production
+	Mode       ReviewMode             `protobuf:"varint,4,opt,name=mode,proto3,enum=vocab.v1.ReviewMode" json:"mode,omitempty"`       // set for item_type = review
+	UserWordId string                 `protobuf:"bytes,5,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"` // link target; empty for probe-inferred words
+	Lemma      string                 `protobuf:"bytes,6,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	// Prompt as shown, rebuilt from practice_session_items.card_payload.
+	// recall: prompt_before/after are the sentence split around the blank.
+	// recognition / typed_recognition: prompt_before carries the gloss asked
+	// for, prompt_after is empty. options is set for recognition only.
+	PromptBefore    string   `protobuf:"bytes,7,opt,name=prompt_before,json=promptBefore,proto3" json:"prompt_before,omitempty"`
+	PromptAfter     string   `protobuf:"bytes,8,opt,name=prompt_after,json=promptAfter,proto3" json:"prompt_after,omitempty"`
+	Options         []string `protobuf:"bytes,9,rep,name=options,proto3" json:"options,omitempty"`
+	SubmittedAnswer string   `protobuf:"bytes,10,opt,name=submitted_answer,json=submittedAnswer,proto3" json:"submitted_answer,omitempty"` // raw answer as typed/picked; may be ''
+	CorrectAnswer   string   `protobuf:"bytes,11,opt,name=correct_answer,json=correctAnswer,proto3" json:"correct_answer,omitempty"`
+	Correct         bool     `protobuf:"varint,12,opt,name=correct,proto3" json:"correct,omitempty"` // terminal attempt outcome >= 1.0
+	LatencyMs       int32    `protobuf:"varint,13,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	// Set only for item_type = production.
+	ProductionPoints     int32  `protobuf:"varint,14,opt,name=production_points,json=productionPoints,proto3" json:"production_points,omitempty"` // 0-5
+	ProductionFeedback   string `protobuf:"bytes,15,opt,name=production_feedback,json=productionFeedback,proto3" json:"production_feedback,omitempty"`
+	ProductionCorrection string `protobuf:"bytes,16,opt,name=production_correction,json=productionCorrection,proto3" json:"production_correction,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *PracticeReviewItem) Reset() {
+	*x = PracticeReviewItem{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PracticeReviewItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PracticeReviewItem) ProtoMessage() {}
+
+func (x *PracticeReviewItem) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PracticeReviewItem.ProtoReflect.Descriptor instead.
+func (*PracticeReviewItem) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *PracticeReviewItem) GetPosition() int32 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *PracticeReviewItem) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetItemType() string {
+	if x != nil {
+		return x.ItemType
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetMode() ReviewMode {
+	if x != nil {
+		return x.Mode
+	}
+	return ReviewMode_REVIEW_MODE_UNSPECIFIED
+}
+
+func (x *PracticeReviewItem) GetUserWordId() string {
+	if x != nil {
+		return x.UserWordId
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetPromptBefore() string {
+	if x != nil {
+		return x.PromptBefore
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetPromptAfter() string {
+	if x != nil {
+		return x.PromptAfter
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *PracticeReviewItem) GetSubmittedAnswer() string {
+	if x != nil {
+		return x.SubmittedAnswer
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetCorrectAnswer() string {
+	if x != nil {
+		return x.CorrectAnswer
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetCorrect() bool {
+	if x != nil {
+		return x.Correct
+	}
+	return false
+}
+
+func (x *PracticeReviewItem) GetLatencyMs() int32 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+func (x *PracticeReviewItem) GetProductionPoints() int32 {
+	if x != nil {
+		return x.ProductionPoints
+	}
+	return 0
+}
+
+func (x *PracticeReviewItem) GetProductionFeedback() string {
+	if x != nil {
+		return x.ProductionFeedback
+	}
+	return ""
+}
+
+func (x *PracticeReviewItem) GetProductionCorrection() string {
+	if x != nil {
+		return x.ProductionCorrection
+	}
+	return ""
+}
+
 type GetPracticeSetRecapRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -5022,7 +5197,7 @@ type GetPracticeSetRecapRequest struct {
 
 func (x *GetPracticeSetRecapRequest) Reset() {
 	*x = GetPracticeSetRecapRequest{}
-	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5034,7 +5209,7 @@ func (x *GetPracticeSetRecapRequest) String() string {
 func (*GetPracticeSetRecapRequest) ProtoMessage() {}
 
 func (x *GetPracticeSetRecapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vocab_v1_vocab_proto_msgTypes[69]
+	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5047,7 +5222,7 @@ func (x *GetPracticeSetRecapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPracticeSetRecapRequest.ProtoReflect.Descriptor instead.
 func (*GetPracticeSetRecapRequest) Descriptor() ([]byte, []int) {
-	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{69}
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetPracticeSetRecapRequest) GetSessionId() string {
@@ -5071,13 +5246,16 @@ type GetPracticeSetRecapResponse struct {
 	DurationSeconds   int32                  `protobuf:"varint,10,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
 	Words             []*PracticeRecapWord   `protobuf:"bytes,11,rep,name=words,proto3" json:"words,omitempty"`
 	ProductionAttempt *ProductionAttempt     `protobuf:"bytes,12,opt,name=production_attempt,json=productionAttempt,proto3" json:"production_attempt,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Per-exercise breakdown, ordered by position. Replaces the old
+	// example-sentence list in the recap UI; production is folded in here.
+	ReviewItems   []*PracticeReviewItem `protobuf:"bytes,13,rep,name=review_items,json=reviewItems,proto3" json:"review_items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetPracticeSetRecapResponse) Reset() {
 	*x = GetPracticeSetRecapResponse{}
-	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
+	mi := &file_vocab_v1_vocab_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5089,7 +5267,7 @@ func (x *GetPracticeSetRecapResponse) String() string {
 func (*GetPracticeSetRecapResponse) ProtoMessage() {}
 
 func (x *GetPracticeSetRecapResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vocab_v1_vocab_proto_msgTypes[70]
+	mi := &file_vocab_v1_vocab_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5102,7 +5280,7 @@ func (x *GetPracticeSetRecapResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPracticeSetRecapResponse.ProtoReflect.Descriptor instead.
 func (*GetPracticeSetRecapResponse) Descriptor() ([]byte, []int) {
-	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{70}
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *GetPracticeSetRecapResponse) GetFound() bool {
@@ -5185,6 +5363,13 @@ func (x *GetPracticeSetRecapResponse) GetWords() []*PracticeRecapWord {
 func (x *GetPracticeSetRecapResponse) GetProductionAttempt() *ProductionAttempt {
 	if x != nil {
 		return x.ProductionAttempt
+	}
+	return nil
+}
+
+func (x *GetPracticeSetRecapResponse) GetReviewItems() []*PracticeReviewItem {
+	if x != nil {
+		return x.ReviewItems
 	}
 	return nil
 }
@@ -5580,10 +5765,30 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x10example_sentence\x18\t \x01(\tR\x0fexampleSentence\x124\n" +
 	"\x16example_sentence_start\x18\n" +
 	" \x01(\x05R\x14exampleSentenceStart\x120\n" +
-	"\x14example_sentence_end\x18\v \x01(\x05R\x12exampleSentenceEnd\";\n" +
+	"\x14example_sentence_end\x18\v \x01(\x05R\x12exampleSentenceEnd\"\xc9\x04\n" +
+	"\x12PracticeReviewItem\x12\x1a\n" +
+	"\bposition\x18\x01 \x01(\x05R\bposition\x12\x18\n" +
+	"\asection\x18\x02 \x01(\tR\asection\x12\x1b\n" +
+	"\titem_type\x18\x03 \x01(\tR\bitemType\x12(\n" +
+	"\x04mode\x18\x04 \x01(\x0e2\x14.vocab.v1.ReviewModeR\x04mode\x12 \n" +
+	"\fuser_word_id\x18\x05 \x01(\tR\n" +
+	"userWordId\x12\x14\n" +
+	"\x05lemma\x18\x06 \x01(\tR\x05lemma\x12#\n" +
+	"\rprompt_before\x18\a \x01(\tR\fpromptBefore\x12!\n" +
+	"\fprompt_after\x18\b \x01(\tR\vpromptAfter\x12\x18\n" +
+	"\aoptions\x18\t \x03(\tR\aoptions\x12)\n" +
+	"\x10submitted_answer\x18\n" +
+	" \x01(\tR\x0fsubmittedAnswer\x12%\n" +
+	"\x0ecorrect_answer\x18\v \x01(\tR\rcorrectAnswer\x12\x18\n" +
+	"\acorrect\x18\f \x01(\bR\acorrect\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\r \x01(\x05R\tlatencyMs\x12+\n" +
+	"\x11production_points\x18\x0e \x01(\x05R\x10productionPoints\x12/\n" +
+	"\x13production_feedback\x18\x0f \x01(\tR\x12productionFeedback\x123\n" +
+	"\x15production_correction\x18\x10 \x01(\tR\x14productionCorrection\";\n" +
 	"\x1aGetPracticeSetRecapRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\xe7\x03\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\xa8\x04\n" +
 	"\x1bGetPracticeSetRecapResponse\x12\x14\n" +
 	"\x05found\x18\x01 \x01(\bR\x05found\x12\x1d\n" +
 	"\n" +
@@ -5602,7 +5807,8 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x10duration_seconds\x18\n" +
 	" \x01(\x05R\x0fdurationSeconds\x121\n" +
 	"\x05words\x18\v \x03(\v2\x1b.vocab.v1.PracticeRecapWordR\x05words\x12J\n" +
-	"\x12production_attempt\x18\f \x01(\v2\x1b.vocab.v1.ProductionAttemptR\x11productionAttempt*w\n" +
+	"\x12production_attempt\x18\f \x01(\v2\x1b.vocab.v1.ProductionAttemptR\x11productionAttempt\x12?\n" +
+	"\freview_items\x18\r \x03(\v2\x1c.vocab.v1.PracticeReviewItemR\vreviewItems*w\n" +
 	"\bWordSort\x12\x19\n" +
 	"\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n" +
@@ -5660,7 +5866,7 @@ func file_vocab_v1_vocab_proto_rawDescGZIP() []byte {
 }
 
 var file_vocab_v1_vocab_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
+var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_vocab_v1_vocab_proto_goTypes = []any{
 	(WordSort)(0),                            // 0: vocab.v1.WordSort
 	(ReviewMode)(0),                          // 1: vocab.v1.ReviewMode
@@ -5734,17 +5940,18 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	(*GetPracticePassagesRequest)(nil),       // 69: vocab.v1.GetPracticePassagesRequest
 	(*GetPracticePassagesResponse)(nil),      // 70: vocab.v1.GetPracticePassagesResponse
 	(*PracticeRecapWord)(nil),                // 71: vocab.v1.PracticeRecapWord
-	(*GetPracticeSetRecapRequest)(nil),       // 72: vocab.v1.GetPracticeSetRecapRequest
-	(*GetPracticeSetRecapResponse)(nil),      // 73: vocab.v1.GetPracticeSetRecapResponse
-	nil,                                      // 74: vocab.v1.VocabStats.StatusCountsEntry
-	nil,                                      // 75: vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	(*PracticeReviewItem)(nil),               // 72: vocab.v1.PracticeReviewItem
+	(*GetPracticeSetRecapRequest)(nil),       // 73: vocab.v1.GetPracticeSetRecapRequest
+	(*GetPracticeSetRecapResponse)(nil),      // 74: vocab.v1.GetPracticeSetRecapResponse
+	nil,                                      // 75: vocab.v1.VocabStats.StatusCountsEntry
+	nil,                                      // 76: vocab.v1.GetSavedLexemesResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
 	3,  // 1: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
 	0,  // 2: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
 	3,  // 3: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
-	74, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
+	75, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
 	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
 	38, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
 	10, // 7: vocab.v1.VocabStats.effective_vocab_history:type_name -> vocab.v1.EffectiveVocabPoint
@@ -5752,7 +5959,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	13, // 9: vocab.v1.ReviewForecastDay.strengths:type_name -> vocab.v1.ReviewForecastCount
 	13, // 10: vocab.v1.ReviewForecastDay.review_modes:type_name -> vocab.v1.ReviewForecastCount
 	14, // 11: vocab.v1.GetReviewForecastResponse.days:type_name -> vocab.v1.ReviewForecastDay
-	75, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	76, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
 	3,  // 13: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
 	1,  // 14: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
 	21, // 15: vocab.v1.ReviewCard.context:type_name -> vocab.v1.ReviewContext
@@ -5781,61 +5988,63 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	62, // 38: vocab.v1.GetPracticeRhythmResponse.days:type_name -> vocab.v1.PracticeRhythmDay
 	65, // 39: vocab.v1.GetPracticeTierFlowResponse.transitions:type_name -> vocab.v1.PracticeTierTransition
 	68, // 40: vocab.v1.GetPracticePassagesResponse.passages:type_name -> vocab.v1.PracticePassage
-	71, // 41: vocab.v1.GetPracticeSetRecapResponse.words:type_name -> vocab.v1.PracticeRecapWord
-	29, // 42: vocab.v1.GetPracticeSetRecapResponse.production_attempt:type_name -> vocab.v1.ProductionAttempt
-	4,  // 43: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	17, // 44: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 45: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	19, // 46: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
-	23, // 47: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	25, // 48: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	27, // 49: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	30, // 50: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
-	32, // 51: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
-	35, // 52: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	39, // 53: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	41, // 54: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	11, // 55: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	15, // 56: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
-	46, // 57: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
-	50, // 58: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
-	52, // 59: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
-	54, // 60: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
-	57, // 61: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
-	60, // 62: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
-	63, // 63: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
-	66, // 64: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
-	69, // 65: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
-	72, // 66: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
-	5,  // 67: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	18, // 68: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 69: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	20, // 70: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
-	24, // 71: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	26, // 72: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	28, // 73: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	31, // 74: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
-	33, // 75: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
-	36, // 76: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	40, // 77: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	42, // 78: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	12, // 79: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	16, // 80: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
-	48, // 81: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
-	51, // 82: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
-	53, // 83: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
-	55, // 84: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
-	58, // 85: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
-	61, // 86: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
-	64, // 87: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
-	67, // 88: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
-	70, // 89: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
-	73, // 90: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
-	67, // [67:91] is the sub-list for method output_type
-	43, // [43:67] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	1,  // 41: vocab.v1.PracticeReviewItem.mode:type_name -> vocab.v1.ReviewMode
+	71, // 42: vocab.v1.GetPracticeSetRecapResponse.words:type_name -> vocab.v1.PracticeRecapWord
+	29, // 43: vocab.v1.GetPracticeSetRecapResponse.production_attempt:type_name -> vocab.v1.ProductionAttempt
+	72, // 44: vocab.v1.GetPracticeSetRecapResponse.review_items:type_name -> vocab.v1.PracticeReviewItem
+	4,  // 45: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	17, // 46: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 47: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	19, // 48: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
+	23, // 49: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	25, // 50: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	27, // 51: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	30, // 52: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
+	32, // 53: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
+	35, // 54: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	39, // 55: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	41, // 56: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	11, // 57: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	15, // 58: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
+	46, // 59: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	50, // 60: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
+	52, // 61: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
+	54, // 62: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
+	57, // 63: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
+	60, // 64: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
+	63, // 65: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
+	66, // 66: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
+	69, // 67: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
+	73, // 68: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
+	5,  // 69: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	18, // 70: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 71: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	20, // 72: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
+	24, // 73: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	26, // 74: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	28, // 75: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	31, // 76: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
+	33, // 77: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
+	36, // 78: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	40, // 79: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	42, // 80: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	12, // 81: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	16, // 82: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
+	48, // 83: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	51, // 84: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
+	53, // 85: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
+	55, // 86: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
+	58, // 87: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
+	61, // 88: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
+	64, // 89: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
+	67, // 90: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
+	70, // 91: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
+	74, // 92: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
+	69, // [69:93] is the sub-list for method output_type
+	45, // [45:69] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }
@@ -5849,7 +6058,7 @@ func file_vocab_v1_vocab_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vocab_v1_vocab_proto_rawDesc), len(file_vocab_v1_vocab_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   73,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

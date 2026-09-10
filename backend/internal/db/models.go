@@ -132,19 +132,20 @@ type Credential struct {
 }
 
 type EvidenceEvent struct {
-	ID           pgtype.UUID
-	UserWordID   pgtype.UUID
-	ReviewCardID pgtype.UUID
-	Skill        string
-	Source       string
-	TargetForm   string
-	Outcome      float64
-	Weight       float64
-	LatencyMs    pgtype.Int4
-	SourceID     pgtype.UUID
-	Metadata     []byte
-	MasteryAfter pgtype.Float8
-	CreatedAt    pgtype.Timestamptz
+	ID              pgtype.UUID
+	UserWordID      pgtype.UUID
+	ReviewCardID    pgtype.UUID
+	Skill           string
+	Source          string
+	TargetForm      string
+	Outcome         float64
+	Weight          float64
+	LatencyMs       pgtype.Int4
+	SourceID        pgtype.UUID
+	Metadata        []byte
+	MasteryAfter    pgtype.Float8
+	CreatedAt       pgtype.Timestamptz
+	SubmittedAnswer string
 }
 
 type LemmaFrequency struct {
@@ -224,6 +225,18 @@ type ProbeLexeme struct {
 	Language string
 	Lemma    string
 	Rank     int32
+}
+
+type ProductFeedback struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	Category   string
+	Message    string
+	Route      string
+	Language   string
+	Source     string
+	ReviewedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
 }
 
 type ProductionAttempt struct {

@@ -49,10 +49,10 @@
 				: 'color-mix(in srgb, var(--sub-color) 55%, transparent)';
 		}
 		if (variant === 'live' && flat === current) return 'var(--main-color)';
-		// Correct == --label-number (green), matching every other correctness
-		// signal (.lemma.right, .correct-option, the rail's tier accent). Not
-		// --main-color: in warm-accent themes it collides with --error-color,
-		// making correct and wrong segments indistinguishable.
+		// Correct == --label-number (green), wrong == --error-color (red),
+		// matching the recap manifest's lemma colours. Not --main-color for
+		// correct: in warm-accent themes it collides with --error-color, so
+		// correct and wrong segments become one smudge.
 		if (it.outcome === 'correct') {
 			return variant === 'historical'
 				? 'color-mix(in srgb, var(--label-number) 45%, transparent)'

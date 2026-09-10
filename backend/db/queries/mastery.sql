@@ -88,9 +88,10 @@ RETURNING *;
 -- write from here on sets it -- SubmitAnswer already has the value in hand.
 INSERT INTO evidence_events (
     user_word_id, review_card_id, skill, source, target_form,
-    outcome, weight, latency_ms, source_id, metadata, mastery_after
+    outcome, weight, latency_ms, source_id, metadata, mastery_after,
+    submitted_answer
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: UpdateUserWordMasteryCache :one

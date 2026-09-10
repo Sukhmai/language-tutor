@@ -2,6 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import { APP_NAME } from '$lib/brand';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import VocabRail from '$lib/VocabRail.svelte';
 	import WordPanel from '$lib/WordPanel.svelte';
@@ -28,7 +29,11 @@
 </script>
 
 <svelte:head>
-	<title>{detail?.word ? `${detail.word.lemma} · ${m.vocabEyebrow()}` : m.vocabEyebrow()}</title>
+	<title
+		>{detail?.word
+			? `${detail.word.lemma} · ${m.vocabEyebrow()}`
+			: m.vocabEyebrow()} · {APP_NAME}</title
+	>
 </svelte:head>
 
 <ThreeColumnLayout mobileLabel={m.vocabEyebrow()} mobileMenuLabel={m.vocabMenuLabel()}>

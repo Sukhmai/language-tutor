@@ -10,6 +10,7 @@
 
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import BrandMark from '$lib/BrandMark.svelte';
 	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import { googleSignInHref } from '$lib/googleSignInHref';
 	import { captureAnalytics } from '$lib/analytics';
@@ -57,7 +58,10 @@
 
 {#if acctPrompt.visible}
 	<div class="card" role="dialog" aria-modal="false" aria-labelledby="acct-prompt-title">
-		<p id="acct-prompt-title" class="title">{title}</p>
+		<p id="acct-prompt-title" class="title">
+			<BrandMark size={16} glyph="var(--sub-alt-color)" />
+			<span>{title}</span>
+		</p>
 		<p class="body">{body}</p>
 		<div class="actions">
 			<a class="cta" href={signInHref} onclick={() => accept('card')}>{m.signInWithGoogle()}</a>
@@ -87,6 +91,9 @@
 	}
 
 	.title {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		margin: 0;
 		font-family: var(--font-mono);
 		font-size: 0.7rem;

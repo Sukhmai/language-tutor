@@ -11,6 +11,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
 	askv1connect "github.com/sukhmai/language-tutor/internal/gen/ask/v1/askv1connect"
+	feedbackv1connect "github.com/sukhmai/language-tutor/internal/gen/feedback/v1/feedbackv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
@@ -32,6 +33,10 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 	authRequiredInterceptor := auth.NewRequiredInterceptor(jwtSecret)
 
 	mux := http.NewServeMux()
+	mux.Handle(feedbackv1connect.NewFeedbackServiceHandler(&FeedbackHandler{
+		db:        queries,
+		analytics: analyticsClient,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
 		db:            queries,
 		jobsClient:    jobsClient,

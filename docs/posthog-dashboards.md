@@ -189,6 +189,14 @@ interacted in the previous minute; it is the better measure of learning time.
 | `pronunciation attempt failed` | Browser | `reason`, `text_id` |
 | `settings opened` | Browser | `language`, `source` (`mobile_bar`) |
 | `setting changed` | Browser | `language`, `source` (`mobile_sheet`), `setting`, `value` |
+| `feedback form opened` | Browser | `language`, `source` (`desktop_menu` or `mobile_sheet`) |
+| `feedback submitted` | Go API | `feedback_id`, `language`, `category`, `source`; never the feedback message or route |
+| `feedback submission failed` | SvelteKit or browser | `language`, `category`, `source`, fixed `stage`; never the feedback message, route, or error string |
+
+Feedback review is the meaningful downstream outcome for this feature. Until
+there is an admin workflow, it is represented by `product_feedback.reviewed_at`
+rather than a PostHog event. The submission funnel is `feedback form opened` →
+`feedback submitted`.
 
 ## 8. Data-quality checks
 

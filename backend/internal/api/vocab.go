@@ -1633,6 +1633,9 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		LatencyMs:    latencyMs,
 		SourceID:     reviewCard.ID,
 		Metadata:     []byte("{}"),
+		// Raw answer as typed/picked, for the set-review recap. Grading has
+		// already happened above; this is display-only.
+		SubmittedAnswer: cappedSubmittedAnswer(req.Msg.Answer),
 		// The same composite computed just above and cached onto
 		// user_words.mastery_score, snapshotted so the word page can plot how
 		// mastery moved rather than only where it currently stands.
@@ -2349,6 +2352,20 @@ func splitSnippet(snippet string, start, end int32) (before, after string) {
 		start = end
 	}
 	return string(runes[:start]), string(runes[end:])
+}
+
+// submittedAnswerRunes caps how much of a learner's raw answer we snapshot
+// onto evidence_events.submitted_answer. Recall/recognition answers are a word
+// or short phrase; this only guards against a pathological paste.
+const submittedAnswerRunes = 512
+
+func cappedSubmittedAnswer(answer string) string {
+	answer = strings.TrimSpace(answer)
+	runes := []rune(answer)
+	if len(runes) > submittedAnswerRunes {
+		return string(runes[:submittedAnswerRunes])
+	}
+	return answer
 }
 
 func checkResultToProto(r review.CheckResult) vocabv1.CheckResult {

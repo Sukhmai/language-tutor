@@ -84,24 +84,26 @@ func (q *Queries) GetWordMasteryForWord(ctx context.Context, userWordID pgtype.U
 const insertEvidenceEvent = `-- name: InsertEvidenceEvent :one
 INSERT INTO evidence_events (
     user_word_id, review_card_id, skill, source, target_form,
-    outcome, weight, latency_ms, source_id, metadata, mastery_after
+    outcome, weight, latency_ms, source_id, metadata, mastery_after,
+    submitted_answer
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, user_word_id, review_card_id, skill, source, target_form, outcome, weight, latency_ms, source_id, metadata, mastery_after, created_at, submitted_answer
 `
 
 type InsertEvidenceEventParams struct {
-	UserWordID   pgtype.UUID
-	ReviewCardID pgtype.UUID
-	Skill        string
-	Source       string
-	TargetForm   string
-	Outcome      float64
-	Weight       float64
-	LatencyMs    pgtype.Int4
-	SourceID     pgtype.UUID
-	Metadata     []byte
-	MasteryAfter pgtype.Float8
+	UserWordID      pgtype.UUID
+	ReviewCardID    pgtype.UUID
+	Skill           string
+	Source          string
+	TargetForm      string
+	Outcome         float64
+	Weight          float64
+	LatencyMs       pgtype.Int4
+	SourceID        pgtype.UUID
+	Metadata        []byte
+	MasteryAfter    pgtype.Float8
+	SubmittedAnswer string
 }
 
 // mastery_after snapshots the composite score as of this event (see
@@ -120,6 +122,7 @@ func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEve
 		arg.SourceID,
 		arg.Metadata,
 		arg.MasteryAfter,
+		arg.SubmittedAnswer,
 	)
 	var i EvidenceEvent
 	err := row.Scan(
@@ -136,6 +139,7 @@ func (q *Queries) InsertEvidenceEvent(ctx context.Context, arg InsertEvidenceEve
 		&i.Metadata,
 		&i.MasteryAfter,
 		&i.CreatedAt,
+		&i.SubmittedAnswer,
 	)
 	return &i, err
 }
