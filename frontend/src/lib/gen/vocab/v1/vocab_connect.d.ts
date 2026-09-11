@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -226,6 +226,42 @@ export declare const VocabService: {
       readonly name: "GetPracticeSetRecap",
       readonly I: typeof GetPracticeSetRecapRequest,
       readonly O: typeof GetPracticeSetRecapResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.InspectAnkiImport
+     */
+    readonly inspectAnkiImport: {
+      readonly name: "InspectAnkiImport",
+      readonly I: typeof InspectAnkiImportRequest,
+      readonly O: typeof InspectAnkiImportResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.PreviewAnkiImport
+     */
+    readonly previewAnkiImport: {
+      readonly name: "PreviewAnkiImport",
+      readonly I: typeof PreviewAnkiImportRequest,
+      readonly O: typeof PreviewAnkiImportResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.CommitAnkiImport
+     */
+    readonly commitAnkiImport: {
+      readonly name: "CommitAnkiImport",
+      readonly I: typeof CommitAnkiImportRequest,
+      readonly O: typeof CommitAnkiImportResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc vocab.v1.VocabService.ExportAnkiPackage
+     */
+    readonly exportAnkiPackage: {
+      readonly name: "ExportAnkiPackage",
+      readonly I: typeof ExportAnkiPackageRequest,
+      readonly O: typeof ExportAnkiPackageResponse,
       readonly kind: MethodKind.Unary,
     },
   }

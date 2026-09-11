@@ -24,6 +24,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/mastery"
 	"github.com/sukhmai/language-tutor/internal/review"
+	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/vocab/irt"
 )
@@ -55,6 +56,7 @@ type VocabHandler struct {
 	db         *db.Queries
 	pool       *pgxpool.Pool // needed for SubmitAnswer's reschedule+log transaction
 	jobsClient *asynq.Client
+	analyzer   text.AnalyzerClient
 	analytics  *analytics.Client
 }
 
@@ -202,7 +204,7 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	})
 
 	return connect.NewResponse(&vocabv1.SaveWordResponse{
-		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID], false),
+		Word: userWordToProto(userWord, frequencyRank, translations[userWord.ID], false, false),
 	}), nil
 }
 
@@ -433,6 +435,10 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	importEstimateIDs, err := h.importEstimateWordIDs(ctx, userID, req.Msg.Language, userWordIDs(rows))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	words := make([]*vocabv1.UserWord, len(rows))
 	for i, row := range rows {
@@ -440,7 +446,7 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 		if freq, err := h.db.GetLexemeFrequency(ctx, db.GetLexemeFrequencyParams{Language: row.Language, Lemma: row.Lemma, Pos: row.Pos}); err == nil {
 			frequencyRank = freq.Rank
 		}
-		words[i] = userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID])
+		words[i] = userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID], importEstimateIDs[row.ID])
 	}
 
 	return connect.NewResponse(&vocabv1.ListUserWordsResponse{
@@ -698,6 +704,10 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	importEstimateIDs, err := h.importEstimateWordIDs(ctx, userID, req.Msg.Language, []pgtype.UUID{row.ID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 
 	tiers := make([]*vocabv1.MasteryTier, len(review.MasteryTiers))
 	for i, t := range review.MasteryTiers {
@@ -727,7 +737,7 @@ func (h *VocabHandler) GetWordDetail(ctx context.Context, req *connect.Request[v
 	}
 
 	return connect.NewResponse(&vocabv1.GetWordDetailResponse{
-		Word:         userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID]),
+		Word:         userWordToProto(row, frequencyRank, translations[row.ID], assessmentEstimateIDs[row.ID], importEstimateIDs[row.ID]),
 		Contexts:     contexts,
 		History:      history,
 		ContextCount: contextCount,
@@ -894,6 +904,10 @@ func (h *VocabHandler) computePracticePlan(ctx context.Context, userID pgtype.UU
 	if err != nil {
 		return practicePlan{}, nil, nil, err
 	}
+	importEstimateIDs, err := h.importEstimateWordIDs(ctx, userID, language, wordIDs)
+	if err != nil {
+		return practicePlan{}, nil, nil, err
+	}
 	// Random, not latest -- recall should draw from every place the word
 	// has appeared, not always the same sentence.
 	contexts, err := h.db.GetRandomWordContexts(ctx, wordIDs)
@@ -978,7 +992,7 @@ func (h *VocabHandler) computePracticePlan(ctx context.Context, userID pgtype.UU
 			// practice mode. The selected context sense remains available on
 			// the recall context and must not replace this with an inflected or
 			// idiomatic sentence translation.
-			Word: userWordToProto(row, frequencyRanks[row.ID], translations[row.ID], assessmentEstimateIDs[row.ID]),
+			Word: userWordToProto(row, frequencyRanks[row.ID], translations[row.ID], assessmentEstimateIDs[row.ID], importEstimateIDs[row.ID]),
 			Mode: nextReviewModeForCard(reviewCard),
 		}
 		if hasContext {
@@ -1714,7 +1728,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 	resp := &vocabv1.SubmitAnswerResponse{
 		Result: checkResultToProto(result),
-		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID], false),
+		Word:   userWordToProto(updated, frequencyRank, translations[updated.ID], false, false),
 	}
 	if wordContext != nil {
 		// Do not send a stale ordinal back to the post-answer renderer. The
@@ -2389,7 +2403,7 @@ func canonicalVocabPOS(pos string) string {
 	return pos
 }
 
-func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation, isAssessmentEstimate bool) *vocabv1.UserWord {
+func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation, isAssessmentEstimate, isImportEstimate bool) *vocabv1.UserWord {
 	word := &vocabv1.UserWord{
 		Id:                   row.ID.String(),
 		Language:             row.Language,
@@ -2404,6 +2418,7 @@ func userWordToProto(row *db.UserWord, frequencyRank int32, wt wordTranslation, 
 		Pos:                  row.Pos,
 		LexemeSenseId:        uuidString(row.LexemeSenseID),
 		IsAssessmentEstimate: isAssessmentEstimate,
+		IsImportEstimate:     isImportEstimate,
 	}
 	if row.NextReviewAt.Valid {
 		word.NextReviewAt = row.NextReviewAt.Time.Format(time.RFC3339Nano)
@@ -2429,6 +2444,26 @@ func (h *VocabHandler) assessmentEstimateWordIDs(ctx context.Context, userID pgt
 		return result, nil
 	}
 	rows, err := h.db.ListAssessmentEstimateWordIDs(ctx, db.ListAssessmentEstimateWordIDsParams{
+		UserID: userID, Language: language, Ids: ids,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range rows {
+		result[id] = true
+	}
+	return result, nil
+}
+
+// importEstimateWordIDs returns Anki-sourced words that have not yet received
+// direct review evidence in this app. Import provenance remains durable for
+// future re-import conflict handling; the provisional UI treatment does not.
+func (h *VocabHandler) importEstimateWordIDs(ctx context.Context, userID pgtype.UUID, language string, ids []pgtype.UUID) (map[pgtype.UUID]bool, error) {
+	result := make(map[pgtype.UUID]bool)
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := h.db.ListAnkiEstimateWordIDs(ctx, db.ListAnkiEstimateWordIDsParams{
 		UserID: userID, Language: language, Ids: ids,
 	})
 	if err != nil {

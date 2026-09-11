@@ -264,7 +264,7 @@ const updateUserWordMasteryCache = `-- name: UpdateUserWordMasteryCache :one
 UPDATE user_words
 SET mastery_score = $3, status = $4
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
 `
 
 type UpdateUserWordMasteryCacheParams struct {
@@ -291,6 +291,7 @@ func (q *Queries) UpdateUserWordMasteryCache(ctx context.Context, arg UpdateUser
 		&i.Lemma,
 		&i.Pos,
 		&i.Translation,
+		&i.TranslationSource,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,

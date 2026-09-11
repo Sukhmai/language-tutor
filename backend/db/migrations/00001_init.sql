@@ -478,6 +478,8 @@ CREATE TABLE user_words (
     lemma             TEXT NOT NULL,
     pos               TEXT NOT NULL,
     translation       TEXT NOT NULL,
+    translation_source TEXT NOT NULL DEFAULT 'language_tutor'
+                      CHECK (translation_source IN ('language_tutor', 'anki')),
     status            TEXT NOT NULL DEFAULT 'new',
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     next_review_at    TIMESTAMPTZ,
@@ -494,12 +496,18 @@ CREATE INDEX ON user_words (user_id, next_review_at, id);
 -- Provenance is distinct from the lemma-level statistical prior: it records
 -- which primary sense cards were created to verify that prior.
 CREATE TABLE user_word_sources (
-    user_word_id     UUID NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
-    source           TEXT NOT NULL CHECK (source IN ('probe')),
-    probe_session_id UUID REFERENCES vocab_probe_sessions(id) ON DELETE SET NULL,
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    user_word_id      UUID NOT NULL REFERENCES user_words(id) ON DELETE CASCADE,
+    source            TEXT NOT NULL CHECK (source IN ('probe', 'anki')),
+    probe_session_id  UUID REFERENCES vocab_probe_sessions(id) ON DELETE SET NULL,
+    anki_note_guid    TEXT,
+    anki_card_ordinal INT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_word_id, source)
 );
+
+CREATE UNIQUE INDEX user_word_sources_anki_identity
+    ON user_word_sources (user_word_id, anki_note_guid, anki_card_ordinal)
+    WHERE source = 'anki';
 CREATE INDEX ON user_word_sources (source, user_word_id);
 
 CREATE TABLE word_mastery (
@@ -743,6 +751,65 @@ CREATE TABLE practice_session_passages (
 CREATE INDEX practice_session_passages_text_id
     ON practice_session_passages (text_id);
 
+CREATE TABLE product_feedback (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category    TEXT        NOT NULL
+                            CHECK (category IN ('bug', 'idea', 'confusing', 'other')),
+    message     TEXT        NOT NULL
+                            CHECK (char_length(message) BETWEEN 1 AND 4000),
+    route       TEXT        NOT NULL DEFAULT ''
+                            CHECK (char_length(route) <= 500),
+    language    TEXT        NOT NULL
+                            CHECK (char_length(language) BETWEEN 1 AND 35),
+    source      TEXT        NOT NULL
+                            CHECK (source IN ('desktop_menu', 'mobile_sheet')),
+    reviewed_at TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX product_feedback_unreviewed_created_at
+    ON product_feedback (created_at DESC)
+    WHERE reviewed_at IS NULL;
+
+CREATE TABLE welcome_lessons (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    version         TEXT        NOT NULL UNIQUE,
+    language        TEXT        NOT NULL,
+    target_language TEXT        NOT NULL,
+    title           TEXT        NOT NULL,
+    payload         JSONB       NOT NULL,
+    audio_asset_id  UUID        REFERENCES audio_assets(id) ON DELETE RESTRICT,
+    active          BOOLEAN     NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX welcome_lessons_active_pair
+    ON welcome_lessons (language, target_language)
+    WHERE active;
+
+CREATE TABLE welcome_provisions (
+    user_id    UUID        PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    lesson_id  UUID        NOT NULL REFERENCES welcome_lessons(id),
+    text_id    UUID        UNIQUE REFERENCES texts(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- +goose StatementBegin
+CREATE FUNCTION protect_welcome_payload() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (NEW.version, NEW.language, NEW.target_language, NEW.title, NEW.payload, NEW.audio_asset_id)
+       IS DISTINCT FROM (OLD.version, OLD.language, OLD.target_language, OLD.title, OLD.payload, OLD.audio_asset_id) THEN
+        RAISE EXCEPTION 'welcome lessons are immutable; prepare a new version';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER welcome_payload_immutable BEFORE UPDATE ON welcome_lessons
+FOR EACH ROW EXECUTE FUNCTION protect_welcome_payload();
+
 -- +goose Down
 -- Every DROP is CASCADE so this block is order-independent. The tables
 -- here FK into each other several ways (text_tokens -> lexeme_senses,
@@ -752,6 +819,10 @@ CREATE INDEX practice_session_passages_text_id
 -- outright, halfway through, leaving a half-dropped schema. CASCADE can
 -- only reach objects that are already on this list, since the whole
 -- schema is listed.
+DROP TABLE IF EXISTS welcome_provisions CASCADE;
+DROP TABLE IF EXISTS welcome_lessons CASCADE;
+DROP FUNCTION IF EXISTS protect_welcome_payload();
+DROP TABLE IF EXISTS product_feedback CASCADE;
 DROP TABLE IF EXISTS practice_session_passages CASCADE;
 DROP TABLE IF EXISTS practice_session_items CASCADE;
 DROP TABLE IF EXISTS production_attempts CASCADE;

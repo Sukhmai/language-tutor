@@ -155,6 +155,23 @@ WHERE uw.user_id = $1
     WHERE ee.user_word_id = uw.id AND ee.source = 'scheduled_review'
   );
 
+-- name: ListAnkiEstimateWordIDs :many
+-- Imported scheduling is useful prior evidence, but remains explicitly
+-- provisional until this app observes one scheduled-review response.
+SELECT uw.id
+FROM user_words uw
+WHERE uw.user_id = $1
+  AND uw.language = $2
+  AND uw.id = ANY(@ids::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM user_word_sources uws
+    WHERE uws.user_word_id = uw.id AND uws.source = 'anki'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM evidence_events ee
+    WHERE ee.user_word_id = uw.id AND ee.source = 'scheduled_review'
+  );
+
 -- name: GetLemmaFrequency :one
 SELECT frequency, rank FROM lemma_frequencies
 WHERE language = $1 AND lemma = $2;

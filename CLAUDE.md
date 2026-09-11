@@ -98,6 +98,20 @@ You have access to the buf cli for generating protos, which should be done at th
 
 ## Rules (always apply)
 
+### Database schema (production mode)
+- The migration history is frozen. `00001_init.sql` is the squashed
+  pre-launch schema and is applied to production; never edit, renumber, or
+  delete it or any later migration file.
+- Every schema change is a new, sequential goose migration in
+  `backend/db/migrations` with both `Up` and `Down` sections. No in-place
+  edits to an existing file, even for a typo — ship a follow-up migration.
+- Migrations must be safe to apply against live data: additive changes
+  (new table/column/index) are preferred; destructive or rewriting changes
+  (drop, rename, type change, backfill) need a stated rollout plan (expand →
+  backfill → contract across separate deploys) before being written.
+- After adding a migration, regenerate sqlc (`sqlc generate` in `backend/`)
+  and check the generated diff into the same commit.
+
 ### Before writing any code
 - State what you're about to write and why this approach
 - Name at least one alternative and why we're not using it

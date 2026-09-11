@@ -118,6 +118,10 @@
 					<span class="assessment-estimate" title={m.vocabAssessmentEstimateHint()}>
 						{m.vocabAssessmentEstimateLabel()}
 					</span>
+				{:else if word.isImportEstimate}
+					<span class="assessment-estimate" title={m.vocabAnkiEstimateHint()}>
+						{m.vocabAnkiEstimateLabel()}
+					</span>
 				{/if}
 				<div class="mastery-bar">
 					<span style={`flex: ${Math.round(masteryScore * 100)} 1 0`}></span>

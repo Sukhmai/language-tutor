@@ -68,6 +68,11 @@ func main() {
 	} else {
 		log.Println("AZURE_SPEECH_KEY / AZURE_SPEECH_REGION not set; shadowing pronunciation scoring is disabled")
 	}
+	analyzerURL := os.Getenv("ANALYZER_URL")
+	if analyzerURL == "" {
+		analyzerURL = "http://localhost:50051"
+	}
+	analyzerClient := text.NewAnalyzerClient(analyzerURL)
 
 	// "Ask a tutor" is optional: without OMNARA_TOKEN the feature is disabled
 	// and the rest of the API is unaffected (mirrors the pronunciation scorer
@@ -97,6 +102,6 @@ func main() {
 		askTokenSecret = []byte(s)
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret)
+	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyzerClient, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret)
 	log.Fatal(srv.Start(":8080"))
 }

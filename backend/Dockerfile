@@ -5,10 +5,16 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
+# goose applies the SQL migrations in db/migrations (see the `migrate` target).
+# Pinned here rather than added to go.mod so the app binaries don't pull in
+# the goose CLI's dependency tree.
+RUN CGO_ENABLED=0 GOOS=linux GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.27.3
+
 COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/worker ./cmd/worker
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/prepare_welcome ./cmd/prepare_welcome
 
 
 FROM alpine:3.21 AS base
@@ -34,3 +40,23 @@ RUN apk add --no-cache python3 py3-pip ffmpeg && \
     pip install --no-cache-dir --break-system-packages --root-user-action=ignore yt-dlp
 COPY --from=builder /out/worker .
 CMD ["./worker"]
+
+
+# One-off schema migrations. DATABASE_URL comes from the container env (not
+# an arg) so overriding the command with just a subcommand (e.g.
+# `run migrate status`) still works.
+FROM base AS migrate
+COPY --from=builder /out/goose .
+COPY db/migrations ./db/migrations
+ENTRYPOINT ["sh", "-c", "exec ./goose -dir db/migrations postgres \"$DATABASE_URL\" \"$@\"", "--"]
+CMD ["up"]
+
+
+# One-off operational commands that need the production DB/analyzer but
+# aren't long-running services (see DEPLOY.md). Currently just
+# prepare_welcome; add other cmd/ binaries here as they become needed.
+# Based on the worker stage because prepare_welcome downloads the welcome
+# recording the same way the worker does (yt-dlp + ffmpeg).
+FROM worker AS tools
+COPY --from=builder /out/prepare_welcome .
+ENTRYPOINT ["./prepare_welcome"]

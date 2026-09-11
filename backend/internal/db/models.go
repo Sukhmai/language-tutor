@@ -430,27 +430,30 @@ type UserVocabAbility struct {
 }
 
 type UserWord struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	LexemeID       pgtype.UUID
-	LexemeSenseID  pgtype.UUID
-	Language       string
-	Lemma          string
-	Pos            string
-	Translation    string
-	Status         string
-	CreatedAt      pgtype.Timestamptz
-	NextReviewAt   pgtype.Timestamptz
-	MasteryScore   float64
-	NextReviewMode string
-	Embedding      NullVector
+	ID                pgtype.UUID
+	UserID            pgtype.UUID
+	LexemeID          pgtype.UUID
+	LexemeSenseID     pgtype.UUID
+	Language          string
+	Lemma             string
+	Pos               string
+	Translation       string
+	TranslationSource string
+	Status            string
+	CreatedAt         pgtype.Timestamptz
+	NextReviewAt      pgtype.Timestamptz
+	MasteryScore      float64
+	NextReviewMode    string
+	Embedding         NullVector
 }
 
 type UserWordSource struct {
-	UserWordID     pgtype.UUID
-	Source         string
-	ProbeSessionID pgtype.UUID
-	CreatedAt      pgtype.Timestamptz
+	UserWordID      pgtype.UUID
+	Source          string
+	ProbeSessionID  pgtype.UUID
+	AnkiNoteGuid    pgtype.Text
+	AnkiCardOrdinal pgtype.Int4
+	CreatedAt       pgtype.Timestamptz
 }
 
 type VocabProbeItem struct {
@@ -488,6 +491,25 @@ type VocabProbeSession struct {
 	BatchSize      int32
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
+}
+
+type WelcomeLesson struct {
+	ID             pgtype.UUID
+	Version        string
+	Language       string
+	TargetLanguage string
+	Title          string
+	Payload        []byte
+	AudioAssetID   pgtype.UUID
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+}
+
+type WelcomeProvision struct {
+	UserID    pgtype.UUID
+	LessonID  pgtype.UUID
+	TextID    pgtype.UUID
+	CreatedAt pgtype.Timestamptz
 }
 
 type WordContext struct {

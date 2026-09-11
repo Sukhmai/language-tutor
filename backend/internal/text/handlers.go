@@ -42,6 +42,7 @@ type Handlers struct {
 	media       media.Store
 	jobsClient  *asynq.Client
 	analytics   *analytics.Client
+	preparing   bool // operator preparation runs follow-up stages synchronously
 }
 
 func NewHandlers(pool *pgxpool.Pool, analyzer AnalyzerClient, translator TranslatorClient, segmenter TranscriptSegmenter, transcriber AudioTranscriber, yt *youtube.Client, mediaStore media.Store, jobsClient *asynq.Client, analyticsClient *analytics.Client) *Handlers {
@@ -274,6 +275,9 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	transcriptPersistDurationMS := logStage("transcript_persist", transcriptPersistStartedAt)
 
 	slog.Info("text worker: diarized audio transcription complete", "text_id", row.ID.String(), "video_id", videoID, "provider", transcript.Provider, "turns", len(transcript.Turns))
+	if h.preparing {
+		return nil
+	}
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
 	}
@@ -641,6 +645,9 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 		h.analytics.CaptureOnce(row.UserID.String(), "video processing completed", row.ID.String(), properties)
 	}
 
+	if h.preparing {
+		return nil
+	}
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeTranslateText, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		// Non-fatal: matching the convention that enqueue failure never
 		// fails the job it follows. A text stuck at analyzed_at set /

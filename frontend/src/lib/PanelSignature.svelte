@@ -12,7 +12,7 @@
 <style>
 	.panel-signature {
 		margin: 0;
-		padding: 0.625rem 1.125rem 0;
+		padding: 0.25rem 1.125rem 0.625rem;
 		text-align: center;
 		font-family: var(--font-mono);
 		font-size: 0.625rem;

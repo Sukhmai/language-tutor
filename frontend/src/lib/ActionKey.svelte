@@ -9,10 +9,13 @@
 	// and remembers the choice (see actionKeyPref.ts).
 	//
 	// Three placements, one card:
-	//   'float'   (default) -- desktop: a full-height invisible anchor pinned to
-	//             the reading column's left edge (`right: 100%` -> always clear
-	//             of the text), carrying a `position: sticky` inner box so the
-	//             card floats down the page. Collapses to a bare "?".
+	//   'float'   (default) -- desktop: a full-height invisible anchor whose
+	//             right edge sits just left of the reading column's content
+	//             (the video / first paragraph), carrying a `position: sticky`
+	//             inner box so the card floats down the page. Both the card and
+	//             its collapsed "?" hug that right edge, so the card opens
+	//             leftward into the gutter (and over the sidebar when the gutter
+	//             is too narrow to hold it).
 	//   'sheet'   -- mounted inside the mobile study sheet's full detent; the
 	//             floating anchor is dropped and the card sits in flow.
 	//   'popover' -- mobile: no left gutter exists, so the card is summoned from
@@ -207,10 +210,12 @@
 {/if}
 
 <style>
-	/* Invisible column pinned to the reading column's left edge and as tall as
-	   the reading column, so the sticky child has the full article to float
-	   through. `right: 100%` keeps it entirely in the gutter regardless of how
-	   wide that gutter is; the anchor never intercepts pointer events. */
+	/* Invisible column as tall as the reading column, so the sticky child has
+	   the full article to float through. Its right edge is pinned 12px left of
+	   <main>'s content box (`100%` is the padding box; the 1.5rem is <main>'s
+	   side padding), i.e. just left of the video / passage, and the contents
+	   are right-aligned so the "?" and the card share that edge and the card
+	   opens leftward. The anchor never intercepts pointer events. */
 	.action-key-anchor {
 		position: absolute;
 		/* Match <main>'s padding-top so the card's resting position lines up
@@ -218,7 +223,7 @@
 		   rather than the padding box edge 4rem above it. */
 		top: 4rem;
 		bottom: 0;
-		right: calc(100% + 16px);
+		right: calc(100% - 1.5rem + 12px);
 		width: 212px;
 		z-index: 20;
 		pointer-events: none;
@@ -227,6 +232,11 @@
 	.action-key-sticky {
 		position: sticky;
 		top: 1rem;
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	.action-key-sticky > * {
 		pointer-events: auto;
 	}
 
@@ -402,10 +412,11 @@
 		}
 	}
 
-	/* Narrower than this, the left gutter can't hold a 212px card clear of the
-	   text, so the card drops into normal flow above the passage instead of
-	   floating. */
-	@media (max-width: 1550px) {
+	/* The pinned "?" only needs ~38px of gutter (sidebar 268px + column 640px +
+	   2 x 38px ~ 984px); the open card may overlap the sidebar below ~1350px,
+	   which is fine for a popover. Narrower than this there's no gutter to pin
+	   to, so the card drops into normal flow above the passage instead. */
+	@media (max-width: 1000px) {
 		.action-key-anchor {
 			position: static;
 			width: auto;
@@ -413,6 +424,7 @@
 
 		.action-key-sticky {
 			position: static;
+			display: block;
 		}
 
 		.action-key,
@@ -431,6 +443,7 @@
 	.action-key-anchor.sheet .action-key-sticky {
 		position: static;
 		width: auto;
+		display: block;
 	}
 
 	.action-key-anchor.sheet .action-key {

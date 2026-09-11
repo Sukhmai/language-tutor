@@ -26,7 +26,7 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyticsClient *analytics.Client, jwtSecret []byte, omnaraClient *omnara.Client, askTokenSecret []byte) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyzer text.AnalyzerClient, analyticsClient *analytics.Client, jwtSecret []byte, omnaraClient *omnara.Client, askTokenSecret []byte) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
@@ -48,8 +48,9 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 		db:         queries,
 		pool:       pool,
 		jobsClient: jobsClient,
+		analyzer:   analyzer,
 		analytics:  analyticsClient,
-	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor), connect.WithReadMaxBytes(26<<20), connect.WithSendMaxBytes(26<<20)))
 	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
 		db: queries,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))

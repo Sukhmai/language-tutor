@@ -38,6 +38,9 @@ message UserWord {
   // yet received a direct scheduled-review response. Its status still uses
   // the same shared mastery tiers as every other word.
   bool is_assessment_estimate = 14;
+  // True when mastery is a provisional estimate derived from an imported
+  // Anki card rather than direct Language Tutor evidence.
+  bool is_import_estimate = 15;
 }
 
 message SaveWordRequest {
@@ -763,6 +766,102 @@ message GetPracticeSetRecapResponse {
   repeated PracticeReviewItem review_items = 13;
 }
 
+// Anki import/export is intentionally vocabulary-shaped rather than a
+// general Anki collection clone. The package bytes stay behind SvelteKit's
+// BFF and are capped by the Go handler before parsing.
+message AnkiField {
+  int32 index = 1;
+  string name = 2;
+}
+
+message AnkiCardTemplate {
+  int32 ordinal = 1;
+  string name = 2;
+}
+
+message AnkiNoteType {
+  string id = 1;
+  string name = 2;
+  repeated AnkiField fields = 3;
+  repeated AnkiCardTemplate card_templates = 4;
+  int32 note_count = 5;
+}
+
+message AnkiDeck {
+  string id = 1;
+  string name = 2;
+  int32 card_count = 3;
+}
+
+message InspectAnkiImportRequest {
+  bytes package = 1;
+  string language = 2;
+}
+
+message InspectAnkiImportResponse {
+  string package_version = 1;
+  repeated AnkiDeck decks = 2;
+  repeated AnkiNoteType note_types = 3;
+}
+
+message AnkiNoteMapping {
+  string note_type_id = 1;
+  int32 term_field = 2;
+  int32 translation_field = 3;
+  optional int32 pos_field = 4;
+  int32 card_ordinal = 5;
+}
+
+message PreviewAnkiImportRequest {
+  bytes package = 1;
+  string language = 2;
+  repeated string deck_ids = 3;
+  repeated AnkiNoteMapping mappings = 4;
+}
+
+message AnkiImportSample {
+  string lemma = 1;
+  string pos = 2;
+  string translation = 3;
+  string action = 4; // "create" | "merge" | "skip"
+  string schedule_status = 5; // "transferred" | "new" | "unavailable" | "local_newer"
+  string reason = 6; // fixed, non-sensitive reason code
+}
+
+message PreviewAnkiImportResponse {
+  int32 total = 1;
+  int32 create_count = 2;
+  int32 merge_count = 3;
+  int32 skip_count = 4;
+  int32 schedule_count = 5;
+  repeated AnkiImportSample samples = 6;
+}
+
+message CommitAnkiImportRequest {
+  bytes package = 1;
+  string language = 2;
+  repeated string deck_ids = 3;
+  repeated AnkiNoteMapping mappings = 4;
+}
+
+message CommitAnkiImportResponse {
+  int32 created_count = 1;
+  int32 merged_count = 2;
+  int32 skipped_count = 3;
+  int32 schedule_count = 4;
+}
+
+message ExportAnkiPackageRequest {
+  string language = 1;
+}
+
+message ExportAnkiPackageResponse {
+  bytes package = 1;
+  string filename = 2;
+  int32 word_count = 3;
+  int32 schedule_count = 4;
+}
+
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
@@ -788,4 +887,8 @@ service VocabService {
   rpc GetPracticeTierFlow(GetPracticeTierFlowRequest) returns (GetPracticeTierFlowResponse) {}
   rpc GetPracticePassages(GetPracticePassagesRequest) returns (GetPracticePassagesResponse) {}
   rpc GetPracticeSetRecap(GetPracticeSetRecapRequest) returns (GetPracticeSetRecapResponse) {}
+  rpc InspectAnkiImport(InspectAnkiImportRequest) returns (InspectAnkiImportResponse) {}
+  rpc PreviewAnkiImport(PreviewAnkiImportRequest) returns (PreviewAnkiImportResponse) {}
+  rpc CommitAnkiImport(CommitAnkiImportRequest) returns (CommitAnkiImportResponse) {}
+  rpc ExportAnkiPackage(ExportAnkiPackageRequest) returns (ExportAnkiPackageResponse) {}
 }

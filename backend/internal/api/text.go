@@ -142,6 +142,12 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	if lesson, err := h.db.GetWelcomeForText(ctx, db.GetWelcomeForTextParams{TextID: id, UserID: userID}); err == nil {
+		h.analytics.CaptureOnce(userID.String(), "welcome lesson opened", id.String(), map[string]any{
+			"text_id": id.String(), "thread_id": row.ThreadID.String(), "lesson_version": lesson.Version,
+			"language": lesson.Language, "target_language": lesson.TargetLanguage,
+		})
+	}
 
 	return connect.NewResponse(&textv1.GetTextResponse{
 		Text: textRowToProto(row, tokens, sentenceTranslations),

@@ -69,8 +69,6 @@
 
 	let saving = $state(false);
 	let iconPop = $state(false);
-	let confirmOpen = $state(false);
-	let confirmButtonEl: HTMLButtonElement | undefined = $state();
 
 	async function persist(wasSaved: boolean) {
 		if (!token || !savedSenses || !target || saving) return;
@@ -88,37 +86,14 @@
 		saving = false;
 	}
 
+	// No unsave confirmation here, unlike HoverToken on desktop: the bookmark
+	// is a deliberate, dedicated tap (not a click on the word itself), so a
+	// modal would only add friction.
 	function onBookmark() {
 		if (!token || saving) return;
-		if (isSaved) {
-			confirmOpen = true;
-			return;
-		}
-		void persist(false);
+		void persist(isSaved);
 	}
-
-	function cancelUnsave() {
-		confirmOpen = false;
-	}
-	async function confirmUnsave() {
-		if (!confirmOpen || saving) return;
-		confirmOpen = false;
-		await persist(true);
-	}
-
-	function onWindowKeydown(event: KeyboardEvent) {
-		if (confirmOpen && event.key === 'Escape') {
-			event.preventDefault();
-			cancelUnsave();
-		}
-	}
-
-	$effect(() => {
-		if (confirmOpen) confirmButtonEl?.focus();
-	});
 </script>
-
-<svelte:window onkeydown={onWindowKeydown} />
 
 {#if phraseMode}
 	<div class="inspector phrase" role="group" aria-label={m.selectionRibbonLabel()}>
@@ -202,31 +177,6 @@
 					/>
 				</svg>
 			</button>
-		</div>
-	</div>
-{/if}
-
-{#if confirmOpen}
-	<div class="confirm-backdrop">
-		<div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="gloss-unsave-title">
-			<div class="confirm-heading">
-				<span class="confirm-mark" aria-hidden="true">!</span>
-				<div>
-					<p class="confirm-eyebrow">{m.unsaveWordLabel()}</p>
-					<h2 id="gloss-unsave-title">{m.unsaveWordConfirmation()}</h2>
-				</div>
-			</div>
-			<div class="confirm-actions">
-				<button type="button" class="confirm-cancel" onclick={cancelUnsave}>{m.cancelButton()}</button>
-				<button
-					bind:this={confirmButtonEl}
-					type="button"
-					class="confirm-remove"
-					onclick={confirmUnsave}
-				>
-					{m.removeButton()}
-				</button>
-			</div>
 		</div>
 	</div>
 {/if}
@@ -377,91 +327,5 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		cursor: pointer;
-	}
-
-	/* --- confirm dialog (mirrors HoverToken) --------------------------- */
-	.confirm-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 100;
-		display: grid;
-		place-items: center;
-		padding: 1rem;
-		background: color-mix(in srgb, var(--bg-color) 78%, transparent);
-	}
-
-	.confirm-dialog {
-		width: min(25rem, calc(100vw - 2rem));
-		padding: 1.25rem;
-		background: var(--sub-alt-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-	}
-
-	.confirm-heading {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
-	}
-
-	.confirm-mark {
-		display: grid;
-		flex: 0 0 1.6rem;
-		place-items: center;
-		width: 1.6rem;
-		height: 1.6rem;
-		border: 1px solid var(--sub-color);
-		border-radius: 50%;
-		color: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 0.8rem;
-		font-weight: 600;
-	}
-
-	.confirm-eyebrow {
-		margin: 0 0 0.3rem;
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.confirm-dialog h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-		font-weight: 500;
-		line-height: 1.2;
-		color: var(--text-color);
-	}
-
-	.confirm-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 1.25rem;
-	}
-
-	.confirm-actions button {
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
-		border-radius: 4px;
-		padding: 0.45rem 0.7rem;
-		cursor: pointer;
-	}
-
-	.confirm-cancel {
-		color: var(--text-color);
-		background: var(--bg-color);
-		border: 1px solid var(--sub-color);
-	}
-
-	.confirm-remove {
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
 	}
 </style>

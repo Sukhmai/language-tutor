@@ -222,8 +222,11 @@ type UserWord struct {
 	// yet received a direct scheduled-review response. Its status still uses
 	// the same shared mastery tiers as every other word.
 	IsAssessmentEstimate bool `protobuf:"varint,14,opt,name=is_assessment_estimate,json=isAssessmentEstimate,proto3" json:"is_assessment_estimate,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// True when mastery is a provisional estimate derived from an imported
+	// Anki card rather than direct Language Tutor evidence.
+	IsImportEstimate bool `protobuf:"varint,15,opt,name=is_import_estimate,json=isImportEstimate,proto3" json:"is_import_estimate,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UserWord) Reset() {
@@ -350,6 +353,13 @@ func (x *UserWord) GetLexemeSenseId() string {
 func (x *UserWord) GetIsAssessmentEstimate() bool {
 	if x != nil {
 		return x.IsAssessmentEstimate
+	}
+	return false
+}
+
+func (x *UserWord) GetIsImportEstimate() bool {
+	if x != nil {
+		return x.IsImportEstimate
 	}
 	return false
 }
@@ -5374,11 +5384,926 @@ func (x *GetPracticeSetRecapResponse) GetReviewItems() []*PracticeReviewItem {
 	return nil
 }
 
+// Anki import/export is intentionally vocabulary-shaped rather than a
+// general Anki collection clone. The package bytes stay behind SvelteKit's
+// BFF and are capped by the Go handler before parsing.
+type AnkiField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnkiField) Reset() {
+	*x = AnkiField{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiField) ProtoMessage() {}
+
+func (x *AnkiField) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiField.ProtoReflect.Descriptor instead.
+func (*AnkiField) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *AnkiField) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *AnkiField) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type AnkiCardTemplate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ordinal       int32                  `protobuf:"varint,1,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnkiCardTemplate) Reset() {
+	*x = AnkiCardTemplate{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiCardTemplate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiCardTemplate) ProtoMessage() {}
+
+func (x *AnkiCardTemplate) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiCardTemplate.ProtoReflect.Descriptor instead.
+func (*AnkiCardTemplate) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *AnkiCardTemplate) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *AnkiCardTemplate) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type AnkiNoteType struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Fields        []*AnkiField           `protobuf:"bytes,3,rep,name=fields,proto3" json:"fields,omitempty"`
+	CardTemplates []*AnkiCardTemplate    `protobuf:"bytes,4,rep,name=card_templates,json=cardTemplates,proto3" json:"card_templates,omitempty"`
+	NoteCount     int32                  `protobuf:"varint,5,opt,name=note_count,json=noteCount,proto3" json:"note_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnkiNoteType) Reset() {
+	*x = AnkiNoteType{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiNoteType) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiNoteType) ProtoMessage() {}
+
+func (x *AnkiNoteType) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiNoteType.ProtoReflect.Descriptor instead.
+func (*AnkiNoteType) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *AnkiNoteType) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnkiNoteType) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AnkiNoteType) GetFields() []*AnkiField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *AnkiNoteType) GetCardTemplates() []*AnkiCardTemplate {
+	if x != nil {
+		return x.CardTemplates
+	}
+	return nil
+}
+
+func (x *AnkiNoteType) GetNoteCount() int32 {
+	if x != nil {
+		return x.NoteCount
+	}
+	return 0
+}
+
+type AnkiDeck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	CardCount     int32                  `protobuf:"varint,3,opt,name=card_count,json=cardCount,proto3" json:"card_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnkiDeck) Reset() {
+	*x = AnkiDeck{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiDeck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiDeck) ProtoMessage() {}
+
+func (x *AnkiDeck) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiDeck.ProtoReflect.Descriptor instead.
+func (*AnkiDeck) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *AnkiDeck) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnkiDeck) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AnkiDeck) GetCardCount() int32 {
+	if x != nil {
+		return x.CardCount
+	}
+	return 0
+}
+
+type InspectAnkiImportRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Package       []byte                 `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
+	Language      string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectAnkiImportRequest) Reset() {
+	*x = InspectAnkiImportRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectAnkiImportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectAnkiImportRequest) ProtoMessage() {}
+
+func (x *InspectAnkiImportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectAnkiImportRequest.ProtoReflect.Descriptor instead.
+func (*InspectAnkiImportRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *InspectAnkiImportRequest) GetPackage() []byte {
+	if x != nil {
+		return x.Package
+	}
+	return nil
+}
+
+func (x *InspectAnkiImportRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type InspectAnkiImportResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	PackageVersion string                 `protobuf:"bytes,1,opt,name=package_version,json=packageVersion,proto3" json:"package_version,omitempty"`
+	Decks          []*AnkiDeck            `protobuf:"bytes,2,rep,name=decks,proto3" json:"decks,omitempty"`
+	NoteTypes      []*AnkiNoteType        `protobuf:"bytes,3,rep,name=note_types,json=noteTypes,proto3" json:"note_types,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *InspectAnkiImportResponse) Reset() {
+	*x = InspectAnkiImportResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectAnkiImportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectAnkiImportResponse) ProtoMessage() {}
+
+func (x *InspectAnkiImportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectAnkiImportResponse.ProtoReflect.Descriptor instead.
+func (*InspectAnkiImportResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{77}
+}
+
+func (x *InspectAnkiImportResponse) GetPackageVersion() string {
+	if x != nil {
+		return x.PackageVersion
+	}
+	return ""
+}
+
+func (x *InspectAnkiImportResponse) GetDecks() []*AnkiDeck {
+	if x != nil {
+		return x.Decks
+	}
+	return nil
+}
+
+func (x *InspectAnkiImportResponse) GetNoteTypes() []*AnkiNoteType {
+	if x != nil {
+		return x.NoteTypes
+	}
+	return nil
+}
+
+type AnkiNoteMapping struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NoteTypeId       string                 `protobuf:"bytes,1,opt,name=note_type_id,json=noteTypeId,proto3" json:"note_type_id,omitempty"`
+	TermField        int32                  `protobuf:"varint,2,opt,name=term_field,json=termField,proto3" json:"term_field,omitempty"`
+	TranslationField int32                  `protobuf:"varint,3,opt,name=translation_field,json=translationField,proto3" json:"translation_field,omitempty"`
+	PosField         *int32                 `protobuf:"varint,4,opt,name=pos_field,json=posField,proto3,oneof" json:"pos_field,omitempty"`
+	CardOrdinal      int32                  `protobuf:"varint,5,opt,name=card_ordinal,json=cardOrdinal,proto3" json:"card_ordinal,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AnkiNoteMapping) Reset() {
+	*x = AnkiNoteMapping{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiNoteMapping) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiNoteMapping) ProtoMessage() {}
+
+func (x *AnkiNoteMapping) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiNoteMapping.ProtoReflect.Descriptor instead.
+func (*AnkiNoteMapping) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *AnkiNoteMapping) GetNoteTypeId() string {
+	if x != nil {
+		return x.NoteTypeId
+	}
+	return ""
+}
+
+func (x *AnkiNoteMapping) GetTermField() int32 {
+	if x != nil {
+		return x.TermField
+	}
+	return 0
+}
+
+func (x *AnkiNoteMapping) GetTranslationField() int32 {
+	if x != nil {
+		return x.TranslationField
+	}
+	return 0
+}
+
+func (x *AnkiNoteMapping) GetPosField() int32 {
+	if x != nil && x.PosField != nil {
+		return *x.PosField
+	}
+	return 0
+}
+
+func (x *AnkiNoteMapping) GetCardOrdinal() int32 {
+	if x != nil {
+		return x.CardOrdinal
+	}
+	return 0
+}
+
+type PreviewAnkiImportRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Package       []byte                 `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
+	Language      string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	DeckIds       []string               `protobuf:"bytes,3,rep,name=deck_ids,json=deckIds,proto3" json:"deck_ids,omitempty"`
+	Mappings      []*AnkiNoteMapping     `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewAnkiImportRequest) Reset() {
+	*x = PreviewAnkiImportRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewAnkiImportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewAnkiImportRequest) ProtoMessage() {}
+
+func (x *PreviewAnkiImportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewAnkiImportRequest.ProtoReflect.Descriptor instead.
+func (*PreviewAnkiImportRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *PreviewAnkiImportRequest) GetPackage() []byte {
+	if x != nil {
+		return x.Package
+	}
+	return nil
+}
+
+func (x *PreviewAnkiImportRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *PreviewAnkiImportRequest) GetDeckIds() []string {
+	if x != nil {
+		return x.DeckIds
+	}
+	return nil
+}
+
+func (x *PreviewAnkiImportRequest) GetMappings() []*AnkiNoteMapping {
+	if x != nil {
+		return x.Mappings
+	}
+	return nil
+}
+
+type AnkiImportSample struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Lemma          string                 `protobuf:"bytes,1,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	Pos            string                 `protobuf:"bytes,2,opt,name=pos,proto3" json:"pos,omitempty"`
+	Translation    string                 `protobuf:"bytes,3,opt,name=translation,proto3" json:"translation,omitempty"`
+	Action         string                 `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`                                       // "create" | "merge" | "skip"
+	ScheduleStatus string                 `protobuf:"bytes,5,opt,name=schedule_status,json=scheduleStatus,proto3" json:"schedule_status,omitempty"` // "transferred" | "new" | "unavailable" | "local_newer"
+	Reason         string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`                                       // fixed, non-sensitive reason code
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AnkiImportSample) Reset() {
+	*x = AnkiImportSample{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnkiImportSample) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnkiImportSample) ProtoMessage() {}
+
+func (x *AnkiImportSample) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnkiImportSample.ProtoReflect.Descriptor instead.
+func (*AnkiImportSample) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *AnkiImportSample) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *AnkiImportSample) GetPos() string {
+	if x != nil {
+		return x.Pos
+	}
+	return ""
+}
+
+func (x *AnkiImportSample) GetTranslation() string {
+	if x != nil {
+		return x.Translation
+	}
+	return ""
+}
+
+func (x *AnkiImportSample) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *AnkiImportSample) GetScheduleStatus() string {
+	if x != nil {
+		return x.ScheduleStatus
+	}
+	return ""
+}
+
+func (x *AnkiImportSample) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type PreviewAnkiImportResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Total         int32                  `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
+	CreateCount   int32                  `protobuf:"varint,2,opt,name=create_count,json=createCount,proto3" json:"create_count,omitempty"`
+	MergeCount    int32                  `protobuf:"varint,3,opt,name=merge_count,json=mergeCount,proto3" json:"merge_count,omitempty"`
+	SkipCount     int32                  `protobuf:"varint,4,opt,name=skip_count,json=skipCount,proto3" json:"skip_count,omitempty"`
+	ScheduleCount int32                  `protobuf:"varint,5,opt,name=schedule_count,json=scheduleCount,proto3" json:"schedule_count,omitempty"`
+	Samples       []*AnkiImportSample    `protobuf:"bytes,6,rep,name=samples,proto3" json:"samples,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewAnkiImportResponse) Reset() {
+	*x = PreviewAnkiImportResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewAnkiImportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewAnkiImportResponse) ProtoMessage() {}
+
+func (x *PreviewAnkiImportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewAnkiImportResponse.ProtoReflect.Descriptor instead.
+func (*PreviewAnkiImportResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *PreviewAnkiImportResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *PreviewAnkiImportResponse) GetCreateCount() int32 {
+	if x != nil {
+		return x.CreateCount
+	}
+	return 0
+}
+
+func (x *PreviewAnkiImportResponse) GetMergeCount() int32 {
+	if x != nil {
+		return x.MergeCount
+	}
+	return 0
+}
+
+func (x *PreviewAnkiImportResponse) GetSkipCount() int32 {
+	if x != nil {
+		return x.SkipCount
+	}
+	return 0
+}
+
+func (x *PreviewAnkiImportResponse) GetScheduleCount() int32 {
+	if x != nil {
+		return x.ScheduleCount
+	}
+	return 0
+}
+
+func (x *PreviewAnkiImportResponse) GetSamples() []*AnkiImportSample {
+	if x != nil {
+		return x.Samples
+	}
+	return nil
+}
+
+type CommitAnkiImportRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Package       []byte                 `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
+	Language      string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	DeckIds       []string               `protobuf:"bytes,3,rep,name=deck_ids,json=deckIds,proto3" json:"deck_ids,omitempty"`
+	Mappings      []*AnkiNoteMapping     `protobuf:"bytes,4,rep,name=mappings,proto3" json:"mappings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitAnkiImportRequest) Reset() {
+	*x = CommitAnkiImportRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitAnkiImportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitAnkiImportRequest) ProtoMessage() {}
+
+func (x *CommitAnkiImportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitAnkiImportRequest.ProtoReflect.Descriptor instead.
+func (*CommitAnkiImportRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *CommitAnkiImportRequest) GetPackage() []byte {
+	if x != nil {
+		return x.Package
+	}
+	return nil
+}
+
+func (x *CommitAnkiImportRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *CommitAnkiImportRequest) GetDeckIds() []string {
+	if x != nil {
+		return x.DeckIds
+	}
+	return nil
+}
+
+func (x *CommitAnkiImportRequest) GetMappings() []*AnkiNoteMapping {
+	if x != nil {
+		return x.Mappings
+	}
+	return nil
+}
+
+type CommitAnkiImportResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CreatedCount  int32                  `protobuf:"varint,1,opt,name=created_count,json=createdCount,proto3" json:"created_count,omitempty"`
+	MergedCount   int32                  `protobuf:"varint,2,opt,name=merged_count,json=mergedCount,proto3" json:"merged_count,omitempty"`
+	SkippedCount  int32                  `protobuf:"varint,3,opt,name=skipped_count,json=skippedCount,proto3" json:"skipped_count,omitempty"`
+	ScheduleCount int32                  `protobuf:"varint,4,opt,name=schedule_count,json=scheduleCount,proto3" json:"schedule_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitAnkiImportResponse) Reset() {
+	*x = CommitAnkiImportResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[83]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitAnkiImportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitAnkiImportResponse) ProtoMessage() {}
+
+func (x *CommitAnkiImportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[83]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitAnkiImportResponse.ProtoReflect.Descriptor instead.
+func (*CommitAnkiImportResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{83}
+}
+
+func (x *CommitAnkiImportResponse) GetCreatedCount() int32 {
+	if x != nil {
+		return x.CreatedCount
+	}
+	return 0
+}
+
+func (x *CommitAnkiImportResponse) GetMergedCount() int32 {
+	if x != nil {
+		return x.MergedCount
+	}
+	return 0
+}
+
+func (x *CommitAnkiImportResponse) GetSkippedCount() int32 {
+	if x != nil {
+		return x.SkippedCount
+	}
+	return 0
+}
+
+func (x *CommitAnkiImportResponse) GetScheduleCount() int32 {
+	if x != nil {
+		return x.ScheduleCount
+	}
+	return 0
+}
+
+type ExportAnkiPackageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportAnkiPackageRequest) Reset() {
+	*x = ExportAnkiPackageRequest{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[84]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportAnkiPackageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportAnkiPackageRequest) ProtoMessage() {}
+
+func (x *ExportAnkiPackageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[84]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportAnkiPackageRequest.ProtoReflect.Descriptor instead.
+func (*ExportAnkiPackageRequest) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{84}
+}
+
+func (x *ExportAnkiPackageRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+type ExportAnkiPackageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Package       []byte                 `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
+	Filename      string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	WordCount     int32                  `protobuf:"varint,3,opt,name=word_count,json=wordCount,proto3" json:"word_count,omitempty"`
+	ScheduleCount int32                  `protobuf:"varint,4,opt,name=schedule_count,json=scheduleCount,proto3" json:"schedule_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportAnkiPackageResponse) Reset() {
+	*x = ExportAnkiPackageResponse{}
+	mi := &file_vocab_v1_vocab_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportAnkiPackageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportAnkiPackageResponse) ProtoMessage() {}
+
+func (x *ExportAnkiPackageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vocab_v1_vocab_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportAnkiPackageResponse.ProtoReflect.Descriptor instead.
+func (*ExportAnkiPackageResponse) Descriptor() ([]byte, []int) {
+	return file_vocab_v1_vocab_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *ExportAnkiPackageResponse) GetPackage() []byte {
+	if x != nil {
+		return x.Package
+	}
+	return nil
+}
+
+func (x *ExportAnkiPackageResponse) GetFilename() string {
+	if x != nil {
+		return x.Filename
+	}
+	return ""
+}
+
+func (x *ExportAnkiPackageResponse) GetWordCount() int32 {
+	if x != nil {
+		return x.WordCount
+	}
+	return 0
+}
+
+func (x *ExportAnkiPackageResponse) GetScheduleCount() int32 {
+	if x != nil {
+		return x.ScheduleCount
+	}
+	return 0
+}
+
 var File_vocab_v1_vocab_proto protoreflect.FileDescriptor
 
 const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\n" +
-	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\xf2\x03\n" +
+	"\x14vocab/v1/vocab.proto\x12\bvocab.v1\"\xa0\x04\n" +
 	"\bUserWord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12\x14\n" +
@@ -5395,7 +6320,8 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x10next_review_mode\x18\v \x01(\x0e2\x14.vocab.v1.ReviewModeR\x0enextReviewMode\x12\x10\n" +
 	"\x03pos\x18\f \x01(\tR\x03pos\x12&\n" +
 	"\x0flexeme_sense_id\x18\r \x01(\tR\rlexemeSenseId\x124\n" +
-	"\x16is_assessment_estimate\x18\x0e \x01(\bR\x14isAssessmentEstimate\"Q\n" +
+	"\x16is_assessment_estimate\x18\x0e \x01(\bR\x14isAssessmentEstimate\x12,\n" +
+	"\x12is_import_estimate\x18\x0f \x01(\bR\x10isImportEstimate\"Q\n" +
 	"\x0fSaveWordRequest\x12\x17\n" +
 	"\atext_id\x18\x01 \x01(\tR\x06textId\x12%\n" +
 	"\x0etoken_position\x18\x02 \x01(\x05R\rtokenPosition\":\n" +
@@ -5808,7 +6734,82 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	" \x01(\x05R\x0fdurationSeconds\x121\n" +
 	"\x05words\x18\v \x03(\v2\x1b.vocab.v1.PracticeRecapWordR\x05words\x12J\n" +
 	"\x12production_attempt\x18\f \x01(\v2\x1b.vocab.v1.ProductionAttemptR\x11productionAttempt\x12?\n" +
-	"\freview_items\x18\r \x03(\v2\x1c.vocab.v1.PracticeReviewItemR\vreviewItems*w\n" +
+	"\freview_items\x18\r \x03(\v2\x1c.vocab.v1.PracticeReviewItemR\vreviewItems\"5\n" +
+	"\tAnkiField\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"@\n" +
+	"\x10AnkiCardTemplate\x12\x18\n" +
+	"\aordinal\x18\x01 \x01(\x05R\aordinal\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xc1\x01\n" +
+	"\fAnkiNoteType\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12+\n" +
+	"\x06fields\x18\x03 \x03(\v2\x13.vocab.v1.AnkiFieldR\x06fields\x12A\n" +
+	"\x0ecard_templates\x18\x04 \x03(\v2\x1a.vocab.v1.AnkiCardTemplateR\rcardTemplates\x12\x1d\n" +
+	"\n" +
+	"note_count\x18\x05 \x01(\x05R\tnoteCount\"M\n" +
+	"\bAnkiDeck\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"card_count\x18\x03 \x01(\x05R\tcardCount\"P\n" +
+	"\x18InspectAnkiImportRequest\x12\x18\n" +
+	"\apackage\x18\x01 \x01(\fR\apackage\x12\x1a\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\"\xa5\x01\n" +
+	"\x19InspectAnkiImportResponse\x12'\n" +
+	"\x0fpackage_version\x18\x01 \x01(\tR\x0epackageVersion\x12(\n" +
+	"\x05decks\x18\x02 \x03(\v2\x12.vocab.v1.AnkiDeckR\x05decks\x125\n" +
+	"\n" +
+	"note_types\x18\x03 \x03(\v2\x16.vocab.v1.AnkiNoteTypeR\tnoteTypes\"\xd2\x01\n" +
+	"\x0fAnkiNoteMapping\x12 \n" +
+	"\fnote_type_id\x18\x01 \x01(\tR\n" +
+	"noteTypeId\x12\x1d\n" +
+	"\n" +
+	"term_field\x18\x02 \x01(\x05R\ttermField\x12+\n" +
+	"\x11translation_field\x18\x03 \x01(\x05R\x10translationField\x12 \n" +
+	"\tpos_field\x18\x04 \x01(\x05H\x00R\bposField\x88\x01\x01\x12!\n" +
+	"\fcard_ordinal\x18\x05 \x01(\x05R\vcardOrdinalB\f\n" +
+	"\n" +
+	"_pos_field\"\xa2\x01\n" +
+	"\x18PreviewAnkiImportRequest\x12\x18\n" +
+	"\apackage\x18\x01 \x01(\fR\apackage\x12\x1a\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\x12\x19\n" +
+	"\bdeck_ids\x18\x03 \x03(\tR\adeckIds\x125\n" +
+	"\bmappings\x18\x04 \x03(\v2\x19.vocab.v1.AnkiNoteMappingR\bmappings\"\xb5\x01\n" +
+	"\x10AnkiImportSample\x12\x14\n" +
+	"\x05lemma\x18\x01 \x01(\tR\x05lemma\x12\x10\n" +
+	"\x03pos\x18\x02 \x01(\tR\x03pos\x12 \n" +
+	"\vtranslation\x18\x03 \x01(\tR\vtranslation\x12\x16\n" +
+	"\x06action\x18\x04 \x01(\tR\x06action\x12'\n" +
+	"\x0fschedule_status\x18\x05 \x01(\tR\x0escheduleStatus\x12\x16\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\"\xf1\x01\n" +
+	"\x19PreviewAnkiImportResponse\x12\x14\n" +
+	"\x05total\x18\x01 \x01(\x05R\x05total\x12!\n" +
+	"\fcreate_count\x18\x02 \x01(\x05R\vcreateCount\x12\x1f\n" +
+	"\vmerge_count\x18\x03 \x01(\x05R\n" +
+	"mergeCount\x12\x1d\n" +
+	"\n" +
+	"skip_count\x18\x04 \x01(\x05R\tskipCount\x12%\n" +
+	"\x0eschedule_count\x18\x05 \x01(\x05R\rscheduleCount\x124\n" +
+	"\asamples\x18\x06 \x03(\v2\x1a.vocab.v1.AnkiImportSampleR\asamples\"\xa1\x01\n" +
+	"\x17CommitAnkiImportRequest\x12\x18\n" +
+	"\apackage\x18\x01 \x01(\fR\apackage\x12\x1a\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\x12\x19\n" +
+	"\bdeck_ids\x18\x03 \x03(\tR\adeckIds\x125\n" +
+	"\bmappings\x18\x04 \x03(\v2\x19.vocab.v1.AnkiNoteMappingR\bmappings\"\xae\x01\n" +
+	"\x18CommitAnkiImportResponse\x12#\n" +
+	"\rcreated_count\x18\x01 \x01(\x05R\fcreatedCount\x12!\n" +
+	"\fmerged_count\x18\x02 \x01(\x05R\vmergedCount\x12#\n" +
+	"\rskipped_count\x18\x03 \x01(\x05R\fskippedCount\x12%\n" +
+	"\x0eschedule_count\x18\x04 \x01(\x05R\rscheduleCount\"6\n" +
+	"\x18ExportAnkiPackageRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\"\x97\x01\n" +
+	"\x19ExportAnkiPackageResponse\x12\x18\n" +
+	"\apackage\x18\x01 \x01(\fR\apackage\x12\x1a\n" +
+	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x1d\n" +
+	"\n" +
+	"word_count\x18\x03 \x01(\x05R\twordCount\x12%\n" +
+	"\x0eschedule_count\x18\x04 \x01(\x05R\rscheduleCount*w\n" +
 	"\bWordSort\x12\x19\n" +
 	"\x15WORD_SORT_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15WORD_SORT_MASTERY_ASC\x10\x01\x12\x1a\n" +
@@ -5825,7 +6826,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x18CHECK_RESULT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12CHECK_RESULT_EXACT\x10\x01\x12\x16\n" +
 	"\x12CHECK_RESULT_CLOSE\x10\x02\x12\x1a\n" +
-	"\x16CHECK_RESULT_INCORRECT\x10\x032\xc9\x11\n" +
+	"\x16CHECK_RESULT_INCORRECT\x10\x032\xc6\x14\n" +
 	"\fVocabService\x12C\n" +
 	"\bSaveWord\x12\x19.vocab.v1.SaveWordRequest\x1a\x1a.vocab.v1.SaveWordResponse\"\x00\x12I\n" +
 	"\n" +
@@ -5851,7 +6852,11 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x11GetPracticeRhythm\x12\".vocab.v1.GetPracticeRhythmRequest\x1a#.vocab.v1.GetPracticeRhythmResponse\"\x00\x12d\n" +
 	"\x13GetPracticeTierFlow\x12$.vocab.v1.GetPracticeTierFlowRequest\x1a%.vocab.v1.GetPracticeTierFlowResponse\"\x00\x12d\n" +
 	"\x13GetPracticePassages\x12$.vocab.v1.GetPracticePassagesRequest\x1a%.vocab.v1.GetPracticePassagesResponse\"\x00\x12d\n" +
-	"\x13GetPracticeSetRecap\x12$.vocab.v1.GetPracticeSetRecapRequest\x1a%.vocab.v1.GetPracticeSetRecapResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
+	"\x13GetPracticeSetRecap\x12$.vocab.v1.GetPracticeSetRecapRequest\x1a%.vocab.v1.GetPracticeSetRecapResponse\"\x00\x12^\n" +
+	"\x11InspectAnkiImport\x12\".vocab.v1.InspectAnkiImportRequest\x1a#.vocab.v1.InspectAnkiImportResponse\"\x00\x12^\n" +
+	"\x11PreviewAnkiImport\x12\".vocab.v1.PreviewAnkiImportRequest\x1a#.vocab.v1.PreviewAnkiImportResponse\"\x00\x12[\n" +
+	"\x10CommitAnkiImport\x12!.vocab.v1.CommitAnkiImportRequest\x1a\".vocab.v1.CommitAnkiImportResponse\"\x00\x12^\n" +
+	"\x11ExportAnkiPackage\x12\".vocab.v1.ExportAnkiPackageRequest\x1a#.vocab.v1.ExportAnkiPackageResponse\"\x00BAZ?github.com/sukhmai/language-tutor/internal/gen/vocab/v1;vocabv1b\x06proto3"
 
 var (
 	file_vocab_v1_vocab_proto_rawDescOnce sync.Once
@@ -5866,7 +6871,7 @@ func file_vocab_v1_vocab_proto_rawDescGZIP() []byte {
 }
 
 var file_vocab_v1_vocab_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
+var file_vocab_v1_vocab_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
 var file_vocab_v1_vocab_proto_goTypes = []any{
 	(WordSort)(0),                            // 0: vocab.v1.WordSort
 	(ReviewMode)(0),                          // 1: vocab.v1.ReviewMode
@@ -5943,15 +6948,29 @@ var file_vocab_v1_vocab_proto_goTypes = []any{
 	(*PracticeReviewItem)(nil),               // 72: vocab.v1.PracticeReviewItem
 	(*GetPracticeSetRecapRequest)(nil),       // 73: vocab.v1.GetPracticeSetRecapRequest
 	(*GetPracticeSetRecapResponse)(nil),      // 74: vocab.v1.GetPracticeSetRecapResponse
-	nil,                                      // 75: vocab.v1.VocabStats.StatusCountsEntry
-	nil,                                      // 76: vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	(*AnkiField)(nil),                        // 75: vocab.v1.AnkiField
+	(*AnkiCardTemplate)(nil),                 // 76: vocab.v1.AnkiCardTemplate
+	(*AnkiNoteType)(nil),                     // 77: vocab.v1.AnkiNoteType
+	(*AnkiDeck)(nil),                         // 78: vocab.v1.AnkiDeck
+	(*InspectAnkiImportRequest)(nil),         // 79: vocab.v1.InspectAnkiImportRequest
+	(*InspectAnkiImportResponse)(nil),        // 80: vocab.v1.InspectAnkiImportResponse
+	(*AnkiNoteMapping)(nil),                  // 81: vocab.v1.AnkiNoteMapping
+	(*PreviewAnkiImportRequest)(nil),         // 82: vocab.v1.PreviewAnkiImportRequest
+	(*AnkiImportSample)(nil),                 // 83: vocab.v1.AnkiImportSample
+	(*PreviewAnkiImportResponse)(nil),        // 84: vocab.v1.PreviewAnkiImportResponse
+	(*CommitAnkiImportRequest)(nil),          // 85: vocab.v1.CommitAnkiImportRequest
+	(*CommitAnkiImportResponse)(nil),         // 86: vocab.v1.CommitAnkiImportResponse
+	(*ExportAnkiPackageRequest)(nil),         // 87: vocab.v1.ExportAnkiPackageRequest
+	(*ExportAnkiPackageResponse)(nil),        // 88: vocab.v1.ExportAnkiPackageResponse
+	nil,                                      // 89: vocab.v1.VocabStats.StatusCountsEntry
+	nil,                                      // 90: vocab.v1.GetSavedLexemesResponse.StatusesEntry
 }
 var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	1,  // 0: vocab.v1.UserWord.next_review_mode:type_name -> vocab.v1.ReviewMode
 	3,  // 1: vocab.v1.SaveWordResponse.word:type_name -> vocab.v1.UserWord
 	0,  // 2: vocab.v1.ListUserWordsRequest.sort:type_name -> vocab.v1.WordSort
 	3,  // 3: vocab.v1.ListUserWordsResponse.words:type_name -> vocab.v1.UserWord
-	75, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
+	89, // 4: vocab.v1.VocabStats.status_counts:type_name -> vocab.v1.VocabStats.StatusCountsEntry
 	8,  // 5: vocab.v1.VocabStats.cefr_markers:type_name -> vocab.v1.CEFRMarker
 	38, // 6: vocab.v1.VocabStats.ability:type_name -> vocab.v1.VocabAbility
 	10, // 7: vocab.v1.VocabStats.effective_vocab_history:type_name -> vocab.v1.EffectiveVocabPoint
@@ -5959,7 +6978,7 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	13, // 9: vocab.v1.ReviewForecastDay.strengths:type_name -> vocab.v1.ReviewForecastCount
 	13, // 10: vocab.v1.ReviewForecastDay.review_modes:type_name -> vocab.v1.ReviewForecastCount
 	14, // 11: vocab.v1.GetReviewForecastResponse.days:type_name -> vocab.v1.ReviewForecastDay
-	76, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
+	90, // 12: vocab.v1.GetSavedLexemesResponse.statuses:type_name -> vocab.v1.GetSavedLexemesResponse.StatusesEntry
 	3,  // 13: vocab.v1.ReviewCard.word:type_name -> vocab.v1.UserWord
 	1,  // 14: vocab.v1.ReviewCard.mode:type_name -> vocab.v1.ReviewMode
 	21, // 15: vocab.v1.ReviewCard.context:type_name -> vocab.v1.ReviewContext
@@ -5992,59 +7011,74 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	71, // 42: vocab.v1.GetPracticeSetRecapResponse.words:type_name -> vocab.v1.PracticeRecapWord
 	29, // 43: vocab.v1.GetPracticeSetRecapResponse.production_attempt:type_name -> vocab.v1.ProductionAttempt
 	72, // 44: vocab.v1.GetPracticeSetRecapResponse.review_items:type_name -> vocab.v1.PracticeReviewItem
-	4,  // 45: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	17, // 46: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 47: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	19, // 48: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
-	23, // 49: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	25, // 50: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	27, // 51: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	30, // 52: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
-	32, // 53: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
-	35, // 54: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	39, // 55: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	41, // 56: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	11, // 57: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	15, // 58: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
-	46, // 59: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
-	50, // 60: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
-	52, // 61: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
-	54, // 62: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
-	57, // 63: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
-	60, // 64: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
-	63, // 65: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
-	66, // 66: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
-	69, // 67: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
-	73, // 68: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
-	5,  // 69: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	18, // 70: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 71: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	20, // 72: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
-	24, // 73: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	26, // 74: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	28, // 75: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	31, // 76: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
-	33, // 77: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
-	36, // 78: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	40, // 79: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	42, // 80: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	12, // 81: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	16, // 82: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
-	48, // 83: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
-	51, // 84: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
-	53, // 85: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
-	55, // 86: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
-	58, // 87: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
-	61, // 88: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
-	64, // 89: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
-	67, // 90: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
-	70, // 91: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
-	74, // 92: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
-	69, // [69:93] is the sub-list for method output_type
-	45, // [45:69] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	75, // 45: vocab.v1.AnkiNoteType.fields:type_name -> vocab.v1.AnkiField
+	76, // 46: vocab.v1.AnkiNoteType.card_templates:type_name -> vocab.v1.AnkiCardTemplate
+	78, // 47: vocab.v1.InspectAnkiImportResponse.decks:type_name -> vocab.v1.AnkiDeck
+	77, // 48: vocab.v1.InspectAnkiImportResponse.note_types:type_name -> vocab.v1.AnkiNoteType
+	81, // 49: vocab.v1.PreviewAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
+	83, // 50: vocab.v1.PreviewAnkiImportResponse.samples:type_name -> vocab.v1.AnkiImportSample
+	81, // 51: vocab.v1.CommitAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
+	4,  // 52: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	17, // 53: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 54: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	19, // 55: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
+	23, // 56: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	25, // 57: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	27, // 58: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	30, // 59: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
+	32, // 60: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
+	35, // 61: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	39, // 62: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	41, // 63: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	11, // 64: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	15, // 65: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
+	46, // 66: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	50, // 67: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
+	52, // 68: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
+	54, // 69: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
+	57, // 70: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
+	60, // 71: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
+	63, // 72: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
+	66, // 73: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
+	69, // 74: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
+	73, // 75: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
+	79, // 76: vocab.v1.VocabService.InspectAnkiImport:input_type -> vocab.v1.InspectAnkiImportRequest
+	82, // 77: vocab.v1.VocabService.PreviewAnkiImport:input_type -> vocab.v1.PreviewAnkiImportRequest
+	85, // 78: vocab.v1.VocabService.CommitAnkiImport:input_type -> vocab.v1.CommitAnkiImportRequest
+	87, // 79: vocab.v1.VocabService.ExportAnkiPackage:input_type -> vocab.v1.ExportAnkiPackageRequest
+	5,  // 80: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	18, // 81: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 82: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	20, // 83: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
+	24, // 84: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	26, // 85: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	28, // 86: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	31, // 87: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
+	33, // 88: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
+	36, // 89: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	40, // 90: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	42, // 91: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	12, // 92: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	16, // 93: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
+	48, // 94: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	51, // 95: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
+	53, // 96: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
+	55, // 97: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
+	58, // 98: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
+	61, // 99: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
+	64, // 100: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
+	67, // 101: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
+	70, // 102: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
+	74, // 103: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
+	80, // 104: vocab.v1.VocabService.InspectAnkiImport:output_type -> vocab.v1.InspectAnkiImportResponse
+	84, // 105: vocab.v1.VocabService.PreviewAnkiImport:output_type -> vocab.v1.PreviewAnkiImportResponse
+	86, // 106: vocab.v1.VocabService.CommitAnkiImport:output_type -> vocab.v1.CommitAnkiImportResponse
+	88, // 107: vocab.v1.VocabService.ExportAnkiPackage:output_type -> vocab.v1.ExportAnkiPackageResponse
+	80, // [80:108] is the sub-list for method output_type
+	52, // [52:80] is the sub-list for method input_type
+	52, // [52:52] is the sub-list for extension type_name
+	52, // [52:52] is the sub-list for extension extendee
+	0,  // [0:52] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }
@@ -6052,13 +7086,14 @@ func file_vocab_v1_vocab_proto_init() {
 	if File_vocab_v1_vocab_proto != nil {
 		return
 	}
+	file_vocab_v1_vocab_proto_msgTypes[78].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vocab_v1_vocab_proto_rawDesc), len(file_vocab_v1_vocab_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   74,
+			NumMessages:   88,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

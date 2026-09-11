@@ -12,7 +12,14 @@
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
-	import { selection, selectedText, type SelectionRect } from '$lib/selection.svelte';
+	import {
+		selection,
+		selectedText,
+		selectedTokens,
+		type SelectionRect
+	} from '$lib/selection.svelte';
+	import { writeTextToClipboard } from '$lib/selectionClipboard';
+	import { captureAnalytics } from '$lib/analytics';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { type Text } from '$lib/gen/text/v1/text_pb';
 
@@ -512,6 +519,34 @@
 		if (event.key === 'Escape' && selection.textId === textId) selection.clear();
 	}
 
+	function onWindowCopy(event: ClipboardEvent) {
+		if (!currentText || selection.textId !== textId || !selection.range) return;
+
+		// A custom phrase can remain selected while the learner works in another
+		// control. Never replace a real DOM selection or a form control's copy.
+		const target = event.target;
+		if (
+			(target instanceof HTMLElement &&
+				(target.isContentEditable || target.closest('input, textarea, [contenteditable]'))) ||
+			window.getSelection()?.isCollapsed === false
+		)
+			return;
+
+		const text = selectedText(currentText.content, currentText.tokens, selection.range);
+		if (writeTextToClipboard(event, text)) {
+			captureAnalytics('selection copied', {
+				text_id: textId,
+				language: currentText.language,
+				source: 'custom_selection',
+				token_count: selectedTokens(currentText.tokens, selection.range).length
+			});
+		}
+	}
+
+	const takeoverOpen = $derived(
+		selection.textId === textId && (selection.focusOpen || selection.askOpen)
+	);
+
 	const selectionAnnouncement = $derived(
 		selection.range && selection.textId === textId && currentText
 			? selectedText(currentText.content, currentText.tokens, selection.range)
@@ -519,10 +554,12 @@
 	);
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={onWindowKeydown} oncopy={onWindowCopy} />
 
-{#if analyzed && currentText && currentText.tokens.length > 0 && !mobile.active}
-	<!-- Mobile mounts the gesture key inside the study sheet's full detent. -->
+{#if analyzed && currentText && currentText.tokens.length > 0 && !mobile.active && !takeoverOpen}
+	<!-- Mobile mounts the gesture key inside the study sheet's full detent.
+	     The Shadow / Ask takeovers cover <main>'s box only, so the gutter card
+	     would peek out beside them; unmount it (its open state is persisted). -->
 	<ActionKey hasVideo={!!onSeek} />
 {/if}
 

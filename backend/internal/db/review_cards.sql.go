@@ -594,7 +594,7 @@ const updateUserWordScheduleCache = `-- name: UpdateUserWordScheduleCache :one
 UPDATE user_words
 SET next_review_at = $3, next_review_mode = $4
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
 `
 
 type UpdateUserWordScheduleCacheParams struct {
@@ -621,6 +621,7 @@ func (q *Queries) UpdateUserWordScheduleCache(ctx context.Context, arg UpdateUse
 		&i.Lemma,
 		&i.Pos,
 		&i.Translation,
+		&i.TranslationSource,
 		&i.Status,
 		&i.CreatedAt,
 		&i.NextReviewAt,

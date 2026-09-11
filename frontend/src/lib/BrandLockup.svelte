@@ -46,6 +46,11 @@
 		font-weight: 400;
 		letter-spacing: 0.01em;
 		line-height: 1;
+		/* Optical centring: "amari" is pure x-height mass -- no caps, ascenders or
+		   descenders -- so font-metric centring (align-items: center) lands it low
+		   against the mark. Ride it up until the x-height band splits the square;
+		   em keeps it right at every wordmarkSize. */
+		transform: translateY(-0.13em);
 		color: var(--text-color);
 		text-decoration: underline;
 		text-decoration-color: var(--sub-color);

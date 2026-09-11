@@ -119,6 +119,14 @@ export declare type UserWord = Message<"vocab.v1.UserWord"> & {
    * @generated from field: bool is_assessment_estimate = 14;
    */
   isAssessmentEstimate: boolean;
+
+  /**
+   * True when mastery is a provisional estimate derived from an imported
+   * Anki card rather than direct Language Tutor evidence.
+   *
+   * @generated from field: bool is_import_estimate = 15;
+   */
+  isImportEstimate: boolean;
 };
 
 /**
@@ -2742,6 +2750,425 @@ export declare type GetPracticeSetRecapResponse = Message<"vocab.v1.GetPracticeS
 export declare const GetPracticeSetRecapResponseSchema: GenMessage<GetPracticeSetRecapResponse>;
 
 /**
+ * Anki import/export is intentionally vocabulary-shaped rather than a
+ * general Anki collection clone. The package bytes stay behind SvelteKit's
+ * BFF and are capped by the Go handler before parsing.
+ *
+ * @generated from message vocab.v1.AnkiField
+ */
+export declare type AnkiField = Message<"vocab.v1.AnkiField"> & {
+  /**
+   * @generated from field: int32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiField.
+ * Use `create(AnkiFieldSchema)` to create a new message.
+ */
+export declare const AnkiFieldSchema: GenMessage<AnkiField>;
+
+/**
+ * @generated from message vocab.v1.AnkiCardTemplate
+ */
+export declare type AnkiCardTemplate = Message<"vocab.v1.AnkiCardTemplate"> & {
+  /**
+   * @generated from field: int32 ordinal = 1;
+   */
+  ordinal: number;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiCardTemplate.
+ * Use `create(AnkiCardTemplateSchema)` to create a new message.
+ */
+export declare const AnkiCardTemplateSchema: GenMessage<AnkiCardTemplate>;
+
+/**
+ * @generated from message vocab.v1.AnkiNoteType
+ */
+export declare type AnkiNoteType = Message<"vocab.v1.AnkiNoteType"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiField fields = 3;
+   */
+  fields: AnkiField[];
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiCardTemplate card_templates = 4;
+   */
+  cardTemplates: AnkiCardTemplate[];
+
+  /**
+   * @generated from field: int32 note_count = 5;
+   */
+  noteCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiNoteType.
+ * Use `create(AnkiNoteTypeSchema)` to create a new message.
+ */
+export declare const AnkiNoteTypeSchema: GenMessage<AnkiNoteType>;
+
+/**
+ * @generated from message vocab.v1.AnkiDeck
+ */
+export declare type AnkiDeck = Message<"vocab.v1.AnkiDeck"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 card_count = 3;
+   */
+  cardCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiDeck.
+ * Use `create(AnkiDeckSchema)` to create a new message.
+ */
+export declare const AnkiDeckSchema: GenMessage<AnkiDeck>;
+
+/**
+ * @generated from message vocab.v1.InspectAnkiImportRequest
+ */
+export declare type InspectAnkiImportRequest = Message<"vocab.v1.InspectAnkiImportRequest"> & {
+  /**
+   * @generated from field: bytes package = 1;
+   */
+  package: Uint8Array;
+
+  /**
+   * @generated from field: string language = 2;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.InspectAnkiImportRequest.
+ * Use `create(InspectAnkiImportRequestSchema)` to create a new message.
+ */
+export declare const InspectAnkiImportRequestSchema: GenMessage<InspectAnkiImportRequest>;
+
+/**
+ * @generated from message vocab.v1.InspectAnkiImportResponse
+ */
+export declare type InspectAnkiImportResponse = Message<"vocab.v1.InspectAnkiImportResponse"> & {
+  /**
+   * @generated from field: string package_version = 1;
+   */
+  packageVersion: string;
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiDeck decks = 2;
+   */
+  decks: AnkiDeck[];
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiNoteType note_types = 3;
+   */
+  noteTypes: AnkiNoteType[];
+};
+
+/**
+ * Describes the message vocab.v1.InspectAnkiImportResponse.
+ * Use `create(InspectAnkiImportResponseSchema)` to create a new message.
+ */
+export declare const InspectAnkiImportResponseSchema: GenMessage<InspectAnkiImportResponse>;
+
+/**
+ * @generated from message vocab.v1.AnkiNoteMapping
+ */
+export declare type AnkiNoteMapping = Message<"vocab.v1.AnkiNoteMapping"> & {
+  /**
+   * @generated from field: string note_type_id = 1;
+   */
+  noteTypeId: string;
+
+  /**
+   * @generated from field: int32 term_field = 2;
+   */
+  termField: number;
+
+  /**
+   * @generated from field: int32 translation_field = 3;
+   */
+  translationField: number;
+
+  /**
+   * @generated from field: optional int32 pos_field = 4;
+   */
+  posField?: number | undefined;
+
+  /**
+   * @generated from field: int32 card_ordinal = 5;
+   */
+  cardOrdinal: number;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiNoteMapping.
+ * Use `create(AnkiNoteMappingSchema)` to create a new message.
+ */
+export declare const AnkiNoteMappingSchema: GenMessage<AnkiNoteMapping>;
+
+/**
+ * @generated from message vocab.v1.PreviewAnkiImportRequest
+ */
+export declare type PreviewAnkiImportRequest = Message<"vocab.v1.PreviewAnkiImportRequest"> & {
+  /**
+   * @generated from field: bytes package = 1;
+   */
+  package: Uint8Array;
+
+  /**
+   * @generated from field: string language = 2;
+   */
+  language: string;
+
+  /**
+   * @generated from field: repeated string deck_ids = 3;
+   */
+  deckIds: string[];
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiNoteMapping mappings = 4;
+   */
+  mappings: AnkiNoteMapping[];
+};
+
+/**
+ * Describes the message vocab.v1.PreviewAnkiImportRequest.
+ * Use `create(PreviewAnkiImportRequestSchema)` to create a new message.
+ */
+export declare const PreviewAnkiImportRequestSchema: GenMessage<PreviewAnkiImportRequest>;
+
+/**
+ * @generated from message vocab.v1.AnkiImportSample
+ */
+export declare type AnkiImportSample = Message<"vocab.v1.AnkiImportSample"> & {
+  /**
+   * @generated from field: string lemma = 1;
+   */
+  lemma: string;
+
+  /**
+   * @generated from field: string pos = 2;
+   */
+  pos: string;
+
+  /**
+   * @generated from field: string translation = 3;
+   */
+  translation: string;
+
+  /**
+   * "create" | "merge" | "skip"
+   *
+   * @generated from field: string action = 4;
+   */
+  action: string;
+
+  /**
+   * "transferred" | "new" | "unavailable" | "local_newer"
+   *
+   * @generated from field: string schedule_status = 5;
+   */
+  scheduleStatus: string;
+
+  /**
+   * fixed, non-sensitive reason code
+   *
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message vocab.v1.AnkiImportSample.
+ * Use `create(AnkiImportSampleSchema)` to create a new message.
+ */
+export declare const AnkiImportSampleSchema: GenMessage<AnkiImportSample>;
+
+/**
+ * @generated from message vocab.v1.PreviewAnkiImportResponse
+ */
+export declare type PreviewAnkiImportResponse = Message<"vocab.v1.PreviewAnkiImportResponse"> & {
+  /**
+   * @generated from field: int32 total = 1;
+   */
+  total: number;
+
+  /**
+   * @generated from field: int32 create_count = 2;
+   */
+  createCount: number;
+
+  /**
+   * @generated from field: int32 merge_count = 3;
+   */
+  mergeCount: number;
+
+  /**
+   * @generated from field: int32 skip_count = 4;
+   */
+  skipCount: number;
+
+  /**
+   * @generated from field: int32 schedule_count = 5;
+   */
+  scheduleCount: number;
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiImportSample samples = 6;
+   */
+  samples: AnkiImportSample[];
+};
+
+/**
+ * Describes the message vocab.v1.PreviewAnkiImportResponse.
+ * Use `create(PreviewAnkiImportResponseSchema)` to create a new message.
+ */
+export declare const PreviewAnkiImportResponseSchema: GenMessage<PreviewAnkiImportResponse>;
+
+/**
+ * @generated from message vocab.v1.CommitAnkiImportRequest
+ */
+export declare type CommitAnkiImportRequest = Message<"vocab.v1.CommitAnkiImportRequest"> & {
+  /**
+   * @generated from field: bytes package = 1;
+   */
+  package: Uint8Array;
+
+  /**
+   * @generated from field: string language = 2;
+   */
+  language: string;
+
+  /**
+   * @generated from field: repeated string deck_ids = 3;
+   */
+  deckIds: string[];
+
+  /**
+   * @generated from field: repeated vocab.v1.AnkiNoteMapping mappings = 4;
+   */
+  mappings: AnkiNoteMapping[];
+};
+
+/**
+ * Describes the message vocab.v1.CommitAnkiImportRequest.
+ * Use `create(CommitAnkiImportRequestSchema)` to create a new message.
+ */
+export declare const CommitAnkiImportRequestSchema: GenMessage<CommitAnkiImportRequest>;
+
+/**
+ * @generated from message vocab.v1.CommitAnkiImportResponse
+ */
+export declare type CommitAnkiImportResponse = Message<"vocab.v1.CommitAnkiImportResponse"> & {
+  /**
+   * @generated from field: int32 created_count = 1;
+   */
+  createdCount: number;
+
+  /**
+   * @generated from field: int32 merged_count = 2;
+   */
+  mergedCount: number;
+
+  /**
+   * @generated from field: int32 skipped_count = 3;
+   */
+  skippedCount: number;
+
+  /**
+   * @generated from field: int32 schedule_count = 4;
+   */
+  scheduleCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.CommitAnkiImportResponse.
+ * Use `create(CommitAnkiImportResponseSchema)` to create a new message.
+ */
+export declare const CommitAnkiImportResponseSchema: GenMessage<CommitAnkiImportResponse>;
+
+/**
+ * @generated from message vocab.v1.ExportAnkiPackageRequest
+ */
+export declare type ExportAnkiPackageRequest = Message<"vocab.v1.ExportAnkiPackageRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message vocab.v1.ExportAnkiPackageRequest.
+ * Use `create(ExportAnkiPackageRequestSchema)` to create a new message.
+ */
+export declare const ExportAnkiPackageRequestSchema: GenMessage<ExportAnkiPackageRequest>;
+
+/**
+ * @generated from message vocab.v1.ExportAnkiPackageResponse
+ */
+export declare type ExportAnkiPackageResponse = Message<"vocab.v1.ExportAnkiPackageResponse"> & {
+  /**
+   * @generated from field: bytes package = 1;
+   */
+  package: Uint8Array;
+
+  /**
+   * @generated from field: string filename = 2;
+   */
+  filename: string;
+
+  /**
+   * @generated from field: int32 word_count = 3;
+   */
+  wordCount: number;
+
+  /**
+   * @generated from field: int32 schedule_count = 4;
+   */
+  scheduleCount: number;
+};
+
+/**
+ * Describes the message vocab.v1.ExportAnkiPackageResponse.
+ * Use `create(ExportAnkiPackageResponseSchema)` to create a new message.
+ */
+export declare const ExportAnkiPackageResponseSchema: GenMessage<ExportAnkiPackageResponse>;
+
+/**
  * WordSort selects which ListUserWordsByX query backs ListUserWords (see
  * internal/api/vocab.go) -- each sort needs its own keyset predicate over
  * a different column, so this isn't just a display hint.
@@ -3058,6 +3485,38 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof GetPracticeSetRecapRequestSchema;
     output: typeof GetPracticeSetRecapResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.InspectAnkiImport
+   */
+  inspectAnkiImport: {
+    methodKind: "unary";
+    input: typeof InspectAnkiImportRequestSchema;
+    output: typeof InspectAnkiImportResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.PreviewAnkiImport
+   */
+  previewAnkiImport: {
+    methodKind: "unary";
+    input: typeof PreviewAnkiImportRequestSchema;
+    output: typeof PreviewAnkiImportResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.CommitAnkiImport
+   */
+  commitAnkiImport: {
+    methodKind: "unary";
+    input: typeof CommitAnkiImportRequestSchema;
+    output: typeof CommitAnkiImportResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.ExportAnkiPackage
+   */
+  exportAnkiPackage: {
+    methodKind: "unary";
+    input: typeof ExportAnkiPackageRequestSchema;
+    output: typeof ExportAnkiPackageResponseSchema;
   },
 }>;
 

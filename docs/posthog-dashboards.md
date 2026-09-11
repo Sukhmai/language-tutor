@@ -115,6 +115,25 @@ and for users whose content became ready but never reached first value.
 
 ## 5. Dashboard: Learning loop
 
+### Welcome onboarding
+
+`welcome lesson provisioned` is emitted by the Go user handler only after the
+new user and private lesson copy commit. `welcome lesson opened` is emitted
+when the authenticated GetText request serves that welcome copy (including SSR).
+Both use the learner's UUID, deterministic per-text event IDs, and properties
+`language`, `target_language`, `lesson_version`, `text_id`, and `thread_id`.
+Opened measures content served, not confirmed playback or client rendering.
+
+Track `welcome lesson provisioned` → `welcome lesson opened` → `First value
+reached` → `video submitted` as the welcome activation funnel. Reuse durable
+`word saved` and pronunciation outcomes for actual learning; do not count a
+welcome copy as a learner video submission or pipeline completion.
+
+Provisioning failures roll back user creation, so there is no durable user UUID
+for a PostHog failure event. Monitor the API's `welcome provisioning failed`
+operational logs and signup errors instead. Template preparation likewise emits
+no learner analytics. Missing templates intentionally preserve empty signup.
+
 Create **Learning loop**.
 
 | Insight | PostHog setup |
@@ -123,6 +142,8 @@ Create **Learning loop**.
 | Assessment results | Trends → completion → property averages for `estimated_rank`, `false_alarm_rate`, and `newly_known_words` |
 | Saved-to-reviewed | Funnel → `word saved` → `review answered`; 14-day window |
 | Words saved/removed | Trends with `word saved` and `word removed`; total counts and unique users; breakdown by `source` |
+| Anki import activation | Funnel → `anki transfer opened` → `anki import previewed` → `anki import completed` → `review answered`; 14-day window |
+| Anki transfer reliability | Trends with `anki import completed`, `anki import failed`, `anki export completed`, and `anki export failed`; breakdown failures by `stage` and `reason` |
 | Practice completion | Funnel → `practice session started` → `practice session completed`; 24-hour window |
 | Reviews completed | Trends → `review answered` → total count; breakdown by `mode` |
 | Review accuracy | Trends → `review answered` filtered `correct = true` and unfiltered total; formula `correct / total * 100` |
@@ -176,7 +197,14 @@ interacted in the previous minute; it is the better measure of learning time.
 | `video watch time recorded` | Browser | `text_id`, `watch_seconds`, `position_seconds` |
 | `video watch milestone reached` | Browser | `text_id`, `milestone_percent` |
 | `video transcript seeked` | Browser | `text_id`, `position_seconds` |
+| `selection copied` | Browser | `text_id`, `language`, `source` (`custom_selection`), `token_count`; never selected text |
 | `word saved`, `word removed` | Go API | `text_id`, `language`, `source` |
+| `anki transfer opened` | Browser | `language`, `source` (`vocabulary`) |
+| `anki import previewed` | Go API | `language`, `format`, aggregate create/merge/skip/schedule counts; never filenames, deck names, note fields, words, or translations |
+| `anki import completed` | Go API | `language`, `format`, aggregate created/merged/skipped/schedule counts |
+| `anki import failed` | Go API | `language`, `format`, fixed `stage` and `reason`; never parser error strings or imported content |
+| `anki export completed` | Go API | `language`, `format`, word and schedule counts |
+| `anki export failed` | Go API | `language`, `format`, fixed `stage` and `reason` |
 | `vocabulary assessment started` | Go API | `assessment_id`, `language`, sizes |
 | `vocabulary assessment completed` | Go API | rank/uncertainty/false-alarm/new-word counts |
 | `practice session started` | Go API | `practice_session_id`, `total_items`, `has_anchor_text` |

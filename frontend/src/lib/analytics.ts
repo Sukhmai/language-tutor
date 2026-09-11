@@ -8,6 +8,7 @@ export type AnalyticsEvent =
 	| 'video watch milestone reached'
 	| 'video watch time recorded'
 	| 'video transcript seeked'
+	| 'selection copied'
 	| 'practice session completed'
 	| 'pronunciation attempt failed'
 	| 'settings opened'
@@ -16,7 +17,8 @@ export type AnalyticsEvent =
 	| 'feedback submission failed'
 	| 'account prompt shown'
 	| 'account prompt dismissed'
-	| 'account prompt accepted';
+	| 'account prompt accepted'
+	| 'anki transfer opened';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

@@ -1,6 +1,16 @@
+# Production stack for amari.study. Built and run on the shared DigitalOcean
+# droplet from a git clone at /opt/amari (see DEPLOY.md). Ingress is the
+# `take` project's Caddy container, which reaches `amari-frontend` over the
+# external `web` network -- nothing here publishes a host port.
+#
+# Compose project name is fixed so container names (amari-db, ...) don't
+# depend on the checkout directory.
+name: amari
+
 services:
   db:
     image: pgvector/pgvector:pg16
+    container_name: amari-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: languagetutor
@@ -8,28 +18,90 @@ services:
       POSTGRES_DB: languagetutordb
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # not exposed to host; only reachable by other services on this network
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # not exposed to host
 
   analyzer:
-    image: ghcr.io/sukhmai/language-tutor-analyzer:latest
+    build: ./analyzer
     restart: unless-stopped
+    # spaCy es_core_news_md + multilingual-e5-small (torch) resident in RAM.
+    # The droplet is 4GB shared with `take`, so cap this and give it a
+    # guaranteed floor; swap (DEPLOY.md) absorbs the rest.
+    mem_limit: 1800m
+    mem_reservation: 1200m
+    # internal-only: only the worker (and one-off tools) talk to it
+
+  migrate:
+    build:
+      context: ./backend
+      target: migrate
+    container_name: amari-migrate
+    profiles: ["tools"]
+    env_file: .env.production
+    depends_on:
+      - db
+
+  # One-off operational commands (prepare_welcome). Never started by plain
+  # `up -d`; invoke with `--profile tools run --rm tools <args>`.
+  tools:
+    build:
+      context: ./backend
+      target: tools
+    profiles: ["tools"]
+    env_file: .env.production
+    depends_on:
+      - db
+      - analyzer
 
   api:
-    image: ghcr.io/sukhmai/language-tutor-api:latest
+    build:
+      context: ./backend
+      target: api
     restart: unless-stopped
     env_file: .env.production
-    depends_on: [db, redis]
-    ports:
-      - "8080:8080" # no Caddy/frontend yet in this milestone; exposed directly for now
+    depends_on:
+      - db
+      - redis
+      - analyzer
+    # not exposed to host; only amari-frontend (the BFF) calls it
 
   worker:
-    image: ghcr.io/sukhmai/language-tutor-worker:latest
+    build:
+      context: ./backend
+      target: worker
     restart: unless-stopped
     env_file: .env.production
-    depends_on: [db, redis, analyzer]
+    depends_on:
+      - db
+      - redis
+      - analyzer
+
+  # Named `amari-frontend` rather than `frontend` on purpose: Compose
+  # registers every service name as a DNS alias on every network it joins,
+  # and take's Caddy resolves its own `frontend` on this same `web` network.
+  # A second `frontend` alias there would make that lookup ambiguous.
+  amari-frontend:
+    build: ./frontend
+    container_name: amari-frontend
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on:
+      - api
+      - redis
+    networks:
+      - default
+      - web
+    # not exposed to host; take's Caddy proxies amari.study to :3000 here
 
 volumes:
   postgres_data:
+
+networks:
+  # Shared with the take project's Caddy container so it can reverse-proxy
+  # to amari-frontend without either project exposing ports on the host.
+  web:
+    external: true

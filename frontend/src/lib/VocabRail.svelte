@@ -9,6 +9,7 @@
 	import type { UserWord, VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
 	import { posLabel, statusColorVar, statusLabel } from '$lib/wordLabels';
 	import { filtersToQuery, type VocabFilters } from '$lib/vocabFilters';
+	import AnkiTransfer from '$lib/AnkiTransfer.svelte';
 
 	let {
 		stats,
@@ -386,6 +387,7 @@
 		</div>
 
 		<div class="control-line">
+			<AnkiTransfer />
 			<div class="sort" bind:this={sortRoot} onfocusout={onSortFocusout}>
 				<button
 					bind:this={sortTrigger}
@@ -661,7 +663,7 @@
 	.control-line {
 		display: flex;
 		align-items: center;
-		justify-content: flex-end;
+		justify-content: space-between;
 		padding-top: 0.625rem;
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 22%, transparent);
 	}

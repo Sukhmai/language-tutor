@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	userv1 "github.com/sukhmai/language-tutor/internal/gen/user/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
+	"github.com/sukhmai/language-tutor/internal/welcome"
 )
 
 type UserHandler struct {
@@ -27,11 +29,26 @@ var _ userv1connect.UserServiceHandler = (*UserHandler)(nil)
 // browser on first visit (see the frontend's hooks.server.ts) so a visitor
 // can use the product as a guest before ever signing in.
 func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv1.CreateUserRequest]) (*connect.Response[userv1.CreateUserResponse], error) {
-	user, err := h.db.CreateUser(ctx)
+	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	defer tx.Rollback(ctx)
+	qtx := h.db.WithTx(tx)
+	user, err := qtx.CreateUser(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	lesson, err := welcome.Provision(ctx, qtx, user.ID, welcome.Language, welcome.TargetLanguage)
+	if err != nil {
+		slog.ErrorContext(ctx, "welcome provisioning failed", "language", welcome.Language, "target_language", welcome.TargetLanguage)
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	h.analytics.Capture(user.ID.String(), "guest created", map[string]any{"has_account": false})
+	h.captureWelcome(user.ID, lesson)
 	return connect.NewResponse(&userv1.CreateUserResponse{
 		UserId: user.ID.String(),
 	}), nil
@@ -102,6 +119,14 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
+	var lesson *welcome.Result
+	if created {
+		lesson, err = welcome.Provision(ctx, qtx, targetUserID, welcome.Language, welcome.TargetLanguage)
+		if err != nil {
+			slog.ErrorContext(ctx, "welcome provisioning failed", "language", welcome.Language, "target_language", welcome.TargetLanguage)
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -109,9 +134,20 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		"provider":    req.Msg.Provider,
 		"has_account": true,
 	})
+	h.captureWelcome(targetUserID, lesson)
 
 	return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
 		UserId:  targetUserID.String(),
 		Created: created,
 	}), nil
+}
+
+func (h *UserHandler) captureWelcome(userID pgtype.UUID, lesson *welcome.Result) {
+	if lesson == nil {
+		return
+	}
+	h.analytics.CaptureOnce(userID.String(), "welcome lesson provisioned", lesson.TextID.String(), map[string]any{
+		"text_id": lesson.TextID.String(), "thread_id": lesson.ThreadID.String(),
+		"lesson_version": lesson.Version, "language": lesson.Language, "target_language": lesson.TargetLanguage,
+	})
 }

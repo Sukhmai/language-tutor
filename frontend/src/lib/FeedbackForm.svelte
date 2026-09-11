@@ -6,12 +6,20 @@
 	type Category = 'bug' | 'idea' | 'confusing' | 'other';
 	type Source = 'desktop_menu' | 'mobile_sheet';
 
-	let { source }: { source: Source } = $props();
+	let {
+		source,
+		initiallyExpanded = false,
+		onCancel
+	}: { source: Source; initiallyExpanded?: boolean; onCancel?: () => void } = $props();
 
 	let expanded = $state(false);
 	let category = $state<Category>('idea');
 	let message = $state('');
 	let status = $state<'idle' | 'submitting' | 'success' | 'error'>('idle');
+
+	$effect(() => {
+		if (initiallyExpanded) expanded = true;
+	});
 
 	function openForm() {
 		expanded = true;
@@ -56,6 +64,11 @@
 			});
 		}
 	}
+
+	function cancel() {
+		expanded = false;
+		onCancel?.();
+	}
 </script>
 
 {#if !expanded}
@@ -88,7 +101,7 @@
 		</label>
 		{#if status === 'error'}<p class="error" role="alert">{m.feedbackError()}</p>{/if}
 		<div class="actions">
-			<button type="button" class="cancel" onclick={() => (expanded = false)}>{m.cancelButton()}</button>
+			<button type="button" class="cancel" onclick={cancel}>{m.cancelButton()}</button>
 			<button type="submit" class="submit" disabled={!message.trim() || status === 'submitting'}>
 				{status === 'submitting' ? m.feedbackSubmitting() : m.feedbackSubmit()}
 			</button>

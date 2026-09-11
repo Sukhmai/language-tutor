@@ -103,6 +103,18 @@ const (
 	// VocabServiceGetPracticeSetRecapProcedure is the fully-qualified name of the VocabService's
 	// GetPracticeSetRecap RPC.
 	VocabServiceGetPracticeSetRecapProcedure = "/vocab.v1.VocabService/GetPracticeSetRecap"
+	// VocabServiceInspectAnkiImportProcedure is the fully-qualified name of the VocabService's
+	// InspectAnkiImport RPC.
+	VocabServiceInspectAnkiImportProcedure = "/vocab.v1.VocabService/InspectAnkiImport"
+	// VocabServicePreviewAnkiImportProcedure is the fully-qualified name of the VocabService's
+	// PreviewAnkiImport RPC.
+	VocabServicePreviewAnkiImportProcedure = "/vocab.v1.VocabService/PreviewAnkiImport"
+	// VocabServiceCommitAnkiImportProcedure is the fully-qualified name of the VocabService's
+	// CommitAnkiImport RPC.
+	VocabServiceCommitAnkiImportProcedure = "/vocab.v1.VocabService/CommitAnkiImport"
+	// VocabServiceExportAnkiPackageProcedure is the fully-qualified name of the VocabService's
+	// ExportAnkiPackage RPC.
+	VocabServiceExportAnkiPackageProcedure = "/vocab.v1.VocabService/ExportAnkiPackage"
 )
 
 // VocabServiceClient is a client for the vocab.v1.VocabService service.
@@ -131,6 +143,10 @@ type VocabServiceClient interface {
 	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
 	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
 	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
+	InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error)
+	PreviewAnkiImport(context.Context, *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error)
+	CommitAnkiImport(context.Context, *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error)
+	ExportAnkiPackage(context.Context, *connect.Request[v1.ExportAnkiPackageRequest]) (*connect.Response[v1.ExportAnkiPackageResponse], error)
 }
 
 // NewVocabServiceClient constructs a client for the vocab.v1.VocabService service. By default, it
@@ -288,6 +304,30 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
 			connect.WithClientOptions(opts...),
 		),
+		inspectAnkiImport: connect.NewClient[v1.InspectAnkiImportRequest, v1.InspectAnkiImportResponse](
+			httpClient,
+			baseURL+VocabServiceInspectAnkiImportProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("InspectAnkiImport")),
+			connect.WithClientOptions(opts...),
+		),
+		previewAnkiImport: connect.NewClient[v1.PreviewAnkiImportRequest, v1.PreviewAnkiImportResponse](
+			httpClient,
+			baseURL+VocabServicePreviewAnkiImportProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("PreviewAnkiImport")),
+			connect.WithClientOptions(opts...),
+		),
+		commitAnkiImport: connect.NewClient[v1.CommitAnkiImportRequest, v1.CommitAnkiImportResponse](
+			httpClient,
+			baseURL+VocabServiceCommitAnkiImportProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("CommitAnkiImport")),
+			connect.WithClientOptions(opts...),
+		),
+		exportAnkiPackage: connect.NewClient[v1.ExportAnkiPackageRequest, v1.ExportAnkiPackageResponse](
+			httpClient,
+			baseURL+VocabServiceExportAnkiPackageProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("ExportAnkiPackage")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -317,6 +357,10 @@ type vocabServiceClient struct {
 	getPracticeTierFlow      *connect.Client[v1.GetPracticeTierFlowRequest, v1.GetPracticeTierFlowResponse]
 	getPracticePassages      *connect.Client[v1.GetPracticePassagesRequest, v1.GetPracticePassagesResponse]
 	getPracticeSetRecap      *connect.Client[v1.GetPracticeSetRecapRequest, v1.GetPracticeSetRecapResponse]
+	inspectAnkiImport        *connect.Client[v1.InspectAnkiImportRequest, v1.InspectAnkiImportResponse]
+	previewAnkiImport        *connect.Client[v1.PreviewAnkiImportRequest, v1.PreviewAnkiImportResponse]
+	commitAnkiImport         *connect.Client[v1.CommitAnkiImportRequest, v1.CommitAnkiImportResponse]
+	exportAnkiPackage        *connect.Client[v1.ExportAnkiPackageRequest, v1.ExportAnkiPackageResponse]
 }
 
 // SaveWord calls vocab.v1.VocabService.SaveWord.
@@ -439,6 +483,26 @@ func (c *vocabServiceClient) GetPracticeSetRecap(ctx context.Context, req *conne
 	return c.getPracticeSetRecap.CallUnary(ctx, req)
 }
 
+// InspectAnkiImport calls vocab.v1.VocabService.InspectAnkiImport.
+func (c *vocabServiceClient) InspectAnkiImport(ctx context.Context, req *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error) {
+	return c.inspectAnkiImport.CallUnary(ctx, req)
+}
+
+// PreviewAnkiImport calls vocab.v1.VocabService.PreviewAnkiImport.
+func (c *vocabServiceClient) PreviewAnkiImport(ctx context.Context, req *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error) {
+	return c.previewAnkiImport.CallUnary(ctx, req)
+}
+
+// CommitAnkiImport calls vocab.v1.VocabService.CommitAnkiImport.
+func (c *vocabServiceClient) CommitAnkiImport(ctx context.Context, req *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error) {
+	return c.commitAnkiImport.CallUnary(ctx, req)
+}
+
+// ExportAnkiPackage calls vocab.v1.VocabService.ExportAnkiPackage.
+func (c *vocabServiceClient) ExportAnkiPackage(ctx context.Context, req *connect.Request[v1.ExportAnkiPackageRequest]) (*connect.Response[v1.ExportAnkiPackageResponse], error) {
+	return c.exportAnkiPackage.CallUnary(ctx, req)
+}
+
 // VocabServiceHandler is an implementation of the vocab.v1.VocabService service.
 type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
@@ -465,6 +529,10 @@ type VocabServiceHandler interface {
 	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
 	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
 	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
+	InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error)
+	PreviewAnkiImport(context.Context, *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error)
+	CommitAnkiImport(context.Context, *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error)
+	ExportAnkiPackage(context.Context, *connect.Request[v1.ExportAnkiPackageRequest]) (*connect.Response[v1.ExportAnkiPackageResponse], error)
 }
 
 // NewVocabServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -618,6 +686,30 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceInspectAnkiImportHandler := connect.NewUnaryHandler(
+		VocabServiceInspectAnkiImportProcedure,
+		svc.InspectAnkiImport,
+		connect.WithSchema(vocabServiceMethods.ByName("InspectAnkiImport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServicePreviewAnkiImportHandler := connect.NewUnaryHandler(
+		VocabServicePreviewAnkiImportProcedure,
+		svc.PreviewAnkiImport,
+		connect.WithSchema(vocabServiceMethods.ByName("PreviewAnkiImport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceCommitAnkiImportHandler := connect.NewUnaryHandler(
+		VocabServiceCommitAnkiImportProcedure,
+		svc.CommitAnkiImport,
+		connect.WithSchema(vocabServiceMethods.ByName("CommitAnkiImport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceExportAnkiPackageHandler := connect.NewUnaryHandler(
+		VocabServiceExportAnkiPackageProcedure,
+		svc.ExportAnkiPackage,
+		connect.WithSchema(vocabServiceMethods.ByName("ExportAnkiPackage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/vocab.v1.VocabService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VocabServiceSaveWordProcedure:
@@ -668,6 +760,14 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetPracticePassagesHandler.ServeHTTP(w, r)
 		case VocabServiceGetPracticeSetRecapProcedure:
 			vocabServiceGetPracticeSetRecapHandler.ServeHTTP(w, r)
+		case VocabServiceInspectAnkiImportProcedure:
+			vocabServiceInspectAnkiImportHandler.ServeHTTP(w, r)
+		case VocabServicePreviewAnkiImportProcedure:
+			vocabServicePreviewAnkiImportHandler.ServeHTTP(w, r)
+		case VocabServiceCommitAnkiImportProcedure:
+			vocabServiceCommitAnkiImportHandler.ServeHTTP(w, r)
+		case VocabServiceExportAnkiPackageProcedure:
+			vocabServiceExportAnkiPackageHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -771,4 +871,20 @@ func (UnimplementedVocabServiceHandler) GetPracticePassages(context.Context, *co
 
 func (UnimplementedVocabServiceHandler) GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeSetRecap is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.InspectAnkiImport is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) PreviewAnkiImport(context.Context, *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.PreviewAnkiImport is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) CommitAnkiImport(context.Context, *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.CommitAnkiImport is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) ExportAnkiPackage(context.Context, *connect.Request[v1.ExportAnkiPackageRequest]) (*connect.Response[v1.ExportAnkiPackageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.ExportAnkiPackage is not implemented"))
 }

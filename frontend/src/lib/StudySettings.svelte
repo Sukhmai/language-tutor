@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import FeedbackMenu from '$lib/FeedbackMenu.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { googleSignInHref } from '$lib/googleSignInHref';
 	import SettingsMenu from '$lib/SettingsMenu.svelte';
@@ -12,6 +13,7 @@
      report region above rather than under it. -->
 <div class="footer">
 	<ThemeSwitcher variant="panel" />
+	<FeedbackMenu />
 	<SettingsMenu variant="panel" />
 	{#if hasAccount}
 		<form method="POST" action="/auth/logout">
