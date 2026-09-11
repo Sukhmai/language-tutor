@@ -72,6 +72,18 @@ services:
       - analyzer
     # not exposed to host; only amari-frontend (the BFF) calls it
 
+  # YouTube answers datacenter IPs with "Sign in to confirm you're not a
+  # bot" on every player client, so plain yt-dlp fails from the droplet.
+  # This sidecar mints the PO tokens YouTube's web clients expect; the
+  # worker's yt-dlp plugin (pinned to the same version in backend/Dockerfile)
+  # asks it over the compose network. No published port: nothing outside
+  # this compose project should reach an unauthenticated token server.
+  pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.0
+    init: true
+    restart: unless-stopped
+    mem_limit: 256m
+
   worker:
     build:
       context: ./backend
@@ -82,6 +94,7 @@ services:
       - db
       - redis
       - analyzer
+      - pot-provider
 
   # Named `amari-frontend` rather than `frontend` on purpose: Compose
   # registers every service name as a DNS alias on every network it joins,

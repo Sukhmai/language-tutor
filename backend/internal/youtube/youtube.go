@@ -6,12 +6,18 @@
 // race: see the "unresolveable API drift" note below), which is a
 // maintenance burden this codebase shouldn't take on itself.
 //
-// Known limitation: as of writing, plain yt-dlp (no PO-Token provider
-// sidecar) is sufficient -- YouTube's PO-Token enforcement for the "subs"
-// context does not yet block every client yt-dlp falls back to. If YouTube
-// tightens this further, transcript fetches may start failing across the
-// board; the fix at that point is adding a PO-Token-provider sidecar
-// (e.g. bgutil-ytdlp-pot-provider), not something to build in Go.
+// Plain yt-dlp works from residential IPs but YouTube answers datacenter
+// IPs (every cloud provider) with "Sign in to confirm you're not a bot" on
+// every player client. Two optional layers address that, both wired through
+// yt-dlp flags rather than anything built in Go (see NewClient):
+//
+//   - YTDLP_POT_PROVIDER_URL: a bgutil-ytdlp-pot-provider sidecar that mints
+//     the PO tokens YouTube's web clients expect. The worker image installs
+//     the matching yt-dlp plugin; the sidecar runs as its own container.
+//   - YTDLP_COOKIES_FILE: a Netscape-format cookies.txt for a throwaway
+//     Google account. The provider's own docs say a PO token "does not
+//     guarantee bypassing bot checks"; cookies are the next layer when the
+//     IP is flagged hard enough that tokens alone don't clear it.
 package youtube
 
 import (
@@ -120,6 +126,14 @@ type Client struct {
 
 	// Timeout bounds a single yt-dlp invocation. Defaults to 60s.
 	Timeout time.Duration
+
+	// POTProviderURL is the base URL of a bgutil-ytdlp-pot-provider HTTP
+	// server (e.g. http://pot-provider:4416). Empty disables the plugin.
+	POTProviderURL string
+
+	// CookiesFile is a Netscape-format cookies.txt passed via --cookies.
+	// Empty means anonymous requests.
+	CookiesFile string
 }
 
 // Audio is a downloaded YouTube audio stream. Call Cleanup once the caller
@@ -137,7 +151,36 @@ func (a *Audio) Cleanup() error {
 }
 
 func NewClient() *Client {
-	return &Client{}
+	return &Client{
+		POTProviderURL: strings.TrimSpace(os.Getenv("YTDLP_POT_PROVIDER_URL")),
+		CookiesFile:    strings.TrimSpace(os.Getenv("YTDLP_COOKIES_FILE")),
+	}
+}
+
+// accessArgs returns the yt-dlp flags that get requests past YouTube's
+// bot check, per the Client's configuration. Shared by every invocation so
+// captions and audio can't drift apart in what they send.
+func (c *Client) accessArgs() []string {
+	var args []string
+	if c.POTProviderURL != "" {
+		args = append(args, "--extractor-args", "youtubepot-bgutilhttp:base_url="+c.POTProviderURL)
+	}
+	if c.CookiesFile != "" {
+		args = append(args, "--cookies", c.CookiesFile)
+	}
+	return args
+}
+
+// playerClientArgs pins the YouTube client yt-dlp impersonates. Without a
+// PO-token provider, web_embedded is the client whose media streams don't
+// demand a GVS PO token. With a provider configured, that override is
+// dropped so yt-dlp uses its default client set -- those are the clients
+// the provider mints tokens for, and web_embedded is not among them.
+func (c *Client) playerClientArgs() []string {
+	if c.POTProviderURL != "" {
+		return nil
+	}
+	return []string{"--extractor-args", "youtube:player_client=web_embedded"}
 }
 
 // FetchTranscript downloads the transcript for videoID and flattens it into
@@ -176,12 +219,12 @@ func (c *Client) DownloadAudio(ctx context.Context, videoID string) (*Audio, err
 	outputTemplate := filepath.Join(tmpDir, "audio.%(ext)s")
 	videoURL := "https://www.youtube.com/watch?v=" + videoID
 	ytDlpPath, version := c.ytDlpInfo(ctx)
-	cmd := exec.CommandContext(ctx, ytDlpPath,
-		"--no-playlist",
-		// web_embedded is currently a YouTube client whose media streams do
-		// not require a GVS PO token. yt-dlp honors any server-required delay
-		// itself; do not add a fixed sleep around this invocation.
-		"--extractor-args", "youtube:player_client=web_embedded",
+	args := []string{"--no-playlist"}
+	// yt-dlp honors any server-required delay itself; do not add a fixed
+	// sleep around this invocation.
+	args = append(args, c.playerClientArgs()...)
+	args = append(args, c.accessArgs()...)
+	args = append(args,
 		// M4A/AAC is seekable in every browser we support, including Safari.
 		// Keep a best-audio fallback for sources that do not expose an M4A
 		// rendition; a later media-transcode stage can normalize those if the
@@ -191,6 +234,7 @@ func (c *Client) DownloadAudio(ctx context.Context, videoID string) (*Audio, err
 		"-o", outputTemplate,
 		videoURL,
 	)
+	cmd := exec.CommandContext(ctx, ytDlpPath, args...)
 	// yt-dlp writes player-client selection to stdout and errors to stderr.
 	// Capture both to extract only safe operational metadata; never log the
 	// full output because it can contain signed Google Video URLs.
@@ -270,8 +314,9 @@ func (c *Client) fetchTranscript(ctx context.Context, videoID, lang string) (str
 	outputTemplate := filepath.Join(tmpDir, "transcript")
 	videoURL := "https://www.youtube.com/watch?v=" + videoID
 
-	cmd := exec.CommandContext(ctx, c.ytDlpPath(),
-		"--skip-download",
+	args := []string{"--skip-download"}
+	args = append(args, c.accessArgs()...)
+	args = append(args,
 		"--write-auto-sub",
 		"--write-sub",
 		"--sub-lang", lang,
@@ -280,6 +325,7 @@ func (c *Client) fetchTranscript(ctx context.Context, videoID, lang string) (str
 		"-o", outputTemplate,
 		videoURL,
 	)
+	cmd := exec.CommandContext(ctx, c.ytDlpPath(), args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

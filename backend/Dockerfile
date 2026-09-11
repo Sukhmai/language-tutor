@@ -34,10 +34,15 @@ FROM base AS worker
 # which pins an old release -- YouTube's anti-bot/client-versioning churns
 # fast enough that a stale yt-dlp reliably breaks transcript fetching (this
 # is exactly what happened during development), so this stays on latest.
+# bgutil-ytdlp-pot-provider is the yt-dlp plugin half of the PO-token
+# sidecar (see internal/youtube and the pot-provider service in
+# docker-compose.production.yml). Its version must match the sidecar image
+# tag. Inert unless YTDLP_POT_PROVIDER_URL is set, so local dev is unchanged.
 # ffmpeg decodes the downloaded audio to PCM for waveform peak generation
 # (see internal/text/waveform.go).
 RUN apk add --no-cache python3 py3-pip ffmpeg && \
-    pip install --no-cache-dir --break-system-packages --root-user-action=ignore yt-dlp
+    pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
+        yt-dlp bgutil-ytdlp-pot-provider==2.0.0
 COPY --from=builder /out/worker .
 CMD ["./worker"]
 
