@@ -18,6 +18,9 @@
 //     Google account. The provider's own docs say a PO token "does not
 //     guarantee bypassing bot checks"; cookies are the next layer when the
 //     IP is flagged hard enough that tokens alone don't clear it.
+//   - YTDLP_PROXY_URL: a proxy for yt-dlp's traffic only, meant for a
+//     residential proxy so YouTube sees a non-datacenter IP. The durable
+//     option; see docs/youtube-access.md for the trade-offs.
 package youtube
 
 import (
@@ -134,6 +137,10 @@ type Client struct {
 	// CookiesFile is a Netscape-format cookies.txt passed via --cookies.
 	// Empty means anonymous requests.
 	CookiesFile string
+
+	// ProxyURL is passed via --proxy (http://, https://, or socks5://,
+	// credentials inline). Empty means a direct connection.
+	ProxyURL string
 }
 
 // Audio is a downloaded YouTube audio stream. Call Cleanup once the caller
@@ -154,6 +161,7 @@ func NewClient() *Client {
 	return &Client{
 		POTProviderURL: strings.TrimSpace(os.Getenv("YTDLP_POT_PROVIDER_URL")),
 		CookiesFile:    strings.TrimSpace(os.Getenv("YTDLP_COOKIES_FILE")),
+		ProxyURL:       strings.TrimSpace(os.Getenv("YTDLP_PROXY_URL")),
 	}
 }
 
@@ -170,6 +178,9 @@ func (c *Client) accessArgs() []string {
 	}
 	if c.CookiesFile != "" {
 		args = append(args, "--cookies", c.CookiesFile)
+	}
+	if c.ProxyURL != "" {
+		args = append(args, "--proxy", c.ProxyURL)
 	}
 	return args
 }

@@ -214,30 +214,29 @@ prepare the welcome lesson on the droplet rather than copying it (see
 
 ### YouTube access from the droplet (required)
 
+Full background, the option trade-offs, and the cookie-refresh runbook are
+in `docs/youtube-access.md`; this is the deploy-time summary.
+
 YouTube blocks every cloud-provider IP with "Sign in to confirm you're not
 a bot", for captions and audio alike and on every yt-dlp player client — so
 a bare worker can't fetch anything, even though the same code works from a
-home IP. `docker-compose.production.yml` runs a `pot-provider` sidecar
-(`bgutil-ytdlp-pot-provider`) that mints the PO tokens YouTube's web
-clients expect, and the worker image installs the matching yt-dlp plugin.
-`YTDLP_POT_PROVIDER_URL=http://pot-provider:4416` in `.env.production`
-turns it on. Keep the plugin pin in `backend/Dockerfile` and the image tag
-in the compose file on the same version.
+home IP. The fix is to route yt-dlp's traffic (only) through a residential
+proxy: `YTDLP_PROXY_URL=http://user:pass@host:port` in `.env.production`.
+Traffic is small (~20 MB per 20-minute video), so the smallest plan at any
+residential-proxy vendor covers it.
 
-If videos still fail with the bot-check error, add cookies as a second
-layer: create a throwaway Google account (never a real one — it may get
-flagged), sign into YouTube in a browser, export a Netscape-format
-`cookies.txt` (e.g. the "Get cookies.txt LOCALLY" extension), `scp` it to
-`/opt/amari/ytdlp-cookies.txt`, mount it into the worker
-(`- ./ytdlp-cookies.txt:/run/ytdlp-cookies.txt:ro` under the worker's
-`volumes`), and set `YTDLP_COOKIES_FILE=/run/ytdlp-cookies.txt`. Cookies go
-stale in weeks to months; the symptom is the same error coming back.
+Two further layers exist in the code and are documented in
+`docs/youtube-access.md` for when the proxy alone stops being enough: a
+throwaway-account cookies file (`YTDLP_COOKIES_FILE`) and a PO-token sidecar
+(`pot-provider`, behind the `pot` compose profile; `YTDLP_POT_PROVIDER_URL`).
+Neither is on by default.
 
-Quick check that the sidecar path works, from the droplet:
+Quick check from the droplet (add `--proxy "$YTDLP_PROXY_URL"` with the
+value from `.env.production`):
 
 ```bash
 docker exec amari-worker-1 yt-dlp --skip-download -q --print title \
-  --extractor-args youtubepot-bgutilhttp:base_url=http://pot-provider:4416 \
+  --js-runtimes node --proxy '<YTDLP_PROXY_URL>' \
   https://www.youtube.com/watch?v=<any video id>
 ```
 
@@ -281,10 +280,12 @@ ANALYZER_URL=http://analyzer:50051
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-haiku-4-5
 
-# Required on a cloud IP (see "YouTube access from the droplet")
-YTDLP_POT_PROVIDER_URL=http://pot-provider:4416
-# Second layer if the sidecar alone isn't enough; needs the volume mount too
+# Required on a cloud IP (see "YouTube access from the droplet"): residential
+# proxy for yt-dlp traffic only
+YTDLP_PROXY_URL=
+# Further layers, off by default (docs/youtube-access.md)
 YTDLP_COOKIES_FILE=
+YTDLP_POT_PROVIDER_URL=
 
 # Optional (see "Third-party services")
 ASSEMBLYAI_API_KEY=

@@ -72,14 +72,18 @@ services:
       - analyzer
     # not exposed to host; only amari-frontend (the BFF) calls it
 
-  # YouTube answers datacenter IPs with "Sign in to confirm you're not a
-  # bot" on every player client, so plain yt-dlp fails from the droplet.
-  # This sidecar mints the PO tokens YouTube's web clients expect; the
-  # worker's yt-dlp plugin (pinned to the same version in backend/Dockerfile)
-  # asks it over the compose network. No published port: nothing outside
-  # this compose project should reach an unauthenticated token server.
+  # Optional PO-token sidecar for yt-dlp (docs/youtube-access.md). Not
+  # started by default: the residential proxy (YTDLP_PROXY_URL) is what gets
+  # past YouTube's datacenter-IP bot check, and from a residential IP plain
+  # yt-dlp works. Kept defined so that if YouTube starts demanding tokens on
+  # the client we pin, enabling it is `--profile pot up -d pot-provider` plus
+  # YTDLP_POT_PROVIDER_URL=http://pot-provider:4416 -- no rebuild. The
+  # worker's yt-dlp plugin is pinned to the same version in
+  # backend/Dockerfile. No published port: nothing outside this compose
+  # project should reach an unauthenticated token server.
   pot-provider:
     image: brainicism/bgutil-ytdlp-pot-provider:2.0.0
+    profiles: ["pot"]
     init: true
     restart: unless-stopped
     mem_limit: 256m
@@ -90,11 +94,15 @@ services:
       target: worker
     restart: unless-stopped
     env_file: .env.production
+    # Cookies layer for YouTube's bot check (docs/youtube-access.md). Uncomment
+    # once /opt/amari/ytdlp-cookies.txt exists and set YTDLP_COOKIES_FILE to
+    # the container path.
+    # volumes:
+    #   - ./ytdlp-cookies.txt:/run/ytdlp-cookies.txt:ro
     depends_on:
       - db
       - redis
       - analyzer
-      - pot-provider
 
   # Named `amari-frontend` rather than `frontend` on purpose: Compose
   # registers every service name as a DNS alias on every network it joins,
