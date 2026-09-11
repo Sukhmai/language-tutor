@@ -161,7 +161,10 @@ func NewClient() *Client {
 // bot check, per the Client's configuration. Shared by every invocation so
 // captions and audio can't drift apart in what they send.
 func (c *Client) accessArgs() []string {
-	var args []string
+	// node is the JS runtime the worker image ships (see backend/Dockerfile);
+	// yt-dlp only enables deno by default. Enabling node on a machine
+	// without it is a warning, not an error, so this is safe for local dev.
+	args := []string{"--js-runtimes", "node"}
 	if c.POTProviderURL != "" {
 		args = append(args, "--extractor-args", "youtubepot-bgutilhttp:base_url="+c.POTProviderURL)
 	}

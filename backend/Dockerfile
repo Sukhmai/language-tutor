@@ -38,11 +38,16 @@ FROM base AS worker
 # sidecar (see internal/youtube and the pot-provider service in
 # docker-compose.production.yml). Its version must match the sidecar image
 # tag. Inert unless YTDLP_POT_PROVIDER_URL is set, so local dev is unchanged.
+# yt-dlp needs a JavaScript runtime to solve YouTube's player challenge;
+# without one it warns that extraction is deprecated and drops formats.
+# Alpine 3.21's deno (2.0.x) is below yt-dlp's 2.3 minimum, so node is used
+# instead and enabled via --js-runtimes node in internal/youtube. The
+# [default] extra pulls in yt-dlp-ejs, the solver scripts the runtime runs.
 # ffmpeg decodes the downloaded audio to PCM for waveform peak generation
 # (see internal/text/waveform.go).
-RUN apk add --no-cache python3 py3-pip ffmpeg && \
+RUN apk add --no-cache python3 py3-pip ffmpeg nodejs && \
     pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
-        yt-dlp bgutil-ytdlp-pot-provider==2.0.0
+        "yt-dlp[default]" bgutil-ytdlp-pot-provider==2.0.0
 COPY --from=builder /out/worker .
 CMD ["./worker"]
 
