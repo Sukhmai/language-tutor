@@ -28,11 +28,14 @@ services:
   analyzer:
     build: ./analyzer
     restart: unless-stopped
-    # spaCy es_core_news_md + multilingual-e5-small (torch) resident in RAM.
-    # The droplet is 4GB shared with `take`, so cap this and give it a
-    # guaranteed floor; swap (DEPLOY.md) absorbs the rest.
-    mem_limit: 1800m
-    mem_reservation: 1200m
+    # spaCy es_core_news_md + multilingual-e5-small (torch) resident in RAM
+    # (~1.05GB idle). The droplet is 2GB shared with `take`. mem_limit caps
+    # RAM, not RAM+swap: past it the analyzer's *own* pages get swapped out,
+    # so a spike slows this job instead of pushing Postgres/API/take to swap
+    # and slowing the whole site. See DEPLOY.md "Swap + memory". On a 4GB
+    # box: 1800m / 1200m.
+    mem_limit: 1600m
+    mem_reservation: 1000m
     # internal-only: only the worker (and one-off tools) talk to it
 
   migrate:

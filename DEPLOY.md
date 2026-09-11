@@ -1,6 +1,8 @@
 # Deployment Guide — amari.study
 
-Self-hosted on the same DigitalOcean droplet as `take` (4GB/2vCPU). All
+Self-hosted on the same DigitalOcean droplet as `take` (2GB; the 4GB
+size wasn't available in the region at first deploy — see
+[Swap + memory](#swap--memory) for what that constrains). All
 services run as Docker containers built **on the droplet** from a git clone
 (same reason as `widget`: local dev is Apple Silicon and cross-building
 `linux/amd64` with buildx was unreliable — and the analyzer image is several
@@ -55,10 +57,25 @@ should list it; if not: `docker network create web`).
 #### Swap + memory
 
 The analyzer keeps spaCy `es_core_news_md` and the `multilingual-e5-small`
-embedding model (via torch) resident — roughly 1–1.5GB on its own — on a 4GB
-box that's also running take. `docker-compose.production.yml` caps the
-analyzer at 1.8GB with a 1.2GB reservation; add swap so a spike doesn't OOM
-another container:
+embedding model (via torch) resident — ~1.05GB idle, more while analyzing a
+long transcript or running pronunciation scoring — on a 2GB box that's also
+running take. `docker-compose.production.yml` caps the analyzer's *RAM* at
+1.6GB with a 1GB reservation — ~550MB of working room over the idle baseline,
+which is unmeasured: after the first long video, check the peak in
+`docker stats` and set the cap to peak + ~200MB. The cap isn't about killing
+it: `mem_limit`
+bounds physical memory, and past it the kernel swaps out the analyzer's own
+pages (Docker allows swap up to another `mem_limit` before an OOM kill). The
+point is to contain the pressure — without the cap, a spike would push
+Postgres, the API, and take's containers to swap and slow the whole site;
+with it, only the background analysis slows down. If it does get OOM-killed,
+`restart: unless-stopped` brings it back and Asynq retries the job.
+
+Expect the box to sit a few hundred MB into swap at idle; that's paged-out
+model weights, and the cost is a slow first analysis after a quiet spell
+rather than instability. Watch `analyzer_rpc_ms` p90 on the PostHog
+"Processing latency" tile — if it climbs, resize to 4GB and raise the cap to
+1.8GB/1.2GB. Swap is what makes this workable at all, so set it up first:
 
 ```bash
 # On the droplet
