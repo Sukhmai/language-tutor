@@ -8,6 +8,7 @@ from sentence_transformers import SentenceTransformer
 from lemma_correction import correct_annotations
 from es_spelling_variants import VARIANTS as ES_SPELLING_VARIANTS
 from spelling_variants import normalize_text
+from health import with_health
 from gen.analyzer.v1.analyzer_connect import AnalyzerService, AnalyzerServiceASGIApplication
 from gen.analyzer.v1.analyzer_pb import (
     AnalyzeRequest,
@@ -206,4 +207,4 @@ def _decode_wav(wav_bytes: bytes):
     return samples, rate
 
 
-app = AnalyzerServiceASGIApplication(Analyzer())
+app = with_health(AnalyzerServiceASGIApplication(Analyzer()))

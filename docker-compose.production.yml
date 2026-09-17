@@ -18,16 +18,29 @@ services:
       POSTGRES_DB: languagetutordb
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     # not exposed to host; only reachable by other services on this network
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     # not exposed to host
 
   analyzer:
+    image: amari/analyzer:${AMARI_IMAGE_TAG:-local}
     build: ./analyzer
     restart: unless-stopped
+    environment:
+      RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
     # spaCy es_core_news_md + multilingual-e5-small (torch) resident in RAM
     # (~1.05GB idle). The droplet is 2GB shared with `take`. mem_limit caps
     # RAM, not RAM+swap: past it the analyzer's *own* pages get swapped out,
@@ -36,9 +49,16 @@ services:
     # box: 1800m / 1200m.
     mem_limit: 1600m
     mem_reservation: 1000m
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import json, os, urllib.request; data=json.load(urllib.request.urlopen(\"http://localhost:50051/healthz\", timeout=3)); assert data == {\"status\": \"ok\", \"release\": os.environ[\"RELEASE_SHA\"]}'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 180s
     # internal-only: only the worker (and one-off tools) talk to it
 
   migrate:
+    image: amari/migrate:${AMARI_IMAGE_TAG:-local}
     build:
       context: ./backend
       target: migrate
@@ -51,6 +71,7 @@ services:
   # One-off operational commands (prepare_welcome). Never started by plain
   # `up -d`; invoke with `--profile tools run --rm tools <args>`.
   tools:
+    image: amari/tools:${AMARI_IMAGE_TAG:-local}
     build:
       context: ./backend
       target: tools
@@ -61,15 +82,23 @@ services:
       - analyzer
 
   api:
+    image: amari/api:${AMARI_IMAGE_TAG:-local}
     build:
       context: ./backend
       target: api
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
     depends_on:
       - db
       - redis
       - analyzer
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     # not exposed to host; only amari-frontend (the BFF) calls it
 
   # Optional PO-token sidecar for yt-dlp (docs/youtube-access.md). Not
@@ -89,11 +118,14 @@ services:
     mem_limit: 256m
 
   worker:
+    image: amari/worker:${AMARI_IMAGE_TAG:-local}
     build:
       context: ./backend
       target: worker
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
     # Cookies layer for YouTube's bot check (docs/youtube-access.md). Uncomment
     # once /opt/amari/ytdlp-cookies.txt exists and set YTDLP_COOKIES_FILE to
     # the container path.
@@ -109,16 +141,24 @@ services:
   # and take's Caddy resolves its own `frontend` on this same `web` network.
   # A second `frontend` alias there would make that lookup ambiguous.
   amari-frontend:
+    image: amari/frontend:${AMARI_IMAGE_TAG:-local}
     build: ./frontend
     container_name: amari-frontend
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
     depends_on:
       - api
       - redis
     networks:
       - default
       - web
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     # not exposed to host; take's Caddy proxies amari.study to :3000 here
 
 volumes:

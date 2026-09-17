@@ -33,4 +33,13 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 		});
 	});
 
-export const handle: Handle = sequence(handleAuth, handleParaglide);
+const handleApplication = sequence(handleAuth, handleParaglide);
+
+export const handle: Handle = ({ event, resolve }) => {
+	// Deployment/readiness probes must not create guest users, Redis sessions,
+	// analytics events, or locale redirects.
+	if (event.url.pathname === '/healthz') {
+		return resolve(event);
+	}
+	return handleApplication({ event, resolve });
+};

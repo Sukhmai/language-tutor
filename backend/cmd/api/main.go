@@ -102,6 +102,6 @@ func main() {
 		askTokenSecret = []byte(s)
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyzerClient, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret)
+	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyzerClient, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret, os.Getenv("RELEASE_SHA"))
 	log.Fatal(srv.Start(":8080"))
 }

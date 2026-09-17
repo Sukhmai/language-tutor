@@ -510,22 +510,32 @@ calls. See `docs/welcome-lesson.md` for the other flags.
 
 ## Routine deploy
 
+Production normally deploys automatically after the CI checks pass on a push
+to `main`. One-time GitHub and droplet configuration is documented in
+[`docs/automated-deploy-setup.md`](docs/automated-deploy-setup.md).
+
+The deploy workflow builds immutable commit-tagged images on the droplet,
+backs up Postgres when Goose reports pending migrations, applies those
+migrations, starts the release, and verifies `https://amari.study/healthz`.
+If verification fails, it restores the prior application images; migrations
+stay applied, so every production migration must remain compatible with the
+previous application release.
+
+The commands below are retained as the manual recovery path. After automated
+deployment is enabled, the checkout is detached at the deployed commit, so do
+not use a plain `git pull`.
+
 ```bash
 ssh root@<droplet-ip>
 cd /opt/amari
-git pull
-
-# Rebuild whatever changed (Docker's layer cache makes untouched services fast)
-docker compose -f docker-compose.production.yml --env-file .env.production --profile tools build
-
-# Apply any pending migrations (always safe; goose skips applied versions)
-docker compose -f docker-compose.production.yml --env-file .env.production \
-  --profile tools run --rm migrate
-
-# Roll services
-docker compose -f docker-compose.production.yml --env-file .env.production up -d
-docker compose -f docker-compose.production.yml ps
+sudo -u amari-deploy -H git fetch origin main
+SHA=$(sudo -u amari-deploy -H git rev-parse origin/main)
+sudo -u amari-deploy -H ./scripts/deploy-production.sh "$SHA"
 ```
+
+GitHub's **Run workflow** button is preferred for an ordinary retry because it
+preserves the deployment audit trail. The root command is for recovery when
+GitHub or the restricted SSH path is unavailable.
 
 If the pull touched `backend/internal/welcome/` (transcript, recording URL
 or prep logic), that doesn't change the active lesson by itself — publish a
@@ -539,10 +549,16 @@ the dictionary later".
 
 ## Updating a single service
 
+Normal releases always go through the workflow, even if only one service
+changed. For an emergency rebuild/restart of the currently checked-out release:
+
 ```bash
-# On the droplet, after a git pull
-docker compose -f docker-compose.production.yml --env-file .env.production build api
-docker compose -f docker-compose.production.yml --env-file .env.production up -d api
+# On the droplet; do not git pull first.
+SHA=$(cat /var/lib/amari-deploy/current-release)
+AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
+  docker compose -f docker-compose.production.yml --env-file .env.production build api
+AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
+  docker compose -f docker-compose.production.yml --env-file .env.production up -d --no-build api
 ```
 
 Service names: `api`, `worker`, `analyzer`, `amari-frontend`. Proto changes
@@ -559,11 +575,14 @@ plain `up -d`.
 
 ```bash
 # Apply
-docker compose -f docker-compose.production.yml --env-file .env.production \
+SHA=$(cat /var/lib/amari-deploy/current-release)
+AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
+  docker compose -f docker-compose.production.yml --env-file .env.production \
   --profile tools run --rm migrate
 
 # Check current version without applying anything
-docker compose -f docker-compose.production.yml --env-file .env.production \
+AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
+  docker compose -f docker-compose.production.yml --env-file .env.production \
   --profile tools run --rm migrate status
 ```
 

@@ -1,7 +1,10 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/go-chi/chi/v5/middleware"
@@ -26,13 +29,14 @@ type Server struct {
 	handler http.Handler
 }
 
-func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyzer text.AnalyzerClient, analyticsClient *analytics.Client, jwtSecret []byte, omnaraClient *omnara.Client, askTokenSecret []byte) *Server {
+func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.Store, pronunciation text.PronunciationScorer, analyzer text.AnalyzerClient, analyticsClient *analytics.Client, jwtSecret []byte, omnaraClient *omnara.Client, askTokenSecret []byte, release string) *Server {
 	queries := db.New(pool)
 
 	loggingInterceptor := newLoggingInterceptor()
 	authRequiredInterceptor := auth.NewRequiredInterceptor(jwtSecret)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", newHealthHandler(pool, release))
 	mux.Handle(feedbackv1connect.NewFeedbackServiceHandler(&FeedbackHandler{
 		db:        queries,
 		analytics: analyticsClient,
@@ -78,6 +82,34 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 	handler := middleware.Logger(middleware.Recoverer(mux))
 
 	return &Server{db: queries, handler: handler}
+}
+
+type databasePinger interface {
+	Ping(context.Context) error
+}
+
+func newHealthHandler(pool databasePinger, release string) http.HandlerFunc {
+	type response struct {
+		Status  string `json:"status"`
+		Release string `json:"release"`
+	}
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		status := http.StatusOK
+		body := response{Status: "ok", Release: release}
+		if err := pool.Ping(ctx); err != nil {
+			status = http.StatusServiceUnavailable
+			body.Status = "unavailable"
+		}
+
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(body)
+	}
 }
 
 func (s *Server) Start(addr string) error {
