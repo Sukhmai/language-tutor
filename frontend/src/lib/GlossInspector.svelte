@@ -6,9 +6,10 @@
 	// PHRASE_ACTIONS the desktop SelectionRibbon renders, and, for the actions
 	// that show an inline result (listen / translate), the same SelectionCard.
 	//
-	// Composition is duplicated from HoverToken's .card rather than shared, to
-	// keep HoverToken (and /practice, which renders it) untouched. Persistence
-	// is the shared saveWord.ts path.
+	// The inspection target carries its token and live saved-state map, so this
+	// works in any route that renders HoverToken; the study registry remains an
+	// optional source of whole-text occurrence counts and phrase-selection data.
+	// Persistence is the shared saveWord.ts path.
 
 	import type { MorphologyCategory } from '$lib/MorphologyChip.svelte';
 	import MorphologyChip from '$lib/MorphologyChip.svelte';
@@ -39,15 +40,17 @@
 		target ? (studyReport.slots.find((s) => s.textId === target.textId) ?? null) : null
 	);
 	const token = $derived(
-		target && slot ? (slot.tokens.find((t) => t.position === target.position) ?? null) : null
+		target && slot
+			? (slot.tokens.find((candidate) => candidate.position === target.position) ?? target.token)
+			: (target?.token ?? null)
 	);
-	const savedSenses = $derived(slot?.savedSenses ?? null);
+	const savedSenses = $derived(slot?.savedSenses ?? target?.savedSenses ?? null);
 
 	const key = $derived(token ? vocabularyKey(token) : '');
 	const status = $derived(savedSenses && key ? savedSenses[key] : undefined);
 	const isSaved = $derived(status !== undefined);
 	const occurrences = $derived(
-		token && slot ? slot.tokens.filter((t) => vocabularyKey(t) === key).length : 0
+		token && slot ? slot.tokens.filter((t) => vocabularyKey(t) === key).length : token ? 1 : 0
 	);
 
 	type GlossPart = { category: MorphologyCategory; code: string };

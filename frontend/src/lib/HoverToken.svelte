@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import {
 		statusUnderlineOpacity
@@ -18,18 +19,12 @@
 		token,
 		textId,
 		savedSenses,
-		anchorId = '',
-		// On mobile the passage passes hoisted=true: a plain tap loads the sheet
-		// inspector instead of toggling a save, and the floating .card never
-		// renders (the gloss lives in the sheet). Default false keeps every
-		// other caller -- notably /practice -- on the desktop behaviour exactly.
-		hoisted = false
+		anchorId = ''
 	}: {
 		token: Token;
 		textId: string;
 		savedSenses: Record<string, string>;
 		anchorId?: string;
-		hoisted?: boolean;
 	} = $props();
 
 	const domId = $derived(anchorId || `token-${token.position}`);
@@ -79,7 +74,7 @@
 		saving = false;
 	}
 
-	async function toggleSave(event: Event) {
+	async function activateToken(event: Event) {
 		// The hover card lives inside this same wrapper (so its position
 		// tracks the word), so a click anywhere in the read-only card would
 		// otherwise bubble up as a click on the word itself.
@@ -92,10 +87,12 @@
 		}
 		if (token.pos === 'PUNCT' || saving) return;
 
-		// Mobile: the tap is spent on inspection, not saving. The sheet's
-		// bookmark is the save affordance. Save-toggle stays the desktop path.
-		if (hoisted) {
-			readerUi.inspect({ textId, position: token.position });
+		// A narrow viewport always spends activation on inspection. The host
+		// chooses the sheet (the full reader sheet or the generic app sheet), and
+		// its dedicated bookmark is the only mobile save affordance. Desktop
+		// activation deliberately retains the existing direct-save behaviour.
+		if (mobile.active) {
+			readerUi.inspect({ textId, position: token.position, token, savedSenses });
 			return;
 		}
 
@@ -197,10 +194,17 @@
 
 	// Mobile: the tapped token wears the ring the desktop :hover state gives.
 	const inspected = $derived(
-		hoisted &&
+		mobile.active &&
 			readerUi.inspectedToken?.textId === textId &&
 			readerUi.inspectedToken?.position === token.position
 	);
+
+	// A route can replace a passage without navigating (practice advances cards
+	// in place). Do not let the app-level sheet keep showing a token whose
+	// owning occurrence no longer exists.
+	onDestroy(() => {
+		if (readerUi.inspectedToken?.token === token) readerUi.clearInspect();
+	});
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -218,22 +222,28 @@
 	style={`--underline-opacity: ${underlineOpacity}`}
 	tabindex="0"
 	role="button"
-	aria-pressed={token.pos !== 'PUNCT' ? isSaved : undefined}
-	aria-label={token.pos !== 'PUNCT' ? (isSaved ? m.unsaveWordLabel() : m.saveWordLabel()) : undefined}
-	aria-describedby={active ? `gloss-${token.start}` : undefined}
+	aria-pressed={token.pos !== 'PUNCT' && !mobile.active ? isSaved : undefined}
+	aria-label={token.pos !== 'PUNCT'
+		? mobile.active
+			? m.inspectWordLabel({ word: token.surface })
+			: isSaved
+				? m.unsaveWordLabel()
+				: m.saveWordLabel()
+		: undefined}
+	aria-describedby={active && !mobile.active ? `gloss-${token.start}` : undefined}
 	onmouseenter={show}
 	onmouseleave={hide}
 	onfocus={show}
 	onblur={hide}
-	onclick={toggleSave}
+	onclick={activateToken}
 	onkeydown={(e) => {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
-			toggleSave(e);
+			activateToken(e);
 		}
 	}}
 >
-	{token.surface}{#if active && !hoisted}
+	{token.surface}{#if active && !mobile.active}
 		<div
 			bind:this={cardEl}
 			id={`gloss-${token.start}`}

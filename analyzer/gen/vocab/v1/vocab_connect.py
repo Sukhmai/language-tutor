@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import vocab_pb
-from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -98,6 +98,9 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_practice_set_recap(self, request: GetPracticeSetRecapRequest, ctx: RequestContext[GetPracticeSetRecapRequest, GetPracticeSetRecapResponse], /) -> GetPracticeSetRecapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_practice_progress(self, request: GetPracticeProgressRequest, ctx: RequestContext[GetPracticeProgressRequest, GetPracticeProgressResponse], /) -> GetPracticeProgressResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def inspect_anki_import(self, request: InspectAnkiImportRequest, ctx: RequestContext[InspectAnkiImportRequest, InspectAnkiImportResponse], /) -> InspectAnkiImportResponse:
@@ -370,6 +373,16 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                     ),
                     function=svc.get_practice_set_recap,
                 ),
+                "/vocab.v1.VocabService/GetPracticeProgress": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetPracticeProgress",
+                        service_name="vocab.v1.VocabService",
+                        input=GetPracticeProgressRequest,
+                        output=GetPracticeProgressResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_practice_progress,
+                ),
                 "/vocab.v1.VocabService/InspectAnkiImport": Endpoint.unary(
                     method=MethodInfo(
                         name="InspectAnkiImport",
@@ -428,7 +441,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: SaveWordRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SaveWordResponse:
         return await self.execute_unary(
@@ -448,7 +461,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: RemoveWordRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> RemoveWordResponse:
         return await self.execute_unary(
@@ -468,7 +481,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: ListUserWordsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ListUserWordsResponse:
         return await self.execute_unary(
@@ -488,7 +501,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetSavedLexemesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetSavedLexemesResponse:
         return await self.execute_unary(
@@ -508,7 +521,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: ListDueWordsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ListDueWordsResponse:
         return await self.execute_unary(
@@ -528,7 +541,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetDueCountRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetDueCountResponse:
         return await self.execute_unary(
@@ -548,7 +561,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: SubmitAnswerRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitAnswerResponse:
         return await self.execute_unary(
@@ -568,7 +581,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: SubmitProductionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitProductionResponse:
         return await self.execute_unary(
@@ -588,7 +601,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetProductionAttemptRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetProductionAttemptResponse:
         return await self.execute_unary(
@@ -608,7 +621,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: StartVocabProbeRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> StartVocabProbeResponse:
         return await self.execute_unary(
@@ -628,7 +641,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: SubmitVocabProbeRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitVocabProbeResponse:
         return await self.execute_unary(
@@ -648,7 +661,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetVocabAbilityRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetVocabAbilityResponse:
         return await self.execute_unary(
@@ -668,7 +681,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetVocabStatsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetVocabStatsResponse:
         return await self.execute_unary(
@@ -688,7 +701,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetReviewForecastRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetReviewForecastResponse:
         return await self.execute_unary(
@@ -708,7 +721,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetWordDetailRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetWordDetailResponse:
         return await self.execute_unary(
@@ -728,7 +741,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: PreviewPracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> PreviewPracticeSessionResponse:
         return await self.execute_unary(
@@ -748,7 +761,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetActivePracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetActivePracticeSessionResponse:
         return await self.execute_unary(
@@ -768,7 +781,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: AbandonPracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> AbandonPracticeSessionResponse:
         return await self.execute_unary(
@@ -788,7 +801,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticeSetsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeSetsResponse:
         return await self.execute_unary(
@@ -808,7 +821,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticeDiscoveriesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeDiscoveriesResponse:
         return await self.execute_unary(
@@ -828,7 +841,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticeRhythmRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeRhythmResponse:
         return await self.execute_unary(
@@ -848,7 +861,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticeTierFlowRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeTierFlowResponse:
         return await self.execute_unary(
@@ -868,7 +881,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticePassagesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticePassagesResponse:
         return await self.execute_unary(
@@ -888,7 +901,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: GetPracticeSetRecapRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeSetRecapResponse:
         return await self.execute_unary(
@@ -904,11 +917,31 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def get_practice_progress(
+        self,
+        request: GetPracticeProgressRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetPracticeProgressResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetPracticeProgress",
+                service_name="vocab.v1.VocabService",
+                input=GetPracticeProgressRequest,
+                output=GetPracticeProgressResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def inspect_anki_import(
         self,
         request: InspectAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> InspectAnkiImportResponse:
         return await self.execute_unary(
@@ -928,7 +961,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: PreviewAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> PreviewAnkiImportResponse:
         return await self.execute_unary(
@@ -948,7 +981,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: CommitAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> CommitAnkiImportResponse:
         return await self.execute_unary(
@@ -968,7 +1001,7 @@ class VocabServiceClient(ConnectClient):
         self,
         request: ExportAnkiPackageRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ExportAnkiPackageResponse:
         return await self.execute_unary(
@@ -1055,6 +1088,9 @@ class VocabServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_practice_set_recap(self, request: GetPracticeSetRecapRequest, ctx: RequestContext[GetPracticeSetRecapRequest, GetPracticeSetRecapResponse], /) -> GetPracticeSetRecapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_practice_progress(self, request: GetPracticeProgressRequest, ctx: RequestContext[GetPracticeProgressRequest, GetPracticeProgressResponse], /) -> GetPracticeProgressResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def inspect_anki_import(self, request: InspectAnkiImportRequest, ctx: RequestContext[InspectAnkiImportRequest, InspectAnkiImportResponse], /) -> InspectAnkiImportResponse:
@@ -1325,6 +1361,16 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                     ),
                     function=service.get_practice_set_recap,
                 ),
+                "/vocab.v1.VocabService/GetPracticeProgress": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetPracticeProgress",
+                        service_name="vocab.v1.VocabService",
+                        input=GetPracticeProgressRequest,
+                        output=GetPracticeProgressResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_practice_progress,
+                ),
                 "/vocab.v1.VocabService/InspectAnkiImport": EndpointSync.unary(
                     method=MethodInfo(
                         name="InspectAnkiImport",
@@ -1383,7 +1429,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: SaveWordRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SaveWordResponse:
         return self.execute_unary(
@@ -1402,7 +1448,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: RemoveWordRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> RemoveWordResponse:
         return self.execute_unary(
@@ -1421,7 +1467,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: ListUserWordsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ListUserWordsResponse:
         return self.execute_unary(
@@ -1440,7 +1486,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetSavedLexemesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetSavedLexemesResponse:
         return self.execute_unary(
@@ -1459,7 +1505,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: ListDueWordsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ListDueWordsResponse:
         return self.execute_unary(
@@ -1478,7 +1524,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetDueCountRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetDueCountResponse:
         return self.execute_unary(
@@ -1497,7 +1543,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: SubmitAnswerRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitAnswerResponse:
         return self.execute_unary(
@@ -1516,7 +1562,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: SubmitProductionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitProductionResponse:
         return self.execute_unary(
@@ -1535,7 +1581,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetProductionAttemptRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetProductionAttemptResponse:
         return self.execute_unary(
@@ -1554,7 +1600,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: StartVocabProbeRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> StartVocabProbeResponse:
         return self.execute_unary(
@@ -1573,7 +1619,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: SubmitVocabProbeRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> SubmitVocabProbeResponse:
         return self.execute_unary(
@@ -1592,7 +1638,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetVocabAbilityRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetVocabAbilityResponse:
         return self.execute_unary(
@@ -1611,7 +1657,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetVocabStatsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetVocabStatsResponse:
         return self.execute_unary(
@@ -1630,7 +1676,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetReviewForecastRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetReviewForecastResponse:
         return self.execute_unary(
@@ -1649,7 +1695,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetWordDetailRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetWordDetailResponse:
         return self.execute_unary(
@@ -1668,7 +1714,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: PreviewPracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> PreviewPracticeSessionResponse:
         return self.execute_unary(
@@ -1687,7 +1733,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetActivePracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetActivePracticeSessionResponse:
         return self.execute_unary(
@@ -1706,7 +1752,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: AbandonPracticeSessionRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> AbandonPracticeSessionResponse:
         return self.execute_unary(
@@ -1725,7 +1771,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticeSetsRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeSetsResponse:
         return self.execute_unary(
@@ -1744,7 +1790,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticeDiscoveriesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeDiscoveriesResponse:
         return self.execute_unary(
@@ -1763,7 +1809,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticeRhythmRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeRhythmResponse:
         return self.execute_unary(
@@ -1782,7 +1828,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticeTierFlowRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeTierFlowResponse:
         return self.execute_unary(
@@ -1801,7 +1847,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticePassagesRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticePassagesResponse:
         return self.execute_unary(
@@ -1820,7 +1866,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: GetPracticeSetRecapRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> GetPracticeSetRecapResponse:
         return self.execute_unary(
@@ -1835,11 +1881,30 @@ class VocabServiceClientSync(ConnectClientSync):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    def get_practice_progress(
+        self,
+        request: GetPracticeProgressRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetPracticeProgressResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetPracticeProgress",
+                service_name="vocab.v1.VocabService",
+                input=GetPracticeProgressRequest,
+                output=GetPracticeProgressResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
     def inspect_anki_import(
         self,
         request: InspectAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> InspectAnkiImportResponse:
         return self.execute_unary(
@@ -1858,7 +1923,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: PreviewAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> PreviewAnkiImportResponse:
         return self.execute_unary(
@@ -1877,7 +1942,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: CommitAnkiImportRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> CommitAnkiImportResponse:
         return self.execute_unary(
@@ -1896,7 +1961,7 @@ class VocabServiceClientSync(ConnectClientSync):
         self,
         request: ExportAnkiPackageRequest,
         *,
-        headers: Headers | Mapping[str, str] | None = None,
+        headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
     ) -> ExportAnkiPackageResponse:
         return self.execute_unary(

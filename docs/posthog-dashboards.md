@@ -145,6 +145,13 @@ Create **Learning loop**.
 | Anki import activation | Funnel → `anki transfer opened` → `anki import previewed` → `anki import completed` → `review answered`; 14-day window |
 | Anki transfer reliability | Trends with `anki import completed`, `anki import failed`, `anki export completed`, and `anki export failed`; breakdown failures by `stage` and `reason` |
 | Practice completion | Funnel → `practice session started` → `practice session completed`; 24-hour window |
+| Trivia replay | Funnel → `$pageview` filtered to route `/practice` → `trivia run started` → `trivia question answered` (first occurrence) → `trivia run completed` → another `trivia run started`; 24-hour window through completion, then 7 days for replay |
+| Trivia early-solve rate | Trends → `trivia question answered`, formula for `result = correct` and `sentence_index <= 2` divided by all answered questions; breakdown by `target_band` and `difficulty_level` |
+| Trivia clue conversion | Funnel → `trivia question presented` → `trivia question buzzed` → `trivia question answered`; breakdown by `sentence_index`, `revealed_word_offset`, and `wpm_band` |
+| Trivia strike causes | Trends → `trivia question answered` filtered `result != correct`; breakdown by `strike_cause` (`answer`, `timeout`, `no_buzz`) |
+| Trivia fallback usage | Trends → `trivia question presented`; formula for `source = fallback` divided by all presented questions; breakdown by `target_band` |
+| Trivia save rate | Funnel → `trivia question answered` → `word saved` filtered `source = trivia`; 24-hour window |
+| Trivia generation health | Trends → `trivia inventory generated` and `trivia inventory generation failed`; show sum of `accepted_count` and `rejected_count`, rejection formula, and failure breakdown by bounded `failure_code` |
 | Reviews completed | Trends → `review answered` → total count; breakdown by `mode` |
 | Review accuracy | Trends → `review answered` filtered `correct = true` and unfiltered total; formula `correct / total * 100` |
 | Review latency | Trends → `review answered` → property value `latency_ms`; median and p90, breakdown by `mode` |
@@ -185,6 +192,14 @@ interacted in the previous minute; it is the better measure of learning time.
 |---|---|---|
 | `$pageview` | Browser | `route` |
 | `learning time recorded` | Browser | `active_seconds`, `route` |
+| `trivia question buzzed` | Browser | `language`, `sentence_index`, `revealed_word_fraction`, `wpm_band`, `difficulty_tier`; no submitted answer or clue text |
+| `trivia run started` | Go API | `run_id`, `language` |
+| `trivia question presented` | Go API | run/item IDs, `language`, `source`, `target_band`, `difficulty_level` |
+| `trivia question answered` | Go API | run/item IDs, `language`, `source`, `target_band`, `difficulty_level`, `result`, `match_type`, `sentence_index`, `revealed_word_offset`, `strikes`, `streak`, `solved_count`, `latency_ms`, `wpm_band`, `strike_cause`; never answer text, lemma, clues, or glosses |
+| `trivia run completed` | Go API | `run_id`, `language`, `solved_count`, `longest_streak`, `new_personal_best` |
+| `trivia run abandoned` | Go API | `run_id`, `language`, `solved_count`, `strikes` |
+| `trivia inventory generated` | Worker | `language`, `batch_id`, `accepted_count`, `rejected_count`, `model_version`, `prompt_version`, `critic_version` |
+| `trivia inventory generation failed` | Worker | `language`, `batch_id`, bounded `failure_code`; terminal attempt only |
 | `guest created` | Go API | `has_account` |
 | `user signed up`, `user signed in` | Go API | `provider`, `has_account` |
 | `video submitted` | Go API | `text_id`, `language`, `target_language` |

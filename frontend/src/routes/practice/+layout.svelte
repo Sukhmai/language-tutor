@@ -10,6 +10,7 @@
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
 	const selectedSessionId = $derived((page.params.sessionId ?? '') as string);
+	const selectedTriviaRunId = $derived((page.params.runId ?? '') as string);
 </script>
 
 <svelte:head>
@@ -25,7 +26,14 @@
 			sets={data.sets}
 			sort={data.sort}
 			selectedSessionId={selectedSessionId}
+			selectedTriviaRunId={selectedTriviaRunId}
 			timezone={data.timezone}
+			preview={data.nextSetPreview}
+			active={data.activeSession}
+			progress={data.progress}
+			activeTrivia={data.activeTrivia}
+			triviaRuns={data.triviaRuns}
+			triviaPersonalBest={data.triviaPersonalBest}
 		/>
 	{/snippet}
 

@@ -1,26 +1,37 @@
 package review
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
+// compare_cases.json is shared with the frontend's TypeScript port of
+// Compare (frontend/src/lib/practice/grading.test.ts), which grades answers
+// client-side for instant feedback. A case added here guards both.
 func TestCompare(t *testing.T) {
-	cases := []struct {
-		name    string
-		typed   string
-		correct string
-		want    CheckResult
-	}{
-		{"exact match", "hablé", "hablé", Exact},
-		{"accent dropped", "hable", "hablé", Close},
-		{"case differs", "Hablé", "hablé", Close},
-		{"single typo", "hbaló", "habló", Close},
-		{"wrong conjugation", "hablo", "hablé", Incorrect},
-		{"completely wrong word", "come", "hablé", Incorrect},
-		{"ñ is not an accented n", "ano", "año", Incorrect},
+	raw, err := os.ReadFile("testdata/compare_cases.json")
+	if err != nil {
+		t.Fatal(err)
 	}
+	var cases []struct {
+		Name    string `json:"name"`
+		Typed   string `json:"typed"`
+		Correct string `json:"correct"`
+		Want    string `json:"want"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	results := map[string]CheckResult{"exact": Exact, "close": Close, "incorrect": Incorrect}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := Compare(tc.typed, tc.correct); got != tc.want {
-				t.Errorf("Compare(%q, %q) = %v, want %v", tc.typed, tc.correct, got, tc.want)
+		t.Run(tc.Name, func(t *testing.T) {
+			want, ok := results[tc.Want]
+			if !ok {
+				t.Fatalf("unknown want %q", tc.Want)
+			}
+			if got := Compare(tc.Typed, tc.Correct); got != want {
+				t.Errorf("Compare(%q, %q) = %v, want %v", tc.Typed, tc.Correct, got, want)
 			}
 		})
 	}

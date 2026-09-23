@@ -405,6 +405,76 @@ type Thread struct {
 	LastActivityAt pgtype.Timestamptz
 }
 
+type TriviaGenerationBatch struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	Status         string
+	RequestedCount int32
+	AcceptedCount  int32
+	RejectedCount  int32
+	FailureCode    pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+	StartedAt      pgtype.Timestamptz
+	CompletedAt    pgtype.Timestamptz
+}
+
+type TriviaQuestionInventory struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLexemeID pgtype.UUID
+	TargetBand     string
+	FrequencyRank  pgtype.Int4
+	Payload        []byte
+	ModelVersion   string
+	PromptVersion  string
+	CriticVersion  string
+	ContentHash    string
+	Status         string
+	GeneratedAt    pgtype.Timestamptz
+	UsedAt         pgtype.Timestamptz
+}
+
+type TriviaRun struct {
+	ID              pgtype.UUID
+	UserID          pgtype.UUID
+	Language        string
+	Status          string
+	Strikes         int16
+	SolvedCount     int32
+	CurrentStreak   int32
+	LongestStreak   int32
+	DifficultyLevel int32
+	CreatedAt       pgtype.Timestamptz
+	CompletedAt     pgtype.Timestamptz
+	AbandonedAt     pgtype.Timestamptz
+}
+
+type TriviaRunItem struct {
+	ID                 pgtype.UUID
+	RunID              pgtype.UUID
+	Position           int32
+	InventoryID        pgtype.UUID
+	FallbackID         pgtype.Text
+	Source             string
+	TargetLexemeID     pgtype.UUID
+	TargetBand         string
+	DifficultyLevel    int32
+	QuestionPayload    []byte
+	PresentedAt        pgtype.Timestamptz
+	PresentationOffset int32
+	SubmittedAnswer    pgtype.Text
+	ResponseKind       pgtype.Text
+	SentenceIndex      pgtype.Int2
+	RevealedWordOffset pgtype.Int4
+	ResponseMs         pgtype.Int4
+	Result             pgtype.Text
+	MatchType          pgtype.Text
+	AnsweredAt         pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+}
+
 type User struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz

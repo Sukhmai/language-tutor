@@ -6,12 +6,24 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
-	import MovementSummary from '$lib/practice/MovementSummary.svelte';
+	import DayRing from '$lib/practice/DayRing.svelte';
+	import RunTiles, { type TriviaOutcome } from '$lib/practice/RunTiles.svelte';
+	import Strikes from '$lib/practice/Strikes.svelte';
+	import PotentialStrip from '$lib/practice/PotentialStrip.svelte';
+	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
+	import { passageColorVar } from '$lib/passageColor';
 	import {
 		practiceSortToQuery,
 		type PracticeSort
 	} from '$lib/practiceSort';
-	import type { GetPracticeSetsResponse, PracticeSet } from '$lib/gen/vocab/v1/vocab_pb';
+	import type {
+		GetActivePracticeSessionResponse,
+		GetPracticeProgressResponse,
+		GetPracticeSetsResponse,
+		PracticeSet,
+		PreviewPracticeSessionResponse
+	} from '$lib/gen/vocab/v1/vocab_pb';
+	import type { TriviaRun, TriviaRunSummary } from '$lib/gen/trivia/v1/trivia_pb';
 
 	type SetRow = {
 		sessionId: string;
@@ -19,6 +31,7 @@
 		completedAt: string;
 		totalItems: number;
 		anchorTitle: string;
+		anchorTextId: string;
 		movesUp: number;
 		movesDown: number;
 		accuracy: number;
@@ -30,12 +43,26 @@
 		sets: initial,
 		sort,
 		selectedSessionId = '',
-		timezone = 'UTC'
+		selectedTriviaRunId = '',
+		timezone = 'UTC',
+		preview,
+		active,
+		progress,
+		activeTrivia,
+		triviaRuns,
+		triviaPersonalBest = 0
 	}: {
 		sets: GetPracticeSetsResponse | undefined;
 		sort: PracticeSort;
 		selectedSessionId?: string;
+		selectedTriviaRunId?: string;
 		timezone?: string;
+		preview?: PreviewPracticeSessionResponse;
+		active?: GetActivePracticeSessionResponse;
+		progress?: GetPracticeProgressResponse;
+		activeTrivia?: TriviaRun;
+		triviaRuns?: TriviaRunSummary[];
+		triviaPersonalBest?: number;
 	} = $props();
 
 	function toRows(list: readonly PracticeSet[] | undefined): SetRow[] {
@@ -45,12 +72,42 @@
 			completedAt: s.completedAt,
 			totalItems: s.totalItems,
 			anchorTitle: s.anchorTitle,
+			anchorTextId: s.anchorTextId,
 			movesUp: s.movesUp,
 			movesDown: s.movesDown,
 			accuracy: s.accuracy,
 			medianLatencyMs: s.medianLatencyMs,
 			items: s.items.map((i) => ({ section: i.section, completed: i.completed, outcome: i.outcome }))
 		}));
+	}
+
+	// --- today ring + next-set slot -----------------------------------------
+	const setsToday = $derived(progress?.weekRun?.currentWeek?.days.at(-1)?.setCount ?? 0);
+	const usualToday = $derived(progress?.usualSetsPerDay ?? 5);
+	const dayClosed = $derived(setsToday >= usualToday);
+	const wordsUpToday = $derived(progress?.todayPromotions.length ?? 0);
+
+	const isResuming = $derived(!!active?.active);
+	const hasNextSlot = $derived(isResuming || !!preview?.available);
+	const nextSetNumber = $derived(setsToday + (isResuming ? 0 : 1));
+	const nextAnchorTitle = $derived(
+		(isResuming ? active?.anchorTitle : preview?.anchorTitle) || m.practiceArcFocusGeneric()
+	);
+	const nextAnchorTextId = $derived(isResuming ? '' : (preview?.anchorTextId ?? ''));
+	const nextItems = $derived<ArcItem[]>(
+		isResuming
+			? (active?.items ?? []).map((i) => ({ section: i.section, completed: i.completed }))
+			: (preview?.items ?? []).map((i) => ({ section: i.section }))
+	);
+	const nextArcVariant = $derived(isResuming ? 'live' : 'empty');
+	const beginNextSet = new BeginNextSet();
+
+	// --- trivia slot ---------------------------------------------------------
+	const triviaIsActive = $derived(!!activeTrivia);
+	const triviaHistory = $derived((activeTrivia?.history ?? []) as TriviaOutcome[]);
+	const triviaStrikesRemaining = $derived(activeTrivia?.strikesRemaining ?? 3);
+	function enterTrivia() {
+		goto('/practice/trivia');
 	}
 
 	// Seeded eagerly (SSR runs no effects) and re-seeded only when the sort
@@ -67,61 +124,102 @@
 		hasNextPage = initial?.hasNextPage ?? false;
 	});
 
-	const totalCount = $derived(initial?.totalCount ?? 0);
 	const query = $derived(practiceSortToQuery(sort));
 	const querySuffix = $derived(query === '' ? '' : `?${query}`);
 
 	// --- day grouping -------------------------------------------------------
 	const dayKeyFmt = $derived(new Intl.DateTimeFormat('en-CA', { timeZone: timezone }));
-	const dayLabelFmt = $derived(
-		new Intl.DateTimeFormat(getLocale(), {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'short',
-			timeZone: timezone
-		})
-	);
-	const timeFmt = $derived(
-		new Intl.DateTimeFormat(getLocale(), {
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false,
-			timeZone: timezone
-		})
+	const collapsedLabelFmt = $derived(
+		new Intl.DateTimeFormat(getLocale(), { weekday: 'short', day: 'numeric', timeZone: timezone })
 	);
 	const todayKey = $derived(dayKeyFmt.format(new Date()));
 
-	type DaySection = { key: string; label: string; rows: (SetRow & { setNumber: number })[] };
+	type SetDayRow = SetRow & { kind: 'set'; ts: string; setNumber: number };
+	type RunDayRow = {
+		kind: 'run';
+		ts: string;
+		runId: string;
+		solvedCount: number;
+		history: TriviaOutcome[];
+	};
+	type DayItem = SetDayRow | RunDayRow;
+	type DaySection = {
+		key: string;
+		label: string;
+		isToday: boolean;
+		totalMovesUp: number;
+		setCount: number;
+		items: DayItem[];
+	};
+	// Sets and trivia runs share the Today list, interleaved newest-first by
+	// completion time; only sets get a sequential "Set N" number (oldest = 1
+	// within the day), trivia runs read by their ◆ tile strip alone.
 	const daySections = $derived.by(() => {
-		const out: DaySection[] = [];
-		let bucket: DaySection | null = null;
-		// Number sets within a day, oldest = 1. rows arrive newest-first, so
-		// count how many share the day and index down.
+		type MergedSet = SetRow & { kind: 'set'; ts: string };
+		type MergedRun = Omit<RunDayRow, never>;
+		const merged: (MergedSet | MergedRun)[] = [
+			...rows.map((r) => ({ ...r, kind: 'set' as const, ts: r.completedAt || r.createdAt })),
+			...(triviaRuns ?? []).map((r) => ({
+				kind: 'run' as const,
+				ts: r.completedAt,
+				runId: r.runId,
+				solvedCount: r.solvedCount,
+				history: r.history as TriviaOutcome[]
+			}))
+		];
+		merged.sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime());
+
 		const perDay = new Map<string, number>();
-		for (const r of rows) {
-			const key = dayKeyFmt.format(new Date(r.createdAt));
+		for (const item of merged) {
+			if (item.kind !== 'set') continue;
+			const key = dayKeyFmt.format(new Date(item.ts));
 			perDay.set(key, (perDay.get(key) ?? 0) + 1);
 		}
+
+		const out: DaySection[] = [];
+		let bucket: DaySection | null = null;
 		const seen = new Map<string, number>();
-		for (const r of rows) {
-			const key = dayKeyFmt.format(new Date(r.createdAt));
+		for (const item of merged) {
+			const key = dayKeyFmt.format(new Date(item.ts));
 			if (!bucket || bucket.key !== key) {
+				const isToday: boolean = key === todayKey;
 				bucket = {
 					key,
-					label: key === todayKey ? m.practiceRailToday() : dayLabelFmt.format(new Date(r.createdAt)),
-					rows: []
+					isToday,
+					totalMovesUp: 0,
+					setCount: perDay.get(key) ?? 0,
+					label: isToday
+						? m.practiceRailToday()
+						: collapsedLabelFmt.format(new Date(item.ts)).toUpperCase(),
+					items: []
 				};
 				out.push(bucket);
 			}
-			const idx = (seen.get(key) ?? 0) + 1;
-			seen.set(key, idx);
-			bucket.rows.push({ ...r, setNumber: (perDay.get(key) ?? 0) - idx + 1 });
+			if (item.kind === 'set') {
+				const idx = (seen.get(key) ?? 0) + 1;
+				seen.set(key, idx);
+				bucket.totalMovesUp += item.movesUp;
+				bucket.items.push({ ...item, setNumber: (perDay.get(key) ?? 0) - idx + 1 });
+			} else {
+				bucket.items.push(item);
+			}
 		}
 		return out;
 	});
 
 	function tierColorVar(movesUp: number, movesDown: number): string {
 		return movesUp >= movesDown ? 'var(--label-number)' : 'var(--label-tense)';
+	}
+
+	// Earlier days collapse to one summary line; clicking it expands that
+	// day's full rows in place (a second click re-collapses). Today's rows
+	// are always shown in full.
+	let expandedDays = $state<Set<string>>(new Set());
+	function toggleDay(key: string) {
+		const next = new Set(expandedDays);
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		expandedDays = next;
 	}
 
 	// --- sort menu (same anatomy as VocabRail) -----------------------------
@@ -261,87 +359,167 @@
 
 <nav class="rail" aria-label={m.practiceRailEyebrow()}>
 	<div class="head">
-		<div class="title-line">
-			<span class="eyebrow">{m.practiceRailEyebrow()}</span>
-			<span class="total">{m.practiceRailCount({ count: totalCount })}</span>
-		</div>
-
-		<div class="control-line">
-			<div class="sort" bind:this={sortRoot}>
-				<button
-					bind:this={sortTrigger}
-					type="button"
-					class="sort-trigger"
-					aria-haspopup="listbox"
-					aria-expanded={sortOpen}
-					onclick={toggleSortMenu}
-				>
-					<span>{sortLabel}</span>
-					<svg class:open={sortOpen} viewBox="0 0 10 6" aria-hidden="true">
-						<path
-							d="m1 1 4 4 4-4"
-							fill="none"
-							stroke="currentColor"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-				</button>
-				{#if sortOpen}
-					<ul class="sort-menu" role="listbox" aria-label={sortLabel}>
-						{#each SORT_OPTIONS as option (option.value)}
-							<li>
-								<button
-									type="button"
-									class="sort-option"
-									class:active={sort === option.value}
-									role="option"
-									aria-selected={sort === option.value}
-									onclick={() => selectSort(option.value)}
-									onkeydown={onSortOptionKeydown}
-								>
-									{option.label()}
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
+		<DayRing
+			setCount={setsToday}
+			usual={usualToday}
+			closed={dayClosed}
+			ghost={hasNextSlot && !isResuming}
+			innerBg="var(--sub-alt-color)"
+		/>
+		<span class="today-label">{m.practiceRailToday()}</span>
+		<span class="up-today">↑{wordsUpToday}</span>
+		<div class="sort" bind:this={sortRoot}>
+			<button
+				bind:this={sortTrigger}
+				type="button"
+				class="sort-trigger"
+				aria-haspopup="listbox"
+				aria-expanded={sortOpen}
+				aria-label={sortLabel}
+				onclick={toggleSortMenu}
+			>
+				<svg class:open={sortOpen} viewBox="0 0 10 6" aria-hidden="true">
+					<path
+						d="m1 1 4 4 4-4"
+						fill="none"
+						stroke="currentColor"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</button>
+			{#if sortOpen}
+				<ul class="sort-menu" role="listbox" aria-label={sortLabel}>
+					{#each SORT_OPTIONS as option (option.value)}
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={sort === option.value}
+								role="option"
+								aria-selected={sort === option.value}
+								onclick={() => selectSort(option.value)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{option.label()}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	</div>
 
 	<div class="list" bind:this={listEl}>
-		{#each daySections as section (section.key)}
-			<p class="day-heading">{section.label}</p>
-			{#each section.rows as row (row.sessionId)}
-				{@const isSelected = row.sessionId === selectedSessionId}
-				{@const correctCount = row.items.filter((item) => item.outcome === 'correct').length}
-				<a
-					class="row"
-					class:selected={isSelected}
-					href={`/practice/${row.sessionId}${querySuffix}`}
-					style={`--tier-color: ${tierColorVar(row.movesUp, row.movesDown)}`}
-					aria-current={isSelected ? 'page' : undefined}
-				>
-					<span class="row-text">
-						<span class="row-top">
-							<span class="set-label">{m.practiceSetRowLabel({ n: row.setNumber })}</span>
-							<span class="time">{timeFmt.format(new Date(row.createdAt))}</span>
-						</span>
-						<SessionArc items={row.items} size="rail" variant="historical" />
-						<span class="outcome">
-							<MovementSummary up={row.movesUp} down={row.movesDown} />
-							<span
-								class="score"
-								aria-label={m.practiceRailScore({ correct: correctCount, total: row.totalItems })}
-							>
-								{correctCount}/{row.totalItems}
-							</span>
-						</span>
+		{#if hasNextSlot}
+			<button
+				type="button"
+				class="next-slot"
+				class:resuming={isResuming}
+				aria-busy={beginNextSet.inFlight}
+				onclick={beginNextSet.begin}
+			>
+				<span class="next-top">
+					<span class="next-label">{m.practiceSetRowLabel({ n: nextSetNumber })}</span>
+					<span class="next-hint">
+						<kbd>↵</kbd>
+						<span class="play">▶</span>
 					</span>
-					<span class="accent" aria-hidden="true"></span>
-				</a>
-			{/each}
+				</span>
+				<span class="next-passage">
+					<i style={`background:var(${passageColorVar(nextAnchorTextId)})`}></i>
+					<span class="next-title">{nextAnchorTitle}</span>
+				</span>
+				<SessionArc items={nextItems} size="rail" variant={nextArcVariant} current={active?.answeredCount ?? -1} />
+			</button>
+		{/if}
+
+		<button
+			type="button"
+			class="trivia-slot"
+			class:resuming={triviaIsActive}
+			onclick={enterTrivia}
+		>
+			<span class="trivia-top">
+				<span class="trivia-left">
+					<i class="diamond" aria-hidden="true"></i>
+					<span class="trivia-label">{m.triviaModeTitle()}</span>
+					{#if !triviaIsActive}
+						<span class="trivia-best">▲{triviaPersonalBest}</span>
+					{/if}
+				</span>
+				{#if triviaIsActive}
+					<Strikes remaining={triviaStrikesRemaining} size="9px" />
+				{:else}
+					<span class="play">▶</span>
+				{/if}
+			</span>
+			{#if triviaIsActive}
+				<RunTiles history={triviaHistory} showCurrent height="3px" gap="1.5px" />
+			{:else}
+				<PotentialStrip best={triviaPersonalBest} />
+			{/if}
+		</button>
+
+		{#snippet setRow(row: SetDayRow)}
+			{@const isSelected = row.sessionId === selectedSessionId}
+			<a
+				class="row"
+				class:selected={isSelected}
+				href={`/practice/${row.sessionId}${querySuffix}`}
+				style={`--tier-color: ${tierColorVar(row.movesUp, row.movesDown)}`}
+				aria-current={isSelected ? 'page' : undefined}
+			>
+				<span class="row-text">
+					<span class="row-top">
+						<span class="set-label">{m.practiceSetRowLabel({ n: row.setNumber })}</span>
+						<span class="row-up">↑{row.movesUp}</span>
+					</span>
+					<span class="row-passage">
+						<i style={`background:var(${passageColorVar(row.anchorTextId)})`}></i>
+						<span class="row-title">{row.anchorTitle}</span>
+					</span>
+					<SessionArc items={row.items} size="rail" variant="historical" />
+				</span>
+				<span class="accent" aria-hidden="true"></span>
+			</a>
+		{/snippet}
+
+		{#snippet runRow(item: RunDayRow)}
+			{@const isSelected = item.runId === selectedTriviaRunId}
+			<a
+				class="run-row"
+				class:selected={isSelected}
+				href={`/practice/trivia/${item.runId}`}
+				aria-current={isSelected ? 'page' : undefined}
+			>
+				<i class="diamond" aria-hidden="true"></i>
+				<RunTiles history={item.history} height="6px" gap="1.5px" />
+				<span class="run-n">{item.solvedCount}</span>
+			</a>
+		{/snippet}
+
+		{#each daySections as section (section.key)}
+			{#if section.isToday || expandedDays.has(section.key)}
+				{#if !section.isToday}
+					<button type="button" class="day-collapsed expanded" onclick={() => toggleDay(section.key)}>
+						<span>{section.label}</span>
+						<span>{section.setCount} · ↑{section.totalMovesUp}</span>
+					</button>
+				{/if}
+				{#each section.items as item (item.kind === 'set' ? item.sessionId : item.runId)}
+					{#if item.kind === 'set'}
+						{@render setRow(item)}
+					{:else}
+						{@render runRow(item)}
+					{/if}
+				{/each}
+			{:else}
+				<button type="button" class="day-collapsed" onclick={() => toggleDay(section.key)}>
+					<span>{section.label}</span>
+					<span>{section.setCount} · ↑{section.totalMovesUp}</span>
+				</button>
+			{/if}
 		{/each}
 
 		{#if rows.length === 0}
@@ -370,42 +548,31 @@
 
 	.head {
 		display: flex;
-		flex-direction: column;
+		align-items: center;
 		flex: 0 0 auto;
 		gap: 0.75rem;
-		padding: 1.375rem 1.125rem 0.75rem;
+		padding: 1.125rem 1rem 0.875rem;
 		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
 	}
 
-	.title-line {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-	}
-
-	.eyebrow {
+	.today-label {
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.12em;
+		font-size: 0.6563rem;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: var(--sub-color);
+		color: var(--text-color);
 	}
 
-	.total {
+	.up-today {
+		margin-left: auto;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
-	}
-
-	.control-line {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--label-number);
 	}
 
 	.sort {
 		position: relative;
-		max-width: 100%;
 		font-family: var(--font-mono);
 		font-size: 0.5625rem;
 		letter-spacing: 0.06em;
@@ -415,16 +582,12 @@
 	.sort-trigger {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		max-width: 100%;
-		padding: 0.25rem 0.375rem 0.25rem 0.5rem;
+		justify-content: center;
+		padding: 0.3125rem;
 		border: 1px solid transparent;
 		border-radius: 4px;
 		background: none;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
-		font: inherit;
-		letter-spacing: inherit;
-		text-transform: inherit;
 		cursor: pointer;
 	}
 
@@ -494,17 +657,204 @@
 		padding: 0.5rem 0.75rem;
 	}
 
-	.day-heading {
-		margin: 0.75rem 0.625rem 0.25rem;
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
+	.next-slot {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3125rem;
+		width: 100%;
+		margin-bottom: 4px;
+		padding: 0.5625rem 0.625rem;
+		border: 1.5px dashed var(--main-color);
+		border-radius: 4px;
+		background: transparent;
+		color: var(--text-color);
+		text-align: left;
+		cursor: pointer;
 	}
 
-	.day-heading:first-child {
-		margin-top: 0.25rem;
+	.next-slot:hover {
+		border-style: solid;
+		background: color-mix(in srgb, var(--main-color) 7%, transparent);
+	}
+
+	.next-slot.resuming {
+		border-style: solid;
+		background: color-mix(in srgb, var(--main-color) 6%, transparent);
+	}
+
+	.next-slot[aria-busy='true'] {
+		opacity: 0.7;
+		pointer-events: none;
+	}
+
+	.next-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.next-label {
+		font-size: 0.875rem;
+	}
+
+	.next-hint {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	.next-hint kbd {
+		padding: 1px 5px;
+		border: 1px solid var(--sub-color);
+		border-radius: 3px;
+		font-family: var(--font-mono);
+		font-size: 0.59375rem;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
+	}
+
+	.next-hint .play {
+		font-size: 0.8125rem;
+		color: var(--main-color);
+	}
+
+	.trivia-slot {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+		width: 100%;
+		margin-bottom: 6px;
+		padding: 0.5625rem 0.625rem;
+		border: 1.5px dashed var(--main-color);
+		border-radius: 4px;
+		background: transparent;
+		color: var(--text-color);
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.trivia-slot:hover {
+		border-style: solid;
+		background: color-mix(in srgb, var(--main-color) 7%, transparent);
+	}
+
+	.trivia-slot.resuming {
+		border-style: solid;
+		background: color-mix(in srgb, var(--main-color) 6%, transparent);
+	}
+
+	.trivia-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.trivia-left {
+		display: flex;
+		align-items: center;
+		gap: 0.5625rem;
+		min-width: 0;
+	}
+
+	.diamond {
+		width: 7px;
+		height: 7px;
+		flex: none;
+		background: var(--main-color);
+		transform: rotate(45deg);
+	}
+
+	.trivia-label {
+		font-size: 0.875rem;
+	}
+
+	.trivia-best {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
+	}
+
+	.trivia-slot .play {
+		font-size: 0.8125rem;
+		color: var(--main-color);
+	}
+
+	.run-row {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.625rem;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--main-color) 6%, transparent);
+		text-decoration: none;
+		color: var(--text-color);
+	}
+
+	.run-row:hover {
+		background: color-mix(in srgb, var(--main-color) 10%, transparent);
+	}
+
+	.run-row.selected {
+		background: color-mix(in srgb, var(--main-color) 12%, var(--sub-alt-color));
+		box-shadow: inset 2px 0 0 var(--main-color);
+	}
+
+	.run-n {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--main-color);
+	}
+
+	.next-passage,
+	.row-passage {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-width: 0;
+	}
+
+	.next-passage i,
+	.row-passage i {
+		width: 7px;
+		height: 7px;
+		flex: none;
+		border-radius: 2px;
+	}
+
+	.next-title,
+	.row-title {
+		overflow: hidden;
+		font-family: var(--font-body);
+		font-style: italic;
+		font-size: 0.78125rem;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.day-collapsed {
+		display: flex;
+		width: 100%;
+		justify-content: space-between;
+		margin: 0.5rem 0.625rem 0.25rem;
+		padding: 0.5rem 0 0.25rem;
+		border: 0;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
+		background: none;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
+		cursor: pointer;
+	}
+
+	.day-collapsed:hover {
+		color: var(--main-color);
+	}
+
+	.day-collapsed.expanded {
+		color: var(--main-color);
 	}
 
 	.row {
@@ -527,12 +877,8 @@
 		box-shadow: inset 2px 0 0 var(--main-color);
 	}
 
-	.row.selected .set-label {
-		color: var(--main-color);
-	}
-
-	.row.selected .time,
-	.row.selected .outcome {
+	.row.selected .set-label,
+	.row.selected .row-up {
 		color: var(--main-color);
 	}
 
@@ -541,12 +887,12 @@
 		min-width: 0;
 		flex: 1;
 		flex-direction: column;
-		gap: 3px;
+		gap: 4px;
 	}
 
 	.row-top {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
 	}
@@ -557,26 +903,11 @@
 		color: var(--text-color);
 	}
 
-	.time {
+	.row-up {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
-	}
-
-	.outcome {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem;
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
-	}
-
-	.score {
-		font-variant-numeric: tabular-nums;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--label-number);
 	}
 
 	.accent {

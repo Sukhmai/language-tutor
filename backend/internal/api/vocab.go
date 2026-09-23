@@ -53,6 +53,7 @@ const (
 )
 
 type VocabHandler struct {
+	vocabv1connect.UnimplementedVocabServiceHandler
 	db         *db.Queries
 	pool       *pgxpool.Pool // needed for SubmitAnswer's reschedule+log transaction
 	jobsClient *asynq.Client
@@ -121,30 +122,8 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		}
 	}
 
-	userWord, err := h.db.UpsertUserWord(ctx, db.UpsertUserWordParams{
-		UserID:        userID,
-		LexemeID:      token.LexemeID,
-		LexemeSenseID: senseID,
-	})
+	userWord, err := vocab.EnsureSavedLexeme(ctx, h.db, userID, token.LexemeID, senseID)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	// A saved word starts with an empty evidence-derived mastery state and a
-	// separate inferred/new review card. The card owns FSRS state; mastery is
-	// updated only when an actual answer is submitted.
-	if _, err := h.db.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{
-		UserWordID: userWord.ID,
-		Skill:      mastery.SkillMeaningRecognition,
-		TargetForm: "",
-	}); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if _, err := h.db.UpsertReviewCard(ctx, db.UpsertReviewCardParams{
-		UserWordID: userWord.ID,
-		Skill:      "lemma_recall",
-		TargetForm: "",
-	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -1059,6 +1038,17 @@ func (h *VocabHandler) computePracticePlan(ctx context.Context, userID pgtype.UU
 			}
 		}
 
+		// Mirrors the expected answer SubmitAnswer grades against, per mode,
+		// so the client can grade instantly (see ReviewCard.answer).
+		switch card.Mode {
+		case vocabv1.ReviewMode_REVIEW_MODE_RECALL:
+			card.Answer, _ = recallAnswer(wc)
+		case vocabv1.ReviewMode_REVIEW_MODE_RECOGNITION:
+			card.Answer = card.PromptTranslation
+		case vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION:
+			card.Answer = row.Lemma
+		}
+
 		cards = append(cards, card)
 	}
 
@@ -1505,12 +1495,11 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		if wordContext == nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("word_context_id is required for recall"))
 		}
-		runes := []rune(wordContext.Snippet)
-		start, end := wordContext.StartOffset, wordContext.EndOffset
-		if start < 0 || end > int32(len(runes)) || start > end {
+		var ok bool
+		correctAnswer, ok = recallAnswer(wordContext)
+		if !ok {
 			return nil, connect.NewError(connect.CodeInternal, errors.New("word context has invalid offsets"))
 		}
-		correctAnswer = string(runes[start:end])
 
 		result = review.Compare(req.Msg.Answer, correctAnswer)
 
@@ -2202,11 +2191,34 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 		"estimate_uncertainty": thetaSE, "false_alarm_rate": falseAlarmRate,
 		"newly_known_words": newlyKnown, "response_count": len(allResponses),
 	})
+	// Prewarm trivia after the ability estimate and seeded vocabulary commit.
+	// The unique partial index deduplicates this with start/consumption checks;
+	// Redis failure is deliberately invisible to assessment completion.
+	go h.prewarmTrivia(userID, req.Msg.Language)
 
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{
 		Ability:         vocabAbilityToProto(theta, thetaSE, maxProbeRank),
 		NewlyKnownWords: newlyKnown,
 	}), nil
+}
+
+func (h *VocabHandler) prewarmTrivia(userID pgtype.UUID, language string) {
+	if h.pool == nil || h.jobsClient == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var batchID pgtype.UUID
+	err := h.pool.QueryRow(ctx, `INSERT INTO trivia_generation_batches(user_id,language,requested_count) VALUES($1,$2,40) ON CONFLICT(user_id,language) WHERE status IN ('pending','running') DO NOTHING RETURNING id`, userID, language).Scan(&batchID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = h.pool.QueryRow(ctx, `SELECT id FROM trivia_generation_batches WHERE user_id=$1 AND language=$2 AND status IN ('pending','running')`, userID, language).Scan(&batchID)
+	}
+	if err != nil {
+		return
+	}
+	if err = jobs.EnqueueTriviaGeneration(ctx, h.jobsClient, batchID.String(), asynq.Queue("trivia"), asynq.MaxRetry(5), asynq.TaskID("trivia-generation:"+batchID.String())); err != nil {
+		slog.Warn("vocab: failed to enqueue trivia prewarm", "batch_id", batchID.String(), "err", err)
+	}
 }
 
 // submitInterimProbeRound handles a non-final round's submission (called
@@ -2351,6 +2363,18 @@ func (h *VocabHandler) probeMaxRank(ctx context.Context, language string) (int32
 		return vocab.ProbeMaxRank, nil
 	}
 	return maxRank, nil
+}
+
+// recallAnswer is the blanked surface form a recall card expects: the
+// snippet's [start_offset, end_offset) rune window. ok is false for invalid
+// offsets.
+func recallAnswer(wc *db.WordContext) (answer string, ok bool) {
+	runes := []rune(wc.Snippet)
+	start, end := wc.StartOffset, wc.EndOffset
+	if start < 0 || end > int32(len(runes)) || start > end {
+		return "", false
+	}
+	return string(runes[start:end]), true
 }
 
 func splitSnippet(snippet string, start, end int32) (before, after string) {

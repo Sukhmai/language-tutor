@@ -4,6 +4,7 @@
 	import ActionKey from '$lib/ActionKey.svelte';
 	import AppNav from '$lib/AppNav.svelte';
 	import ReaderStudySheet from '$lib/ReaderStudySheet.svelte';
+	import TokenInspectorSheet from '$lib/TokenInspectorSheet.svelte';
 	import StudyPanel from '$lib/StudyPanel.svelte';
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import { m } from '$lib/paraglide/messages.js';
@@ -35,7 +36,7 @@
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
 	);
 	const showAppNav = $derived(
-		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
+		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session' && page.url.pathname !== '/practice/trivia'
 	);
 
 	// One-off confirmation after the OAuth round trip / sign-out redirect.
@@ -212,6 +213,12 @@
 	{/if}
 
 	<AccountPrompt />
+
+	<!-- HoverToken owns the mobile inspect semantic. Reader routes provide the
+	     richer study sheet above; every other route gets this generic host. -->
+	{#if mobile.active && !isReaderRoute && readerUi.inspectedToken}
+		<TokenInspectorSheet />
+	{/if}
 
 	{#if authToast}
 		<p class="signed-in-toast" role="status">{authToast}</p>

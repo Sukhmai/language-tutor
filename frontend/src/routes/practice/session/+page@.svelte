@@ -24,6 +24,7 @@
 	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 	import { captureAnalytics } from '$lib/analytics';
+	import { gradeLocally } from '$lib/practice/grading';
 
 	let { data }: { data: PageData } = $props();
 
@@ -86,6 +87,26 @@
 	let reviewText = $state<Text | null>(null);
 	let reviewTokenPosition = $state<number | null>(null);
 	let savedSenses = $state<Record<string, string>>({});
+	// Bumped whenever the runner moves to another card, so a background save
+	// or passage fetch that resolves late can tell its card is gone.
+	let cardEpoch = 0;
+
+	type SubmitData = {
+		result: CheckResult;
+		correctAnswer?: string;
+		word?: UserWord;
+		contextTextId?: string;
+		contextTokenPosition?: number;
+	};
+	type TextProgress = { text: Text; savedSenses: Record<string, string> };
+
+	// Answers are graded locally (see $lib/practice/grading) and recorded in
+	// the background. Saves run one at a time: SubmitAnswer closes the
+	// practice session when its last item completes, and two concurrent
+	// transactions could each miss the other's completion.
+	let saveChain: Promise<unknown> = Promise.resolve();
+	let pendingSaves = $state(0);
+	let failedSaves = $state<FormData[]>([]);
 
 	const total = $derived(originalCards.length);
 	const currentIndex = $derived(total - queue.length);
@@ -212,8 +233,9 @@
 	// A finished set is a route now, not an in-page screen: hand off to
 	// /practice/<sessionId>, which renders the resolved manifest inside the
 	// hub shell. replaceState so Back skips the spent runner.
+	// Waits for background saves: the recap reads what the server recorded.
 	$effect(() => {
-		if (sessionFinished && data.sessionId) {
+		if (sessionFinished && data.sessionId && pendingSaves === 0 && failedSaves.length === 0) {
 			void goto(`/practice/${data.sessionId}`, { replaceState: true });
 		}
 	});
@@ -235,6 +257,13 @@
 
 	$effect(() => {
 		if (card && !done) inputEl?.focus();
+	});
+
+	// Load the source passage while the learner is still answering, so the
+	// post-answer view has it by the time the verdict is in.
+	$effect(() => {
+		const textId = card?.context?.textId;
+		if (textId) void prefetchText(textId);
 	});
 
 	const statusLabels: Record<string, () => string> = {
@@ -266,6 +295,90 @@
 		reviewTokenPosition = null;
 		savedSenses = {};
 		shownAt = Date.now();
+		cardEpoch += 1;
+	}
+
+	const textPrefetches = new Map<string, Promise<TextProgress | null>>();
+
+	function prefetchText(textId: string): Promise<TextProgress | null> {
+		let pending = textPrefetches.get(textId);
+		if (!pending) {
+			pending = fetch(`/submit/text/${encodeURIComponent(textId)}`, {
+				headers: { accept: 'application/json' },
+				cache: 'no-store'
+			})
+				.then((response) => (response.ok ? (response.json() as Promise<TextProgress>) : null))
+				.catch(() => null);
+			textPrefetches.set(textId, pending);
+		}
+		return pending;
+	}
+
+	async function postAnswer(formData: FormData): Promise<SubmitData> {
+		// Retrying is safe: a save that committed but lost its response fails
+		// the retry's session-item check and rolls back, rather than recording
+		// the answer twice.
+		const backoffMs = [0, 500, 1500];
+		let lastError: unknown;
+		for (const delay of backoffMs) {
+			if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+			try {
+				const response = await fetch('?/submitAnswer', { method: 'POST', body: formData });
+				const result = deserialize(await response.text());
+				if (result.type === 'success') return result.data as SubmitData;
+				lastError = new Error(`submit answer: ${result.type}`);
+			} catch (error) {
+				lastError = error;
+			}
+		}
+		throw lastError;
+	}
+
+	function enqueueSave(formData: FormData): Promise<SubmitData> {
+		pendingSaves += 1;
+		const save = saveChain.then(() => postAnswer(formData));
+		saveChain = save
+			.catch(() => {
+				failedSaves = [...failedSaves, formData];
+			})
+			.finally(() => {
+				pendingSaves -= 1;
+			});
+		return save;
+	}
+
+	function retryFailedSaves() {
+		const retrying = failedSaves;
+		failedSaves = [];
+		for (const formData of retrying) void enqueueSave(formData);
+	}
+
+	// Server-only enrichments of an answered card: the tier move and the
+	// source passage. Dropped if the learner has already moved on.
+	async function applySaved(reviewed: ReviewCard, epoch: number, saved: SubmitData) {
+		if (epoch !== cardEpoch) return;
+		if (reviewed.word?.lemma) {
+			tierMove = {
+				lemma: reviewed.word.lemma,
+				from: reviewed.word.status ?? '',
+				to: saved.word?.status ?? reviewed.word.status ?? '',
+				nextReviewAt: saved.word?.nextReviewAt ?? ''
+			};
+		}
+
+		// The server confirms the passage is still valid for this card
+		// (contextTextId is empty when the saved token no longer matches), so
+		// only a confirmed id is rendered, even if it was prefetched.
+		const textId = saved.contextTextId ?? '';
+		if (textId === '') return;
+		const progress = await prefetchText(textId);
+		// Consumed: the next card from this text refetches, picking up any
+		// words saved from this passage in the meantime.
+		textPrefetches.delete(textId);
+		if (epoch !== cardEpoch || !progress) return;
+		reviewText = progress.text;
+		reviewTokenPosition = saved.contextTokenPosition ?? null;
+		savedSenses = { ...progress.savedSenses };
 	}
 
 	async function submitProduction(skipped = false) {
@@ -371,88 +484,96 @@
 	}
 
 	async function submit(giveUp = false) {
-		if (!card || submitting || (!giveUp && answer.trim() === '')) return;
-		submitting = true;
+		if (!card || submitting || done || (!giveUp && answer.trim() === '')) return;
 		errorMessage = '';
 
+		const reviewed = card;
+		const epoch = cardEpoch;
+		const submitted = giveUp ? '' : answer;
 		const latencyMs = Date.now() - shownAt;
 		const formData = new FormData();
-		formData.set('userWordId', card.word?.id ?? '');
-		formData.set('reviewCardId', card.id ?? '');
-		formData.set('practiceSessionItemId', card.practiceSessionItemId);
-		formData.set('answer', giveUp ? '' : answer);
+		formData.set('userWordId', reviewed.word?.id ?? '');
+		formData.set('reviewCardId', reviewed.id ?? '');
+		formData.set('practiceSessionItemId', reviewed.practiceSessionItemId);
+		formData.set('answer', submitted);
 		formData.set('isRetry', String(giveUp ? true : isRetry));
 		formData.set('latencyMs', String(latencyMs));
-		formData.set('wordContextId', card.wordContextId);
-		formData.set('mode', String(card.mode));
+		formData.set('wordContextId', reviewed.wordContextId);
+		formData.set('mode', String(reviewed.mode));
 
-		try {
-			const response = await fetch('?/submitAnswer', { method: 'POST', body: formData });
-			const result = deserialize(await response.text());
-			if (result.type !== 'success') {
-				throw new Error('submit failed');
-			}
-
-			const {
-				result: checkResult,
-				correctAnswer: revealed,
-				word: updatedWord,
-				contextText,
-				contextTokenPosition,
-				savedSenses: returnedSavedSenses
-			} = result.data as {
-				result: CheckResult;
-				correctAnswer?: string;
-				word?: UserWord;
-				contextText?: Text;
-				contextTokenPosition?: number;
-				savedSenses?: Record<string, string>;
-			};
-
-			if (checkResult === CheckResult.CLOSE && !isRetry && !giveUp) {
-				feedback = 'close';
-				answer = '';
-				isRetry = true;
-				inputEl?.focus();
+		const local = gradeLocally(reviewed, submitted);
+		if (local !== null) {
+			// A first close attempt is non-terminal and the server records
+			// nothing for it, so it needs no round trip at all.
+			if (local === CheckResult.CLOSE && !isRetry && !giveUp) {
+				applyVerdict(local, '', giveUp, latencyMs);
 				return;
 			}
+			applyVerdict(local, reviewed.answer, giveUp, latencyMs);
+			enqueueSave(formData).then(
+				(saved) => {
+					if (saved.result !== local) {
+						captureAnalytics('practice grade mismatch', {
+							review_card_id: reviewed.id,
+							mode: ReviewMode[reviewed.mode],
+							local_result: CheckResult[local],
+							server_result: CheckResult[saved.result]
+						});
+					}
+					void applySaved(reviewed, epoch, saved);
+				},
+				() => {
+					// Surfaced through failedSaves; the verdict already shown stands.
+				}
+			);
+			return;
+		}
 
-			if (checkResult === CheckResult.EXACT && !giveUp) {
-				feedback = null;
-				correctAnswer = answer; // non-empty sentinel so `done` flips true
-				outcomes[currentIndex] = 'correct';
-				combo += 1;
-				correctCount += 1;
-			} else {
-				feedback = 'wrong';
-				attempt = giveUp ? '' : answer.trim();
-				correctAnswer = revealed ?? '';
-				outcomes[currentIndex] = 'wrong';
-				combo = 0;
-			}
-
-			latencies = [...latencies, latencyMs];
-			const textId = card.context?.textId ?? '';
-			if (textId !== '' && !sourceTextIds.includes(textId)) {
-				sourceTextIds = [...sourceTextIds, textId];
-			}
-
-			if (card.word?.lemma) {
-				tierMove = {
-					lemma: card.word.lemma,
-					from: card.word.status ?? '',
-					to: updatedWord?.status ?? card.word.status ?? '',
-					nextReviewAt: updatedWord?.nextReviewAt ?? ''
-				};
-			}
-
-			reviewText = contextText ?? null;
-			reviewTokenPosition = contextText ? (contextTokenPosition ?? null) : null;
-			savedSenses = { ...(returnedSavedSenses ?? {}) };
+		// No local verdict (a card persisted without its answer, or a typed-
+		// recognition miss only the server's dictionary check can settle):
+		// wait for the server, as before.
+		submitting = true;
+		try {
+			const saved = await enqueueSave(formData);
+			applyVerdict(saved.result, saved.correctAnswer ?? '', giveUp, latencyMs);
+			void applySaved(reviewed, epoch, saved);
 		} catch {
+			// This card's save is already queued for retry; do not add a second.
+			failedSaves = failedSaves.filter((pending) => pending !== formData);
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
 			submitting = false;
+		}
+	}
+
+	function applyVerdict(result: CheckResult, revealed: string, giveUp: boolean, latencyMs: number) {
+		if (!card) return;
+		if (result === CheckResult.CLOSE && !isRetry && !giveUp) {
+			feedback = 'close';
+			answer = '';
+			isRetry = true;
+			inputEl?.focus();
+			return;
+		}
+
+		if (result === CheckResult.EXACT && !giveUp) {
+			feedback = null;
+			correctAnswer = answer; // non-empty sentinel so `done` flips true
+			outcomes[currentIndex] = 'correct';
+			combo += 1;
+			correctCount += 1;
+		} else {
+			feedback = 'wrong';
+			attempt = giveUp ? '' : answer.trim();
+			correctAnswer = revealed;
+			outcomes[currentIndex] = 'wrong';
+			combo = 0;
+		}
+
+		latencies = [...latencies, latencyMs];
+		const textId = card.context?.textId ?? '';
+		if (textId !== '' && !sourceTextIds.includes(textId)) {
+			sourceTextIds = [...sourceTextIds, textId];
 		}
 	}
 </script>
@@ -486,6 +607,13 @@
 	<div class="stage">
 		{#if total === 0}
 			<p class="quiet">{m.practiceEmptyState()}</p>
+		{:else if sessionFinished && failedSaves.length > 0}
+			<p class="hint error">
+				{m.practiceSaveFailed()}
+				<button type="button" class="link-button" onclick={retryFailedSaves}>
+					{m.practiceSaveRetry()}
+				</button>
+			</p>
 		{:else if !sessionFinished && card}
 			<form
 				class="column"
@@ -654,6 +782,14 @@
 
 				{#if errorMessage}
 					<p class="hint error">{errorMessage}</p>
+				{/if}
+				{#if failedSaves.length > 0}
+					<p class="hint error">
+						{m.practiceSaveFailed()}
+						<button type="button" class="link-button" onclick={retryFailedSaves}>
+							{m.practiceSaveRetry()}
+						</button>
+					</p>
 				{/if}
 
 				{#if card.mode === ReviewMode.PRODUCTION}
@@ -1212,6 +1348,16 @@
 		color: var(--error-color);
 	}
 
+	.link-button {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
 	.session-footer {
 		display: flex;
 		align-items: stretch;
@@ -1383,24 +1529,5 @@
 			border-top: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
 		}
 
-		/* HoverToken's gloss card is a fixed 14rem and its JS edge-clamp is a
-		   no-op on mobile, so it overflows near a viewport edge. Pin it to the
-		   bottom edge as a sheet-lite, leaving HoverToken.svelte untouched (no
-		   ancestor of .token has a transform, so position:fixed resolves to the
-		   viewport). This is deliberately not the reader's tap-to-gloss sheet --
-		   the runner is built without the sheet / readerUi stack and stays that
-		   way; the post-answer HoverToken is a minor secondary affordance. */
-		.review-token :global(.card) {
-			position: fixed;
-			left: 1rem;
-			right: 1rem;
-			bottom: 1rem;
-			top: auto;
-			width: auto;
-			transform: none;
-			max-height: 50dvh;
-			overflow-y: auto;
-			z-index: 50;
-		}
 	}
 </style>

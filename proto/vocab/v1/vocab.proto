@@ -219,10 +219,7 @@ message ReviewContext {
 }
 
 // ReviewCard is one word queued for practice. snippet_before/snippet_after
-// are the sentence split around the blanked target word -- never the full
-// snippet plus offsets, so the answer itself is never present in the
-// response (an offset-based blank would ship the answer to the client and
-// merely hide it with CSS/JS, visible in the network tab). Set only for
+// are the sentence split around the blanked target word. Set only for
 // REVIEW_MODE_RECALL; empty for both recognition modes, which are context-free
 // before submission. Recognition prompts use prompt_translation as the
 // lemma-level translation and ask for/select the saved lemma.
@@ -262,6 +259,14 @@ message ReviewCard {
   // Set only for REVIEW_MODE_PRODUCTION. Production is a session challenge,
   // not an FSRS review card, and is submitted through SubmitProduction.
   string production_attempt_id    = 13;
+  // The expected answer, shipped so the client can show feedback without a
+  // round trip: the blanked surface form for recall, the canonical
+  // translation for recognition, the saved lemma for typed recognition.
+  // Deliberately visible pre-answer -- this is a learning tool, so instant
+  // feedback beats hiding the answer from the network tab. SubmitAnswer
+  // still grades authoritatively and is what gets recorded. Empty for
+  // production, and for cards persisted before this field existed.
+  string answer                   = 14;
 }
 
 message ListDueWordsRequest {
@@ -590,6 +595,9 @@ message PracticeSet {
   double accuracy          = 8; // 0..1
   int32  median_latency_ms  = 9;
   repeated PracticeArcItem items = 10;
+  // The set's anchor passage id, for the rail row's passage-color square.
+  // Empty for a mixed set with no single anchor.
+  string anchor_text_id = 11;
 }
 
 message GetPracticeSetsRequest {
@@ -681,6 +689,11 @@ message PracticePassage {
   int32  sets_touched        = 6;
   int32  words_due           = 7;
   int32  words_saved         = 8;
+  // Raw counts behind known_share_now, for the progress bar's "have/total"
+  // count column. total_lexemes is the passage's distinct dictionary
+  // lexemes; known_lexemes_now is however many are learning-or-better.
+  int32  known_lexemes_now   = 9;
+  int32  total_lexemes       = 10;
 }
 
 message GetPracticePassagesRequest {
@@ -764,6 +777,67 @@ message GetPracticeSetRecapResponse {
   // Per-exercise breakdown, ordered by position. Replaces the old
   // example-sentence list in the recap UI; production is folded in here.
   repeated PracticeReviewItem review_items = 13;
+  // The session's anchor passage id (practice_sessions.anchor_text_id), for
+  // the recap chain's passage-color square. Empty for a mixed set with no
+  // single anchor.
+  string anchor_text_id = 14;
+}
+
+// PracticeWeekDay is one day's set count within the current week window
+// (Mon-Sun, user timezone).
+message PracticeWeekDay {
+  string date      = 1; // YYYY-MM-DD in the request timezone
+  int32  set_count  = 2;
+}
+
+message PracticeCurrentWeek {
+  int32 days_practiced             = 1; // distinct days this week with set_count > 0
+  repeated PracticeWeekDay days    = 2; // Mon..Sun, only up to today
+}
+
+// PracticeWeekRun is the learner's weekly-streak read model. A week is
+// "kept" once practice happens on week_target distinct days; missing a
+// single day never breaks it. weeks_kept counts consecutive kept weeks
+// strictly before the current (still in progress) week.
+message PracticeWeekRun {
+  int32 weeks_kept                    = 1;
+  PracticeCurrentWeek current_week    = 2;
+  repeated bool recent_weeks          = 3; // last 12 weeks, oldest first, kept/not
+  int32 week_target                   = 4; // days/week to keep a week; constant for now
+}
+
+// PracticeWordPromotion is one word that moved up a mastery tier today.
+message PracticeWordPromotion {
+  string lemma        = 1;
+  string user_word_id  = 2;
+  string text_id       = 3; // source passage, for the passage-color square
+  string to_tier       = 4;
+  string at            = 5; // RFC3339
+}
+
+// PracticeStrugglingWord is a word with repeated recent misses. The
+// prototype rule is >=2 misses within the last 5 attempts.
+message PracticeStrugglingWord {
+  string lemma            = 1;
+  string user_word_id      = 2;
+  string text_id           = 3;
+  repeated bool recent_attempts = 4; // last 5, oldest first; true = correct
+  int32  misses            = 5;
+}
+
+message GetPracticeProgressRequest {
+  string language = 1;
+  string timezone = 2; // IANA name; empty = UTC
+}
+
+// GetPracticeProgressResponse backs the hub/sidebar "today + this week"
+// widgets: the usual daily pace, the week-run streak, and named words (moved
+// up today / currently struggling).
+message GetPracticeProgressResponse {
+  int32 usual_sets_per_day               = 1; // median sets/active day, last 14 days, clamped [3,7]
+  PracticeWeekRun week_run               = 2;
+  repeated PracticeWordPromotion today_promotions = 3;
+  repeated PracticeStrugglingWord struggling      = 4;
 }
 
 // Anki import/export is intentionally vocabulary-shaped rather than a
@@ -887,6 +961,7 @@ service VocabService {
   rpc GetPracticeTierFlow(GetPracticeTierFlowRequest) returns (GetPracticeTierFlowResponse) {}
   rpc GetPracticePassages(GetPracticePassagesRequest) returns (GetPracticePassagesResponse) {}
   rpc GetPracticeSetRecap(GetPracticeSetRecapRequest) returns (GetPracticeSetRecapResponse) {}
+  rpc GetPracticeProgress(GetPracticeProgressRequest) returns (GetPracticeProgressResponse) {}
   rpc InspectAnkiImport(InspectAnkiImportRequest) returns (InspectAnkiImportResponse) {}
   rpc PreviewAnkiImport(PreviewAnkiImportRequest) returns (PreviewAnkiImportResponse) {}
   rpc CommitAnkiImport(CommitAnkiImportRequest) returns (CommitAnkiImportResponse) {}

@@ -1,25 +1,71 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
+	import { passageColorVar } from '$lib/passageColor';
+	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import type { GetPracticePassagesResponse } from '$lib/gen/vocab/v1/vocab_pb';
 
-	let { passages }: { passages: GetPracticePassagesResponse | undefined } = $props();
+	let {
+		passages,
+		nextAnchorTextId = ''
+	}: {
+		passages: GetPracticePassagesResponse | undefined;
+		// The next set's anchor passage -- its row gets the hatched ghost
+		// preview and the ▶ button.
+		nextAnchorTextId?: string;
+	} = $props();
 
 	const rows = $derived(passages?.passages ?? []);
+	const beginNextSet = new BeginNextSet();
+
+	// 5-word ghost preview, capped by however many words are actually left.
+	const GHOST_WORDS = 5;
+
+	function barWidths(row: (typeof rows)[number], isNext: boolean) {
+		const total = row.totalLexemes;
+		if (total <= 0) return { base: '0%', gain: '0%', ghost: '0%' };
+		const before = Math.min(row.knownShareBefore, 1);
+		const now = Math.min(row.knownShareNow, 1);
+		const remaining = total - row.knownLexemesNow;
+		const ghostFraction = isNext && remaining > 0 ? Math.min(GHOST_WORDS, remaining) / total : 0;
+		return {
+			base: `${before * 100}%`,
+			gain: `${Math.max(now - before, 0) * 100}%`,
+			ghost: `${Math.min(ghostFraction, 1 - now) * 100}%`
+		};
+	}
 </script>
 
 {#if rows.length > 0}
 	<section class="passages">
-		<p class="section-eyebrow">{m.practicePassagesTitle()}</p>
 		<div class="rows">
 			{#each rows as p (p.textId)}
-				<div class="row">
+				{@const isNext = !!nextAnchorTextId && p.textId === nextAnchorTextId}
+				{@const retired = p.totalLexemes > 0 && p.knownLexemesNow >= p.totalLexemes}
+				{@const widths = barWidths(p, isNext)}
+				<div class="row" class:retired class:next={isNext} style={`--pc: var(${passageColorVar(p.textId)})`}>
+					<i class="square"></i>
 					<a class="title" href={`/?id=${p.textId}`}>{p.title || m.practicePassageUntitled()}</a>
-					<span class="sets">{m.practicePassageSetsTouched({ count: p.setsTouched })}</span>
-					<span class="due">
-						{#if p.wordsDue > 0}
-							{m.practicePassageWordsDue({ count: p.wordsDue })}
-						{:else}
-							<span class="saved">{m.practicePassageWordsSaved({ count: p.wordsSaved })}</span>
+					<div class="bar">
+						<div class="base" style={`width:${widths.base}`}></div>
+						<div class="gain" style={`width:${widths.gain}`}></div>
+						{#if isNext}
+							<div class="ghost" style={`width:${widths.ghost}`}></div>
+						{/if}
+					</div>
+					<span class="count">
+						{#if retired}✓{:else}{p.knownLexemesNow}/{p.totalLexemes}{/if}
+					</span>
+					<span class="play-slot">
+						{#if isNext}
+							<button
+								type="button"
+								class="play"
+								aria-label={m.practiceBeginSetPlain()}
+								aria-busy={beginNextSet.inFlight}
+								onclick={beginNextSet.begin}
+							>
+								▶
+							</button>
 						{/if}
 					</span>
 				</div>
@@ -32,16 +78,7 @@
 	.passages {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
-	}
-
-	.section-eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
 	}
 
 	.rows {
@@ -50,64 +87,135 @@
 	}
 
 	.row {
-		display: flex;
+		display: grid;
+		grid-template-columns: 12px minmax(0, 1fr) 240px 64px 36px;
 		align-items: center;
-		gap: 1.25rem;
-		padding: 0.875rem 0;
-		border-bottom: 1px solid var(--rule);
+		gap: 0.875rem;
+		margin: 0 -0.5rem;
+		padding: 0.75rem 0.5rem;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 25%, transparent);
+	}
+
+	.row:not(.next) {
+		background: none;
+	}
+
+	.row.next {
+		background: color-mix(in srgb, var(--pc) 9%, transparent);
+	}
+
+	.square {
+		width: 10px;
+		height: 10px;
+		border-radius: 2px;
+		background: var(--pc);
 	}
 
 	.title {
-		flex: 1;
-		min-width: 0;
-		font-family: var(--font-display);
-		font-style: italic;
-		font-size: 1.0625rem;
-		color: var(--text-color);
 		overflow: hidden;
+		font-family: var(--font-display);
+		font-size: 1.125rem;
+		color: var(--text-color);
+		text-decoration: none;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.sets {
-		width: 4.5rem;
-		text-align: right;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		color: var(--dim);
+	.row.retired .title {
+		color: var(--label-number);
 	}
 
-	.due {
-		width: 5.5rem;
-		text-align: right;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--tier-learning);
+	.bar {
+		position: relative;
+		display: flex;
+		height: 7px;
+		overflow: hidden;
+		border-radius: 1px;
+		background: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
 	}
 
-	.due .saved {
-		color: var(--sub-color);
+	.bar > div {
+		height: 100%;
+		transition: width 0.5s ease;
+	}
+
+	.base {
+		background: color-mix(in srgb, var(--main-color) 35%, transparent);
+	}
+
+	.gain {
+		background: var(--main-color);
+	}
+
+	.ghost {
+		background: repeating-linear-gradient(
+			135deg,
+			var(--main-color) 0 2px,
+			transparent 2px 5px
+		);
+	}
+
+	.count {
+		text-align: right;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--text-color);
+	}
+
+	.row.retired .count {
+		color: var(--label-number);
+	}
+
+	.play-slot {
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	.play {
+		display: grid;
+		width: 32px;
+		height: 32px;
+		place-items: center;
+		padding: 0 0 0 2px;
+		border: 1px solid var(--main-color);
+		border-radius: 50%;
+		background: var(--main-color);
+		color: var(--bg-color);
+		font-size: 0.6875rem;
+		cursor: pointer;
+	}
+
+	.play:hover {
+		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
+	}
+
+	.play[aria-busy='true'] {
+		opacity: 0.7;
+		pointer-events: none;
 	}
 
 	@media (max-width: 700px) {
-		/* Title gets the full row width (keeps its ellipsis); sets/due flow
-		   left-aligned onto a second line instead of squeezing the title. */
 		.row {
-			flex-wrap: wrap;
-			align-items: baseline;
-			gap: 0.35rem 1rem;
-			padding: 0.75rem 0;
+			grid-template-columns: 12px minmax(0, 1fr) 44px;
+			grid-template-areas: 'square title play' 'bar bar bar' 'count count count';
+			row-gap: 0.375rem;
 		}
 
+		.square {
+			grid-area: square;
+		}
 		.title {
-			flex-basis: 100%;
+			grid-area: title;
 		}
-
-		.sets,
-		.due {
-			width: auto;
+		.play-slot {
+			grid-area: play;
+		}
+		.bar {
+			grid-area: bar;
+		}
+		.count {
+			grid-area: count;
 			text-align: left;
 		}
 	}

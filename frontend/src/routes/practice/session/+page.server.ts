@@ -1,11 +1,8 @@
 import { fail } from '@sveltejs/kit';
-import { getTextClient } from '$lib/server/textClient';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { loadSavedLexemes } from '$lib/server/textProgress';
 import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
 import { defaultInputLanguage } from '$lib/languages';
 import { m } from '$lib/paraglide/messages.js';
-import type { Text } from '$lib/gen/text/v1/text_pb';
 import { ReviewMode, type ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -52,31 +49,15 @@ export const actions: Actions = {
 				mode: Number.isFinite(mode) ? mode : ReviewMode.RECALL
 			});
 
-			let contextText: Text | undefined;
-			let savedSenses: Record<string, string> = {};
-			if (response.contextTextId !== '') {
-				try {
-					const textResponse = await getTextClient(locals.userId).getText({
-						textId: response.contextTextId
-					});
-					contextText = textResponse.text;
-
-					if (contextText && contextText.tokens.length > 0) {
-						savedSenses = await loadSavedLexemes(locals.userId, contextText.tokens);
-					}
-				} catch {
-					// The answer is already committed. Context review is best-effort
-					// and should not turn a successful grade into an error.
-				}
-			}
-
+			// The source passage for the post-answer view is not fetched here:
+			// the client prefetches it while the card is on screen, so the
+			// grade never waits on a whole-text load.
 			return {
 				result: response.result,
 				correctAnswer: response.correctAnswer,
 				word: response.word,
-				contextText,
-				contextTokenPosition: response.contextTokenPosition,
-				savedSenses
+				contextTextId: response.contextTextId,
+				contextTokenPosition: response.contextTokenPosition
 			};
 		} catch {
 			return fail(502, { message: m.practiceErrorGeneric() });

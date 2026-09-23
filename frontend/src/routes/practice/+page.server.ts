@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
+import { getTriviaClient } from '$lib/server/triviaClient';
 import { defaultInputLanguage } from '$lib/languages';
 import { practiceSetsPageSize } from '$lib/practiceSort';
 import type { Actions } from './$types';
@@ -53,6 +54,17 @@ export const actions: Actions = {
 			return { abandoned: true };
 		} catch {
 			return fail(502, { message: 'could not abandon set' });
+		}
+	},
+	abandonTrivia: async ({ request, locals }) => {
+		const form = await request.formData();
+		const runId = String(form.get('runId') ?? '');
+		if (!runId) return fail(400, { message: 'run id required' });
+		try {
+			await getTriviaClient(locals.userId).abandonTriviaRun({ runId });
+			return { abandonedTrivia: true };
+		} catch {
+			return fail(502, { message: 'could not abandon trivia run' });
 		}
 	}
 };

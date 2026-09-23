@@ -22,6 +22,16 @@ const (
 	defaultRhythmDays       = 28
 	defaultTierFlowDays     = 7
 	maxPracticeDiscoveries  = 3
+
+	// practiceWeekTarget is the days/week needed to "keep" a week for the
+	// hub's week-run streak. A fixed constant for now -- there is no
+	// per-user settings table yet, so this isn't user-configurable.
+	practiceWeekTarget      = 4
+	practiceUsualDaysWindow = 14
+	practiceUsualDefault    = 5
+	practiceUsualMin        = 3
+	practiceUsualMax        = 7
+	practiceWeekRunWeeks    = 12
 )
 
 // tierName maps a width_bucket(mastery, [0.6,0.75,0.9]) index -- and -1 for a
@@ -206,6 +216,13 @@ func (h *VocabHandler) AbandonPracticeSession(ctx context.Context, req *connect.
 	return connect.NewResponse(&vocabv1.AbandonPracticeSessionResponse{Abandoned: rows > 0}), nil
 }
 
+func uuidOrEmpty(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
+}
+
 func rfc3339(ts pgtype.Timestamptz) string {
 	if !ts.Valid {
 		return ""
@@ -287,6 +304,7 @@ func (h *VocabHandler) GetPracticeSets(ctx context.Context, req *connect.Request
 			CompletedAt:     rfc3339(row.CompletedAt),
 			TotalItems:      row.TotalItems,
 			AnchorTitle:     row.AnchorTitle,
+			AnchorTextId:    uuidOrEmpty(row.AnchorTextID),
 			MovesUp:         row.MovesUp,
 			MovesDown:       row.MovesDown,
 			Accuracy:        row.Accuracy,
@@ -577,12 +595,13 @@ func (h *VocabHandler) GetPracticeSetRecap(ctx context.Context, req *connect.Req
 	}
 
 	resp := &vocabv1.GetPracticeSetRecapResponse{
-		Found:       true,
-		SessionId:   session.ID.String(),
-		CreatedAt:   rfc3339(session.CreatedAt),
-		CompletedAt: rfc3339(session.CompletedAt),
-		TotalItems:  session.TotalItems,
-		AnchorTitle: session.AnchorTitle,
+		Found:        true,
+		SessionId:    session.ID.String(),
+		CreatedAt:    rfc3339(session.CreatedAt),
+		CompletedAt:  rfc3339(session.CompletedAt),
+		TotalItems:   session.TotalItems,
+		AnchorTitle:  session.AnchorTitle,
+		AnchorTextId: uuidOrEmpty(session.AnchorTextID),
 	}
 	resp.ProductionAttempt, err = productionAttemptForRecap(ctx, h.db, sessionID, userID)
 	if err != nil {
@@ -772,7 +791,9 @@ func (h *VocabHandler) GetPracticePassages(ctx context.Context, req *connect.Req
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	shareNow := map[pgtype.UUID]float64{}
+	lexemeCounts := map[pgtype.UUID]*db.GetTextKnownSharesRow{}
 	for _, s := range shares {
+		lexemeCounts[s.TextID] = s
 		if s.TotalLexemes > 0 {
 			shareNow[s.TextID] = float64(s.KnownLexemes) / float64(s.TotalLexemes)
 		}
@@ -780,6 +801,11 @@ func (h *VocabHandler) GetPracticePassages(ctx context.Context, req *connect.Req
 
 	resp := &vocabv1.GetPracticePassagesResponse{}
 	for _, row := range rows {
+		counts := lexemeCounts[row.TextID]
+		var knownLexemesNow, totalLexemes int32
+		if counts != nil {
+			knownLexemesNow, totalLexemes = counts.KnownLexemes, counts.TotalLexemes
+		}
 		resp.Passages = append(resp.Passages, &vocabv1.PracticePassage{
 			TextId:           row.TextID.String(),
 			ThreadId:         row.ThreadID.String(),
@@ -788,6 +814,8 @@ func (h *VocabHandler) GetPracticePassages(ctx context.Context, req *connect.Req
 			KnownShareBefore: row.KnownShareBefore,
 			SetsTouched:      row.SetsTouched,
 			WordsDue:         row.WordsDue,
+			KnownLexemesNow:  knownLexemesNow,
+			TotalLexemes:     totalLexemes,
 			WordsSaved:       row.WordsSaved,
 		})
 	}
@@ -795,4 +823,183 @@ func (h *VocabHandler) GetPracticePassages(ctx context.Context, req *connect.Req
 		return resp.Passages[i].WordsDue > resp.Passages[j].WordsDue
 	})
 	return connect.NewResponse(resp), nil
+}
+
+// GetPracticeProgress backs the hub/sidebar "today + this week" widgets: the
+// learner's usual daily pace, the week-run streak, and named words (moved up
+// today / currently struggling).
+func (h *VocabHandler) GetPracticeProgress(ctx context.Context, req *connect.Request[vocabv1.GetPracticeProgressRequest]) (*connect.Response[vocabv1.GetPracticeProgressResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+	timezone := req.Msg.Timezone
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid timezone"))
+	}
+	today := time.Now().In(location)
+
+	// One rhythm query wide enough to cover both the 14-day pace window and
+	// the 12-week run window, bucketed by day in Go from the same raw rows
+	// GetPracticeRhythm itself uses -- avoids a second bespoke SQL query for
+	// what is still just "set count per day".
+	weekStart := mondayOf(today)
+	windowStart := weekStart.AddDate(0, 0, -7*(practiceWeekRunWeeks-1))
+	windowDays := int(today.Sub(windowStart).Hours()/24) + 1
+
+	rhythmRows, err := h.db.GetPracticeRhythm(ctx, db.GetPracticeRhythmParams{
+		UserID: userID, Language: req.Msg.Language, Timezone: timezone, Days: int32(windowDays),
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	setCountByDate := make(map[string]int32, len(rhythmRows))
+	for _, row := range rhythmRows {
+		setCountByDate[row.Day] = row.SetCount
+	}
+	dateStr := func(t time.Time) string { return t.Format("2006-01-02") }
+
+	resp := &vocabv1.GetPracticeProgressResponse{
+		UsualSetsPerDay: usualSetsPerDay(setCountByDate, today, dateStr),
+		WeekRun:         buildWeekRun(setCountByDate, today, weekStart, dateStr),
+	}
+
+	promotions, err := h.db.GetPracticeTodayPromotions(ctx, db.GetPracticeTodayPromotionsParams{
+		UserID: userID, Language: req.Msg.Language, Timezone: timezone,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	for _, row := range promotions {
+		resp.TodayPromotions = append(resp.TodayPromotions, &vocabv1.PracticeWordPromotion{
+			Lemma:      row.Lemma,
+			UserWordId: row.UserWordID.String(),
+			TextId:     uuidOrEmpty(row.TextID),
+			ToTier:     tierName(row.ToBucket),
+			At:         rfc3339(row.CreatedAt),
+		})
+	}
+
+	struggling, err := h.db.GetPracticeStrugglingWords(ctx, db.GetPracticeStrugglingWordsParams{
+		UserID: userID, Language: req.Msg.Language,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	for _, row := range struggling {
+		resp.Struggling = append(resp.Struggling, &vocabv1.PracticeStrugglingWord{
+			Lemma:          row.Lemma,
+			UserWordId:     row.UserWordID.String(),
+			TextId:         uuidOrEmpty(row.TextID),
+			RecentAttempts: row.RecentAttempts,
+			Misses:         row.Misses,
+		})
+	}
+
+	return connect.NewResponse(resp), nil
+}
+
+// mondayOf returns midnight of the Monday on or before t, same location.
+func mondayOf(t time.Time) time.Time {
+	// time.Weekday: Sunday=0 .. Saturday=6. Days back to Monday: Sunday->6,
+	// Monday->0, Tuesday->1, etc.
+	offset := (int(t.Weekday()) + 6) % 7
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()).AddDate(0, 0, -offset)
+}
+
+// usualSetsPerDay is the median set count over active days (set_count > 0) in
+// the trailing window, clamped to a sane range, defaulting when there is no
+// history yet.
+func usualSetsPerDay(setCountByDate map[string]int32, today time.Time, dateStr func(time.Time) string) int32 {
+	var active []int32
+	for i := 0; i < practiceUsualDaysWindow; i++ {
+		day := today.AddDate(0, 0, -i)
+		if count := setCountByDate[dateStr(day)]; count > 0 {
+			active = append(active, count)
+		}
+	}
+	if len(active) == 0 {
+		return practiceUsualDefault
+	}
+	sort.Slice(active, func(i, j int) bool { return active[i] < active[j] })
+	mid := len(active) / 2
+	var median float64
+	if len(active)%2 == 0 {
+		median = float64(active[mid-1]+active[mid]) / 2
+	} else {
+		median = float64(active[mid])
+	}
+	usual := int32(median + 0.5)
+	if usual < practiceUsualMin {
+		usual = practiceUsualMin
+	}
+	if usual > practiceUsualMax {
+		usual = practiceUsualMax
+	}
+	return usual
+}
+
+// buildWeekRun buckets the daily set counts into 12 Monday-Sunday weeks
+// (oldest first, ending on the current, possibly partial, week) and derives
+// the kept-week streak. weeksKept is a run: consecutive kept weeks counting
+// back from the most recently completed week -- it stops at the first
+// unkept week, it does not just total up kept weeks in the window.
+func buildWeekRun(setCountByDate map[string]int32, today, currentWeekStart time.Time, dateStr func(time.Time) string) *vocabv1.PracticeWeekRun {
+	type week struct {
+		start         time.Time
+		daysPracticed int32
+		kept          bool
+		isCurrent     bool
+	}
+	weeks := make([]week, practiceWeekRunWeeks)
+	for w := 0; w < practiceWeekRunWeeks; w++ {
+		start := currentWeekStart.AddDate(0, 0, -7*(practiceWeekRunWeeks-1-w))
+		isCurrent := w == practiceWeekRunWeeks-1
+		lastDay := 6
+		if isCurrent {
+			lastDay = int(today.Sub(start).Hours() / 24)
+		}
+		var practiced int32
+		for d := 0; d <= lastDay; d++ {
+			if setCountByDate[dateStr(start.AddDate(0, 0, d))] > 0 {
+				practiced++
+			}
+		}
+		weeks[w] = week{start: start, daysPracticed: practiced, kept: practiced >= practiceWeekTarget, isCurrent: isCurrent}
+	}
+
+	var weeksKept int32
+	for w := practiceWeekRunWeeks - 2; w >= 0; w-- { // skip the current (still open) week
+		if !weeks[w].kept {
+			break
+		}
+		weeksKept++
+	}
+
+	out := &vocabv1.PracticeWeekRun{
+		WeeksKept:   weeksKept,
+		WeekTarget:  practiceWeekTarget,
+		RecentWeeks: make([]bool, practiceWeekRunWeeks),
+	}
+	for i, w := range weeks {
+		out.RecentWeeks[i] = w.kept
+	}
+	current := weeks[practiceWeekRunWeeks-1]
+	currentWeek := &vocabv1.PracticeCurrentWeek{DaysPracticed: current.daysPracticed}
+	for d := 0; d <= int(today.Sub(current.start).Hours()/24); d++ {
+		date := current.start.AddDate(0, 0, d)
+		currentWeek.Days = append(currentWeek.Days, &vocabv1.PracticeWeekDay{
+			Date:     dateStr(date),
+			SetCount: setCountByDate[dateStr(date)],
+		})
+	}
+	out.CurrentWeek = currentWeek
+	return out
 }

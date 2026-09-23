@@ -11,8 +11,9 @@
 		productionFeedbackState
 	} from '$lib/practice/productionFeedback';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
-	import StrengthChip from '$lib/StrengthChip.svelte';
-	import MovementSummary from '$lib/practice/MovementSummary.svelte';
+	import TierGlyph from '$lib/practice/TierGlyph.svelte';
+	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
+	import { passageColorVar } from '$lib/passageColor';
 	import { masteryEventKind } from '$lib/masteryEvent';
 	import { ReviewMode } from '$lib/gen/vocab/v1/vocab_pb';
 	import type {
@@ -264,6 +265,29 @@
 		return '·';
 	}
 
+	function rowMark(r: RecapRow): '' | 'up' | 'wrong' {
+		if (!r.item.correct) return 'wrong';
+		if (r.isFirstForWord && r.word && arrow(r.word) === '↑') return 'up';
+		return '';
+	}
+
+	const timeFmt = $derived(
+		new Intl.DateTimeFormat(getLocale(), {
+			hour: '2-digit',
+			minute: '2-digit',
+			hour12: false,
+			timeZone: data.timezone
+		})
+	);
+
+	// --- chain: finished arc -> next set's empty arc -----------------------
+	const beginNextSet = new BeginNextSet();
+	const hasNext = $derived(!!data.nextSetPreview?.available);
+	const nextSetNumber = $derived(setsToday + 1);
+	const nextItems = $derived<ArcItem[]>(
+		(data.nextSetPreview?.items ?? []).map((i) => ({ section: i.section }))
+	);
+
 </script>
 
 <main class="recap">
@@ -273,24 +297,45 @@
 		<NextSetCard active={data.activeSession} preview={undefined} setNumber={setsToday} />
 	{:else}
 		<section class="head">
-			<div class="head-top">
-				<div class="titles">
-					<p class="eyebrow">
-						{m.practiceRecapEyebrow()}
-						{#if recap.durationSeconds > 0}
-							· {durationLabel(recap.durationSeconds)}
-						{/if}
-					</p>
-					<p class="stat-line">
-						<span class="accuracy"
-							>{m.practiceRecapAccuracy({ correct: correctCount, total: words.length })}</span
-						>
-						<MovementSummary up={recap.movedCount} down={recap.slippedCount} />
-					</p>
+			<p class="eyebrow">
+				<i style={`background:var(${passageColorVar(recap.anchorTextId)})`}></i>
+				<span class="eyebrow-title">{recap.anchorTitle || m.practiceArcFocusGeneric()}</span>
+				<span class="eyebrow-time">
+					{timeFmt.format(new Date(recap.createdAt))}
+					{#if recap.durationSeconds > 0}
+						· {durationLabel(recap.durationSeconds)}
+					{/if}
+				</span>
+			</p>
+			<p class="score-line">
+				<span class="score">{correctCount}/{words.length}</span>
+				<span class="moved">↑{recap.movedCount}</span>
+			</p>
+
+			<div class="chain">
+				<div class="chain-side">
+					<span class="chain-label">{m.practiceSetRowLabel({ n: setsToday })}</span>
+					<SessionArc items={arcItems} size="chain" variant="historical" />
 				</div>
-				<div class="head-arc">
-					<SessionArc items={arcItems} size="recap" variant="historical" />
-				</div>
+				<span class="chain-arrow" aria-hidden="true">→</span>
+				{#if hasNext}
+					<button
+						type="button"
+						class="chain-side chain-next"
+						aria-busy={beginNextSet.inFlight}
+						onclick={beginNextSet.begin}
+					>
+						<span class="chain-label">
+							<i style={`background:var(${passageColorVar(data.nextSetPreview?.anchorTextId)})`}></i>
+							{m.practiceSetRowLabel({ n: nextSetNumber })}
+							<kbd>↵</kbd>
+							<span class="play">▶</span>
+						</span>
+						<SessionArc items={nextItems} size="chain" variant="empty" />
+					</button>
+				{:else}
+					<span class="chain-done" aria-hidden="true">✓</span>
+				{/if}
 			</div>
 
 			<div class="ledger">
@@ -319,15 +364,6 @@
 					</div>
 				</div>
 
-				<div class="col-head" aria-hidden="true">
-					<span class="c-word">{m.practiceRecapColWord()}</span>
-					<span class="c-exercise">{m.practiceRecapColExercise()}</span>
-					<span class="c-passage">{m.practiceRecapColPassage()}</span>
-					<span class="c-mastery">{m.practiceRecapColMastery()}</span>
-					<span class="c-next">{m.practiceRecapColNext()}</span>
-					<span class="c-caret"></span>
-				</div>
-
 				{#each rows as r (r.item.position)}
 					{@const item = r.item}
 					{@const word = r.word}
@@ -336,6 +372,7 @@
 					{@const isRecall = !isProduction && item.mode === ReviewMode.RECALL}
 					{@const missed = !item.correct}
 					{@const detailId = `recap-detail-${item.position}`}
+					{@const mark = rowMark(r)}
 					{@const said = isProduction
 						? productionResult?.answer || item.submittedAnswer
 						: item.submittedAnswer}
@@ -347,6 +384,9 @@
 							aria-controls={detailId}
 							onclick={() => toggle(item.position)}
 						>
+							<span class="c-mark mark" class:up={mark === 'up'} class:wrong={mark === 'wrong'}>
+								{#if mark === 'up'}↑{:else if mark === 'wrong'}✕{/if}
+							</span>
 							<span class="c-word lemma" class:right={!missed} class:missed>
 								{#if r.isContinuation}<span class="cont" aria-hidden="true">↳</span>{/if}
 								<span class="lemma-text">{word?.lemma ?? item.lemma}</span>
@@ -354,12 +394,9 @@
 							<span class="c-exercise ex-type" class:production={isProduction}
 								>{reviewTypeLabel(item)}</span
 							>
-							<span class="c-passage passage">{word?.sourceTitle ?? ''}</span>
-							<span class="c-mastery mastery">
+							<span class="c-tier">
 								{#if r.isFirstForWord && word}
-									<StrengthChip status={word.strengthFrom} />
-									<span class="arrow" class:down={arrow(word) === '↓'}>{arrow(word)}</span>
-									<StrengthChip status={word.strengthTo} />
+									<TierGlyph tier={word.strengthTo} missed={mark === 'wrong'} />
 								{/if}
 							</span>
 							<span class="c-next next" class:soon={missed}>
@@ -510,49 +547,128 @@
 		background: color-mix(in srgb, var(--sub-alt-color) 42%, var(--bg-color));
 	}
 
-	.head-top {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1.5rem;
-	}
-
-	.titles {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
 	.eyebrow {
 		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		font-family: var(--font-mono);
 		font-size: 0.625rem;
-		letter-spacing: 0.14em;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: var(--main-color);
+		color: var(--sub-color);
 	}
 
-	.stat-line {
+	.eyebrow i {
+		width: 8px;
+		height: 8px;
+		flex: none;
+		border-radius: 2px;
+	}
+
+	.eyebrow-title {
+		color: var(--text-color);
+	}
+
+	.eyebrow-time {
+		color: var(--sub-color);
+	}
+
+	.score-line {
 		margin: 0;
 		display: flex;
 		align-items: baseline;
-		gap: 0.875rem;
+		gap: 1rem;
+	}
+
+	.score {
+		font-family: var(--font-display);
+		font-size: 2.5rem;
+		line-height: 1;
+	}
+
+	.moved {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		font-size: 1rem;
+		font-weight: 600;
+		color: var(--label-number);
 	}
 
-	.accuracy {
-		color: var(--main-color);
-		font-variant-numeric: tabular-nums;
+	.chain {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+		align-items: center;
+		gap: 0.75rem;
 	}
 
-	.head-arc {
-		flex: 0 0 168px;
+	.chain-side {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4375rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+	}
+
+	.chain-label {
 		display: flex;
 		align-items: center;
-		padding-top: 0.5rem;
+		gap: 0.375rem;
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		color: var(--main-color);
+	}
+
+	.chain-label i {
+		width: 7px;
+		height: 7px;
+		flex: none;
+		border-radius: 2px;
+	}
+
+	.chain-next {
+		cursor: pointer;
+	}
+
+	.chain-next .chain-label {
+		justify-content: space-between;
+		width: 100%;
+	}
+
+	.chain-next kbd {
+		margin-left: auto;
+		padding: 1px 5px;
+		border: 1px solid var(--sub-color);
+		border-radius: 3px;
+		font-family: var(--font-mono);
+		font-size: 0.59375rem;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
+	}
+
+	.chain-next .play {
+		color: var(--main-color);
+	}
+
+	.chain-next[aria-busy='true'] {
+		opacity: 0.7;
+		pointer-events: none;
+	}
+
+	.chain-arrow {
+		text-align: center;
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		color: var(--sub-color);
+	}
+
+	.chain-done {
+		font-family: var(--font-mono);
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--label-number);
 	}
 
 	.ledger {
@@ -615,39 +731,36 @@
 		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
 	}
 
-	.col-head {
-		display: flex;
-		align-items: baseline;
-		gap: 1rem;
-		padding: 0 0 0.4375rem;
-		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 45%, var(--bg-color));
+	/* Shared column geometry -- every exercise row uses this grid so the
+	   columns line up. Headers are dropped per the design; the symbols (mark,
+	   tier glyph) carry the meaning. */
+	.c-mark {
+		width: 18px;
+		flex: 0 0 auto;
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
+		font-size: 0.6875rem;
+		font-weight: 600;
 	}
-
-	/* Shared column geometry -- the header row and every exercise row use these
-	   so the columns line up. */
+	.c-mark.up {
+		color: var(--label-number);
+	}
+	.c-mark.wrong {
+		color: var(--error-color);
+	}
 	.c-word {
-		width: 7.5rem;
-		flex: 0 0 auto;
-	}
-	.c-exercise {
-		width: 6.25rem;
-		flex: 0 0 auto;
-	}
-	.c-passage {
 		flex: 1;
 		min-width: 0;
 	}
-	.c-mastery {
-		width: 11.5rem;
+	.c-exercise {
+		width: 5rem;
+		flex: 0 0 auto;
+	}
+	.c-tier {
+		width: 3.75rem;
 		flex: 0 0 auto;
 	}
 	.c-next {
-		width: 5rem;
+		width: 3.75rem;
 		flex: 0 0 auto;
 		text-align: right;
 	}
@@ -728,30 +841,6 @@
 		color: var(--main-color);
 	}
 
-	.passage {
-		font-family: var(--font-body);
-		font-size: 0.8125rem;
-		color: var(--sub-color);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.mastery {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-	}
-
-	.arrow {
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		color: var(--dim);
-	}
-
-	.arrow.down {
-		color: var(--error-color);
-	}
 
 	.next {
 		font-family: var(--font-mono);
@@ -991,21 +1080,9 @@
 			padding: 1.125rem;
 		}
 
-		.head-top {
-			flex-direction: column;
-			gap: 0.75rem;
-		}
-
-		.head-arc {
-			flex-basis: auto;
-			width: 100%;
-			padding-top: 0;
-		}
-
-		/* Labelled columns don't survive wrapping; the rows carry their own
-		   context once expanded. */
-		.col-head {
-			display: none;
+		.chain {
+			grid-template-columns: 1fr 20px 1fr;
+			gap: 0.5rem;
 		}
 
 		.row-header {
@@ -1014,18 +1091,13 @@
 		}
 
 		.row-header .c-word,
-		.row-header .c-mastery,
+		.row-header .c-tier,
 		.row-header .c-next {
 			width: auto;
 		}
 
 		.row-header .c-next {
 			margin-left: auto;
-		}
-
-		.row-header .c-passage {
-			order: 3;
-			flex-basis: 100%;
 		}
 
 		.detail {

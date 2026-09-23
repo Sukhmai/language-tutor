@@ -11,8 +11,8 @@
 		outcome?: string; // '' | 'correct' | 'wrong'
 	};
 
-	type Size = 'rail' | 'nextSet' | 'recap' | 'runner';
-	type Variant = 'live' | 'historical' | 'preview';
+	type Size = 'rail' | 'nextSet' | 'recap' | 'runner' | 'chain';
+	type Variant = 'live' | 'historical' | 'preview' | 'empty';
 
 	let {
 		items,
@@ -38,11 +38,17 @@
 		rail: { h: '3px', gap: '1.5px', group: '5px' },
 		nextSet: { h: '6px', gap: '4px', group: '1.5rem' },
 		recap: { h: '4px', gap: '2px', group: '8px' },
-		runner: { h: '2px', gap: '3px', group: '18px' }
+		runner: { h: '2px', gap: '3px', group: '18px' },
+		chain: { h: '10px', gap: '3px', group: '6px' }
 	};
 	const dims = $derived(SIZES[size]);
 
 	function segColor(it: ArcItem, flat: number): string {
+		if (variant === 'empty') {
+			// The dashed "next set" slot -- no per-section highlighting, every
+			// segment reads as pending.
+			return 'color-mix(in srgb, var(--sub-color) 30%, var(--bg-color))';
+		}
 		if (variant === 'preview') {
 			return it.section === 'focus'
 				? 'var(--main-color)'

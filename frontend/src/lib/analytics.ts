@@ -10,6 +10,7 @@ export type AnalyticsEvent =
 	| 'video transcript seeked'
 	| 'selection copied'
 	| 'practice session completed'
+	| 'practice grade mismatch'
 	| 'pronunciation attempt failed'
 	| 'settings opened'
 	| 'setting changed'
@@ -18,7 +19,8 @@ export type AnalyticsEvent =
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted'
-	| 'anki transfer opened';
+	| 'anki transfer opened'
+	| 'trivia question buzzed';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

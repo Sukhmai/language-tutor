@@ -1,0 +1,15 @@
+[
+	{ "name": "exact match", "typed": "hablé", "correct": "hablé", "want": "exact" },
+	{ "name": "accent dropped", "typed": "hable", "correct": "hablé", "want": "close" },
+	{ "name": "case differs", "typed": "Hablé", "correct": "hablé", "want": "close" },
+	{ "name": "uppercase accented letter", "typed": "ÁRBOL", "correct": "árbol", "want": "close" },
+	{ "name": "diaeresis dropped", "typed": "pinguino", "correct": "pingüino", "want": "close" },
+	{ "name": "single typo", "typed": "hbaló", "correct": "habló", "want": "close" },
+	{ "name": "last two swapped", "typed": "habol", "correct": "hablo", "want": "close" },
+	{ "name": "two separate swaps", "typed": "ahblo", "correct": "habol", "want": "incorrect" },
+	{ "name": "wrong conjugation", "typed": "hablo", "correct": "hablé", "want": "incorrect" },
+	{ "name": "completely wrong word", "typed": "come", "correct": "hablé", "want": "incorrect" },
+	{ "name": "ñ is not an accented n", "typed": "ano", "correct": "año", "want": "incorrect" },
+	{ "name": "surrounding whitespace is not trimmed", "typed": " hablé", "correct": "hablé", "want": "incorrect" },
+	{ "name": "empty answer", "typed": "", "correct": "hablé", "want": "incorrect" }
+]

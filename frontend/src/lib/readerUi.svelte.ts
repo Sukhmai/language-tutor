@@ -10,10 +10,21 @@
 // across concurrent SSR requests, and its only callers are event handlers.
 
 import { browser } from '$app/environment';
+import type { Token } from '$lib/gen/text/v1/text_pb';
 
 export type SheetDetent = 'retracted' | 'peek' | 'half' | 'full';
 
-export type InspectedToken = { textId: string; position: number };
+/**
+ * Everything a single-word inspector needs to render and persist without
+ * depending on a route-specific registry. Keep the live saved-sense map by
+ * reference so the inspector and every rendered occurrence update together.
+ */
+export type InspectedToken = {
+	textId: string;
+	position: number;
+	token: Token;
+	savedSenses: Record<string, string>;
+};
 
 // Order matters: index is used for "one detent up / down" stepping and for the
 // pool-non-empty clamp (never below `peek`).
@@ -21,7 +32,7 @@ export const DETENT_ORDER: SheetDetent[] = ['retracted', 'peek', 'half', 'full']
 
 class ReaderUiState {
 	/** Which token the sheet inspector is showing; null = no single-word gloss. */
-	#inspectedToken = $state<InspectedToken | null>(null);
+	#inspectedToken = $state.raw<InspectedToken | null>(null);
 	#sheetDetent = $state<SheetDetent>('peek');
 	/** Live visible height of the sheet above the safe-area inset, in px. */
 	#sheetHeightPx = $state(0);

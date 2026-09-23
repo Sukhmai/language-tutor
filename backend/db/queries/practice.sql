@@ -41,7 +41,7 @@ ORDER BY created_at DESC
 LIMIT 1;
 
 -- name: GetPracticeSessionByID :one
-SELECT id, created_at, completed_at, total_items, anchor_title
+SELECT id, created_at, completed_at, total_items, anchor_title, anchor_text_id
 FROM practice_sessions
 WHERE id = $1 AND user_id = $2;
 
@@ -199,7 +199,7 @@ agg AS (
   GROUP BY psi.session_id
 )
 SELECT
-  ps.id, ps.created_at, ps.completed_at, ps.total_items, ps.anchor_title,
+  ps.id, ps.created_at, ps.completed_at, ps.total_items, ps.anchor_title, ps.anchor_text_id,
   COALESCE(a.accuracy, 0)::float8 AS accuracy,
   COALESCE(a.median_latency_ms, 0)::int AS median_latency_ms,
   COALESCE(a.moves_up, 0)::int AS moves_up,
@@ -293,6 +293,82 @@ JOIN evidence_events ee ON ee.user_word_id = uw.id AND ee.source = 'scheduled_re
 WHERE ps.id = @session_id::uuid
 WINDOW w AS (PARTITION BY uw.id ORDER BY ee.created_at, ee.id)
 ORDER BY uw.id, ee.created_at, ee.id;
+
+-- name: GetPracticeTodayPromotions :many
+-- Words that crossed up a mastery tier today (request timezone), from the
+-- same consecutive-mastery-transition shape as GetPracticeTierFlow, but
+-- returning individual word rows instead of aggregate bucket counts.
+WITH word_ev AS (
+  SELECT ee.user_word_id, ee.created_at, ee.mastery_after,
+    LAG(ee.mastery_after) OVER (PARTITION BY ee.user_word_id ORDER BY ee.created_at, ee.id) AS mastery_before,
+    LAG(ee.id) OVER (PARTITION BY ee.user_word_id ORDER BY ee.created_at, ee.id) AS prev_id
+  FROM evidence_events ee
+  JOIN user_words uw ON uw.id = ee.user_word_id
+  WHERE uw.user_id = sqlc.arg(user_id) AND uw.language = sqlc.arg(language)
+    AND ee.source = 'scheduled_review' AND ee.mastery_after IS NOT NULL
+),
+promoted AS (
+  SELECT user_word_id, created_at, mastery_after
+  FROM word_ev
+  WHERE (created_at AT TIME ZONE sqlc.arg(timezone)::text)::date
+      = (NOW() AT TIME ZONE sqlc.arg(timezone)::text)::date
+    AND width_bucket(mastery_after, ARRAY[0.6, 0.75, 0.9]::float8[])
+      > (CASE WHEN prev_id IS NULL THEN -1
+             ELSE width_bucket(COALESCE(mastery_before, 0), ARRAY[0.6, 0.75, 0.9]::float8[]) END)
+)
+SELECT DISTINCT ON (p.user_word_id)
+  uw.id AS user_word_id,
+  uw.lemma,
+  COALESCE(src.text_id, '00000000-0000-0000-0000-000000000000'::uuid) AS text_id,
+  width_bucket(p.mastery_after, ARRAY[0.6, 0.75, 0.9]::float8[])::int AS to_bucket,
+  p.created_at
+FROM promoted p
+JOIN user_words uw ON uw.id = p.user_word_id
+LEFT JOIN LATERAL (
+  SELECT wc.text_id
+  FROM word_contexts wc
+  WHERE wc.user_word_id = uw.id
+  ORDER BY wc.created_at DESC
+  LIMIT 1
+) src ON TRUE
+ORDER BY p.user_word_id, p.created_at DESC;
+
+-- name: GetPracticeStrugglingWords :many
+-- Words with >=2 misses within their last 5 scheduled-review attempts.
+WITH recent AS (
+  SELECT
+    ee.user_word_id, ee.created_at, ee.outcome,
+    ROW_NUMBER() OVER (PARTITION BY ee.user_word_id ORDER BY ee.created_at DESC, ee.id DESC) AS rn
+  FROM evidence_events ee
+  JOIN user_words uw ON uw.id = ee.user_word_id
+  WHERE uw.user_id = @user_id AND uw.language = @language AND ee.source = 'scheduled_review'
+),
+last5 AS (
+  SELECT user_word_id,
+    COUNT(*) FILTER (WHERE outcome < 1.0)::int AS misses,
+    ARRAY_AGG(outcome >= 1.0 ORDER BY created_at ASC)::bool[] AS attempts
+  FROM recent
+  WHERE rn <= 5
+  GROUP BY user_word_id
+  HAVING COUNT(*) FILTER (WHERE outcome < 1.0) >= 2
+)
+SELECT
+  uw.id AS user_word_id,
+  uw.lemma,
+  COALESCE(src.text_id, '00000000-0000-0000-0000-000000000000'::uuid) AS text_id,
+  l.misses,
+  l.attempts AS recent_attempts
+FROM last5 l
+JOIN user_words uw ON uw.id = l.user_word_id
+LEFT JOIN LATERAL (
+  SELECT wc.text_id
+  FROM word_contexts wc
+  WHERE wc.user_word_id = uw.id
+  ORDER BY wc.created_at DESC
+  LIMIT 1
+) src ON TRUE
+ORDER BY l.misses DESC, uw.lemma ASC
+LIMIT 20;
 
 -- name: GetPracticePassages :many
 -- Passages that have fed the learner's sets (via practice_session_passages),

@@ -23,6 +23,7 @@ const (
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 	TypeGradeProduction           = "practice:grade_production"
+	TypeGenerateTriviaInventory   = "trivia:generate_inventory"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -68,6 +69,21 @@ type ShadowProsodyPayload struct {
 // The worker reloads every grading input from Postgres.
 type ProductionAttemptPayload struct {
 	AttemptID string `json:"attempt_id"`
+}
+
+type TriviaGenerationPayload struct {
+	BatchID string `json:"batch_id"`
+}
+
+func EnqueueTriviaGeneration(ctx context.Context, client *asynq.Client, batchID string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(TriviaGenerationPayload{BatchID: batchID})
+	if err != nil {
+		return fmt.Errorf("jobs: marshal trivia generation payload: %w", err)
+	}
+	if _, err = client.EnqueueContext(ctx, asynq.NewTask(TypeGenerateTriviaInventory, payload), opts...); err != nil {
+		return fmt.Errorf("jobs: enqueue %s: %w", TypeGenerateTriviaInventory, err)
+	}
+	return nil
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -171,7 +187,8 @@ func NewServerConfig() asynq.Config {
 	return asynq.Config{
 		Concurrency: 10,
 		Queues: map[string]int{
-			"default": 1,
+			"default": 10,
+			"trivia":  1,
 		},
 	}
 }

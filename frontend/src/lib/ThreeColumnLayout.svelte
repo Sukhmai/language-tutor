@@ -80,8 +80,12 @@
 
 	// A selected item normally navigates before the drawer transition ends.
 	// Reset locally so every route using this shell gets the same behaviour.
-	afterNavigate(() => {
-		closeDrawer();
+	// Only a change of path counts as "going somewhere": rails rewrite the
+	// query string for search/filter/sort (VocabRail, SetRail), and the learner
+	// is still using the drawer then -- closing it would also drop focus from
+	// the search input mid-word.
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) closeDrawer();
 		void closeSettings(false);
 	});
 

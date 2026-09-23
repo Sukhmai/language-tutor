@@ -1,10 +1,8 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { deserialize } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { m } from '$lib/paraglide/messages.js';
-	import { rememberReturnTo } from '$lib/returnTo';
+	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import type {
 		GetActivePracticeSessionResponse,
@@ -23,7 +21,9 @@
 	} = $props();
 
 	const isResume = $derived(!!active?.active);
-	let inFlight = $state(false);
+	const beginNextSet = new BeginNextSet();
+	let abandonInFlight = $state(false);
+	const inFlight = $derived(beginNextSet.inFlight || abandonInFlight);
 
 	// Set number shown in the eyebrow: for a resume it is the active roster's
 	// place; otherwise the next one, i.e. one past whatever the log holds. The
@@ -48,23 +48,16 @@
 		return title && title !== '' ? title : m.practiceArcFocusGeneric();
 	});
 
-	function begin() {
-		if (inFlight) return;
-		inFlight = true;
-		rememberReturnTo('/practice');
-		void goto('/practice/session');
-	}
-
 	async function abandon() {
 		if (inFlight) return;
-		inFlight = true;
+		abandonInFlight = true;
 		try {
 			const res = await fetch('/practice?/abandon', { method: 'POST', body: new FormData() });
 			deserialize(await res.text());
 			await invalidate('app:practiceSets');
 			await invalidate('app:dueCount');
 		} finally {
-			inFlight = false;
+			abandonInFlight = false;
 		}
 	}
 </script>
@@ -88,7 +81,7 @@
 		</div>
 
 		<div class="actions">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={begin}>
+			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
 				{m.practiceResumeSet({
 					answered: active?.answeredCount ?? 0,
 					total: active?.totalItems ?? 0
@@ -122,13 +115,13 @@
 		</div>
 
 		<div class="actions centered">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={begin}>
+			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
 				{m.practiceBeginSetPlain()}
 			</button>
 		</div>
 	{:else}
 		<div class="actions centered">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={begin}>
+			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
 				{m.practiceBeginSetPlain()}
 			</button>
 		</div>

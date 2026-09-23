@@ -588,7 +588,6 @@
 							textId={currentText.id}
 							savedSenses={renderSavedSenses}
 							anchorId={tokenAnchorId(textId, segment.token.position)}
-							hoisted={mobile.active}
 						/>
 					{:else}
 						{segment.text}

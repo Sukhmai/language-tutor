@@ -103,6 +103,9 @@ const (
 	// VocabServiceGetPracticeSetRecapProcedure is the fully-qualified name of the VocabService's
 	// GetPracticeSetRecap RPC.
 	VocabServiceGetPracticeSetRecapProcedure = "/vocab.v1.VocabService/GetPracticeSetRecap"
+	// VocabServiceGetPracticeProgressProcedure is the fully-qualified name of the VocabService's
+	// GetPracticeProgress RPC.
+	VocabServiceGetPracticeProgressProcedure = "/vocab.v1.VocabService/GetPracticeProgress"
 	// VocabServiceInspectAnkiImportProcedure is the fully-qualified name of the VocabService's
 	// InspectAnkiImport RPC.
 	VocabServiceInspectAnkiImportProcedure = "/vocab.v1.VocabService/InspectAnkiImport"
@@ -143,6 +146,7 @@ type VocabServiceClient interface {
 	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
 	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
 	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
+	GetPracticeProgress(context.Context, *connect.Request[v1.GetPracticeProgressRequest]) (*connect.Response[v1.GetPracticeProgressResponse], error)
 	InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error)
 	PreviewAnkiImport(context.Context, *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error)
 	CommitAnkiImport(context.Context, *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error)
@@ -304,6 +308,12 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
 			connect.WithClientOptions(opts...),
 		),
+		getPracticeProgress: connect.NewClient[v1.GetPracticeProgressRequest, v1.GetPracticeProgressResponse](
+			httpClient,
+			baseURL+VocabServiceGetPracticeProgressProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("GetPracticeProgress")),
+			connect.WithClientOptions(opts...),
+		),
 		inspectAnkiImport: connect.NewClient[v1.InspectAnkiImportRequest, v1.InspectAnkiImportResponse](
 			httpClient,
 			baseURL+VocabServiceInspectAnkiImportProcedure,
@@ -357,6 +367,7 @@ type vocabServiceClient struct {
 	getPracticeTierFlow      *connect.Client[v1.GetPracticeTierFlowRequest, v1.GetPracticeTierFlowResponse]
 	getPracticePassages      *connect.Client[v1.GetPracticePassagesRequest, v1.GetPracticePassagesResponse]
 	getPracticeSetRecap      *connect.Client[v1.GetPracticeSetRecapRequest, v1.GetPracticeSetRecapResponse]
+	getPracticeProgress      *connect.Client[v1.GetPracticeProgressRequest, v1.GetPracticeProgressResponse]
 	inspectAnkiImport        *connect.Client[v1.InspectAnkiImportRequest, v1.InspectAnkiImportResponse]
 	previewAnkiImport        *connect.Client[v1.PreviewAnkiImportRequest, v1.PreviewAnkiImportResponse]
 	commitAnkiImport         *connect.Client[v1.CommitAnkiImportRequest, v1.CommitAnkiImportResponse]
@@ -483,6 +494,11 @@ func (c *vocabServiceClient) GetPracticeSetRecap(ctx context.Context, req *conne
 	return c.getPracticeSetRecap.CallUnary(ctx, req)
 }
 
+// GetPracticeProgress calls vocab.v1.VocabService.GetPracticeProgress.
+func (c *vocabServiceClient) GetPracticeProgress(ctx context.Context, req *connect.Request[v1.GetPracticeProgressRequest]) (*connect.Response[v1.GetPracticeProgressResponse], error) {
+	return c.getPracticeProgress.CallUnary(ctx, req)
+}
+
 // InspectAnkiImport calls vocab.v1.VocabService.InspectAnkiImport.
 func (c *vocabServiceClient) InspectAnkiImport(ctx context.Context, req *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error) {
 	return c.inspectAnkiImport.CallUnary(ctx, req)
@@ -529,6 +545,7 @@ type VocabServiceHandler interface {
 	GetPracticeTierFlow(context.Context, *connect.Request[v1.GetPracticeTierFlowRequest]) (*connect.Response[v1.GetPracticeTierFlowResponse], error)
 	GetPracticePassages(context.Context, *connect.Request[v1.GetPracticePassagesRequest]) (*connect.Response[v1.GetPracticePassagesResponse], error)
 	GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error)
+	GetPracticeProgress(context.Context, *connect.Request[v1.GetPracticeProgressRequest]) (*connect.Response[v1.GetPracticeProgressResponse], error)
 	InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error)
 	PreviewAnkiImport(context.Context, *connect.Request[v1.PreviewAnkiImportRequest]) (*connect.Response[v1.PreviewAnkiImportResponse], error)
 	CommitAnkiImport(context.Context, *connect.Request[v1.CommitAnkiImportRequest]) (*connect.Response[v1.CommitAnkiImportResponse], error)
@@ -686,6 +703,12 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeSetRecap")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vocabServiceGetPracticeProgressHandler := connect.NewUnaryHandler(
+		VocabServiceGetPracticeProgressProcedure,
+		svc.GetPracticeProgress,
+		connect.WithSchema(vocabServiceMethods.ByName("GetPracticeProgress")),
+		connect.WithHandlerOptions(opts...),
+	)
 	vocabServiceInspectAnkiImportHandler := connect.NewUnaryHandler(
 		VocabServiceInspectAnkiImportProcedure,
 		svc.InspectAnkiImport,
@@ -760,6 +783,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceGetPracticePassagesHandler.ServeHTTP(w, r)
 		case VocabServiceGetPracticeSetRecapProcedure:
 			vocabServiceGetPracticeSetRecapHandler.ServeHTTP(w, r)
+		case VocabServiceGetPracticeProgressProcedure:
+			vocabServiceGetPracticeProgressHandler.ServeHTTP(w, r)
 		case VocabServiceInspectAnkiImportProcedure:
 			vocabServiceInspectAnkiImportHandler.ServeHTTP(w, r)
 		case VocabServicePreviewAnkiImportProcedure:
@@ -871,6 +896,10 @@ func (UnimplementedVocabServiceHandler) GetPracticePassages(context.Context, *co
 
 func (UnimplementedVocabServiceHandler) GetPracticeSetRecap(context.Context, *connect.Request[v1.GetPracticeSetRecapRequest]) (*connect.Response[v1.GetPracticeSetRecapResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeSetRecap is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) GetPracticeProgress(context.Context, *connect.Request[v1.GetPracticeProgressRequest]) (*connect.Response[v1.GetPracticeProgressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetPracticeProgress is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) InspectAnkiImport(context.Context, *connect.Request[v1.InspectAnkiImportRequest]) (*connect.Response[v1.InspectAnkiImportResponse], error) {
