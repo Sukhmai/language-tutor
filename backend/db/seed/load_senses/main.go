@@ -22,6 +22,7 @@ import (
 )
 
 const language = "es"
+const targetLanguage = "en"
 
 const batchSize = 1000
 const parkedRankOffset = 1_000_000
@@ -122,7 +123,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("parse primary flag for %s/%s: %v", lemma, pos, err)
 		}
-		senseKey := stableSenseKey(language, lemma, pos, translation)
+		senseKey := stableSenseKey(language, targetLanguage, lemma, pos, translation)
 
 		batch.Queue(
 			`WITH lexeme AS (
@@ -134,17 +135,18 @@ func main() {
 			), retired_provisional AS (
 				DELETE FROM lexeme_senses s
 				USING lexeme
-				WHERE s.lexeme_id = lexeme.id AND s.source = 'llm'
+				WHERE s.lexeme_id = lexeme.id AND s.target_language = $9 AND s.source = 'llm'
 				RETURNING s.id
 			), matched AS (
 				UPDATE lexeme_senses s
-				SET sense_key = $5, sense_rank = $6, translation = $7,
+				SET target_language = $9, sense_key = $5, sense_rank = $6, translation = $7,
 				    source = 'dictionary', status = 'canonical'
 				FROM lexeme
 				WHERE s.id = (
 				  SELECT existing.id
 				  FROM lexeme_senses existing
 				  WHERE existing.lexeme_id = lexeme.id
+				    AND existing.target_language = $9
 				    AND existing.source = 'dictionary'
 				    AND existing.sense_rank > $8
 				    AND (
@@ -156,8 +158,8 @@ func main() {
 				)
 				RETURNING s.id
 			)
-			INSERT INTO lexeme_senses (lexeme_id, sense_key, sense_rank, translation, source, status)
-			SELECT id, $5, $6, $7, 'dictionary', 'canonical' FROM lexeme
+			INSERT INTO lexeme_senses (lexeme_id, target_language, sense_key, sense_rank, translation, source, status)
+			SELECT id, $9, $5, $6, $7, 'dictionary', 'canonical' FROM lexeme
 			WHERE NOT EXISTS (SELECT 1 FROM matched)
 			  AND (SELECT count(*) FROM retired_provisional) >= 0
 			ON CONFLICT (sense_key) DO UPDATE SET
@@ -166,7 +168,7 @@ func main() {
 				translation = EXCLUDED.translation,
 				source = 'dictionary',
 				status = 'canonical'`,
-			language, lemma, pos, primary, senseKey, senseRank, translation, parkedRankOffset,
+			language, lemma, pos, primary, senseKey, senseRank, translation, parkedRankOffset, targetLanguage,
 		)
 		batchLabels = append(batchLabels, fmt.Sprintf("%s/%s rank %d (%q)", lemma, pos, senseRank, translation))
 		total++
@@ -184,8 +186,8 @@ func main() {
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM lexeme_senses s
 		USING lexemes l
-		WHERE l.id = s.lexeme_id AND l.language = $1
-		  AND s.source = 'dictionary' AND s.sense_rank > $2`, language, parkedRankOffset); err != nil {
+		WHERE l.id = s.lexeme_id AND l.language = $1 AND s.target_language = $3
+		  AND s.source = 'dictionary' AND s.sense_rank > $2`, language, parkedRankOffset, targetLanguage); err != nil {
 		log.Fatalf("remove stale dictionary senses: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -194,10 +196,13 @@ func main() {
 		    translation = primary_sense.translation
 		FROM user_word_sources uws, lexeme_senses primary_sense
 		WHERE uws.user_word_id = uw.id AND uws.source = 'probe'
+		  AND uw.language = $2
+		  AND uw.target_language = $1
 		  AND primary_sense.lexeme_id = uw.lexeme_id
+		  AND primary_sense.target_language = $1
 		  AND primary_sense.source = 'dictionary'
 		  AND primary_sense.status = 'canonical'
-		  AND primary_sense.sense_rank = 1`); err != nil {
+		  AND primary_sense.sense_rank = 1`, targetLanguage, language); err != nil {
 		log.Fatalf("refresh probe word definitions: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -207,8 +212,8 @@ func main() {
 	log.Printf("seeded %d lemma senses for language=%q", total, language)
 }
 
-func stableSenseKey(language, lemma, pos, translation string) string {
+func stableSenseKey(language, targetLanguage, lemma, pos, translation string) string {
 	normalized := strings.ToLower(strings.Join(strings.Fields(translation), " "))
-	digest := sha256.Sum256([]byte(strings.Join([]string{language, lemma, pos, normalized}, "\x00")))
-	return fmt.Sprintf("dictionary:%s:%x", language, digest[:16])
+	digest := sha256.Sum256([]byte(strings.Join([]string{language, targetLanguage, lemma, pos, normalized}, "\x00")))
+	return fmt.Sprintf("dictionary:%s:%s:%x", language, targetLanguage, digest[:16])
 }

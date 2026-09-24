@@ -15,11 +15,13 @@ UPDATE welcome_lessons SET active = FALSE WHERE language = $1 AND target_languag
 UPDATE welcome_lessons SET active = TRUE WHERE id = $1;
 
 -- name: ClaimWelcomeProvision :one
-INSERT INTO welcome_provisions (user_id, lesson_id) VALUES ($1, $2)
-ON CONFLICT (user_id) DO NOTHING RETURNING user_id;
+INSERT INTO welcome_provisions (user_id, language, target_language, lesson_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, language, target_language) DO NOTHING RETURNING user_id;
 
 -- name: CompleteWelcomeProvision :exec
-UPDATE welcome_provisions SET text_id = $2 WHERE user_id = $1;
+UPDATE welcome_provisions SET text_id = $4
+WHERE user_id = $1 AND language = $2 AND target_language = $3;
 
 -- name: GetWelcomeForText :one
 SELECT w.version, w.language, w.target_language FROM welcome_provisions p

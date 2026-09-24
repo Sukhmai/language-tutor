@@ -41,7 +41,9 @@ func Provision(ctx context.Context, q *db.Queries, userID pgtype.UUID, language,
 	if err != nil {
 		return nil, err
 	}
-	if _, err = q.ClaimWelcomeProvision(ctx, db.ClaimWelcomeProvisionParams{UserID: userID, LessonID: lesson.ID}); errors.Is(err, pgx.ErrNoRows) {
+	if _, err = q.ClaimWelcomeProvision(ctx, db.ClaimWelcomeProvisionParams{
+		UserID: userID, Language: language, TargetLanguage: target, LessonID: lesson.ID,
+	}); errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -70,7 +72,9 @@ func Provision(ctx context.Context, q *db.Queries, userID pgtype.UUID, language,
 	if err = q.CloneWelcomeTimings(ctx, db.CloneWelcomeTimingsParams{TextID: row.ID, Payload: lesson.Payload}); err != nil {
 		return nil, err
 	}
-	if err = q.CompleteWelcomeProvision(ctx, db.CompleteWelcomeProvisionParams{UserID: userID, TextID: row.ID}); err != nil {
+	if err = q.CompleteWelcomeProvision(ctx, db.CompleteWelcomeProvisionParams{
+		UserID: userID, Language: language, TargetLanguage: target, TextID: row.ID,
+	}); err != nil {
 		return nil, err
 	}
 	return &Result{row.ID, thread.ID, lesson.Version, language, target}, nil

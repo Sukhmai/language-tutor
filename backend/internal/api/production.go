@@ -97,7 +97,8 @@ func (h *VocabHandler) SubmitProduction(ctx context.Context, req *connect.Reques
 	}
 	h.analytics.Capture(userID.String(), event, map[string]any{
 		"production_attempt_id": attempt.ID.String(), "practice_session_id": sessionID.String(),
-		"language": attempt.Language, "feedback_language": feedbackLanguage,
+		"language": attempt.Language, "target_language": attempt.TargetLanguage,
+		"feedback_language": feedbackLanguage,
 	})
 
 	if !req.Msg.Skipped {

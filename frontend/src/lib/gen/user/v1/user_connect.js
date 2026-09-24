@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { CreateUserRequest, CreateUserResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
+import { CreateUserRequest, CreateUserResponse, GetActiveCourseRequest, GetActiveCourseResponse, ListSupportedCoursesRequest, ListSupportedCoursesResponse, SetActiveCourseRequest, SetActiveCourseResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,33 @@ export const UserService = {
       name: "UpsertOAuthUser",
       I: UpsertOAuthUserRequest,
       O: UpsertOAuthUserResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc user.v1.UserService.ListSupportedCourses
+     */
+    listSupportedCourses: {
+      name: "ListSupportedCourses",
+      I: ListSupportedCoursesRequest,
+      O: ListSupportedCoursesResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc user.v1.UserService.GetActiveCourse
+     */
+    getActiveCourse: {
+      name: "GetActiveCourse",
+      I: GetActiveCourseRequest,
+      O: GetActiveCourseResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc user.v1.UserService.SetActiveCourse
+     */
+    setActiveCourse: {
+      name: "SetActiveCourse",
+      I: SetActiveCourseRequest,
+      O: SetActiveCourseResponse,
       kind: MethodKind.Unary,
     },
   }

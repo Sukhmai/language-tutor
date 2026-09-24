@@ -179,25 +179,27 @@ type LexemeFrequency struct {
 }
 
 type LexemeSense struct {
-	ID          pgtype.UUID
-	LexemeID    pgtype.UUID
-	SenseKey    string
-	SenseRank   int32
-	Translation string
-	Source      string
-	Status      string
+	ID             pgtype.UUID
+	LexemeID       pgtype.UUID
+	SenseKey       string
+	SenseRank      int32
+	Translation    string
+	Source         string
+	Status         string
+	TargetLanguage string
 }
 
 type PracticeSession struct {
-	ID           pgtype.UUID
-	UserID       pgtype.UUID
-	Language     string
-	Status       string
-	AnchorTextID pgtype.UUID
-	AnchorTitle  string
-	TotalItems   int32
-	CreatedAt    pgtype.Timestamptz
-	CompletedAt  pgtype.Timestamptz
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	Status         string
+	AnchorTextID   pgtype.UUID
+	AnchorTitle    string
+	TotalItems     int32
+	CreatedAt      pgtype.Timestamptz
+	CompletedAt    pgtype.Timestamptz
+	TargetLanguage string
 }
 
 type PracticeSessionItem struct {
@@ -265,6 +267,7 @@ type ProductionAttempt struct {
 	CreatedAt         pgtype.Timestamptz
 	SubmittedAt       pgtype.Timestamptz
 	GradedAt          pgtype.Timestamptz
+	TargetLanguage    string
 }
 
 type PronunciationAttempt struct {
@@ -405,89 +408,27 @@ type Thread struct {
 	LastActivityAt pgtype.Timestamptz
 }
 
-type TriviaGenerationBatch struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Language       string
-	Status         string
-	RequestedCount int32
-	AcceptedCount  int32
-	RejectedCount  int32
-	FailureCode    pgtype.Text
-	CreatedAt      pgtype.Timestamptz
-	StartedAt      pgtype.Timestamptz
-	CompletedAt    pgtype.Timestamptz
-}
-
-type TriviaQuestionInventory struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Language       string
-	TargetLexemeID pgtype.UUID
-	TargetBand     string
-	FrequencyRank  pgtype.Int4
-	Payload        []byte
-	ModelVersion   string
-	PromptVersion  string
-	CriticVersion  string
-	ContentHash    string
-	Status         string
-	GeneratedAt    pgtype.Timestamptz
-	UsedAt         pgtype.Timestamptz
-}
-
-type TriviaRun struct {
-	ID              pgtype.UUID
-	UserID          pgtype.UUID
-	Language        string
-	Status          string
-	Strikes         int16
-	SolvedCount     int32
-	CurrentStreak   int32
-	LongestStreak   int32
-	DifficultyLevel int32
-	CreatedAt       pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
-	AbandonedAt     pgtype.Timestamptz
-}
-
-type TriviaRunItem struct {
-	ID                 pgtype.UUID
-	RunID              pgtype.UUID
-	Position           int32
-	InventoryID        pgtype.UUID
-	FallbackID         pgtype.Text
-	Source             string
-	TargetLexemeID     pgtype.UUID
-	TargetBand         string
-	DifficultyLevel    int32
-	QuestionPayload    []byte
-	PresentedAt        pgtype.Timestamptz
-	PresentationOffset int32
-	SubmittedAnswer    pgtype.Text
-	ResponseKind       pgtype.Text
-	SentenceIndex      pgtype.Int2
-	RevealedWordOffset pgtype.Int4
-	ResponseMs         pgtype.Int4
-	Result             pgtype.Text
-	MatchType          pgtype.Text
-	AnsweredAt         pgtype.Timestamptz
-	CreatedAt          pgtype.Timestamptz
-}
-
 type User struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 }
 
+type UserActiveCourse struct {
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type UserLemmaProbeEvidence struct {
-	UserID      pgtype.UUID
-	Language    string
-	Lemma       string
-	Probability float64
-	Strength    float64
-	SessionID   pgtype.UUID
-	UpdatedAt   pgtype.Timestamptz
+	UserID         pgtype.UUID
+	Language       string
+	Lemma          string
+	Probability    float64
+	Strength       float64
+	SessionID      pgtype.UUID
+	UpdatedAt      pgtype.Timestamptz
+	TargetLanguage string
 }
 
 type UserVocabAbility struct {
@@ -497,6 +438,7 @@ type UserVocabAbility struct {
 	ThetaSe        float64
 	FalseAlarmRate float64
 	UpdatedAt      pgtype.Timestamptz
+	TargetLanguage string
 }
 
 type UserWord struct {
@@ -515,6 +457,7 @@ type UserWord struct {
 	MasteryScore      float64
 	NextReviewMode    string
 	Embedding         NullVector
+	TargetLanguage    string
 }
 
 type UserWordSource struct {
@@ -537,16 +480,17 @@ type VocabProbeItem struct {
 }
 
 type VocabProbeResponse struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Language    string
-	ItemType    string
-	LemmaOrForm string
-	Difficulty  float64
-	Known       bool
-	SessionID   pgtype.UUID
-	ProbeItemID pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	ItemType       string
+	LemmaOrForm    string
+	Difficulty     float64
+	Known          bool
+	SessionID      pgtype.UUID
+	ProbeItemID    pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	TargetLanguage string
 }
 
 type VocabProbeSession struct {
@@ -561,6 +505,7 @@ type VocabProbeSession struct {
 	BatchSize      int32
 	CreatedAt      pgtype.Timestamptz
 	CompletedAt    pgtype.Timestamptz
+	TargetLanguage string
 }
 
 type WelcomeLesson struct {
@@ -576,10 +521,12 @@ type WelcomeLesson struct {
 }
 
 type WelcomeProvision struct {
-	UserID    pgtype.UUID
-	LessonID  pgtype.UUID
-	TextID    pgtype.UUID
-	CreatedAt pgtype.Timestamptz
+	UserID         pgtype.UUID
+	LessonID       pgtype.UUID
+	TextID         pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	Language       string
+	TargetLanguage string
 }
 
 type WordContext struct {

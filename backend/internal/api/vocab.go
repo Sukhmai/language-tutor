@@ -22,6 +22,7 @@ import (
 	vocabv1 "github.com/sukhmai/language-tutor/internal/gen/vocab/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/languages"
 	"github.com/sukhmai/language-tutor/internal/mastery"
 	"github.com/sukhmai/language-tutor/internal/review"
 	"github.com/sukhmai/language-tutor/internal/text"
@@ -62,6 +63,17 @@ type VocabHandler struct {
 }
 
 var _ vocabv1connect.VocabServiceHandler = (*VocabHandler)(nil)
+
+func (h *VocabHandler) activeTargetLanguage(ctx context.Context, userID pgtype.UUID, language string) (string, error) {
+	active, err := h.db.GetActiveCourse(ctx, userID)
+	if err != nil {
+		return "", connect.NewError(connect.CodeInternal, err)
+	}
+	if active.Language != language || !languages.IsSupported(active.Language, active.TargetLanguage) {
+		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("request language does not match the active course"))
+	}
+	return active.TargetLanguage, nil
+}
 
 func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv1.SaveWordRequest]) (*connect.Response[vocabv1.SaveWordResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
@@ -122,7 +134,7 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 		}
 	}
 
-	userWord, err := vocab.EnsureSavedLexeme(ctx, h.db, userID, token.LexemeID, senseID)
+	userWord, err := vocab.EnsureSavedLexeme(ctx, h.db, userID, token.LexemeID, senseID, text.TargetLanguage)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -179,7 +191,8 @@ func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv
 	}
 	h.analytics.Capture(userID.String(), "word saved", map[string]any{
 		"word_id": userWord.ID.String(), "text_id": textID.String(),
-		"language": text.Language, "source": text.Source, "part_of_speech": userWord.Pos,
+		"language": text.Language, "target_language": text.TargetLanguage,
+		"source": text.Source, "part_of_speech": userWord.Pos,
 	})
 
 	return connect.NewResponse(&vocabv1.SaveWordResponse{
@@ -260,13 +273,13 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	}
 
 	if _, err := h.db.DeleteUserWordByLexeme(ctx, db.DeleteUserWordByLexemeParams{
-		UserID:   userID,
-		LexemeID: token.LexemeID,
+		UserID: userID, LexemeID: token.LexemeID, TargetLanguage: text.TargetLanguage,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	h.analytics.Capture(userID.String(), "word removed", map[string]any{
-		"text_id": textID.String(), "language": text.Language, "source": text.Source,
+		"text_id": textID.String(), "language": text.Language,
+		"target_language": text.TargetLanguage, "source": text.Source,
 	})
 
 	return connect.NewResponse(&vocabv1.RemoveWordResponse{}), nil
@@ -467,6 +480,15 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 		history[i] = &vocabv1.EffectiveVocabPoint{Date: row.Day.Time.Format("2006-01-02"), EffectiveKnownWords: row.EffectiveKnownWords}
 	}
 
+	videoSeconds, err := h.db.SumUserVideoSeconds(ctx, db.SumUserVideoSecondsParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	practiceSeconds, err := h.db.SumUserPracticeSeconds(ctx, db.SumUserPracticeSecondsParams{UserID: userID, Language: req.Msg.Language})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	markers := vocab.CEFRMarkers(req.Msg.Language)
 	cefrMarkers := make([]*vocabv1.CEFRMarker, len(markers))
 	for i, m := range markers {
@@ -478,8 +500,14 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 		EffectiveKnownWords:   effectiveKnown,
 		CefrMarkers:           cefrMarkers,
 		EffectiveVocabHistory: history,
+		VideoSeconds:          videoSeconds,
+		PracticeSeconds:       practiceSeconds,
 	}
-	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
+	targetLanguage, err := h.activeTargetLanguage(ctx, userID, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
+	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
 		maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
 		if err != nil {
 			return nil, err
@@ -1699,7 +1727,8 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		"result": checkResultToProto(result).String(), "correct": result == review.Exact,
 		"latency_ms": req.Msg.LatencyMs, "mastery_before": priorComposite,
 		"mastery_after": masteryScore, "status_after": status,
-		"practice_session": practiceSessionItemID.Valid, "language": updated.Language,
+		"practice_session": practiceSessionItemID.Valid,
+		"language":         updated.Language, "target_language": updated.TargetLanguage,
 	}
 	if req.Msg.Mode == vocabv1.ReviewMode_REVIEW_MODE_TYPED_RECOGNITION {
 		analyticsProperties["answer_match"] = answerMatch
@@ -1755,6 +1784,10 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
+	targetLanguage, err := h.activeTargetLanguage(ctx, userID, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
 
 	batchSize := req.Msg.BatchSize
 	if batchSize <= 0 {
@@ -1764,7 +1797,7 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 
 	var centerTheta *float64
 	centerSE := 0.0
-	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language}); err == nil {
+	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
 		centerTheta = &ability.Theta
 		centerSE = ability.ThetaSe
 	}
@@ -1784,9 +1817,7 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	rand.Shuffle(len(issued), func(i, j int) { issued[i], issued[j] = issued[j], issued[i] })
 
 	session, err := h.db.CreateVocabProbeSession(ctx, db.CreateVocabProbeSessionParams{
-		UserID:    userID,
-		Language:  req.Msg.Language,
-		BatchSize: batchSize,
+		UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage, BatchSize: batchSize,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -1809,7 +1840,8 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 
 	h.analytics.Capture(userID.String(), "vocabulary assessment started", map[string]any{
 		"assessment_id": session.ID.String(), "language": req.Msg.Language,
-		"batch_size": batchSize, "round_size": len(items),
+		"target_language": session.TargetLanguage,
+		"batch_size":      batchSize, "round_size": len(items),
 	})
 	return connect.NewResponse(&vocabv1.StartVocabProbeResponse{
 		SessionId: session.ID.String(),
@@ -1884,6 +1916,10 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	if req.Msg.Language == "" || len(req.Msg.Responses) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language and responses are required"))
 	}
+	targetLanguage, err := h.activeTargetLanguage(ctx, userID, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
 	sessionID, err := apiutil.ParseUUID(req.Msg.SessionId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session_id"))
@@ -1908,7 +1944,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	defer tx.Rollback(ctx) //nolint:errcheck
 	qtx := h.db.WithTx(tx)
 
-	session, err := qtx.GetVocabProbeSessionForUpdate(ctx, db.GetVocabProbeSessionForUpdateParams{ID: sessionID, UserID: userID, Language: req.Msg.Language})
+	session, err := qtx.GetVocabProbeSessionForUpdate(ctx, db.GetVocabProbeSessionForUpdateParams{ID: sessionID, UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no active probe session"))
 	}
@@ -1931,7 +1967,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			roundRealResponses = append(roundRealResponses, irt.Response{Difficulty: row.Difficulty, Known: known})
 		}
 		responseRows = append(responseRows, db.InsertVocabProbeResponsesParams{
-			UserID: userID, Language: req.Msg.Language, ItemType: row.ItemType,
+			UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage, ItemType: row.ItemType,
 			LemmaOrForm: row.LemmaOrForm, Difficulty: row.Difficulty, Known: known, SessionID: sessionID, ProbeItemID: row.ID,
 		})
 	}
@@ -1945,7 +1981,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	// single lucky/unlucky session can't swing the seeded count as far;
 	// genuine outliers still move off it within a session or two.
 	priorTheta, priorSE := math.Log(1100), 1.5
-	if ability, err := qtx.GetUserVocabAbilityForUpdate(ctx, db.GetUserVocabAbilityForUpdateParams{UserID: userID, Language: req.Msg.Language}); err == nil {
+	if ability, err := qtx.GetUserVocabAbilityForUpdate(ctx, db.GetUserVocabAbilityForUpdateParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
 		priorTheta, priorSE = ability.Theta, ability.ThetaSe
 		elapsedDays := max(time.Since(ability.UpdatedAt.Time).Hours()/24, 0)
 		priorSE = math.Sqrt(priorSE*priorSE + 0.0004*elapsedDays)
@@ -1987,7 +2023,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	// session to center its bands on and refine, rather than resetting to
 	// no estimate at all.
 	if err := qtx.UpsertUserVocabAbility(ctx, db.UpsertUserVocabAbilityParams{
-		UserID: userID, Language: req.Msg.Language, Theta: theta, ThetaSe: thetaSE, FalseAlarmRate: falseAlarmRate,
+		UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage, Theta: theta, ThetaSe: thetaSE, FalseAlarmRate: falseAlarmRate,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -2043,8 +2079,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				nextReviewAts[i] = pgtype.Timestamptz{Time: now.AddDate(0, 0, int(reviewDays[i])), Valid: true}
 			}
 			if _, err := qtx.UpsertLemmaProbeEvidence(ctx, db.UpsertLemmaProbeEvidenceParams{
-				UserID:        userID,
-				Language:      req.Msg.Language,
+				UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage,
 				SessionID:     sessionID,
 				Lemmas:        lemmas,
 				Probabilities: masteryScores,
@@ -2060,8 +2095,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			// an async pass can generate and backfill one after this
 			// transaction commits.
 			missingSenses, err := qtx.GetSeedZoneLexemesMissingSenses(ctx, db.GetSeedZoneLexemesMissingSensesParams{
-				Lemmas:      lemmas,
-				Language:    req.Msg.Language,
+				Lemmas: lemmas, Language: req.Msg.Language, TargetLanguage: targetLanguage,
 				MinPosShare: vocab.MinSeedPosShare,
 			})
 			if err != nil {
@@ -2077,8 +2111,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			// knows the spelling knows both. See
 			// SeedProvisionalKnownWords.
 			created, err := qtx.SeedProvisionalKnownWords(ctx, db.SeedProvisionalKnownWordsParams{
-				UserID:        userID,
-				Language:      req.Msg.Language,
+				UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage,
 				Lemmas:        lemmas,
 				Statuses:      statuses,
 				MasteryScores: masteryScores,
@@ -2168,7 +2201,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	// gets translated some other way (e.g. HandleTranslate, if it shows up
 	// in a submitted text).
 	if len(missingSenseLexemeIDs) > 0 {
-		if err := jobs.EnqueueLemmaSenseGeneration(ctx, h.jobsClient, req.Msg.Language, missingSenseLexemeIDs,
+		if err := jobs.EnqueueLemmaSenseGeneration(ctx, h.jobsClient, req.Msg.Language, targetLanguage, missingSenseLexemeIDs,
 			asynq.MaxRetry(6), asynq.TaskID("generate-lemma-senses:"+sessionID.String())); err != nil {
 			slog.Error("vocab: failed to enqueue lemma sense generation", "session_id", sessionID.String(), "err", err)
 		}
@@ -2187,38 +2220,15 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	}
 	h.analytics.Capture(userID.String(), "vocabulary assessment completed", map[string]any{
 		"assessment_id": sessionID.String(), "language": req.Msg.Language,
+		"target_language":      targetLanguage,
 		"estimated_rank":       int32(math.Round(math.Exp(theta))),
 		"estimate_uncertainty": thetaSE, "false_alarm_rate": falseAlarmRate,
 		"newly_known_words": newlyKnown, "response_count": len(allResponses),
 	})
-	// Prewarm trivia after the ability estimate and seeded vocabulary commit.
-	// The unique partial index deduplicates this with start/consumption checks;
-	// Redis failure is deliberately invisible to assessment completion.
-	go h.prewarmTrivia(userID, req.Msg.Language)
-
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{
 		Ability:         vocabAbilityToProto(theta, thetaSE, maxProbeRank),
 		NewlyKnownWords: newlyKnown,
 	}), nil
-}
-
-func (h *VocabHandler) prewarmTrivia(userID pgtype.UUID, language string) {
-	if h.pool == nil || h.jobsClient == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	var batchID pgtype.UUID
-	err := h.pool.QueryRow(ctx, `INSERT INTO trivia_generation_batches(user_id,language,requested_count) VALUES($1,$2,40) ON CONFLICT(user_id,language) WHERE status IN ('pending','running') DO NOTHING RETURNING id`, userID, language).Scan(&batchID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = h.pool.QueryRow(ctx, `SELECT id FROM trivia_generation_batches WHERE user_id=$1 AND language=$2 AND status IN ('pending','running')`, userID, language).Scan(&batchID)
-	}
-	if err != nil {
-		return
-	}
-	if err = jobs.EnqueueTriviaGeneration(ctx, h.jobsClient, batchID.String(), asynq.Queue("trivia"), asynq.MaxRetry(5), asynq.TaskID("trivia-generation:"+batchID.String())); err != nil {
-		slog.Warn("vocab: failed to enqueue trivia prewarm", "batch_id", batchID.String(), "err", err)
-	}
 }
 
 // submitInterimProbeRound handles a non-final round's submission (called
@@ -2313,7 +2323,11 @@ func (h *VocabHandler) GetVocabAbility(ctx context.Context, req *connect.Request
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
 
-	ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language})
+	targetLanguage, err := h.activeTargetLanguage(ctx, userID, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
+	ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage})
 	if err != nil {
 		return connect.NewResponse(&vocabv1.GetVocabAbilityResponse{HasEstimate: false}), nil
 	}

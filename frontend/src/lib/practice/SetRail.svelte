@@ -7,9 +7,6 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import DayRing from '$lib/practice/DayRing.svelte';
-	import RunTiles, { type TriviaOutcome } from '$lib/practice/RunTiles.svelte';
-	import Strikes from '$lib/practice/Strikes.svelte';
-	import PotentialStrip from '$lib/practice/PotentialStrip.svelte';
 	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import { passageColorVar } from '$lib/passageColor';
 	import {
@@ -23,7 +20,6 @@
 		PracticeSet,
 		PreviewPracticeSessionResponse
 	} from '$lib/gen/vocab/v1/vocab_pb';
-	import type { TriviaRun, TriviaRunSummary } from '$lib/gen/trivia/v1/trivia_pb';
 
 	type SetRow = {
 		sessionId: string;
@@ -43,26 +39,18 @@
 		sets: initial,
 		sort,
 		selectedSessionId = '',
-		selectedTriviaRunId = '',
 		timezone = 'UTC',
 		preview,
 		active,
-		progress,
-		activeTrivia,
-		triviaRuns,
-		triviaPersonalBest = 0
+		progress
 	}: {
 		sets: GetPracticeSetsResponse | undefined;
 		sort: PracticeSort;
 		selectedSessionId?: string;
-		selectedTriviaRunId?: string;
 		timezone?: string;
 		preview?: PreviewPracticeSessionResponse;
 		active?: GetActivePracticeSessionResponse;
 		progress?: GetPracticeProgressResponse;
-		activeTrivia?: TriviaRun;
-		triviaRuns?: TriviaRunSummary[];
-		triviaPersonalBest?: number;
 	} = $props();
 
 	function toRows(list: readonly PracticeSet[] | undefined): SetRow[] {
@@ -102,14 +90,6 @@
 	const nextArcVariant = $derived(isResuming ? 'live' : 'empty');
 	const beginNextSet = new BeginNextSet();
 
-	// --- trivia slot ---------------------------------------------------------
-	const triviaIsActive = $derived(!!activeTrivia);
-	const triviaHistory = $derived((activeTrivia?.history ?? []) as TriviaOutcome[]);
-	const triviaStrikesRemaining = $derived(activeTrivia?.strikesRemaining ?? 3);
-	function enterTrivia() {
-		goto('/practice/trivia');
-	}
-
 	// Seeded eagerly (SSR runs no effects) and re-seeded only when the sort
 	// changes -- not merely because the pathname moved to another set.
 	let loadedSort = $state(untrack(() => sort));
@@ -134,44 +114,23 @@
 	);
 	const todayKey = $derived(dayKeyFmt.format(new Date()));
 
-	type SetDayRow = SetRow & { kind: 'set'; ts: string; setNumber: number };
-	type RunDayRow = {
-		kind: 'run';
-		ts: string;
-		runId: string;
-		solvedCount: number;
-		history: TriviaOutcome[];
-	};
-	type DayItem = SetDayRow | RunDayRow;
+	type SetDayRow = SetRow & { ts: string; setNumber: number };
 	type DaySection = {
 		key: string;
 		label: string;
 		isToday: boolean;
 		totalMovesUp: number;
 		setCount: number;
-		items: DayItem[];
+		items: SetDayRow[];
 	};
-	// Sets and trivia runs share the Today list, interleaved newest-first by
-	// completion time; only sets get a sequential "Set N" number (oldest = 1
-	// within the day), trivia runs read by their ◆ tile strip alone.
+	// Number sets newest-first in the rail while keeping the label sequence
+	// ascending from the oldest set in each day.
 	const daySections = $derived.by(() => {
-		type MergedSet = SetRow & { kind: 'set'; ts: string };
-		type MergedRun = Omit<RunDayRow, never>;
-		const merged: (MergedSet | MergedRun)[] = [
-			...rows.map((r) => ({ ...r, kind: 'set' as const, ts: r.completedAt || r.createdAt })),
-			...(triviaRuns ?? []).map((r) => ({
-				kind: 'run' as const,
-				ts: r.completedAt,
-				runId: r.runId,
-				solvedCount: r.solvedCount,
-				history: r.history as TriviaOutcome[]
-			}))
-		];
+		const merged = rows.map((r) => ({ ...r, ts: r.completedAt || r.createdAt }));
 		merged.sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime());
 
 		const perDay = new Map<string, number>();
 		for (const item of merged) {
-			if (item.kind !== 'set') continue;
 			const key = dayKeyFmt.format(new Date(item.ts));
 			perDay.set(key, (perDay.get(key) ?? 0) + 1);
 		}
@@ -195,14 +154,10 @@
 				};
 				out.push(bucket);
 			}
-			if (item.kind === 'set') {
-				const idx = (seen.get(key) ?? 0) + 1;
-				seen.set(key, idx);
-				bucket.totalMovesUp += item.movesUp;
-				bucket.items.push({ ...item, setNumber: (perDay.get(key) ?? 0) - idx + 1 });
-			} else {
-				bucket.items.push(item);
-			}
+			const idx = (seen.get(key) ?? 0) + 1;
+			seen.set(key, idx);
+			bucket.totalMovesUp += item.movesUp;
+			bucket.items.push({ ...item, setNumber: (perDay.get(key) ?? 0) - idx + 1 });
 		}
 		return out;
 	});
@@ -434,33 +389,6 @@
 			</button>
 		{/if}
 
-		<button
-			type="button"
-			class="trivia-slot"
-			class:resuming={triviaIsActive}
-			onclick={enterTrivia}
-		>
-			<span class="trivia-top">
-				<span class="trivia-left">
-					<i class="diamond" aria-hidden="true"></i>
-					<span class="trivia-label">{m.triviaModeTitle()}</span>
-					{#if !triviaIsActive}
-						<span class="trivia-best">▲{triviaPersonalBest}</span>
-					{/if}
-				</span>
-				{#if triviaIsActive}
-					<Strikes remaining={triviaStrikesRemaining} size="9px" />
-				{:else}
-					<span class="play">▶</span>
-				{/if}
-			</span>
-			{#if triviaIsActive}
-				<RunTiles history={triviaHistory} showCurrent height="3px" gap="1.5px" />
-			{:else}
-				<PotentialStrip best={triviaPersonalBest} />
-			{/if}
-		</button>
-
 		{#snippet setRow(row: SetDayRow)}
 			{@const isSelected = row.sessionId === selectedSessionId}
 			<a
@@ -485,20 +413,6 @@
 			</a>
 		{/snippet}
 
-		{#snippet runRow(item: RunDayRow)}
-			{@const isSelected = item.runId === selectedTriviaRunId}
-			<a
-				class="run-row"
-				class:selected={isSelected}
-				href={`/practice/trivia/${item.runId}`}
-				aria-current={isSelected ? 'page' : undefined}
-			>
-				<i class="diamond" aria-hidden="true"></i>
-				<RunTiles history={item.history} height="6px" gap="1.5px" />
-				<span class="run-n">{item.solvedCount}</span>
-			</a>
-		{/snippet}
-
 		{#each daySections as section (section.key)}
 			{#if section.isToday || expandedDays.has(section.key)}
 				{#if !section.isToday}
@@ -507,12 +421,8 @@
 						<span>{section.setCount} · ↑{section.totalMovesUp}</span>
 					</button>
 				{/if}
-				{#each section.items as item (item.kind === 'set' ? item.sessionId : item.runId)}
-					{#if item.kind === 'set'}
-						{@render setRow(item)}
-					{:else}
-						{@render runRow(item)}
-					{/if}
+				{#each section.items as item (item.sessionId)}
+					{@render setRow(item)}
 				{/each}
 			{:else}
 				<button type="button" class="day-collapsed" onclick={() => toggleDay(section.key)}>
@@ -714,94 +624,6 @@
 
 	.next-hint .play {
 		font-size: 0.8125rem;
-		color: var(--main-color);
-	}
-
-	.trivia-slot {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-		width: 100%;
-		margin-bottom: 6px;
-		padding: 0.5625rem 0.625rem;
-		border: 1.5px dashed var(--main-color);
-		border-radius: 4px;
-		background: transparent;
-		color: var(--text-color);
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.trivia-slot:hover {
-		border-style: solid;
-		background: color-mix(in srgb, var(--main-color) 7%, transparent);
-	}
-
-	.trivia-slot.resuming {
-		border-style: solid;
-		background: color-mix(in srgb, var(--main-color) 6%, transparent);
-	}
-
-	.trivia-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.trivia-left {
-		display: flex;
-		align-items: center;
-		gap: 0.5625rem;
-		min-width: 0;
-	}
-
-	.diamond {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		background: var(--main-color);
-		transform: rotate(45deg);
-	}
-
-	.trivia-label {
-		font-size: 0.875rem;
-	}
-
-	.trivia-best {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
-	}
-
-	.trivia-slot .play {
-		font-size: 0.8125rem;
-		color: var(--main-color);
-	}
-
-	.run-row {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.625rem;
-		border-radius: 4px;
-		background: color-mix(in srgb, var(--main-color) 6%, transparent);
-		text-decoration: none;
-		color: var(--text-color);
-	}
-
-	.run-row:hover {
-		background: color-mix(in srgb, var(--main-color) 10%, transparent);
-	}
-
-	.run-row.selected {
-		background: color-mix(in srgb, var(--main-color) 12%, var(--sub-alt-color));
-		box-shadow: inset 2px 0 0 var(--main-color);
-	}
-
-	.run-n {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		font-weight: 600;
 		color: var(--main-color);
 	}
 

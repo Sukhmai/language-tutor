@@ -10,6 +10,25 @@ import {
 } from '$lib/languages';
 import type { Actions } from './$types';
 import { captureServerEvent } from '$lib/server/analytics';
+import { getUserClient } from '$lib/server/userClient';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	try {
+		const client = getUserClient(locals.userId);
+		const [supported, active] = await Promise.all([
+			client.listSupportedCourses({}),
+			client.getActiveCourse({})
+		]);
+		return { supportedCourses: supported.courses, activeCourse: active.course };
+	} catch {
+		// A mixed-version deploy must keep the already-supported course usable.
+		return {
+			supportedCourses: [{ language: 'es', targetLanguage: 'en' }],
+			activeCourse: { language: 'es', targetLanguage: 'en' }
+		};
+	}
+};
 
 export const actions: Actions = {
 	submitUrl: async ({ request, locals }) => {
@@ -27,6 +46,15 @@ export const actions: Actions = {
 		const targetLanguage = isTargetLanguage(rawTargetLanguage)
 			? rawTargetLanguage
 			: defaultTargetLanguage;
+		let supportedCourses;
+		try {
+			supportedCourses = (await getUserClient(locals.userId).listSupportedCourses({})).courses;
+		} catch {
+			supportedCourses = [{ language: defaultInputLanguage, targetLanguage: defaultTargetLanguage }];
+		}
+		if (!supportedCourses.some((pair) => pair.language === language && pair.targetLanguage === targetLanguage)) {
+			return fail(400, { message: m.submitErrorGeneric() });
+		}
 
 		const client = getTextClient(locals.userId);
 		let threadId: string;

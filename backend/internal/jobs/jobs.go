@@ -23,7 +23,6 @@ const (
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 	TypeGradeProduction           = "practice:grade_production"
-	TypeGenerateTriviaInventory   = "trivia:generate_inventory"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
@@ -41,8 +40,9 @@ type TextPayload struct {
 // client-supplied strings, the same "row is the source of truth" convention
 // as TextPayload.
 type LemmaSenseGenerationPayload struct {
-	Language  string   `json:"language"`
-	LexemeIDs []string `json:"lexeme_ids"`
+	Language       string   `json:"language"`
+	TargetLanguage string   `json:"target_language"`
+	LexemeIDs      []string `json:"lexeme_ids"`
 }
 
 // ProbeContextBackfillPayload requests a linear-time context backfill for
@@ -69,21 +69,6 @@ type ShadowProsodyPayload struct {
 // The worker reloads every grading input from Postgres.
 type ProductionAttemptPayload struct {
 	AttemptID string `json:"attempt_id"`
-}
-
-type TriviaGenerationPayload struct {
-	BatchID string `json:"batch_id"`
-}
-
-func EnqueueTriviaGeneration(ctx context.Context, client *asynq.Client, batchID string, opts ...asynq.Option) error {
-	payload, err := json.Marshal(TriviaGenerationPayload{BatchID: batchID})
-	if err != nil {
-		return fmt.Errorf("jobs: marshal trivia generation payload: %w", err)
-	}
-	if _, err = client.EnqueueContext(ctx, asynq.NewTask(TypeGenerateTriviaInventory, payload), opts...); err != nil {
-		return fmt.Errorf("jobs: enqueue %s: %w", TypeGenerateTriviaInventory, err)
-	}
-	return nil
 }
 
 func NewClient(r asynq.RedisConnOpt) *asynq.Client {
@@ -150,8 +135,8 @@ func EnqueueToken(ctx context.Context, client *asynq.Client, taskType, textID st
 // pushes it as TypeGenerateLemmaSenses. Used when a probe seeds lexemes that
 // have no dictionary or LLM sense yet, so their display translation can be
 // filled in without waiting for the word to turn up in a submitted text.
-func EnqueueLemmaSenseGeneration(ctx context.Context, client *asynq.Client, language string, lexemeIDs []string, opts ...asynq.Option) error {
-	payload, err := json.Marshal(LemmaSenseGenerationPayload{Language: language, LexemeIDs: lexemeIDs})
+func EnqueueLemmaSenseGeneration(ctx context.Context, client *asynq.Client, language, targetLanguage string, lexemeIDs []string, opts ...asynq.Option) error {
+	payload, err := json.Marshal(LemmaSenseGenerationPayload{Language: language, TargetLanguage: targetLanguage, LexemeIDs: lexemeIDs})
 	if err != nil {
 		return fmt.Errorf("jobs: marshal lemma sense generation payload: %w", err)
 	}
@@ -188,7 +173,6 @@ func NewServerConfig() asynq.Config {
 		Concurrency: 10,
 		Queues: map[string]int{
 			"default": 10,
-			"trivia":  1,
 		},
 	}
 }

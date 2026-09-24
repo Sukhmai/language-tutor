@@ -110,6 +110,122 @@ export declare type UpsertOAuthUserResponse = Message<"user.v1.UpsertOAuthUserRe
 export declare const UpsertOAuthUserResponseSchema: GenMessage<UpsertOAuthUserResponse>;
 
 /**
+ * A directional study course; source and target order is significant.
+ *
+ * @generated from message user.v1.Course
+ */
+export declare type Course = Message<"user.v1.Course"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * @generated from field: string target_language = 2;
+   */
+  targetLanguage: string;
+};
+
+/**
+ * Describes the message user.v1.Course.
+ * Use `create(CourseSchema)` to create a new message.
+ */
+export declare const CourseSchema: GenMessage<Course>;
+
+/**
+ * @generated from message user.v1.ListSupportedCoursesRequest
+ */
+export declare type ListSupportedCoursesRequest = Message<"user.v1.ListSupportedCoursesRequest"> & {
+};
+
+/**
+ * Describes the message user.v1.ListSupportedCoursesRequest.
+ * Use `create(ListSupportedCoursesRequestSchema)` to create a new message.
+ */
+export declare const ListSupportedCoursesRequestSchema: GenMessage<ListSupportedCoursesRequest>;
+
+/**
+ * @generated from message user.v1.ListSupportedCoursesResponse
+ */
+export declare type ListSupportedCoursesResponse = Message<"user.v1.ListSupportedCoursesResponse"> & {
+  /**
+   * @generated from field: repeated user.v1.Course courses = 1;
+   */
+  courses: Course[];
+};
+
+/**
+ * Describes the message user.v1.ListSupportedCoursesResponse.
+ * Use `create(ListSupportedCoursesResponseSchema)` to create a new message.
+ */
+export declare const ListSupportedCoursesResponseSchema: GenMessage<ListSupportedCoursesResponse>;
+
+/**
+ * @generated from message user.v1.GetActiveCourseRequest
+ */
+export declare type GetActiveCourseRequest = Message<"user.v1.GetActiveCourseRequest"> & {
+};
+
+/**
+ * Describes the message user.v1.GetActiveCourseRequest.
+ * Use `create(GetActiveCourseRequestSchema)` to create a new message.
+ */
+export declare const GetActiveCourseRequestSchema: GenMessage<GetActiveCourseRequest>;
+
+/**
+ * @generated from message user.v1.GetActiveCourseResponse
+ */
+export declare type GetActiveCourseResponse = Message<"user.v1.GetActiveCourseResponse"> & {
+  /**
+   * @generated from field: user.v1.Course course = 1;
+   */
+  course?: Course | undefined;
+};
+
+/**
+ * Describes the message user.v1.GetActiveCourseResponse.
+ * Use `create(GetActiveCourseResponseSchema)` to create a new message.
+ */
+export declare const GetActiveCourseResponseSchema: GenMessage<GetActiveCourseResponse>;
+
+/**
+ * @generated from message user.v1.SetActiveCourseRequest
+ */
+export declare type SetActiveCourseRequest = Message<"user.v1.SetActiveCourseRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * @generated from field: string target_language = 2;
+   */
+  targetLanguage: string;
+};
+
+/**
+ * Describes the message user.v1.SetActiveCourseRequest.
+ * Use `create(SetActiveCourseRequestSchema)` to create a new message.
+ */
+export declare const SetActiveCourseRequestSchema: GenMessage<SetActiveCourseRequest>;
+
+/**
+ * @generated from message user.v1.SetActiveCourseResponse
+ */
+export declare type SetActiveCourseResponse = Message<"user.v1.SetActiveCourseResponse"> & {
+  /**
+   * @generated from field: user.v1.Course course = 1;
+   */
+  course?: Course | undefined;
+};
+
+/**
+ * Describes the message user.v1.SetActiveCourseResponse.
+ * Use `create(SetActiveCourseResponseSchema)` to create a new message.
+ */
+export declare const SetActiveCourseResponseSchema: GenMessage<SetActiveCourseResponse>;
+
+/**
  * @generated from service user.v1.UserService
  */
 export declare const UserService: GenService<{
@@ -128,6 +244,30 @@ export declare const UserService: GenService<{
     methodKind: "unary";
     input: typeof UpsertOAuthUserRequestSchema;
     output: typeof UpsertOAuthUserResponseSchema;
+  },
+  /**
+   * @generated from rpc user.v1.UserService.ListSupportedCourses
+   */
+  listSupportedCourses: {
+    methodKind: "unary";
+    input: typeof ListSupportedCoursesRequestSchema;
+    output: typeof ListSupportedCoursesResponseSchema;
+  },
+  /**
+   * @generated from rpc user.v1.UserService.GetActiveCourse
+   */
+  getActiveCourse: {
+    methodKind: "unary";
+    input: typeof GetActiveCourseRequestSchema;
+    output: typeof GetActiveCourseResponseSchema;
+  },
+  /**
+   * @generated from rpc user.v1.UserService.SetActiveCourse
+   */
+  setActiveCourse: {
+    methodKind: "unary";
+    input: typeof SetActiveCourseRequestSchema;
+    output: typeof SetActiveCourseResponseSchema;
   },
 }>;
 

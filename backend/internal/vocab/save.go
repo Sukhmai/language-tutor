@@ -11,8 +11,10 @@ import (
 // EnsureSavedLexeme is the shared, idempotent core of every save surface.
 // It intentionally creates no word_context: only an observed learner text may
 // claim one. Callers own their surrounding transaction and analytics.
-func EnsureSavedLexeme(ctx context.Context, q *db.Queries, userID, lexemeID, senseID pgtype.UUID) (*db.UserWord, error) {
-	word, err := q.UpsertUserWord(ctx, db.UpsertUserWordParams{UserID: userID, LexemeID: lexemeID, LexemeSenseID: senseID})
+func EnsureSavedLexeme(ctx context.Context, q *db.Queries, userID, lexemeID, senseID pgtype.UUID, targetLanguage string) (*db.UserWord, error) {
+	word, err := q.UpsertUserWord(ctx, db.UpsertUserWordParams{
+		UserID: userID, LexemeID: lexemeID, LexemeSenseID: senseID, TargetLanguage: targetLanguage,
+	})
 	if err != nil {
 		return nil, err
 	}

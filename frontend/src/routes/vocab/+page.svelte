@@ -51,6 +51,15 @@
 		return Math.round(value).toLocaleString(locale);
 	}
 
+	// One decimal while the number is small enough for tenths to matter.
+	function formatHours(seconds: number): string {
+		const hours = Math.max(0, seconds) / 3600;
+		return hours.toLocaleString(locale, { maximumFractionDigits: hours < 10 ? 1 : 0 });
+	}
+
+	const videoSeconds = $derived(stats?.videoSeconds ?? 0);
+	const practiceSeconds = $derived(stats?.practiceSeconds ?? 0);
+
 	function positionForWords(value: number, last: number): number {
 		if (last <= 0) return 0;
 		return Math.min(Math.max(value / last, 0), 1) * 100;
@@ -117,9 +126,21 @@
 				</div>
 			</div>
 			<div class="estimate-actions">
-				<div class="effective-count">
-					<strong>{formatCount(effectiveWords)}</strong>
-					<span>{m.vocabEffectiveWordsLabel()}</span>
+				<div class="count-row">
+					<div class="effective-count">
+						<strong>{formatHours(videoSeconds + practiceSeconds)}</strong>
+						<span>{m.vocabStudyHoursLabel()}</span>
+						<small>
+							{m.vocabStudyHoursBreakdown({
+								video: formatHours(videoSeconds),
+								practice: formatHours(practiceSeconds)
+							})}
+						</small>
+					</div>
+					<div class="effective-count">
+						<strong>{formatCount(effectiveWords)}</strong>
+						<span>{m.vocabEffectiveWordsLabel()}</span>
+					</div>
 				</div>
 				<a href="/assessment" class="assessment-action">
 					<span>{stats?.hasAbility ? m.vocabAssessmentUpdate() : m.vocabAssessmentStart()}</span>
@@ -377,6 +398,17 @@
 		gap: 0.25rem;
 		padding-top: 0.25rem;
 		text-align: right;
+	}
+
+	.effective-count small {
+		color: var(--sub-color);
+		font: 0.5625rem/1.4 var(--font-mono);
+	}
+
+	.count-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 1.75rem;
 	}
 
 	.effective-count strong {

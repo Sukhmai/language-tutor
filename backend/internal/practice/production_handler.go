@@ -177,8 +177,9 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 	}
 	h.analytics.CaptureOnce(attempt.UserID.String(), "production attempt graded", attempt.ID.String(), map[string]any{
 		"production_attempt_id": attempt.ID.String(), "practice_session_id": attempt.SessionID.String(),
-		"language": attempt.Language, "target_use_outcome": outcome,
-		"task_fulfilled": grade.TaskFulfilled, "total_points": points,
+		"language": attempt.Language, "target_language": attempt.TargetLanguage,
+		"target_use_outcome": outcome,
+		"task_fulfilled":     grade.TaskFulfilled, "total_points": points,
 		"detail_bonus":   grade.DetailSuccess && points > 0,
 		"ambition_bonus": grade.AmbitionSuccess && points > 0,
 		"mastery_before": priorComposite, "mastery_after": masteryScore,
@@ -222,6 +223,7 @@ func (h *Handlers) retryOrFail(ctx context.Context, attempt *db.ProductionAttemp
 			"production_attempt_id": attempt.ID.String(),
 			"practice_session_id":   attempt.SessionID.String(),
 			"language":              attempt.Language,
+			"target_language":       attempt.TargetLanguage,
 			"retry_count":           retryCount,
 		})
 	}

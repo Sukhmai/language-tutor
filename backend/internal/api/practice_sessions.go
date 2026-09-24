@@ -315,7 +315,8 @@ func (h *VocabHandler) persistPracticeSession(ctx context.Context, userID pgtype
 	}
 	h.analytics.Capture(userID.String(), "practice session started", map[string]any{
 		"practice_session_id": session.ID.String(), "language": language,
-		"total_items": session.TotalItems, "has_anchor_text": plan.anchorTextID.Valid,
+		"target_language": session.TargetLanguage,
+		"total_items":     session.TotalItems, "has_anchor_text": plan.anchorTextID.Valid,
 	})
 	response := &vocabv1.ListDueWordsResponse{
 		Cards: plan.cards, SessionId: session.ID.String(), SessionTotal: session.TotalItems,

@@ -29,7 +29,26 @@ message UpsertOAuthUserResponse {
   bool   created = 2; // true when a new user row was just created
 }
 
+// A directional study course; source and target order is significant.
+message Course {
+  string language = 1;
+  string target_language = 2;
+}
+
+message ListSupportedCoursesRequest {}
+message ListSupportedCoursesResponse { repeated Course courses = 1; }
+message GetActiveCourseRequest {}
+message GetActiveCourseResponse { Course course = 1; }
+message SetActiveCourseRequest {
+  string language = 1;
+  string target_language = 2;
+}
+message SetActiveCourseResponse { Course course = 1; }
+
 service UserService {
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse) {}
   rpc UpsertOAuthUser(UpsertOAuthUserRequest) returns (UpsertOAuthUserResponse) {}
+  rpc ListSupportedCourses(ListSupportedCoursesRequest) returns (ListSupportedCoursesResponse) {}
+  rpc GetActiveCourse(GetActiveCourseRequest) returns (GetActiveCourseResponse) {}
+  rpc SetActiveCourse(SetActiveCourseRequest) returns (SetActiveCourseResponse) {}
 }

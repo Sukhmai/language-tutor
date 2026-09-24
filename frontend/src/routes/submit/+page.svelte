@@ -1,22 +1,40 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { inputLanguageStore, targetLanguageStore } from '$lib/languageSettings.svelte';
 	import {
-		inputLanguageOptions,
-		targetLanguageOptions,
 		isInputLanguage,
 		isTargetLanguage,
 		languageDisplayName
 	} from '$lib/languages';
-	import type { ActionData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
-	let { form }: { form: ActionData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let submitting = $state(false);
 
 	const locale = getLocale();
+	const inputLanguageOptions = ['es', 'en'].map((code) => ({
+		code,
+		available: data.supportedCourses.some((pair) => pair.language === code)
+	}));
+	const targetLanguageOptions = ['en', 'es'].map((code) => ({
+		code,
+		available: data.supportedCourses.some((pair) => pair.targetLanguage === code)
+	}));
+
+	onMount(() => {
+		const active = data.activeCourse;
+		if (active && data.supportedCourses.some((pair) => pair.language === active.language && pair.targetLanguage === active.targetLanguage)) {
+			inputLanguageStore.set(active.language as 'es' | 'en');
+			targetLanguageStore.set(active.targetLanguage as 'en' | 'es');
+		} else if (!data.supportedCourses.some((pair) => pair.language === inputLanguageStore.current && pair.targetLanguage === targetLanguageStore.current)) {
+			inputLanguageStore.set('es');
+			targetLanguageStore.set('en');
+		}
+	});
 
 	function optionLabel(code: string, available: boolean): string {
 		const name = languageDisplayName(code, locale);
@@ -25,12 +43,22 @@
 
 	function onInputLanguageChange(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
-		if (isInputLanguage(value)) inputLanguageStore.set(value);
+		if (!isInputLanguage(value)) return;
+		const pair = data.supportedCourses.find((course) => course.language === value);
+		if (pair) {
+			inputLanguageStore.set(value);
+			targetLanguageStore.set(pair.targetLanguage as 'en' | 'es');
+		}
 	}
 
 	function onTargetLanguageChange(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
-		if (isTargetLanguage(value)) targetLanguageStore.set(value);
+		if (!isTargetLanguage(value)) return;
+		const pair = data.supportedCourses.find((course) => course.targetLanguage === value);
+		if (pair) {
+			targetLanguageStore.set(value);
+			inputLanguageStore.set(pair.language as 'es' | 'en');
+		}
 	}
 </script>
 

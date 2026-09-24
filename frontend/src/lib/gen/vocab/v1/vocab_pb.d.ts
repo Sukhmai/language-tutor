@@ -323,6 +323,20 @@ export declare type VocabStats = Message<"vocab.v1.VocabStats"> & {
    * @generated from field: repeated vocab.v1.EffectiveVocabPoint effective_vocab_history = 6;
    */
   effectiveVocabHistory: EffectiveVocabPoint[];
+
+  /**
+   * Estimated seconds of target-language YouTube video submitted for study.
+   *
+   * @generated from field: double video_seconds = 7;
+   */
+  videoSeconds: number;
+
+  /**
+   * Estimated active seconds spent in practice sessions.
+   *
+   * @generated from field: double practice_seconds = 8;
+   */
+  practiceSeconds: number;
 };
 
 /**

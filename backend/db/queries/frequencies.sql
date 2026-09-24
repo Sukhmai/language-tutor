@@ -64,7 +64,9 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation, s.source
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
-WHERE l.language = $1 AND l.lemma = ANY(@lemmas::text[])
+WHERE l.language = sqlc.arg(language)::text
+  AND s.target_language = sqlc.arg(target_language)::text
+  AND l.lemma = ANY(@lemmas::text[])
   AND (
     (s.source = 'dictionary' AND s.status = 'canonical')
     OR (s.source = 'llm' AND s.status = 'provisional')
@@ -90,10 +92,11 @@ ORDER BY l.lemma, l.pos, s.source, s.sense_rank;
 -- senseGroup.offered), so in the normal path there is nothing to conflict
 -- with. This clause is what makes that a guarantee rather than a convention.
 INSERT INTO lexeme_senses (
-  lexeme_id, sense_key, sense_rank, translation, source, status
+  lexeme_id, target_language, sense_key, sense_rank, translation, source, status
 )
 SELECT
   requested_ids.lexeme_id,
+  sqlc.arg(target_language)::text,
   requested_keys.sense_key,
   requested_ranks.sense_rank,
   requested_translations.translation,
@@ -123,13 +126,13 @@ ORDER BY rank;
 -- A Yes/No probe knows only a spelling, not which POS/sense the learner had
 -- in mind. Keep that uncertainty at the lemma level; primary-sense cards are
 -- merely verification targets created by the caller.
-INSERT INTO user_lemma_probe_evidence (user_id, language, lemma, probability, strength, session_id)
+INSERT INTO user_lemma_probe_evidence (user_id, language, target_language, lemma, probability, strength, session_id)
 SELECT
-  $1, $2, l.lemma, p.probability, s.strength, $3
+  $1, $2, sqlc.arg(target_language)::text, l.lemma, p.probability, s.strength, $3
 FROM unnest(sqlc.arg(lemmas)::text[]) WITH ORDINALITY AS l(lemma, ord)
 JOIN unnest(sqlc.arg(probabilities)::float8[]) WITH ORDINALITY AS p(probability, ord) USING (ord)
 JOIN unnest(sqlc.arg(strengths)::float8[]) WITH ORDINALITY AS s(strength, ord) USING (ord)
-ON CONFLICT (user_id, language, lemma) DO UPDATE SET
+ON CONFLICT (user_id, language, target_language, lemma) DO UPDATE SET
   probability = EXCLUDED.probability,
   strength = EXCLUDED.strength,
   session_id = EXCLUDED.session_id,
@@ -183,11 +186,11 @@ ON CONFLICT (user_id, language, lemma) DO UPDATE SET
 -- GetSeedZoneLexemesMissingSenses identifies exactly this set so a caller
 -- can backfill it asynchronously.
 INSERT INTO user_words (
-  user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation,
+  user_id, lexeme_id, lexeme_sense_id, language, target_language, lemma, pos, translation,
   status, mastery_score, next_review_at, next_review_mode
 )
 SELECT
-    $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
+    $1, lx.id, ls.id, lx.language, sqlc.arg(target_language)::text, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
     st.status, m.mastery_score,
     CASE WHEN lx.is_primary_lemma THEN nr.next_review_at END,
     'recognition'
@@ -201,12 +204,13 @@ LEFT JOIN lexeme_frequencies lxf
 LEFT JOIN lexeme_senses ls
   ON ls.lexeme_id = lx.id
  AND ls.sense_rank = 1
+ AND ls.target_language = sqlc.arg(target_language)::text
  AND (
    (ls.source = 'dictionary' AND ls.status = 'canonical')
    OR (ls.source = 'llm' AND ls.status = 'provisional')
  )
 WHERE lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8
-ON CONFLICT (user_id, lexeme_id) DO NOTHING
+ON CONFLICT (user_id, lexeme_id, target_language) DO NOTHING
 RETURNING id, lemma, lexeme_id;
 
 -- name: GetSeedZoneLexemesMissingSenses :many
@@ -223,7 +227,9 @@ LEFT JOIN lexeme_frequencies lxf
 WHERE (lx.is_primary_lemma OR lxf.pos_share >= sqlc.arg(min_pos_share)::float8)
   AND NOT EXISTS (
     SELECT 1 FROM lexeme_senses ls
-    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+    WHERE ls.lexeme_id = lx.id
+      AND ls.target_language = sqlc.arg(target_language)::text
+      AND ls.sense_rank = 1
       AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
         OR (ls.source = 'llm' AND ls.status = 'provisional'))
   );
@@ -239,7 +245,9 @@ FROM lexemes lx
 WHERE lx.id = ANY(sqlc.arg(lexeme_ids)::uuid[])
   AND NOT EXISTS (
     SELECT 1 FROM lexeme_senses ls
-    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+    WHERE ls.lexeme_id = lx.id
+      AND ls.target_language = sqlc.arg(target_language)::text
+      AND ls.sense_rank = 1
       AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
         OR (ls.source = 'llm' AND ls.status = 'provisional'))
   );

@@ -86,6 +86,7 @@ Create a dashboard named **Growth and retention**.
 | Learning DAU/WAU/MAU | Trends → `Meaningful learning activity` → unique users; make daily, weekly, and monthly tiles |
 | Learning stickiness | Stickiness → `Meaningful learning activity`; compare daily users within each month |
 | Signups | Trends → `user signed up` → total count; breakdown by `provider` |
+| Course choice | Funnel → `supported courses viewed` → `course selected`; break down by `language` and `target_language`, then monitor `course selection failed` by `stage` |
 | Guest-to-signup conversion | Funnel → `guest created` → `user signed up`; conversion window 30 days |
 | Learning retention | Retention → first-time `Meaningful learning activity` → return to `Meaningful learning activity`; daily cohorts, show D1, D7, D14, D30 |
 | Account retention | Retention → `user signed up` → `Meaningful learning activity`; weekly cohorts |
@@ -145,13 +146,6 @@ Create **Learning loop**.
 | Anki import activation | Funnel → `anki transfer opened` → `anki import previewed` → `anki import completed` → `review answered`; 14-day window |
 | Anki transfer reliability | Trends with `anki import completed`, `anki import failed`, `anki export completed`, and `anki export failed`; breakdown failures by `stage` and `reason` |
 | Practice completion | Funnel → `practice session started` → `practice session completed`; 24-hour window |
-| Trivia replay | Funnel → `$pageview` filtered to route `/practice` → `trivia run started` → `trivia question answered` (first occurrence) → `trivia run completed` → another `trivia run started`; 24-hour window through completion, then 7 days for replay |
-| Trivia early-solve rate | Trends → `trivia question answered`, formula for `result = correct` and `sentence_index <= 2` divided by all answered questions; breakdown by `target_band` and `difficulty_level` |
-| Trivia clue conversion | Funnel → `trivia question presented` → `trivia question buzzed` → `trivia question answered`; breakdown by `sentence_index`, `revealed_word_offset`, and `wpm_band` |
-| Trivia strike causes | Trends → `trivia question answered` filtered `result != correct`; breakdown by `strike_cause` (`answer`, `timeout`, `no_buzz`) |
-| Trivia fallback usage | Trends → `trivia question presented`; formula for `source = fallback` divided by all presented questions; breakdown by `target_band` |
-| Trivia save rate | Funnel → `trivia question answered` → `word saved` filtered `source = trivia`; 24-hour window |
-| Trivia generation health | Trends → `trivia inventory generated` and `trivia inventory generation failed`; show sum of `accepted_count` and `rejected_count`, rejection formula, and failure breakdown by bounded `failure_code` |
 | Reviews completed | Trends → `review answered` → total count; breakdown by `mode` |
 | Review accuracy | Trends → `review answered` filtered `correct = true` and unfiltered total; formula `correct / total * 100` |
 | Review latency | Trends → `review answered` → property value `latency_ms`; median and p90, breakdown by `mode` |
@@ -192,49 +186,62 @@ interacted in the previous minute; it is the better measure of learning time.
 |---|---|---|
 | `$pageview` | Browser | `route` |
 | `learning time recorded` | Browser | `active_seconds`, `route` |
-| `trivia question buzzed` | Browser | `language`, `sentence_index`, `revealed_word_fraction`, `wpm_band`, `difficulty_tier`; no submitted answer or clue text |
-| `trivia run started` | Go API | `run_id`, `language` |
-| `trivia question presented` | Go API | run/item IDs, `language`, `source`, `target_band`, `difficulty_level` |
-| `trivia question answered` | Go API | run/item IDs, `language`, `source`, `target_band`, `difficulty_level`, `result`, `match_type`, `sentence_index`, `revealed_word_offset`, `strikes`, `streak`, `solved_count`, `latency_ms`, `wpm_band`, `strike_cause`; never answer text, lemma, clues, or glosses |
-| `trivia run completed` | Go API | `run_id`, `language`, `solved_count`, `longest_streak`, `new_personal_best` |
-| `trivia run abandoned` | Go API | `run_id`, `language`, `solved_count`, `strikes` |
-| `trivia inventory generated` | Worker | `language`, `batch_id`, `accepted_count`, `rejected_count`, `model_version`, `prompt_version`, `critic_version` |
-| `trivia inventory generation failed` | Worker | `language`, `batch_id`, bounded `failure_code`; terminal attempt only |
-| `guest created` | Go API | `has_account` |
-| `user signed up`, `user signed in` | Go API | `provider`, `has_account` |
+| `guest created` | Go API | `has_account`, `language`, `target_language` |
+| `user signed up`, `user signed in` | Go API | `provider`, `has_account`, `language`, `target_language` |
+| `supported courses viewed` | Go API | active `language` + `target_language`, `supported_course_count` |
+| `course selected` | Go API | `language`, `target_language` |
+| `course selection failed` | Go API | `language`, `target_language`, fixed `stage`; no error strings |
 | `video submitted` | Go API | `text_id`, `language`, `target_language` |
 | `video submission failed` | SvelteKit | `language`, `target_language`, `stage` |
-| `video transcription completed` | Worker | `text_id`, `language`, `provider`, `model`, counts, end-to-end `time_to_transcript_ready_ms`, worker `transcript_pipeline_ms`, and per-stage `*_ms` durations |
-| `video processing completed` | Worker | `text_id`, `language`, `token_count`, `processing_duration_ms`, `transcript_source`, formatting/analysis interval and analyzer/lookup/persist `*_ms` durations |
-| `video processing failed` | Worker | `text_id`, `language`, `stage`, `retry_count` |
+| `video transcription completed` | Worker | `text_id`, `language`, `target_language`, `provider`, `model`, counts, end-to-end `time_to_transcript_ready_ms`, worker `transcript_pipeline_ms`, and per-stage `*_ms` durations |
+| `video processing completed` | Worker | `text_id`, both languages, `token_count`, `processing_duration_ms`, `transcript_source`, formatting/analysis interval and analyzer/lookup/persist `*_ms` durations |
+| `video processing failed` | Worker | `text_id`, both languages, `stage`, `retry_count` |
 | `text translation completed` | Worker | `text_id`, `source`, languages, `translated_token_count` |
 | `video playback started` | Browser | `text_id`, `language`, `duration_seconds` |
 | `video watch time recorded` | Browser | `text_id`, `watch_seconds`, `position_seconds` |
 | `video watch milestone reached` | Browser | `text_id`, `milestone_percent` |
 | `video transcript seeked` | Browser | `text_id`, `position_seconds` |
 | `selection copied` | Browser | `text_id`, `language`, `source` (`custom_selection`), `token_count`; never selected text |
-| `word saved`, `word removed` | Go API | `text_id`, `language`, `source` |
+| `word saved`, `word removed` | Go API | `text_id`, both languages, `source` |
+| `review answered`, `practice session started`, `vocabulary assessment started`, `vocabulary assessment completed`, `pronunciation attempt completed` | Go API | both languages plus each event's stable ID and low-cardinality mode/result metrics |
 | `anki transfer opened` | Browser | `language`, `source` (`vocabulary`) |
 | `anki import previewed` | Go API | `language`, `format`, aggregate create/merge/skip/schedule counts; never filenames, deck names, note fields, words, or translations |
 | `anki import completed` | Go API | `language`, `format`, aggregate created/merged/skipped/schedule counts |
 | `anki import failed` | Go API | `language`, `format`, fixed `stage` and `reason`; never parser error strings or imported content |
 | `anki export completed` | Go API | `language`, `format`, word and schedule counts |
 | `anki export failed` | Go API | `language`, `format`, fixed `stage` and `reason` |
-| `vocabulary assessment started` | Go API | `assessment_id`, `language`, sizes |
-| `vocabulary assessment completed` | Go API | rank/uncertainty/false-alarm/new-word counts |
-| `practice session started` | Go API | `practice_session_id`, `total_items`, `has_anchor_text` |
+| `vocabulary assessment started` | Go API | `assessment_id`, both languages, sizes |
+| `vocabulary assessment completed` | Go API | both languages, rank/uncertainty/false-alarm/new-word counts |
+| `practice session started` | Go API | session ID, both languages, `total_items`, `has_anchor_text` |
 | `practice session completed` | Browser | session ID, item/accuracy counts |
-| `review answered` | Go API | `mode`, `result`, `correct`, `latency_ms`, mastery before/after; typed recognition also includes `answer_match` (`canonical`, `dictionary_alternative`, or `none`) |
+| `review answered` | Go API | both languages, `mode`, `result`, `correct`, `latency_ms`, mastery before/after; typed recognition also includes `answer_match` (`canonical`, `dictionary_alternative`, or `none`) |
 | `production attempt submitted`, `production attempt skipped` | Go API | attempt/session IDs, languages |
-| `production attempt graded` | Worker | outcomes, points, bonuses, mastery before/after |
-| `production attempt failed` | Worker | attempt/session IDs, language, retry count |
-| `pronunciation attempt completed` | Go API | scores, language, token count, prosody status |
+| `production attempt graded` | Worker | both languages, outcomes, points, bonuses, mastery before/after |
+| `production attempt failed` | Worker | attempt/session IDs, both languages, retry count |
+| `pronunciation attempt completed` | Go API | scores, both languages, token count, prosody status |
 | `pronunciation attempt failed` | Browser | `reason`, `text_id` |
 | `settings opened` | Browser | `language`, `source` (`mobile_bar`) |
 | `setting changed` | Browser | `language`, `source` (`mobile_sheet`), `setting`, `value` |
 | `feedback form opened` | Browser | `language`, `source` (`desktop_menu` or `mobile_sheet`) |
 | `feedback submitted` | Go API | `feedback_id`, `language`, `category`, `source`; never the feedback message or route |
 | `feedback submission failed` | SvelteKit or browser | `language`, `category`, `source`, fixed `stage`; never the feedback message, route, or error string |
+
+### Retired trivia event contracts
+
+Trivia has been removed. These event names and property definitions are kept
+here as historical contracts because prior events may remain in PostHog; do
+not reuse these names with different meanings.
+
+| Event | Owner | Historical properties |
+|---|---|---|
+| `trivia question buzzed` | Browser | `language`, `sentence_index`, `revealed_word_fraction`, `wpm_band`, `difficulty_tier`; no submitted answer or clue text |
+| `trivia run started` | Go API | `run_id`, both languages |
+| `trivia question presented` | Go API | run/item IDs, both languages, `source`, `target_band`, `difficulty_level` |
+| `trivia question answered` | Go API | run/item IDs, both languages, `source`, `target_band`, `difficulty_level`, `result`, `match_type`, `sentence_index`, `revealed_word_offset`, `strikes`, `streak`, `solved_count`, `latency_ms`, `wpm_band`, `strike_cause`; never answer text, lemma, clues, or glosses |
+| `trivia run completed` | Go API | `run_id`, both languages, `solved_count`, `longest_streak`, `new_personal_best` |
+| `trivia run abandoned` | Go API | `run_id`, both languages, `solved_count`, `strikes` |
+| `trivia inventory generated` | Worker | `language`, `batch_id`, `accepted_count`, `rejected_count`, `model_version`, `prompt_version`, `critic_version` |
+| `trivia inventory generation failed` | Worker | `language`, `batch_id`, bounded `failure_code`; terminal attempt only |
 
 Feedback review is the meaningful downstream outcome for this feature. Until
 there is an admin workflow, it is represented by `product_feedback.reviewed_at`

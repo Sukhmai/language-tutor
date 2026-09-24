@@ -160,6 +160,10 @@ func TestWelcomeFirstVisitAndOAuth(t *testing.T) {
 	}
 	var bareID pgtype.UUID
 	bareID.Scan(bare.Msg.UserId)
+	active, err := q.GetActiveCourse(ctx, bareID)
+	if err != nil || active.Language != "es" || active.TargetLanguage != "en" {
+		t.Fatalf("new guest active course = %#v, err %v", active, err)
+	}
 	threads, err := q.ListThreads(ctx, db.ListThreadsParams{UserID: bareID, PageSize: 50})
 	if err != nil || len(threads) != 0 {
 		t.Fatalf("unconfigured welcome: %v %v", threads, err)

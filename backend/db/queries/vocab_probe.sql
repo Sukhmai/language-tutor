@@ -3,15 +3,15 @@
 -- those files scoped to their existing concerns.
 
 -- name: CreateVocabProbeSession :one
-INSERT INTO vocab_probe_sessions (user_id, language, batch_size)
-VALUES ($1, $2, $3)
+INSERT INTO vocab_probe_sessions (user_id, language, target_language, batch_size)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: GetVocabProbeSessionForUpdate :one
 -- Locks the session row so a round's interim fit and item allocation can't
 -- race a concurrent submission of the same session.
 SELECT * FROM vocab_probe_sessions
-WHERE id = $1 AND user_id = $2 AND language = $3 AND completed_at IS NULL
+WHERE id = $1 AND user_id = $2 AND language = $3 AND target_language = $4 AND completed_at IS NULL
 FOR UPDATE;
 
 -- name: AdvanceVocabProbeSessionRound :one
@@ -124,22 +124,22 @@ SELECT form, difficulty FROM lemma_pseudowords
 WHERE language = $1 AND form = ANY(@forms::text[]);
 
 -- name: UpsertUserVocabAbility :exec
-INSERT INTO user_vocab_ability (user_id, language, theta, theta_se, false_alarm_rate, updated_at)
-VALUES ($1, $2, $3, $4, $5, NOW())
-ON CONFLICT (user_id, language) DO UPDATE SET
+INSERT INTO user_vocab_ability (user_id, language, target_language, theta, theta_se, false_alarm_rate, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, NOW())
+ON CONFLICT (user_id, language, target_language) DO UPDATE SET
     theta            = EXCLUDED.theta,
     theta_se         = EXCLUDED.theta_se,
     false_alarm_rate = EXCLUDED.false_alarm_rate,
     updated_at       = EXCLUDED.updated_at;
 
 -- name: GetUserVocabAbility :one
-SELECT * FROM user_vocab_ability WHERE user_id = $1 AND language = $2;
+SELECT * FROM user_vocab_ability WHERE user_id = $1 AND language = $2 AND target_language = $3;
 
 -- name: GetUserVocabAbilityForUpdate :one
 SELECT * FROM user_vocab_ability
-WHERE user_id = $1 AND language = $2
+WHERE user_id = $1 AND language = $2 AND target_language = $3
 FOR UPDATE;
 
 -- name: InsertVocabProbeResponses :copyfrom
-INSERT INTO vocab_probe_responses (user_id, language, item_type, lemma_or_form, difficulty, known, session_id, probe_item_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO vocab_probe_responses (user_id, language, target_language, item_type, lemma_or_form, difficulty, known, session_id, probe_item_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);

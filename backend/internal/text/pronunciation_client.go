@@ -89,10 +89,10 @@ func NewAzurePronunciationScorer(key, region string) PronunciationScorer {
 }
 
 // azureLocales maps our language codes to the pronunciation-assessment locales
-// Azure supports. es-ES and es-MX are both GA; es-ES is the default. Switching
-// the Spanish target is a one-line change here.
+// Azure supports. es-ES is the Spanish default; English uses en-US.
 var azureLocales = map[string]string{
 	"es": "es-ES",
+	"en": "en-US",
 }
 
 func azureLocale(language string) string {
@@ -112,7 +112,7 @@ func (c *azurePronunciationScorer) Score(ctx context.Context, req ScoreRequest) 
 		"Granularity":             "Phoneme",
 		"Dimension":               "Comprehensive",
 		"EnableMiscue":            "True",
-		"EnableProsodyAssessment": "False", // Spanish has no prosody score; we compute our own.
+		"EnableProsodyAssessment": "False", // Prosody is scored locally from the pitch contour.
 	}
 	paJSON, err := json.Marshal(params)
 	if err != nil {

@@ -12,6 +12,7 @@
 	} from '$lib/practice/productionFeedback';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import TierGlyph from '$lib/practice/TierGlyph.svelte';
+	import VocabWord from '$lib/VocabWord.svelte';
 	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import { passageColorVar } from '$lib/passageColor';
 	import { masteryEventKind } from '$lib/masteryEvent';
@@ -214,6 +215,13 @@
 		else next.add(position);
 		open = next;
 	}
+	// The header is a div (the word inside it is a link, which a <button>
+	// can't contain), so a click on its non-interactive parts toggles too.
+	// Keyboard users get the same action from the .row-toggle button.
+	function toggleFromHeader(event: MouseEvent, position: number) {
+		if ((event.target as HTMLElement).closest('a, button')) return;
+		toggle(position);
+	}
 	function setAll(on: boolean) {
 		open = on ? new Set(rows.map((r) => r.item.position)) : new Set();
 	}
@@ -377,39 +385,46 @@
 						? productionResult?.answer || item.submittedAnswer
 						: item.submittedAnswer}
 					<div class="exercise-row" class:open={isOpen}>
-						<button
-							type="button"
-							class="row-header"
-							aria-expanded={isOpen}
-							aria-controls={detailId}
-							onclick={() => toggle(item.position)}
-						>
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+						<div class="row-header" onclick={(event) => toggleFromHeader(event, item.position)}>
 							<span class="c-mark mark" class:up={mark === 'up'} class:wrong={mark === 'wrong'}>
 								{#if mark === 'up'}↑{:else if mark === 'wrong'}✕{/if}
 							</span>
-							<span class="c-word lemma" class:right={!missed} class:missed>
+							<span class="c-word">
 								{#if r.isContinuation}<span class="cont" aria-hidden="true">↳</span>{/if}
-								<span class="lemma-text">{word?.lemma ?? item.lemma}</span>
+								<VocabWord
+									lemma={word?.lemma ?? item.lemma}
+									userWordId={item.userWordId}
+									tone={missed ? 'missed' : 'right'}
+								/>
 							</span>
-							<span class="c-exercise ex-type" class:production={isProduction}
-								>{reviewTypeLabel(item)}</span
+							<button
+								type="button"
+								class="row-toggle"
+								aria-expanded={isOpen}
+								aria-controls={detailId}
+								onclick={() => toggle(item.position)}
 							>
-							<span class="c-tier">
-								{#if r.isFirstForWord && word}
-									<TierGlyph tier={word.strengthTo} missed={mark === 'wrong'} />
-								{/if}
-							</span>
-							<span class="c-next next" class:soon={missed}>
-								{#if r.isFirstForWord && word}
-									{#if word.nextReviewAt === ''}
-										{m.vocabNotScheduledLabel()}
-									{:else}
-										{relative(word.nextReviewAt)}
+								<span class="c-exercise ex-type" class:production={isProduction}
+									>{reviewTypeLabel(item)}</span
+								>
+								<span class="c-tier">
+									{#if r.isFirstForWord && word}
+										<TierGlyph tier={word.strengthTo} missed={mark === 'wrong'} />
 									{/if}
-								{/if}
-							</span>
-							<span class="c-caret caret" class:open={isOpen} aria-hidden="true">▸</span>
-						</button>
+								</span>
+								<span class="c-next next" class:soon={missed}>
+									{#if r.isFirstForWord && word}
+										{#if word.nextReviewAt === ''}
+											{m.vocabNotScheduledLabel()}
+										{:else}
+											{relative(word.nextReviewAt)}
+										{/if}
+									{/if}
+								</span>
+								<span class="c-caret caret" class:open={isOpen} aria-hidden="true">▸</span>
+							</button>
+						</div>
 
 						{#if isOpen}
 							<div class="detail" id={detailId}>
@@ -501,15 +516,6 @@
 								<div class="answered-in">
 									{#if !isProduction && latencyLabel(item.latencyMs)}
 										<span class="latency">{latencyLabel(item.latencyMs)}</span>
-									{:else}
-										<span></span>
-									{/if}
-									{#if item.userWordId !== ''}
-										<a
-											class="vocab-link"
-											href={`/vocab/${encodeURIComponent(item.userWordId)}`}
-											>{m.practiceRecapOpenInVocab({ lemma: word?.lemma ?? item.lemma })}</a
-										>
 									{/if}
 								</div>
 							</div>
@@ -750,6 +756,9 @@
 	.c-word {
 		flex: 1;
 		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
 	}
 	.c-exercise {
 		width: 5rem;
@@ -779,11 +788,23 @@
 	}
 
 	.row-header {
-		width: 100%;
 		display: flex;
 		align-items: center;
 		gap: 1rem;
 		padding: 0.5625rem 0.5rem 0.5625rem 0;
+		cursor: pointer;
+	}
+
+	.row-header:hover {
+		background: color-mix(in srgb, var(--main-color) 5%, transparent);
+	}
+
+	.row-toggle {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 1rem;
+		padding: 0;
 		border: 0;
 		background: none;
 		text-align: left;
@@ -792,38 +813,12 @@
 		cursor: pointer;
 	}
 
-	.row-header:hover {
-		background: color-mix(in srgb, var(--main-color) 5%, transparent);
-	}
-
-	.row-header:focus-visible {
+	.row-toggle:focus-visible {
 		outline: 2px solid var(--main-color);
 		outline-offset: 4px;
 	}
 
-	.lemma {
-		display: flex;
-		align-items: baseline;
-		gap: 0.3rem;
-		font-family: var(--font-display);
-		font-size: 1rem;
-		color: var(--text-color);
-	}
-
-	/* Correct == --label-number (green), missed == --error-color (red) plus a
-	   wavy underline -- a redundant, hue-independent "wrong" cue that also
-	   carries for red-green colour-blindness. */
-	.lemma.right .lemma-text {
-		color: var(--label-number);
-	}
-
-	.lemma.missed .lemma-text {
-		color: var(--error-color);
-		text-decoration: underline wavy var(--error-color);
-		text-underline-offset: 2px;
-	}
-
-	.lemma .cont {
+	.c-word .cont {
 		font-family: var(--font-mono);
 		font-size: 0.625rem;
 		color: var(--sub-color);
@@ -1041,20 +1036,6 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.vocab-link {
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--main-color);
-		text-decoration: none;
-		border-bottom: 1px solid color-mix(in srgb, var(--main-color) 45%, transparent);
-	}
-
-	.vocab-link:hover {
-		border-bottom-color: var(--main-color);
-	}
-
 	.footnote {
 		margin: 0;
 		font-family: var(--font-mono);
@@ -1090,13 +1071,21 @@
 			gap: 0.375rem 0.75rem;
 		}
 
-		.row-header .c-word,
-		.row-header .c-tier,
-		.row-header .c-next {
+		.row-header .c-word {
+			flex-basis: 8rem;
+		}
+
+		.row-toggle {
+			flex: 1 1 auto;
+			gap: 0.75rem;
+		}
+
+		.row-toggle .c-tier,
+		.row-toggle .c-next {
 			width: auto;
 		}
 
-		.row-header .c-next {
+		.row-toggle .c-next {
 			margin-left: auto;
 		}
 

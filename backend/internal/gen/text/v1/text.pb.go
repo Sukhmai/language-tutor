@@ -422,6 +422,7 @@ type Text struct {
 	Url                  string                 `protobuf:"bytes,9,opt,name=url,proto3" json:"url,omitempty"`                                       // source URL for "youtube"; empty otherwise
 	ProcessingSteps      []*ProcessingStep      `protobuf:"bytes,10,rep,name=processing_steps,json=processingSteps,proto3" json:"processing_steps,omitempty"`
 	SentenceTranslations []*SentenceTranslation `protobuf:"bytes,11,rep,name=sentence_translations,json=sentenceTranslations,proto3" json:"sentence_translations,omitempty"`
+	TargetLanguage       string                 `protobuf:"bytes,12,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -531,6 +532,13 @@ func (x *Text) GetSentenceTranslations() []*SentenceTranslation {
 		return x.SentenceTranslations
 	}
 	return nil
+}
+
+func (x *Text) GetTargetLanguage() string {
+	if x != nil {
+		return x.TargetLanguage
+	}
+	return ""
 }
 
 type SubmitURLRequest struct {
@@ -1972,7 +1980,7 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\ttoken_end\x18\x05 \x01(\x05R\btokenEnd\x12\x1f\n" +
 	"\vsource_text\x18\x06 \x01(\tR\n" +
 	"sourceText\x12 \n" +
-	"\vtranslation\x18\a \x01(\tR\vtranslation\"\x9a\x03\n" +
+	"\vtranslation\x18\a \x01(\tR\vtranslation\"\xc3\x03\n" +
 	"\x04Text\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1a\n" +
@@ -1987,7 +1995,8 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x03url\x18\t \x01(\tR\x03url\x12B\n" +
 	"\x10processing_steps\x18\n" +
 	" \x03(\v2\x17.text.v1.ProcessingStepR\x0fprocessingSteps\x12Q\n" +
-	"\x15sentence_translations\x18\v \x03(\v2\x1c.text.v1.SentenceTranslationR\x14sentenceTranslations\"i\n" +
+	"\x15sentence_translations\x18\v \x03(\v2\x1c.text.v1.SentenceTranslationR\x14sentenceTranslations\x12'\n" +
+	"\x0ftarget_language\x18\f \x01(\tR\x0etargetLanguage\"i\n" +
 	"\x10SubmitURLRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +

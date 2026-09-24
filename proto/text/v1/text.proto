@@ -76,6 +76,7 @@ message Text {
   string         url           = 9; // source URL for "youtube"; empty otherwise
   repeated ProcessingStep processing_steps = 10;
   repeated SentenceTranslation sentence_translations = 11;
+  string target_language = 12;
 }
 
 message SubmitURLRequest {

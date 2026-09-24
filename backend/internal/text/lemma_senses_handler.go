@@ -12,11 +12,6 @@ import (
 	"github.com/sukhmai/language-tutor/internal/jobs"
 )
 
-// lemmaSensesTargetLanguage mirrors HandleTranslate's fallback (handlers.go,
-// row.TargetLanguage defaulting to "en") -- a probe-triggered generation has
-// no text row to read a per-document target language from.
-const lemmaSensesTargetLanguage = "en"
-
 // HandleGenerateLemmaSenses backfills normalized, context-free senses for
 // lexemes that have no sense at all -- typically secondary POS readings the
 // offline dictionary never covered, seeded as "known" by a vocab probe
@@ -46,7 +41,15 @@ func (h *Handlers) HandleGenerateLemmaSenses(ctx context.Context, t *asynq.Task)
 	// Re-check right before spending an LLM call: insurance against two
 	// overlapping probes requesting the same lexeme, or a retried task
 	// re-generating a sense a previous attempt already wrote.
-	missing, err := h.queries.GetLexemesByIDsMissingSenses(ctx, lexemeIDs)
+	targetLanguage := payload.TargetLanguage
+	if targetLanguage == "" {
+		// Tasks enqueued before target language was added were all Spanish to
+		// English; retain their meaning while they drain from Redis.
+		targetLanguage = "en"
+	}
+	missing, err := h.queries.GetLexemesByIDsMissingSenses(ctx, db.GetLexemesByIDsMissingSensesParams{
+		LexemeIds: lexemeIDs, TargetLanguage: targetLanguage,
+	})
 	if err != nil {
 		return fmt.Errorf("get lexemes missing senses: %w", err)
 	}
@@ -60,7 +63,7 @@ func (h *Handlers) HandleGenerateLemmaSenses(ctx context.Context, t *asynq.Task)
 		lemmas[i] = LemmaPOS{Lemma: lx.Lemma, Pos: lx.Pos}
 	}
 
-	results, err := h.translator.GenerateLemmaSenses(ctx, lemmas, payload.Language, lemmaSensesTargetLanguage)
+	results, err := h.translator.GenerateLemmaSenses(ctx, lemmas, payload.Language, targetLanguage)
 	if err != nil {
 		return fmt.Errorf("generate lemma senses: %w", err)
 	}
@@ -100,10 +103,11 @@ func (h *Handlers) HandleGenerateLemmaSenses(ctx context.Context, t *asynq.Task)
 
 	qtx := h.queries.WithTx(tx)
 	generated, err := qtx.UpsertProvisionalLexemeSenses(ctx, db.UpsertProvisionalLexemeSensesParams{
-		LexemeIds:    lexemeIds,
-		SenseKeys:    senseKeys,
-		SenseRanks:   senseRanks,
-		Translations: translations,
+		LexemeIds:      lexemeIds,
+		TargetLanguage: targetLanguage,
+		SenseKeys:      senseKeys,
+		SenseRanks:     senseRanks,
+		Translations:   translations,
 	})
 	if err != nil {
 		return fmt.Errorf("upsert provisional lemma senses: %w", err)

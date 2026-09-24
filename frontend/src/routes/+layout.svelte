@@ -36,7 +36,7 @@
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
 	);
 	const showAppNav = $derived(
-		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session' && page.url.pathname !== '/practice/trivia'
+		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
 	);
 
 	// One-off confirmation after the OAuth round trip / sign-out redirect.

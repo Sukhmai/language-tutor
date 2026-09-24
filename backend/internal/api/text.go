@@ -20,6 +20,7 @@ import (
 	textv1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/languages"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/text"
 	"github.com/sukhmai/language-tutor/internal/youtube"
@@ -69,6 +70,9 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	targetLanguage := req.Msg.TargetLanguage
 	if targetLanguage == "" {
 		targetLanguage = defaultTargetLanguage
+	}
+	if !languages.IsSupported(language, targetLanguage) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported language pair"))
 	}
 
 	title := "YouTube lesson"
@@ -370,7 +374,8 @@ func (h *TextHandler) AssessShadowing(ctx context.Context, req *connect.Request[
 		}
 	}
 	h.analytics.Capture(userID.String(), "pronunciation attempt completed", map[string]any{
-		"text_id": id.String(), "attempt_id": attempt.ID.String(), "language": row.Language,
+		"text_id": id.String(), "attempt_id": attempt.ID.String(),
+		"language": row.Language, "target_language": row.TargetLanguage,
 		"token_count":         req.Msg.TokenEnd - req.Msg.TokenStart + 1,
 		"pronunciation_score": score.PronScore, "accuracy_score": score.Accuracy,
 		"fluency_score": score.Fluency, "completeness_score": score.Completeness,
@@ -564,6 +569,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations [
 		Id:              row.ID.String(),
 		Content:         row.Content,
 		Language:        row.Language,
+		TargetLanguage:  row.TargetLanguage,
 		CreatedAt:       row.CreatedAt.Time.Format(time.RFC3339),
 		Source:          row.Source,
 		Url:             row.Url.String,

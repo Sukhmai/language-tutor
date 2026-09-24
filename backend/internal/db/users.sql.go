@@ -48,6 +48,22 @@ func (q *Queries) CreateUser(ctx context.Context) (*User, error) {
 	return &i, err
 }
 
+const getActiveCourse = `-- name: GetActiveCourse :one
+SELECT user_id, language, target_language, updated_at FROM user_active_course WHERE user_id = $1
+`
+
+func (q *Queries) GetActiveCourse(ctx context.Context, userID pgtype.UUID) (*UserActiveCourse, error) {
+	row := q.db.QueryRow(ctx, getActiveCourse, userID)
+	var i UserActiveCourse
+	err := row.Scan(
+		&i.UserID,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 const getCredentialByTypeAndSub = `-- name: GetCredentialByTypeAndSub :one
 SELECT id, user_id, type, credential_data, created_at FROM credentials
 WHERE type = $1::credential_type
@@ -68,6 +84,34 @@ func (q *Queries) GetCredentialByTypeAndSub(ctx context.Context, arg GetCredenti
 		&i.Type,
 		&i.CredentialData,
 		&i.CreatedAt,
+	)
+	return &i, err
+}
+
+const upsertActiveCourse = `-- name: UpsertActiveCourse :one
+INSERT INTO user_active_course (user_id, language, target_language, updated_at)
+VALUES ($1, $2, $3, NOW())
+ON CONFLICT (user_id) DO UPDATE
+SET language = EXCLUDED.language,
+    target_language = EXCLUDED.target_language,
+    updated_at = NOW()
+RETURNING user_id, language, target_language, updated_at
+`
+
+type UpsertActiveCourseParams struct {
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+func (q *Queries) UpsertActiveCourse(ctx context.Context, arg UpsertActiveCourseParams) (*UserActiveCourse, error) {
+	row := q.db.QueryRow(ctx, upsertActiveCourse, arg.UserID, arg.Language, arg.TargetLanguage)
+	var i UserActiveCourse
+	err := row.Scan(
+		&i.UserID,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.UpdatedAt,
 	)
 	return &i, err
 }

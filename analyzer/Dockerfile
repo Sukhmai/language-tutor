@@ -18,10 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN python -m spacy download es_core_news_md
-# Bake the embedding model into the image so a container start never depends
-# on a HuggingFace download (server.py loads it at import time; a cold pull
-# on a fresh droplet would otherwise delay or fail startup).
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small')"
+RUN python -m spacy download en_core_web_sm
 
 COPY . .
 

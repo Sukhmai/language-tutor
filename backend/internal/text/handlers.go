@@ -82,7 +82,7 @@ func (h *Handlers) InstrumentJob(taskType string, handler asynq.HandlerFunc) asy
 		row, lookupErr := h.queries.GetTextByID(ctx, id)
 		if lookupErr == nil && row.Source == "youtube" {
 			h.analytics.CaptureOnce(row.UserID.String(), "video processing failed", row.ID.String()+":"+taskType, map[string]any{
-				"text_id": row.ID.String(), "language": row.Language, "stage": taskType,
+				"text_id": row.ID.String(), "language": row.Language, "target_language": row.TargetLanguage, "stage": taskType,
 				"retry_count": retryCount, "attempt_duration_ms": time.Since(started).Milliseconds(),
 			})
 		}
@@ -282,7 +282,8 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
 	}
 	h.analytics.CaptureOnce(row.UserID.String(), "video transcription completed", row.ID.String(), map[string]any{
-		"text_id": row.ID.String(), "language": row.Language, "provider": transcript.Provider,
+		"text_id": row.ID.String(), "language": row.Language,
+		"target_language": row.TargetLanguage, "provider": transcript.Provider,
 		"model": transcript.Model, "turn_count": len(transcript.Turns), "word_count": len(transcript.Words),
 		"youtube_audio_download_ms": downloadDurationMS, "r2_audio_store_ms": r2StoreDurationMS,
 		"audio_asset_persist_ms": assetPersistDurationMS, "r2_audio_presign_ms": presignDurationMS,
@@ -475,6 +476,9 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 	if err != nil {
 		return fmt.Errorf("analyze %q: %w", id, err)
 	}
+	if strings.TrimSpace(row.Content) != "" && len(resp.Tokens) == 0 {
+		return fmt.Errorf("analyze %q: analyzer returned no tokens for non-empty content", id)
+	}
 	analyzerDurationMS := time.Since(analyzerStartedAt).Milliseconds()
 
 	frequencyLookupStartedAt := time.Now()
@@ -485,7 +489,7 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 	frequencyLookupDurationMS := time.Since(frequencyLookupStartedAt).Milliseconds()
 
 	senseLookupStartedAt := time.Now()
-	senses, err := h.lookupSenses(ctx, row.Language, resp.Tokens)
+	senses, err := h.lookupSenses(ctx, row.Language, row.TargetLanguage, resp.Tokens)
 	if err != nil {
 		return fmt.Errorf("get lemma senses for %q: %w", id, err)
 	}
@@ -808,7 +812,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	// translation written by HandleAnalyze. Recomputed here rather than
 	// persisted, so this stage can never fall out of sync with the
 	// ambiguity/coverage HandleAnalyze used to fill alt_translations.
-	senses, err := h.lookupSenses(ctx, row.Language, analyzerTokens)
+	senses, err := h.lookupSenses(ctx, row.Language, row.TargetLanguage, analyzerTokens)
 	if err != nil {
 		return fmt.Errorf("get lemma senses for %q: %w", id, err)
 	}
@@ -856,7 +860,7 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		if persistErr != nil {
 			return
 		}
-		if err := h.persistTranslations(ctx, id, byPosition, senses, chunk); err != nil {
+		if err := h.persistTranslations(ctx, id, row.TargetLanguage, byPosition, senses, chunk); err != nil {
 			persistErr = err
 		}
 	}
@@ -1017,6 +1021,7 @@ type tokenTranslationUpdate struct {
 func (h *Handlers) persistTranslations(
 	ctx context.Context,
 	id pgtype.UUID,
+	targetLanguage string,
 	byPosition map[int32]*db.TextToken,
 	senses senseIndex,
 	translations map[int32]TokenTranslation,
@@ -1048,7 +1053,7 @@ func (h *Handlers) persistTranslations(
 			if candidate.Rank <= 0 || strings.TrimSpace(candidate.Translation) == "" {
 				continue
 			}
-			key := fmt.Sprintf("llm:%s:%d", tok.LexemeID.String(), candidate.Rank)
+			key := fmt.Sprintf("llm:%s:%s:%d", tok.LexemeID.String(), targetLanguage, candidate.Rank)
 			if _, exists := provisionalByKey[key]; exists {
 				continue
 			}
@@ -1085,10 +1090,11 @@ func (h *Handlers) persistTranslations(
 			translationsForSense[i] = candidate.Gloss
 		}
 		rows, err := qtx.UpsertProvisionalLexemeSenses(ctx, db.UpsertProvisionalLexemeSensesParams{
-			LexemeIds:    lexemeIDs,
-			SenseKeys:    senseKeys,
-			SenseRanks:   senseRanks,
-			Translations: translationsForSense,
+			LexemeIds:      lexemeIDs,
+			TargetLanguage: targetLanguage,
+			SenseKeys:      senseKeys,
+			SenseRanks:     senseRanks,
+			Translations:   translationsForSense,
 		})
 		if err != nil {
 			return fmt.Errorf("upsert provisional lemma senses for %q: %w", id, err)
@@ -1369,7 +1375,7 @@ func senseIDForRank(idx senseIndex, token *db.TextToken, rank int32) pgtype.UUID
 // the instant default translation) and HandleTranslate (to decide which
 // tokens are worth an LLM call) so the two stages can never disagree about
 // what counts as ambiguous.
-func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*analyzerv1.AnalyzerToken) (senseIndex, error) {
+func (h *Handlers) lookupSenses(ctx context.Context, language, targetLanguage string, tokens []*analyzerv1.AnalyzerToken) (senseIndex, error) {
 	lemmaSet := make(map[string]struct{}, len(tokens))
 	for _, tok := range tokens {
 		if tok.Lemma != "" {
@@ -1387,8 +1393,9 @@ func (h *Handlers) lookupSenses(ctx context.Context, language string, tokens []*
 	}
 
 	rows, err := h.queries.GetLemmaSenses(ctx, db.GetLemmaSensesParams{
-		Language: language,
-		Lemmas:   lemmas,
+		Language:       language,
+		TargetLanguage: targetLanguage,
+		Lemmas:         lemmas,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get lemma senses: %w", err)

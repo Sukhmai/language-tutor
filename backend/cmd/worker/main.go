@@ -16,7 +16,6 @@ import (
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/practice"
 	"github.com/sukhmai/language-tutor/internal/text"
-	"github.com/sukhmai/language-tutor/internal/trivia"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
@@ -89,7 +88,6 @@ func main() {
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient, analyticsClient)
 	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader, analyticsClient)
-	triviaHandlers := trivia.NewGenerationHandlers(pool, trivia.NewAnthropicGenerationModel(anthropicAPIKey, anthropicModel), analyzer, analyticsClient)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.InstrumentJob(jobs.TypeAnalyzeText, handlers.HandleAnalyze))
@@ -101,7 +99,6 @@ func main() {
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.InstrumentJob(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses))
 	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.InstrumentJob(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts))
 	mux.HandleFunc(jobs.TypeGradeProduction, practiceHandlers.HandleGradeProduction)
-	mux.HandleFunc(jobs.TypeGenerateTriviaInventory, triviaHandlers.HandleGenerate)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

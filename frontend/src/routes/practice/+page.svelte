@@ -4,11 +4,9 @@
 	import RhythmChart from '$lib/practice/RhythmChart.svelte';
 	import TierFlow from '$lib/practice/TierFlow.svelte';
 	import PassagesInRotation from '$lib/practice/PassagesInRotation.svelte';
-	import TriviaEntry from '$lib/practice/TriviaEntry.svelte';
 	import WeekRun from '$lib/practice/WeekRun.svelte';
 	import DayRing from '$lib/practice/DayRing.svelte';
-	import TierGlyph from '$lib/practice/TierGlyph.svelte';
-	import { passageColorVar } from '$lib/passageColor';
+	import VocabWord from '$lib/VocabWord.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -85,21 +83,19 @@
 
 		<PassagesInRotation passages={data.passages} nextAnchorTextId={data.nextSetPreview?.anchorTextId} />
 
-		<TriviaEntry
-			lastRun={data.lastTriviaRun}
-			active={data.activeTrivia}
-			personalBest={data.triviaPersonalBest}
-		/>
-
 		<div class="words">
 			<div class="col">
 				<span class="col-head up">↑ {todayPromotions.length}</span>
 				<div class="promotions">
 					{#each shownPromotions as w (w.userWordId)}
 						<div class="promo-item">
-							<i style={`background:var(${passageColorVar(w.textId)})`}></i>
-							<span class="lemma">{w.lemma}</span>
-							<TierGlyph tier={w.toTier} gainedToday />
+							<VocabWord
+								lemma={w.lemma}
+								userWordId={w.userWordId}
+								textId={w.textId}
+								tier={w.toTier}
+								tierGainedToday
+							/>
 						</div>
 					{/each}
 				</div>
@@ -112,13 +108,15 @@
 				<div class="struggling">
 					{#each struggling as w (w.userWordId)}
 						<div class="struggle-item">
-							<i style={`background:var(${passageColorVar(w.textId)})`}></i>
-							<span class="lemma">{w.lemma}</span>
-							<span class="attempts">
-								{#each w.recentAttempts as correct, i (i)}
-									<i class={correct ? 'correct' : 'wrong'}></i>
-								{/each}
-							</span>
+							<VocabWord lemma={w.lemma} userWordId={w.userWordId} textId={w.textId}>
+								{#snippet trailing()}
+									<span class="attempts">
+										{#each w.recentAttempts as correct, i (i)}
+											<i class={correct ? 'correct' : 'wrong'}></i>
+										{/each}
+									</span>
+								{/snippet}
+							</VocabWord>
 						</div>
 					{/each}
 				</div>
@@ -126,11 +124,11 @@
 		</div>
 
 		{#if showTierFlow}
-			<details class="more-history">
-				<summary>{m.practiceReviewHistoryLabel()}</summary>
+			<section class="more-history">
+				<h2>{m.practiceReviewHistoryLabel()}</h2>
 				<RhythmChart rhythm={data.rhythm} days={Math.min(28, Math.max(rhythmDayCount, 1))} />
 				<TierFlow tierFlow={data.tierFlow} days={7} />
-			</details>
+			</section>
 		{/if}
 	{:else}
 		<p class="first-set">{m.practiceHubFirstSet()}</p>
@@ -225,8 +223,6 @@
 	.promo-item,
 	.struggle-item {
 		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 		min-width: 0;
 		padding: 0.25rem 0;
 	}
@@ -235,25 +231,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
-	}
-
-	.promo-item i:first-child,
-	.struggle-item i:first-child {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		border-radius: 2px;
-	}
-
-	.lemma {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		font-family: var(--font-body);
-		font-style: italic;
-		font-size: 1rem;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.more {
@@ -285,15 +262,15 @@
 		margin-top: 0.5rem;
 	}
 
-	.more-history summary {
-		cursor: pointer;
+	.more-history h2 {
+		margin: 0;
 		font: 0.7rem var(--font-mono);
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--sub-color);
 	}
 
-	.more-history > :global(*:not(summary)) {
+	.more-history > :global(*:not(h2)) {
 		margin-top: 1rem;
 	}
 

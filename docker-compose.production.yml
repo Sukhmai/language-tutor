@@ -41,8 +41,8 @@ services:
     restart: unless-stopped
     environment:
       RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
-    # spaCy es_core_news_md + multilingual-e5-small (torch) resident in RAM
-    # (~1.05GB idle). The droplet is 2GB shared with `take`. mem_limit caps
+    # Spanish + English spaCy pipelines resident in RAM. The droplet is 2GB
+    # shared with `take`. mem_limit caps
     # RAM, not RAM+swap: past it the analyzer's *own* pages get swapped out,
     # so a spike slows this job instead of pushing Postgres/API/take to swap
     # and slowing the whole site. See DEPLOY.md "Swap + memory". On a 4GB

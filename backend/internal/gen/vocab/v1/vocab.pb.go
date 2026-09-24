@@ -677,8 +677,12 @@ type VocabStats struct {
 	// Historical effective vocabulary, derived from the same mastery-weighted
 	// sum as effective_known_words. Days without a change are omitted.
 	EffectiveVocabHistory []*EffectiveVocabPoint `protobuf:"bytes,6,rep,name=effective_vocab_history,json=effectiveVocabHistory,proto3" json:"effective_vocab_history,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Estimated seconds of target-language YouTube video submitted for study.
+	VideoSeconds float64 `protobuf:"fixed64,7,opt,name=video_seconds,json=videoSeconds,proto3" json:"video_seconds,omitempty"`
+	// Estimated active seconds spent in practice sessions.
+	PracticeSeconds float64 `protobuf:"fixed64,8,opt,name=practice_seconds,json=practiceSeconds,proto3" json:"practice_seconds,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *VocabStats) Reset() {
@@ -751,6 +755,20 @@ func (x *VocabStats) GetEffectiveVocabHistory() []*EffectiveVocabPoint {
 		return x.EffectiveVocabHistory
 	}
 	return nil
+}
+
+func (x *VocabStats) GetVideoSeconds() float64 {
+	if x != nil {
+		return x.VideoSeconds
+	}
+	return 0
+}
+
+func (x *VocabStats) GetPracticeSeconds() float64 {
+	if x != nil {
+		return x.PracticeSeconds
+	}
+	return 0
 }
 
 type EffectiveVocabPoint struct {
@@ -6850,7 +6868,7 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"CEFRMarker\x12\x14\n" +
 	"\x05level\x18\x01 \x01(\tR\x05level\x12\x1d\n" +
 	"\n" +
-	"word_count\x18\x02 \x01(\x05R\twordCount\"\xb1\x03\n" +
+	"word_count\x18\x02 \x01(\x05R\twordCount\"\x81\x04\n" +
 	"\n" +
 	"VocabStats\x12K\n" +
 	"\rstatus_counts\x18\x01 \x03(\v2&.vocab.v1.VocabStats.StatusCountsEntryR\fstatusCounts\x122\n" +
@@ -6859,7 +6877,9 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\aability\x18\x04 \x01(\v2\x16.vocab.v1.VocabAbilityR\aability\x12\x1f\n" +
 	"\vhas_ability\x18\x05 \x01(\bR\n" +
 	"hasAbility\x12U\n" +
-	"\x17effective_vocab_history\x18\x06 \x03(\v2\x1d.vocab.v1.EffectiveVocabPointR\x15effectiveVocabHistory\x1a?\n" +
+	"\x17effective_vocab_history\x18\x06 \x03(\v2\x1d.vocab.v1.EffectiveVocabPointR\x15effectiveVocabHistory\x12#\n" +
+	"\rvideo_seconds\x18\a \x01(\x01R\fvideoSeconds\x12)\n" +
+	"\x10practice_seconds\x18\b \x01(\x01R\x0fpracticeSeconds\x1a?\n" +
 	"\x11StatusCountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"]\n" +

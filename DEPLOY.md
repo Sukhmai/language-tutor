@@ -56,13 +56,13 @@ should list it; if not: `docker network create web`).
 
 #### Swap + memory
 
-The analyzer keeps spaCy `es_core_news_md` and the `multilingual-e5-small`
-embedding model (via torch) resident — ~1.05GB idle, more while analyzing a
-long transcript or running pronunciation scoring — on a 2GB box that's also
-running take. `docker-compose.production.yml` caps the analyzer's *RAM* at
-1.6GB with a 1GB reservation — ~550MB of working room over the idle baseline,
-which is unmeasured: after the first long video, check the peak in
-`docker stats` and set the cap to peak + ~200MB. The cap isn't about killing
+The analyzer keeps the Spanish `es_core_news_md` and English
+`en_core_web_sm` linguistic pipelines resident. The unused multilingual E5
+embedding model has been removed from the runtime. On a 2GB box that's also
+running take, measure the new idle and long-transcript memory after deploy.
+`docker-compose.production.yml` caps the analyzer's *RAM* at 1.6GB with a 1GB
+reservation; keep at least ~200MB of headroom below that cap for analysis
+spikes. The cap isn't about killing
 it: `mem_limit`
 bounds physical memory, and past it the kernel swaps out the analyzer's own
 pages (Docker allows swap up to another `mem_limit` before an OOM kill). The
@@ -71,9 +71,8 @@ Postgres, the API, and take's containers to swap and slow the whole site;
 with it, only the background analysis slows down. If it does get OOM-killed,
 `restart: unless-stopped` brings it back and Asynq retries the job.
 
-Expect the box to sit a few hundred MB into swap at idle; that's paged-out
-model weights, and the cost is a slow first analysis after a quiet spell
-rather than instability. Watch `analyzer_rpc_ms` p90 on the PostHog
+Expect memory use to be lower after removing E5, but retain swap as protection
+for analysis spikes. Watch `analyzer_rpc_ms` p90 on the PostHog
 "Processing latency" tile — if it climbs, resize to 4GB and raise the cap to
 1.8GB/1.2GB. Swap is what makes this workable at all, so set it up first:
 
@@ -256,6 +255,15 @@ per-turn; nothing to configure on the Omnara side for the new domain.
 
 ## Environment variables
 
+English → Spanish is intentionally feature-gated. Keep `EN_ES_ENABLED=false`
+until English frequency/POS/probe data and Spanish glosses have been seeded,
+the English onboarding lesson has reviewed narration and timings,
+practice/production requests carry the target language through persistence,
+and the global course switch is surfaced in the UI. The current submit-page
+direction picker is per submission; it does not persist the user's active
+course. Enabling the analyzer model alone is not a complete course rollout;
+the course-list and submission APIs both honor this gate.
+
 Create `/opt/amari/.env.production` on the droplet. One file is shared by
 `api`, `worker`, `amari-frontend`, `migrate` and `tools`. Never commit it.
 
@@ -276,6 +284,10 @@ JWT_SECRET=CHANGE_ME
 # --- Go API + worker ---
 
 ANALYZER_URL=http://analyzer:50051
+
+# English -> Spanish remains hidden until its frequency/sense/probe data,
+# welcome audio and pair-aware practice paths are provisioned.
+EN_ES_ENABLED=false
 
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-haiku-4-5
@@ -343,7 +355,7 @@ it on the droplet instead.
 # On the droplet
 cd /opt/amari
 
-# 1. Build everything (analyzer takes a while: torch + spaCy model + e5 model)
+# 1. Build everything (analyzer downloads both spaCy language models)
 docker compose -f docker-compose.production.yml --env-file .env.production --profile tools build
 
 # 2. Schema
@@ -387,8 +399,8 @@ dump the already-seeded tables from your local dev database and restore
 them. It's ~60MB of data across seven tables and takes seconds. The same
 dump carries `welcome_lessons` (see "Welcome lesson").
 
-`lemma_frequencies.embedding` is not populated locally and nothing queries
-it yet, so the `embed_frequencies` backfill is skipped entirely.
+The vector columns are currently dormant. No runtime query uses them and the
+offline E5 embedding backfill has been removed.
 
 ```bash
 # Locally, against the dev DB (docker-compose.yml exposes it on 5433)
@@ -588,6 +600,15 @@ AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
 
 Rerunning is always safe — goose tracks applied versions in
 `goose_db_version`.
+
+For the language-pair rollout on an existing production database, keep the
+expand and contract phases in separate releases: first run `migrate up-to 4`
+to add/backfill pair columns and indexes, deploy the pair-aware API/worker/BFF
+with `EN_ES_ENABLED=false`, then run `migrate up` in a later release to apply
+the uniqueness-contract migrations 00005/00006. The new app uses the additive
+pair indexes while the old constraints remain; English stays hidden until
+the required course data and feature parity are ready. A fresh, empty database
+can apply all migrations during initial setup.
 
 Migration history is frozen as of the production launch: `00001_init.sql`
 is the squashed pre-launch schema, and every schema change since is a new

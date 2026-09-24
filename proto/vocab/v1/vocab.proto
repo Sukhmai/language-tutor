@@ -102,6 +102,10 @@ message VocabStats {
   // Historical effective vocabulary, derived from the same mastery-weighted
   // sum as effective_known_words. Days without a change are omitted.
   repeated EffectiveVocabPoint effective_vocab_history = 6;
+  // Estimated seconds of target-language YouTube video submitted for study.
+  double video_seconds = 7;
+  // Estimated active seconds spent in practice sessions.
+  double practice_seconds = 8;
 }
 
 message EffectiveVocabPoint {

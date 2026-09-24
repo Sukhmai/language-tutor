@@ -19,8 +19,7 @@ export type AnalyticsEvent =
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted'
-	| 'anki transfer opened'
-	| 'trivia question buzzed';
+	| 'anki transfer opened';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

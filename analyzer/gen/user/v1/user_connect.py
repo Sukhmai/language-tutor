@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import user_pb
-from .user_pb import CreateUserRequest, CreateUserResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse
+from .user_pb import CreateUserRequest, CreateUserResponse, GetActiveCourseRequest, GetActiveCourseResponse, ListSupportedCoursesRequest, ListSupportedCoursesResponse, SetActiveCourseRequest, SetActiveCourseResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -32,6 +32,15 @@ class UserService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def upsert_o_auth_user(self, request: UpsertOAuthUserRequest, ctx: RequestContext[UpsertOAuthUserRequest, UpsertOAuthUserResponse], /) -> UpsertOAuthUserResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def list_supported_courses(self, request: ListSupportedCoursesRequest, ctx: RequestContext[ListSupportedCoursesRequest, ListSupportedCoursesResponse], /) -> ListSupportedCoursesResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_active_course(self, request: GetActiveCourseRequest, ctx: RequestContext[GetActiveCourseRequest, GetActiveCourseResponse], /) -> GetActiveCourseResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def set_active_course(self, request: SetActiveCourseRequest, ctx: RequestContext[SetActiveCourseRequest, SetActiveCourseResponse], /) -> SetActiveCourseResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -71,6 +80,36 @@ class UserServiceASGIApplication(ConnectASGIApplication[UserService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.upsert_o_auth_user,
+                ),
+                "/user.v1.UserService/ListSupportedCourses": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ListSupportedCourses",
+                        service_name="user.v1.UserService",
+                        input=ListSupportedCoursesRequest,
+                        output=ListSupportedCoursesResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.list_supported_courses,
+                ),
+                "/user.v1.UserService/GetActiveCourse": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetActiveCourse",
+                        service_name="user.v1.UserService",
+                        input=GetActiveCourseRequest,
+                        output=GetActiveCourseResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_active_course,
+                ),
+                "/user.v1.UserService/SetActiveCourse": Endpoint.unary(
+                    method=MethodInfo(
+                        name="SetActiveCourse",
+                        service_name="user.v1.UserService",
+                        input=SetActiveCourseRequest,
+                        output=SetActiveCourseResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.set_active_course,
                 ),
             },
             interceptors=interceptors,
@@ -126,11 +165,80 @@ class UserServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def list_supported_courses(
+        self,
+        request: ListSupportedCoursesRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListSupportedCoursesResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListSupportedCourses",
+                service_name="user.v1.UserService",
+                input=ListSupportedCoursesRequest,
+                output=ListSupportedCoursesResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def get_active_course(
+        self,
+        request: GetActiveCourseRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetActiveCourseResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetActiveCourse",
+                service_name="user.v1.UserService",
+                input=GetActiveCourseRequest,
+                output=GetActiveCourseResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def set_active_course(
+        self,
+        request: SetActiveCourseRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SetActiveCourseResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetActiveCourse",
+                service_name="user.v1.UserService",
+                input=SetActiveCourseRequest,
+                output=SetActiveCourseResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class UserServiceSync(Protocol):
     def create_user(self, request: CreateUserRequest, ctx: RequestContext[CreateUserRequest, CreateUserResponse], /) -> CreateUserResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def upsert_o_auth_user(self, request: UpsertOAuthUserRequest, ctx: RequestContext[UpsertOAuthUserRequest, UpsertOAuthUserResponse], /) -> UpsertOAuthUserResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def list_supported_courses(self, request: ListSupportedCoursesRequest, ctx: RequestContext[ListSupportedCoursesRequest, ListSupportedCoursesResponse], /) -> ListSupportedCoursesResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_active_course(self, request: GetActiveCourseRequest, ctx: RequestContext[GetActiveCourseRequest, GetActiveCourseResponse], /) -> GetActiveCourseResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def set_active_course(self, request: SetActiveCourseRequest, ctx: RequestContext[SetActiveCourseRequest, SetActiveCourseResponse], /) -> SetActiveCourseResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -168,6 +276,36 @@ class UserServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.upsert_o_auth_user,
+                ),
+                "/user.v1.UserService/ListSupportedCourses": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ListSupportedCourses",
+                        service_name="user.v1.UserService",
+                        input=ListSupportedCoursesRequest,
+                        output=ListSupportedCoursesResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.list_supported_courses,
+                ),
+                "/user.v1.UserService/GetActiveCourse": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetActiveCourse",
+                        service_name="user.v1.UserService",
+                        input=GetActiveCourseRequest,
+                        output=GetActiveCourseResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_active_course,
+                ),
+                "/user.v1.UserService/SetActiveCourse": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="SetActiveCourse",
+                        service_name="user.v1.UserService",
+                        input=SetActiveCourseRequest,
+                        output=SetActiveCourseResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.set_active_course,
                 ),
             },
             interceptors=interceptors,
@@ -216,6 +354,63 @@ class UserServiceClientSync(ConnectClientSync):
                 service_name="user.v1.UserService",
                 input=UpsertOAuthUserRequest,
                 output=UpsertOAuthUserResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def list_supported_courses(
+        self,
+        request: ListSupportedCoursesRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ListSupportedCoursesResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListSupportedCourses",
+                service_name="user.v1.UserService",
+                input=ListSupportedCoursesRequest,
+                output=ListSupportedCoursesResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_active_course(
+        self,
+        request: GetActiveCourseRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetActiveCourseResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetActiveCourse",
+                service_name="user.v1.UserService",
+                input=GetActiveCourseRequest,
+                output=GetActiveCourseResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def set_active_course(
+        self,
+        request: SetActiveCourseRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SetActiveCourseResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetActiveCourse",
+                service_name="user.v1.UserService",
+                input=SetActiveCourseRequest,
+                output=SetActiveCourseResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

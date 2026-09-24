@@ -21,17 +21,25 @@ func (q *Queries) ActivateWelcomeLesson(ctx context.Context, id pgtype.UUID) err
 }
 
 const claimWelcomeProvision = `-- name: ClaimWelcomeProvision :one
-INSERT INTO welcome_provisions (user_id, lesson_id) VALUES ($1, $2)
-ON CONFLICT (user_id) DO NOTHING RETURNING user_id
+INSERT INTO welcome_provisions (user_id, language, target_language, lesson_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, language, target_language) DO NOTHING RETURNING user_id
 `
 
 type ClaimWelcomeProvisionParams struct {
-	UserID   pgtype.UUID
-	LessonID pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	LessonID       pgtype.UUID
 }
 
 func (q *Queries) ClaimWelcomeProvision(ctx context.Context, arg ClaimWelcomeProvisionParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, claimWelcomeProvision, arg.UserID, arg.LessonID)
+	row := q.db.QueryRow(ctx, claimWelcomeProvision,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+		arg.LessonID,
+	)
 	var user_id pgtype.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
@@ -149,16 +157,24 @@ func (q *Queries) CloneWelcomeTokens(ctx context.Context, arg CloneWelcomeTokens
 }
 
 const completeWelcomeProvision = `-- name: CompleteWelcomeProvision :exec
-UPDATE welcome_provisions SET text_id = $2 WHERE user_id = $1
+UPDATE welcome_provisions SET text_id = $4
+WHERE user_id = $1 AND language = $2 AND target_language = $3
 `
 
 type CompleteWelcomeProvisionParams struct {
-	UserID pgtype.UUID
-	TextID pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	TextID         pgtype.UUID
 }
 
 func (q *Queries) CompleteWelcomeProvision(ctx context.Context, arg CompleteWelcomeProvisionParams) error {
-	_, err := q.db.Exec(ctx, completeWelcomeProvision, arg.UserID, arg.TextID)
+	_, err := q.db.Exec(ctx, completeWelcomeProvision,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+		arg.TextID,
+	)
 	return err
 }
 

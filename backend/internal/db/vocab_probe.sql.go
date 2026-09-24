@@ -15,7 +15,7 @@ const advanceVocabProbeSessionRound = `-- name: AdvanceVocabProbeSessionRound :o
 UPDATE vocab_probe_sessions
 SET round = round + 1
 WHERE id = $1 AND user_id = $2 AND completed_at IS NULL
-RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at, target_language
 `
 
 type AdvanceVocabProbeSessionRoundParams struct {
@@ -40,6 +40,7 @@ func (q *Queries) AdvanceVocabProbeSessionRound(ctx context.Context, arg Advance
 		&i.BatchSize,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -52,7 +53,7 @@ SET theta = $2,
     completed_at = NOW(),
     model_version = 'sequential-rash-v1'
 WHERE id = $1 AND user_id = $5 AND completed_at IS NULL
-RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at, target_language
 `
 
 type CompleteVocabProbeSessionParams struct {
@@ -84,6 +85,7 @@ func (q *Queries) CompleteVocabProbeSession(ctx context.Context, arg CompleteVoc
 		&i.BatchSize,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -99,22 +101,28 @@ type CreateVocabProbeItemsParams struct {
 
 const createVocabProbeSession = `-- name: CreateVocabProbeSession :one
 
-INSERT INTO vocab_probe_sessions (user_id, language, batch_size)
-VALUES ($1, $2, $3)
-RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at
+INSERT INTO vocab_probe_sessions (user_id, language, target_language, batch_size)
+VALUES ($1, $2, $3, $4)
+RETURNING id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at, target_language
 `
 
 type CreateVocabProbeSessionParams struct {
-	UserID    pgtype.UUID
-	Language  string
-	BatchSize int32
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	BatchSize      int32
 }
 
 // Queries backing the Yes/No vocab probe (see internal/vocab/probe.go,
 // internal/vocab/irt). Split out from vocab.sql/frequencies.sql to keep
 // those files scoped to their existing concerns.
 func (q *Queries) CreateVocabProbeSession(ctx context.Context, arg CreateVocabProbeSessionParams) (*VocabProbeSession, error) {
-	row := q.db.QueryRow(ctx, createVocabProbeSession, arg.UserID, arg.Language, arg.BatchSize)
+	row := q.db.QueryRow(ctx, createVocabProbeSession,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+		arg.BatchSize,
+	)
 	var i VocabProbeSession
 	err := row.Scan(
 		&i.ID,
@@ -128,6 +136,7 @@ func (q *Queries) CreateVocabProbeSession(ctx context.Context, arg CreateVocabPr
 		&i.BatchSize,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -319,16 +328,17 @@ func (q *Queries) GetPseudowordDifficulties(ctx context.Context, arg GetPseudowo
 }
 
 const getUserVocabAbility = `-- name: GetUserVocabAbility :one
-SELECT user_id, language, theta, theta_se, false_alarm_rate, updated_at FROM user_vocab_ability WHERE user_id = $1 AND language = $2
+SELECT user_id, language, theta, theta_se, false_alarm_rate, updated_at, target_language FROM user_vocab_ability WHERE user_id = $1 AND language = $2 AND target_language = $3
 `
 
 type GetUserVocabAbilityParams struct {
-	UserID   pgtype.UUID
-	Language string
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
 }
 
 func (q *Queries) GetUserVocabAbility(ctx context.Context, arg GetUserVocabAbilityParams) (*UserVocabAbility, error) {
-	row := q.db.QueryRow(ctx, getUserVocabAbility, arg.UserID, arg.Language)
+	row := q.db.QueryRow(ctx, getUserVocabAbility, arg.UserID, arg.Language, arg.TargetLanguage)
 	var i UserVocabAbility
 	err := row.Scan(
 		&i.UserID,
@@ -337,23 +347,25 @@ func (q *Queries) GetUserVocabAbility(ctx context.Context, arg GetUserVocabAbili
 		&i.ThetaSe,
 		&i.FalseAlarmRate,
 		&i.UpdatedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
 
 const getUserVocabAbilityForUpdate = `-- name: GetUserVocabAbilityForUpdate :one
-SELECT user_id, language, theta, theta_se, false_alarm_rate, updated_at FROM user_vocab_ability
-WHERE user_id = $1 AND language = $2
+SELECT user_id, language, theta, theta_se, false_alarm_rate, updated_at, target_language FROM user_vocab_ability
+WHERE user_id = $1 AND language = $2 AND target_language = $3
 FOR UPDATE
 `
 
 type GetUserVocabAbilityForUpdateParams struct {
-	UserID   pgtype.UUID
-	Language string
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
 }
 
 func (q *Queries) GetUserVocabAbilityForUpdate(ctx context.Context, arg GetUserVocabAbilityForUpdateParams) (*UserVocabAbility, error) {
-	row := q.db.QueryRow(ctx, getUserVocabAbilityForUpdate, arg.UserID, arg.Language)
+	row := q.db.QueryRow(ctx, getUserVocabAbilityForUpdate, arg.UserID, arg.Language, arg.TargetLanguage)
 	var i UserVocabAbility
 	err := row.Scan(
 		&i.UserID,
@@ -362,6 +374,7 @@ func (q *Queries) GetUserVocabAbilityForUpdate(ctx context.Context, arg GetUserV
 		&i.ThetaSe,
 		&i.FalseAlarmRate,
 		&i.UpdatedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -407,21 +420,27 @@ func (q *Queries) GetVocabProbeResponsesForSession(ctx context.Context, arg GetV
 }
 
 const getVocabProbeSessionForUpdate = `-- name: GetVocabProbeSessionForUpdate :one
-SELECT id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at FROM vocab_probe_sessions
-WHERE id = $1 AND user_id = $2 AND language = $3 AND completed_at IS NULL
+SELECT id, user_id, language, theta, theta_se, false_alarm_rate, model_version, round, batch_size, created_at, completed_at, target_language FROM vocab_probe_sessions
+WHERE id = $1 AND user_id = $2 AND language = $3 AND target_language = $4 AND completed_at IS NULL
 FOR UPDATE
 `
 
 type GetVocabProbeSessionForUpdateParams struct {
-	ID       pgtype.UUID
-	UserID   pgtype.UUID
-	Language string
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
 }
 
 // Locks the session row so a round's interim fit and item allocation can't
 // race a concurrent submission of the same session.
 func (q *Queries) GetVocabProbeSessionForUpdate(ctx context.Context, arg GetVocabProbeSessionForUpdateParams) (*VocabProbeSession, error) {
-	row := q.db.QueryRow(ctx, getVocabProbeSessionForUpdate, arg.ID, arg.UserID, arg.Language)
+	row := q.db.QueryRow(ctx, getVocabProbeSessionForUpdate,
+		arg.ID,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+	)
 	var i VocabProbeSession
 	err := row.Scan(
 		&i.ID,
@@ -435,19 +454,21 @@ func (q *Queries) GetVocabProbeSessionForUpdate(ctx context.Context, arg GetVoca
 		&i.BatchSize,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
 
 type InsertVocabProbeResponsesParams struct {
-	UserID      pgtype.UUID
-	Language    string
-	ItemType    string
-	LemmaOrForm string
-	Difficulty  float64
-	Known       bool
-	SessionID   pgtype.UUID
-	ProbeItemID pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	ItemType       string
+	LemmaOrForm    string
+	Difficulty     float64
+	Known          bool
+	SessionID      pgtype.UUID
+	ProbeItemID    pgtype.UUID
 }
 
 const listVocabProbeItems = `-- name: ListVocabProbeItems :many
@@ -647,9 +668,9 @@ func (q *Queries) SamplePseudowordsByDifficulty(ctx context.Context, arg SampleP
 }
 
 const upsertUserVocabAbility = `-- name: UpsertUserVocabAbility :exec
-INSERT INTO user_vocab_ability (user_id, language, theta, theta_se, false_alarm_rate, updated_at)
-VALUES ($1, $2, $3, $4, $5, NOW())
-ON CONFLICT (user_id, language) DO UPDATE SET
+INSERT INTO user_vocab_ability (user_id, language, target_language, theta, theta_se, false_alarm_rate, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, NOW())
+ON CONFLICT (user_id, language, target_language) DO UPDATE SET
     theta            = EXCLUDED.theta,
     theta_se         = EXCLUDED.theta_se,
     false_alarm_rate = EXCLUDED.false_alarm_rate,
@@ -659,6 +680,7 @@ ON CONFLICT (user_id, language) DO UPDATE SET
 type UpsertUserVocabAbilityParams struct {
 	UserID         pgtype.UUID
 	Language       string
+	TargetLanguage string
 	Theta          float64
 	ThetaSe        float64
 	FalseAlarmRate float64
@@ -668,6 +690,7 @@ func (q *Queries) UpsertUserVocabAbility(ctx context.Context, arg UpsertUserVoca
 	_, err := q.db.Exec(ctx, upsertUserVocabAbility,
 		arg.UserID,
 		arg.Language,
+		arg.TargetLanguage,
 		arg.Theta,
 		arg.ThetaSe,
 		arg.FalseAlarmRate,

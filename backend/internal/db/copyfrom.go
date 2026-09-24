@@ -68,6 +68,7 @@ func (r iteratorForInsertVocabProbeResponses) Values() ([]interface{}, error) {
 	return []interface{}{
 		r.rows[0].UserID,
 		r.rows[0].Language,
+		r.rows[0].TargetLanguage,
 		r.rows[0].ItemType,
 		r.rows[0].LemmaOrForm,
 		r.rows[0].Difficulty,
@@ -82,5 +83,5 @@ func (r iteratorForInsertVocabProbeResponses) Err() error {
 }
 
 func (q *Queries) InsertVocabProbeResponses(ctx context.Context, arg []InsertVocabProbeResponsesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"vocab_probe_responses"}, []string{"user_id", "language", "item_type", "lemma_or_form", "difficulty", "known", "session_id", "probe_item_id"}, &iteratorForInsertVocabProbeResponses{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"vocab_probe_responses"}, []string{"user_id", "language", "target_language", "item_type", "lemma_or_form", "difficulty", "known", "session_id", "probe_item_id"}, &iteratorForInsertVocabProbeResponses{rows: arg})
 }

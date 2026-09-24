@@ -8,7 +8,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
  * Describes the file user/v1/user.proto.
  */
 export const file_user_v1_user = /*@__PURE__*/
-  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SB3VzZXIudjEiEwoRQ3JlYXRlVXNlclJlcXVlc3QiJQoSQ3JlYXRlVXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkiawoWVXBzZXJ0T0F1dGhVc2VyUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIPCgdzdWJqZWN0GAIgASgJEhQKDHByb2ZpbGVfanNvbhgDIAEoCRIYChBleGlzdGluZ191c2VyX2lkGAQgASgJIjsKF1Vwc2VydE9BdXRoVXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDwoHY3JlYXRlZBgCIAEoCDKuAQoLVXNlclNlcnZpY2USRwoKQ3JlYXRlVXNlchIaLnVzZXIudjEuQ3JlYXRlVXNlclJlcXVlc3QaGy51c2VyLnYxLkNyZWF0ZVVzZXJSZXNwb25zZSIAElYKD1Vwc2VydE9BdXRoVXNlchIfLnVzZXIudjEuVXBzZXJ0T0F1dGhVc2VyUmVxdWVzdBogLnVzZXIudjEuVXBzZXJ0T0F1dGhVc2VyUmVzcG9uc2UiAEI/Wj1naXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL3VzZXIvdjE7dXNlcnYxYgZwcm90bzM");
+  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SB3VzZXIudjEiEwoRQ3JlYXRlVXNlclJlcXVlc3QiJQoSQ3JlYXRlVXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkiawoWVXBzZXJ0T0F1dGhVc2VyUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIPCgdzdWJqZWN0GAIgASgJEhQKDHByb2ZpbGVfanNvbhgDIAEoCRIYChBleGlzdGluZ191c2VyX2lkGAQgASgJIjsKF1Vwc2VydE9BdXRoVXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDwoHY3JlYXRlZBgCIAEoCCIzCgZDb3Vyc2USEAoIbGFuZ3VhZ2UYASABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAIgASgJIh0KG0xpc3RTdXBwb3J0ZWRDb3Vyc2VzUmVxdWVzdCJAChxMaXN0U3VwcG9ydGVkQ291cnNlc1Jlc3BvbnNlEiAKB2NvdXJzZXMYASADKAsyDy51c2VyLnYxLkNvdXJzZSIYChZHZXRBY3RpdmVDb3Vyc2VSZXF1ZXN0IjoKF0dldEFjdGl2ZUNvdXJzZVJlc3BvbnNlEh8KBmNvdXJzZRgBIAEoCzIPLnVzZXIudjEuQ291cnNlIkMKFlNldEFjdGl2ZUNvdXJzZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAIgASgJIjoKF1NldEFjdGl2ZUNvdXJzZVJlc3BvbnNlEh8KBmNvdXJzZRgBIAEoCzIPLnVzZXIudjEuQ291cnNlMsUDCgtVc2VyU2VydmljZRJHCgpDcmVhdGVVc2VyEhoudXNlci52MS5DcmVhdGVVc2VyUmVxdWVzdBobLnVzZXIudjEuQ3JlYXRlVXNlclJlc3BvbnNlIgASVgoPVXBzZXJ0T0F1dGhVc2VyEh8udXNlci52MS5VcHNlcnRPQXV0aFVzZXJSZXF1ZXN0GiAudXNlci52MS5VcHNlcnRPQXV0aFVzZXJSZXNwb25zZSIAEmUKFExpc3RTdXBwb3J0ZWRDb3Vyc2VzEiQudXNlci52MS5MaXN0U3VwcG9ydGVkQ291cnNlc1JlcXVlc3QaJS51c2VyLnYxLkxpc3RTdXBwb3J0ZWRDb3Vyc2VzUmVzcG9uc2UiABJWCg9HZXRBY3RpdmVDb3Vyc2USHy51c2VyLnYxLkdldEFjdGl2ZUNvdXJzZVJlcXVlc3QaIC51c2VyLnYxLkdldEFjdGl2ZUNvdXJzZVJlc3BvbnNlIgASVgoPU2V0QWN0aXZlQ291cnNlEh8udXNlci52MS5TZXRBY3RpdmVDb3Vyc2VSZXF1ZXN0GiAudXNlci52MS5TZXRBY3RpdmVDb3Vyc2VSZXNwb25zZSIAQj9aPWdpdGh1Yi5jb20vc3VraG1haS9sYW5ndWFnZS10dXRvci9pbnRlcm5hbC9nZW4vdXNlci92MTt1c2VydjFiBnByb3RvMw");
 
 /**
  * Describes the message user.v1.CreateUserRequest.
@@ -37,6 +37,55 @@ export const UpsertOAuthUserRequestSchema = /*@__PURE__*/
  */
 export const UpsertOAuthUserResponseSchema = /*@__PURE__*/
   messageDesc(file_user_v1_user, 3);
+
+/**
+ * Describes the message user.v1.Course.
+ * Use `create(CourseSchema)` to create a new message.
+ */
+export const CourseSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 4);
+
+/**
+ * Describes the message user.v1.ListSupportedCoursesRequest.
+ * Use `create(ListSupportedCoursesRequestSchema)` to create a new message.
+ */
+export const ListSupportedCoursesRequestSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 5);
+
+/**
+ * Describes the message user.v1.ListSupportedCoursesResponse.
+ * Use `create(ListSupportedCoursesResponseSchema)` to create a new message.
+ */
+export const ListSupportedCoursesResponseSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 6);
+
+/**
+ * Describes the message user.v1.GetActiveCourseRequest.
+ * Use `create(GetActiveCourseRequestSchema)` to create a new message.
+ */
+export const GetActiveCourseRequestSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 7);
+
+/**
+ * Describes the message user.v1.GetActiveCourseResponse.
+ * Use `create(GetActiveCourseResponseSchema)` to create a new message.
+ */
+export const GetActiveCourseResponseSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 8);
+
+/**
+ * Describes the message user.v1.SetActiveCourseRequest.
+ * Use `create(SetActiveCourseRequestSchema)` to create a new message.
+ */
+export const SetActiveCourseRequestSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 9);
+
+/**
+ * Describes the message user.v1.SetActiveCourseResponse.
+ * Use `create(SetActiveCourseResponseSchema)` to create a new message.
+ */
+export const SetActiveCourseResponseSchema = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 10);
 
 /**
  * @generated from service user.v1.UserService

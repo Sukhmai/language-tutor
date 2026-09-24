@@ -5,8 +5,8 @@ import os
 def with_health(rpc_app):
     """Add a readiness route to an ASGI RPC application.
 
-    server.py calls this only after loading its NLP and embedding models, so a
-    reachable probe also proves the expensive startup work completed.
+    server.py calls this only after loading its NLP models, so a reachable
+    probe also proves the required startup work completed.
     """
 
     async def app(scope, receive, send):

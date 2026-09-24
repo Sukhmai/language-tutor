@@ -91,7 +91,9 @@ const getLemmaSenses = `-- name: GetLemmaSenses :many
 SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation, s.source
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id
-WHERE l.language = $1 AND l.lemma = ANY($2::text[])
+WHERE l.language = $1::text
+  AND s.target_language = $2::text
+  AND l.lemma = ANY($3::text[])
   AND (
     (s.source = 'dictionary' AND s.status = 'canonical')
     OR (s.source = 'llm' AND s.status = 'provisional')
@@ -100,8 +102,9 @@ ORDER BY l.lemma, l.pos, s.source, s.sense_rank
 `
 
 type GetLemmaSensesParams struct {
-	Language string
-	Lemmas   []string
+	Language       string
+	TargetLanguage string
+	Lemmas         []string
 }
 
 type GetLemmaSensesRow struct {
@@ -131,7 +134,7 @@ type GetLemmaSensesRow struct {
 // lexeme_senses is UNIQUE (lexeme_id, sense_rank), so provisional rows only
 // ever exist for lexemes with no dictionary entry at all.
 func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) ([]*GetLemmaSensesRow, error) {
-	rows, err := q.db.Query(ctx, getLemmaSenses, arg.Language, arg.Lemmas)
+	rows, err := q.db.Query(ctx, getLemmaSenses, arg.Language, arg.TargetLanguage, arg.Lemmas)
 	if err != nil {
 		return nil, err
 	}
@@ -221,11 +224,18 @@ FROM lexemes lx
 WHERE lx.id = ANY($1::uuid[])
   AND NOT EXISTS (
     SELECT 1 FROM lexeme_senses ls
-    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+    WHERE ls.lexeme_id = lx.id
+      AND ls.target_language = $2::text
+      AND ls.sense_rank = 1
       AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
         OR (ls.source = 'llm' AND ls.status = 'provisional'))
   )
 `
+
+type GetLexemesByIDsMissingSensesParams struct {
+	LexemeIds      []pgtype.UUID
+	TargetLanguage string
+}
 
 type GetLexemesByIDsMissingSensesRow struct {
 	LexemeID pgtype.UUID
@@ -238,8 +248,8 @@ type GetLexemesByIDsMissingSensesRow struct {
 // lexeme, or a retried task re-generating a sense a previous attempt already
 // wrote. Eligibility (is_primary_lemma/pos_share) was already decided by the
 // caller when it built this id list; this only asks "is it still missing."
-func (q *Queries) GetLexemesByIDsMissingSenses(ctx context.Context, lexemeIds []pgtype.UUID) ([]*GetLexemesByIDsMissingSensesRow, error) {
-	rows, err := q.db.Query(ctx, getLexemesByIDsMissingSenses, lexemeIds)
+func (q *Queries) GetLexemesByIDsMissingSenses(ctx context.Context, arg GetLexemesByIDsMissingSensesParams) ([]*GetLexemesByIDsMissingSensesRow, error) {
+	rows, err := q.db.Query(ctx, getLexemesByIDsMissingSenses, arg.LexemeIds, arg.TargetLanguage)
 	if err != nil {
 		return nil, err
 	}
@@ -267,16 +277,19 @@ LEFT JOIN lexeme_frequencies lxf
 WHERE (lx.is_primary_lemma OR lxf.pos_share >= $3::float8)
   AND NOT EXISTS (
     SELECT 1 FROM lexeme_senses ls
-    WHERE ls.lexeme_id = lx.id AND ls.sense_rank = 1
+    WHERE ls.lexeme_id = lx.id
+      AND ls.target_language = $4::text
+      AND ls.sense_rank = 1
       AND ((ls.source = 'dictionary' AND ls.status = 'canonical')
         OR (ls.source = 'llm' AND ls.status = 'provisional'))
   )
 `
 
 type GetSeedZoneLexemesMissingSensesParams struct {
-	Lemmas      []string
-	Language    string
-	MinPosShare float64
+	Lemmas         []string
+	Language       string
+	MinPosShare    float64
+	TargetLanguage string
 }
 
 type GetSeedZoneLexemesMissingSensesRow struct {
@@ -291,7 +304,12 @@ type GetSeedZoneLexemesMissingSensesRow struct {
 // blank translation, and what an async lemma-sense-generation pass needs to
 // fill in.
 func (q *Queries) GetSeedZoneLexemesMissingSenses(ctx context.Context, arg GetSeedZoneLexemesMissingSensesParams) ([]*GetSeedZoneLexemesMissingSensesRow, error) {
-	rows, err := q.db.Query(ctx, getSeedZoneLexemesMissingSenses, arg.Lemmas, arg.Language, arg.MinPosShare)
+	rows, err := q.db.Query(ctx, getSeedZoneLexemesMissingSenses,
+		arg.Lemmas,
+		arg.Language,
+		arg.MinPosShare,
+		arg.TargetLanguage,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -380,41 +398,43 @@ func (q *Queries) ListProbeOwnedWordRanks(ctx context.Context, arg ListProbeOwne
 
 const seedProvisionalKnownWords = `-- name: SeedProvisionalKnownWords :many
 INSERT INTO user_words (
-  user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation,
+  user_id, lexeme_id, lexeme_sense_id, language, target_language, lemma, pos, translation,
   status, mastery_score, next_review_at, next_review_mode
 )
 SELECT
-    $1, lx.id, ls.id, lx.language, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
+    $1, lx.id, ls.id, lx.language, $3::text, lx.lemma, lx.pos, COALESCE(ls.translation, ''),
     st.status, m.mastery_score,
     CASE WHEN lx.is_primary_lemma THEN nr.next_review_at END,
     'recognition'
-FROM unnest($3::text[]) WITH ORDINALITY AS l(lemma, ord)
-JOIN unnest($4::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
-JOIN unnest($5::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
-JOIN unnest($6::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
+FROM unnest($4::text[]) WITH ORDINALITY AS l(lemma, ord)
+JOIN unnest($5::text[]) WITH ORDINALITY AS st(status, ord) USING (ord)
+JOIN unnest($6::float8[]) WITH ORDINALITY AS m(mastery_score, ord) USING (ord)
+JOIN unnest($7::timestamptz[]) WITH ORDINALITY AS nr(next_review_at, ord) USING (ord)
 JOIN lexemes lx ON lx.language = $2 AND lx.lemma = l.lemma
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lx.language AND lxf.lemma = lx.lemma AND lxf.pos = lx.pos
 LEFT JOIN lexeme_senses ls
   ON ls.lexeme_id = lx.id
  AND ls.sense_rank = 1
+ AND ls.target_language = $3::text
  AND (
    (ls.source = 'dictionary' AND ls.status = 'canonical')
    OR (ls.source = 'llm' AND ls.status = 'provisional')
  )
-WHERE lx.is_primary_lemma OR lxf.pos_share >= $7::float8
-ON CONFLICT (user_id, lexeme_id) DO NOTHING
+WHERE lx.is_primary_lemma OR lxf.pos_share >= $8::float8
+ON CONFLICT (user_id, lexeme_id, target_language) DO NOTHING
 RETURNING id, lemma, lexeme_id
 `
 
 type SeedProvisionalKnownWordsParams struct {
-	UserID        pgtype.UUID
-	Language      string
-	Lemmas        []string
-	Statuses      []string
-	MasteryScores []float64
-	NextReviewAts []pgtype.Timestamptz
-	MinPosShare   float64
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	Lemmas         []string
+	Statuses       []string
+	MasteryScores  []float64
+	NextReviewAts  []pgtype.Timestamptz
+	MinPosShare    float64
 }
 
 type SeedProvisionalKnownWordsRow struct {
@@ -473,6 +493,7 @@ func (q *Queries) SeedProvisionalKnownWords(ctx context.Context, arg SeedProvisi
 	rows, err := q.db.Query(ctx, seedProvisionalKnownWords,
 		arg.UserID,
 		arg.Language,
+		arg.TargetLanguage,
 		arg.Lemmas,
 		arg.Statuses,
 		arg.MasteryScores,
@@ -521,13 +542,13 @@ func (q *Queries) UpsertLemmaFrequency(ctx context.Context, arg UpsertLemmaFrequ
 }
 
 const upsertLemmaProbeEvidence = `-- name: UpsertLemmaProbeEvidence :execrows
-INSERT INTO user_lemma_probe_evidence (user_id, language, lemma, probability, strength, session_id)
+INSERT INTO user_lemma_probe_evidence (user_id, language, target_language, lemma, probability, strength, session_id)
 SELECT
-  $1, $2, l.lemma, p.probability, s.strength, $3
-FROM unnest($4::text[]) WITH ORDINALITY AS l(lemma, ord)
-JOIN unnest($5::float8[]) WITH ORDINALITY AS p(probability, ord) USING (ord)
-JOIN unnest($6::float8[]) WITH ORDINALITY AS s(strength, ord) USING (ord)
-ON CONFLICT (user_id, language, lemma) DO UPDATE SET
+  $1, $2, $4::text, l.lemma, p.probability, s.strength, $3
+FROM unnest($5::text[]) WITH ORDINALITY AS l(lemma, ord)
+JOIN unnest($6::float8[]) WITH ORDINALITY AS p(probability, ord) USING (ord)
+JOIN unnest($7::float8[]) WITH ORDINALITY AS s(strength, ord) USING (ord)
+ON CONFLICT (user_id, language, target_language, lemma) DO UPDATE SET
   probability = EXCLUDED.probability,
   strength = EXCLUDED.strength,
   session_id = EXCLUDED.session_id,
@@ -535,12 +556,13 @@ ON CONFLICT (user_id, language, lemma) DO UPDATE SET
 `
 
 type UpsertLemmaProbeEvidenceParams struct {
-	UserID        pgtype.UUID
-	Language      string
-	SessionID     pgtype.UUID
-	Lemmas        []string
-	Probabilities []float64
-	Strengths     []float64
+	UserID         pgtype.UUID
+	Language       string
+	SessionID      pgtype.UUID
+	TargetLanguage string
+	Lemmas         []string
+	Probabilities  []float64
+	Strengths      []float64
 }
 
 // A Yes/No probe knows only a spelling, not which POS/sense the learner had
@@ -551,6 +573,7 @@ func (q *Queries) UpsertLemmaProbeEvidence(ctx context.Context, arg UpsertLemmaP
 		arg.UserID,
 		arg.Language,
 		arg.SessionID,
+		arg.TargetLanguage,
 		arg.Lemmas,
 		arg.Probabilities,
 		arg.Strengths,
@@ -612,33 +635,35 @@ func (q *Queries) UpsertLexemes(ctx context.Context, arg UpsertLexemesParams) ([
 
 const upsertProvisionalLexemeSenses = `-- name: UpsertProvisionalLexemeSenses :many
 INSERT INTO lexeme_senses (
-  lexeme_id, sense_key, sense_rank, translation, source, status
+  lexeme_id, target_language, sense_key, sense_rank, translation, source, status
 )
 SELECT
   requested_ids.lexeme_id,
+  $1::text,
   requested_keys.sense_key,
   requested_ranks.sense_rank,
   requested_translations.translation,
   'llm',
   'provisional'
-FROM unnest($1::uuid[]) WITH ORDINALITY AS requested_ids(lexeme_id, ord)
-JOIN unnest($2::text[]) WITH ORDINALITY AS requested_keys(sense_key, ord)
+FROM unnest($2::uuid[]) WITH ORDINALITY AS requested_ids(lexeme_id, ord)
+JOIN unnest($3::text[]) WITH ORDINALITY AS requested_keys(sense_key, ord)
   USING (ord)
-JOIN unnest($3::int[]) WITH ORDINALITY AS requested_ranks(sense_rank, ord)
+JOIN unnest($4::int[]) WITH ORDINALITY AS requested_ranks(sense_rank, ord)
   USING (ord)
-JOIN unnest($4::text[]) WITH ORDINALITY AS requested_translations(translation, ord)
+JOIN unnest($5::text[]) WITH ORDINALITY AS requested_translations(translation, ord)
   USING (ord)
 WHERE btrim(requested_translations.translation) <> ''
 ON CONFLICT (sense_key) DO UPDATE SET
   translation = lexeme_senses.translation
-RETURNING id, lexeme_id, sense_key, sense_rank, translation, source, status
+RETURNING id, lexeme_id, sense_key, sense_rank, translation, source, status, target_language
 `
 
 type UpsertProvisionalLexemeSensesParams struct {
-	LexemeIds    []pgtype.UUID
-	SenseKeys    []string
-	SenseRanks   []int32
-	Translations []string
+	TargetLanguage string
+	LexemeIds      []pgtype.UUID
+	SenseKeys      []string
+	SenseRanks     []int32
+	Translations   []string
 }
 
 // LLM-generated senses are keyed by lexeme and rank so retries reuse the same
@@ -660,6 +685,7 @@ type UpsertProvisionalLexemeSensesParams struct {
 // with. This clause is what makes that a guarantee rather than a convention.
 func (q *Queries) UpsertProvisionalLexemeSenses(ctx context.Context, arg UpsertProvisionalLexemeSensesParams) ([]*LexemeSense, error) {
 	rows, err := q.db.Query(ctx, upsertProvisionalLexemeSenses,
+		arg.TargetLanguage,
 		arg.LexemeIds,
 		arg.SenseKeys,
 		arg.SenseRanks,
@@ -680,6 +706,7 @@ func (q *Queries) UpsertProvisionalLexemeSenses(ctx context.Context, arg UpsertP
 			&i.Translation,
 			&i.Source,
 			&i.Status,
+			&i.TargetLanguage,
 		); err != nil {
 			return nil, err
 		}

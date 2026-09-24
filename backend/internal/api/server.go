@@ -17,7 +17,6 @@ import (
 	feedbackv1connect "github.com/sukhmai/language-tutor/internal/gen/feedback/v1/feedbackv1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
-	triviav1connect "github.com/sukhmai/language-tutor/internal/gen/trivia/v1/triviav1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	vocabv1connect "github.com/sukhmai/language-tutor/internal/gen/vocab/v1/vocabv1connect"
 	"github.com/sukhmai/language-tutor/internal/media"
@@ -59,10 +58,6 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
 		db: queries,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
-	mux.Handle(triviav1connect.NewTriviaServiceHandler(
-		newTriviaHandler(pool, jobsClient, analyticsClient),
-		connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor),
-	))
 	// UserService has no auth interceptor: UpsertOAuthUser must be reachable
 	// before a session/JWT exists.
 	mux.Handle(userv1connect.NewUserServiceHandler(&UserHandler{

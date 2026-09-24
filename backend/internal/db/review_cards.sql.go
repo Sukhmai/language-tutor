@@ -107,7 +107,7 @@ INSERT INTO practice_sessions (
     user_id, language, anchor_text_id, anchor_title, total_items
 )
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at
+RETURNING id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at, target_language
 `
 
 type CreatePracticeSessionParams struct {
@@ -137,6 +137,7 @@ func (q *Queries) CreatePracticeSession(ctx context.Context, arg CreatePracticeS
 		&i.TotalItems,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -191,7 +192,7 @@ func (q *Queries) CreatePracticeSessionItem(ctx context.Context, arg CreatePract
 
 const getActivePracticeSession = `-- name: GetActivePracticeSession :one
 
-SELECT id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at
+SELECT id, user_id, language, status, anchor_text_id, anchor_title, total_items, created_at, completed_at, target_language
 FROM practice_sessions
 WHERE user_id = $1 AND language = $2 AND status = 'active'
 ORDER BY created_at DESC
@@ -217,6 +218,7 @@ func (q *Queries) GetActivePracticeSession(ctx context.Context, arg GetActivePra
 		&i.TotalItems,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }
@@ -594,7 +596,7 @@ const updateUserWordScheduleCache = `-- name: UpdateUserWordScheduleCache :one
 UPDATE user_words
 SET next_review_at = $3, next_review_mode = $4
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding, target_language
 `
 
 type UpdateUserWordScheduleCacheParams struct {
@@ -628,6 +630,7 @@ func (q *Queries) UpdateUserWordScheduleCache(ctx context.Context, arg UpdateUse
 		&i.MasteryScore,
 		&i.NextReviewMode,
 		&i.Embedding,
+		&i.TargetLanguage,
 	)
 	return &i, err
 }

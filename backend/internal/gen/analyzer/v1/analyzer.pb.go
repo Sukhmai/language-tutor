@@ -21,59 +21,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// EmbedMode distinguishes which side of retrieval a text is being embedded
-// for -- the multilingual-e5 embedding model expects a "query: "/"passage: "
-// text prefix depending on this, which measurably improves retrieval
-// quality over using the same embedding for both sides.
-type EmbedMode int32
-
-const (
-	EmbedMode_EMBED_MODE_UNSPECIFIED EmbedMode = 0
-	EmbedMode_EMBED_MODE_QUERY       EmbedMode = 1 // e.g. a search query
-	EmbedMode_EMBED_MODE_DOCUMENT    EmbedMode = 2 // e.g. a stored vocabulary word/example
-)
-
-// Enum value maps for EmbedMode.
-var (
-	EmbedMode_name = map[int32]string{
-		0: "EMBED_MODE_UNSPECIFIED",
-		1: "EMBED_MODE_QUERY",
-		2: "EMBED_MODE_DOCUMENT",
-	}
-	EmbedMode_value = map[string]int32{
-		"EMBED_MODE_UNSPECIFIED": 0,
-		"EMBED_MODE_QUERY":       1,
-		"EMBED_MODE_DOCUMENT":    2,
-	}
-)
-
-func (x EmbedMode) Enum() *EmbedMode {
-	p := new(EmbedMode)
-	*p = x
-	return p
-}
-
-func (x EmbedMode) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (EmbedMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_analyzer_v1_analyzer_proto_enumTypes[0].Descriptor()
-}
-
-func (EmbedMode) Type() protoreflect.EnumType {
-	return &file_analyzer_v1_analyzer_proto_enumTypes[0]
-}
-
-func (x EmbedMode) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use EmbedMode.Descriptor instead.
-func (EmbedMode) EnumDescriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{0}
-}
-
 // AnalyzerToken mirrors text.v1.Token minus the frequency field -- this
 // service does linguistic analysis only. Frequency is resolved afterward
 // by the Go worker from Postgres, so frequency data lives in exactly one
@@ -282,102 +229,6 @@ func (x *AnalyzeResponse) GetTokens() []*AnalyzerToken {
 	return nil
 }
 
-type EmbedRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	Mode          EmbedMode              `protobuf:"varint,2,opt,name=mode,proto3,enum=analyzer.v1.EmbedMode" json:"mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EmbedRequest) Reset() {
-	*x = EmbedRequest{}
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EmbedRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EmbedRequest) ProtoMessage() {}
-
-func (x *EmbedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EmbedRequest.ProtoReflect.Descriptor instead.
-func (*EmbedRequest) Descriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *EmbedRequest) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *EmbedRequest) GetMode() EmbedMode {
-	if x != nil {
-		return x.Mode
-	}
-	return EmbedMode_EMBED_MODE_UNSPECIFIED
-}
-
-type EmbedResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Embedding     []float32              `protobuf:"fixed32,1,rep,packed,name=embedding,proto3" json:"embedding,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EmbedResponse) Reset() {
-	*x = EmbedResponse{}
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EmbedResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EmbedResponse) ProtoMessage() {}
-
-func (x *EmbedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EmbedResponse.ProtoReflect.Descriptor instead.
-func (*EmbedResponse) Descriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *EmbedResponse) GetEmbedding() []float32 {
-	if x != nil {
-		return x.Embedding
-	}
-	return nil
-}
-
 // WordSpan is one word's millisecond boundaries within an audio clip. Used to
 // restrict pitch comparison to the voiced word regions and to time-align the
 // two contours by their shared words.
@@ -392,7 +243,7 @@ type WordSpan struct {
 
 func (x *WordSpan) Reset() {
 	*x = WordSpan{}
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[5]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +255,7 @@ func (x *WordSpan) String() string {
 func (*WordSpan) ProtoMessage() {}
 
 func (x *WordSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[5]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,7 +268,7 @@ func (x *WordSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WordSpan.ProtoReflect.Descriptor instead.
 func (*WordSpan) Descriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{5}
+	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WordSpan) GetSurface() string {
@@ -456,7 +307,7 @@ type ScoreProsodyRequest struct {
 
 func (x *ScoreProsodyRequest) Reset() {
 	*x = ScoreProsodyRequest{}
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[6]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -468,7 +319,7 @@ func (x *ScoreProsodyRequest) String() string {
 func (*ScoreProsodyRequest) ProtoMessage() {}
 
 func (x *ScoreProsodyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[6]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -481,7 +332,7 @@ func (x *ScoreProsodyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreProsodyRequest.ProtoReflect.Descriptor instead.
 func (*ScoreProsodyRequest) Descriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{6}
+	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ScoreProsodyRequest) GetNativeAudio() []byte {
@@ -526,7 +377,7 @@ type ScoreProsodyResponse struct {
 
 func (x *ScoreProsodyResponse) Reset() {
 	*x = ScoreProsodyResponse{}
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[7]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +389,7 @@ func (x *ScoreProsodyResponse) String() string {
 func (*ScoreProsodyResponse) ProtoMessage() {}
 
 func (x *ScoreProsodyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_analyzer_v1_analyzer_proto_msgTypes[7]
+	mi := &file_analyzer_v1_analyzer_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +402,7 @@ func (x *ScoreProsodyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreProsodyResponse.ProtoReflect.Descriptor instead.
 func (*ScoreProsodyResponse) Descriptor() ([]byte, []int) {
-	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{7}
+	return file_analyzer_v1_analyzer_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ScoreProsodyResponse) GetIntonationScore() float64 {
@@ -594,12 +445,7 @@ const file_analyzer_v1_analyzer_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\"E\n" +
 	"\x0fAnalyzeResponse\x122\n" +
-	"\x06tokens\x18\x01 \x03(\v2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens\"N\n" +
-	"\fEmbedRequest\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12*\n" +
-	"\x04mode\x18\x02 \x01(\x0e2\x16.analyzer.v1.EmbedModeR\x04mode\"-\n" +
-	"\rEmbedResponse\x12\x1c\n" +
-	"\tembedding\x18\x01 \x03(\x02R\tembedding\"f\n" +
+	"\x06tokens\x18\x01 \x03(\v2\x1a.analyzer.v1.AnalyzerTokenR\x06tokens\"f\n" +
 	"\bWordSpan\x12\x18\n" +
 	"\asurface\x18\x01 \x01(\tR\asurface\x12!\n" +
 	"\fstart_millis\x18\x02 \x01(\x05R\vstartMillis\x12\x1d\n" +
@@ -613,14 +459,9 @@ const file_analyzer_v1_analyzer_proto_rawDesc = "" +
 	"\x14ScoreProsodyResponse\x12)\n" +
 	"\x10intonation_score\x18\x01 \x01(\x01R\x0fintonationScore\x12%\n" +
 	"\x0enative_contour\x18\x02 \x03(\x01R\rnativeContour\x12'\n" +
-	"\x0flearner_contour\x18\x03 \x03(\x01R\x0elearnerContour*V\n" +
-	"\tEmbedMode\x12\x1a\n" +
-	"\x16EMBED_MODE_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10EMBED_MODE_QUERY\x10\x01\x12\x17\n" +
-	"\x13EMBED_MODE_DOCUMENT\x10\x022\xf2\x01\n" +
+	"\x0flearner_contour\x18\x03 \x03(\x01R\x0elearnerContour2\xb0\x01\n" +
 	"\x0fAnalyzerService\x12F\n" +
-	"\aAnalyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse\"\x00\x12@\n" +
-	"\x05Embed\x12\x19.analyzer.v1.EmbedRequest\x1a\x1a.analyzer.v1.EmbedResponse\"\x00\x12U\n" +
+	"\aAnalyze\x12\x1b.analyzer.v1.AnalyzeRequest\x1a\x1c.analyzer.v1.AnalyzeResponse\"\x00\x12U\n" +
 	"\fScoreProsody\x12 .analyzer.v1.ScoreProsodyRequest\x1a!.analyzer.v1.ScoreProsodyResponse\"\x00BGZEgithub.com/sukhmai/language-tutor/internal/gen/analyzer/v1;analyzerv1b\x06proto3"
 
 var (
@@ -635,35 +476,28 @@ func file_analyzer_v1_analyzer_proto_rawDescGZIP() []byte {
 	return file_analyzer_v1_analyzer_proto_rawDescData
 }
 
-var file_analyzer_v1_analyzer_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_analyzer_v1_analyzer_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_analyzer_v1_analyzer_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_analyzer_v1_analyzer_proto_goTypes = []any{
-	(EmbedMode)(0),               // 0: analyzer.v1.EmbedMode
-	(*AnalyzerToken)(nil),        // 1: analyzer.v1.AnalyzerToken
-	(*AnalyzeRequest)(nil),       // 2: analyzer.v1.AnalyzeRequest
-	(*AnalyzeResponse)(nil),      // 3: analyzer.v1.AnalyzeResponse
-	(*EmbedRequest)(nil),         // 4: analyzer.v1.EmbedRequest
-	(*EmbedResponse)(nil),        // 5: analyzer.v1.EmbedResponse
-	(*WordSpan)(nil),             // 6: analyzer.v1.WordSpan
-	(*ScoreProsodyRequest)(nil),  // 7: analyzer.v1.ScoreProsodyRequest
-	(*ScoreProsodyResponse)(nil), // 8: analyzer.v1.ScoreProsodyResponse
+	(*AnalyzerToken)(nil),        // 0: analyzer.v1.AnalyzerToken
+	(*AnalyzeRequest)(nil),       // 1: analyzer.v1.AnalyzeRequest
+	(*AnalyzeResponse)(nil),      // 2: analyzer.v1.AnalyzeResponse
+	(*WordSpan)(nil),             // 3: analyzer.v1.WordSpan
+	(*ScoreProsodyRequest)(nil),  // 4: analyzer.v1.ScoreProsodyRequest
+	(*ScoreProsodyResponse)(nil), // 5: analyzer.v1.ScoreProsodyResponse
 }
 var file_analyzer_v1_analyzer_proto_depIdxs = []int32{
-	1, // 0: analyzer.v1.AnalyzeResponse.tokens:type_name -> analyzer.v1.AnalyzerToken
-	0, // 1: analyzer.v1.EmbedRequest.mode:type_name -> analyzer.v1.EmbedMode
-	6, // 2: analyzer.v1.ScoreProsodyRequest.native_words:type_name -> analyzer.v1.WordSpan
-	6, // 3: analyzer.v1.ScoreProsodyRequest.learner_words:type_name -> analyzer.v1.WordSpan
-	2, // 4: analyzer.v1.AnalyzerService.Analyze:input_type -> analyzer.v1.AnalyzeRequest
-	4, // 5: analyzer.v1.AnalyzerService.Embed:input_type -> analyzer.v1.EmbedRequest
-	7, // 6: analyzer.v1.AnalyzerService.ScoreProsody:input_type -> analyzer.v1.ScoreProsodyRequest
-	3, // 7: analyzer.v1.AnalyzerService.Analyze:output_type -> analyzer.v1.AnalyzeResponse
-	5, // 8: analyzer.v1.AnalyzerService.Embed:output_type -> analyzer.v1.EmbedResponse
-	8, // 9: analyzer.v1.AnalyzerService.ScoreProsody:output_type -> analyzer.v1.ScoreProsodyResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0, // 0: analyzer.v1.AnalyzeResponse.tokens:type_name -> analyzer.v1.AnalyzerToken
+	3, // 1: analyzer.v1.ScoreProsodyRequest.native_words:type_name -> analyzer.v1.WordSpan
+	3, // 2: analyzer.v1.ScoreProsodyRequest.learner_words:type_name -> analyzer.v1.WordSpan
+	1, // 3: analyzer.v1.AnalyzerService.Analyze:input_type -> analyzer.v1.AnalyzeRequest
+	4, // 4: analyzer.v1.AnalyzerService.ScoreProsody:input_type -> analyzer.v1.ScoreProsodyRequest
+	2, // 5: analyzer.v1.AnalyzerService.Analyze:output_type -> analyzer.v1.AnalyzeResponse
+	5, // 6: analyzer.v1.AnalyzerService.ScoreProsody:output_type -> analyzer.v1.ScoreProsodyResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_analyzer_v1_analyzer_proto_init() }
@@ -676,14 +510,13 @@ func file_analyzer_v1_analyzer_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_analyzer_v1_analyzer_proto_rawDesc), len(file_analyzer_v1_analyzer_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   8,
+			NumEnums:      0,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_analyzer_v1_analyzer_proto_goTypes,
 		DependencyIndexes: file_analyzer_v1_analyzer_proto_depIdxs,
-		EnumInfos:         file_analyzer_v1_analyzer_proto_enumTypes,
 		MessageInfos:      file_analyzer_v1_analyzer_proto_msgTypes,
 	}.Build()
 	File_analyzer_v1_analyzer_proto = out.File

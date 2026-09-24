@@ -298,6 +298,11 @@ export declare type Text = Message<"text.v1.Text"> & {
    * @generated from field: repeated text.v1.SentenceTranslation sentence_translations = 11;
    */
   sentenceTranslations: SentenceTranslation[];
+
+  /**
+   * @generated from field: string target_language = 12;
+   */
+  targetLanguage: string;
 };
 
 /**

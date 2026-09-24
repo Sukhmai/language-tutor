@@ -1,5 +1,4 @@
 import { getVocabClient } from '$lib/server/vocabClient';
-import { getTriviaClient } from '$lib/server/triviaClient';
 import { forecastTimezone } from '$lib/server/timezone';
 import { defaultInputLanguage } from '$lib/languages';
 import { practiceSetsPageSize, readPracticeSort } from '$lib/practiceSort';
@@ -21,7 +20,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 	// The card runner (/practice/session) resets to the root layout and never
 	// renders this shell -- its `+page@` reset does not stop this server load
 	// from running, so skip the hub's data fetches for it explicitly.
-	if (url.pathname === '/practice/session' || url.pathname === '/practice/trivia') {
+	if (url.pathname === '/practice/session') {
 		return {
 			dueCount,
 			hasAccount,
@@ -34,17 +33,11 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 			rhythm: undefined,
 			tierFlow: undefined,
 			passages: undefined,
-			progress: undefined,
-			activeTrivia: undefined,
-			triviaRuns: undefined,
-			lastTriviaRun: undefined,
-			triviaPersonalBest: 0
+			progress: undefined
 		};
 	}
 
 	const client = getVocabClient(locals.userId);
-	const triviaClient = getTriviaClient(locals.userId);
-	const triviaSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
 	const [
 		activeSession,
@@ -54,9 +47,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 		rhythm,
 		tierFlow,
 		passages,
-		progress,
-		activeTrivia,
-		triviaRuns
+		progress
 	] = await Promise.all([
 		client.getActivePracticeSession({ language: defaultInputLanguage }),
 		client.previewPracticeSession({ language: defaultInputLanguage }),
@@ -70,9 +61,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 		client.getPracticeRhythm({ language: defaultInputLanguage, timezone, days: 28 }),
 		client.getPracticeTierFlow({ language: defaultInputLanguage, days: 7 }),
 		client.getPracticePassages({ language: defaultInputLanguage }),
-		client.getPracticeProgress({ language: defaultInputLanguage, timezone }),
-		triviaClient.getActiveTriviaRun({ language: defaultInputLanguage }),
-		triviaClient.listTriviaRuns({ language: defaultInputLanguage, since: triviaSince })
+		client.getPracticeProgress({ language: defaultInputLanguage, timezone })
 	]);
 
 	return {
@@ -87,10 +76,6 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 		rhythm,
 		tierFlow,
 		passages,
-		progress,
-		activeTrivia: activeTrivia.run,
-		triviaRuns: triviaRuns.runs,
-		lastTriviaRun: triviaRuns.runs[0],
-		triviaPersonalBest: triviaRuns.personalBest
+		progress
 	};
 };

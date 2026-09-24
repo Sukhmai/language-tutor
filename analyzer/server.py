@@ -3,7 +3,8 @@ import wave
 
 import numpy as np
 import spacy
-from sentence_transformers import SentenceTransformer
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
 
 from lemma_correction import correct_annotations
 from es_spelling_variants import VARIANTS as ES_SPELLING_VARIANTS
@@ -14,9 +15,6 @@ from gen.analyzer.v1.analyzer_pb import (
     AnalyzeRequest,
     AnalyzeResponse,
     AnalyzerToken,
-    EmbedMode,
-    EmbedRequest,
-    EmbedResponse,
     ScoreProsodyRequest,
     ScoreProsodyResponse,
 )
@@ -26,11 +24,12 @@ try:
 except ImportError:  # optional: prosody scoring degrades to unavailable
     librosa = None
 
-# Loaded once at process startup so analysis requests never pay model-load
-# latency. Spanish only for now; language routing can be added here once
-# more languages are supported.
+# Load only the linguistic pipelines used by live analysis. Keep the lighter
+# English pipeline and disable components whose outputs the product never
+# consumes; both languages share the process and interpreter.
 _MODELS = {
-    "es": spacy.load("es_core_news_md"),
+    "es": spacy.load("es_core_news_md", disable=["parser", "ner"]),
+    "en": spacy.load("en_core_web_sm", disable=["parser", "ner"]),
 }
 
 # These maps are generated from the dictionary-backed sense artifact. They
@@ -40,40 +39,29 @@ _SPELLING_VARIANTS = {
     "es": ES_SPELLING_VARIANTS,
 }
 
-# A single multilingual model covers every language the product supports
-# (no per-language embedding model, unlike the spaCy models above) --
-# adding a new language later doesn't grow this model's footprint.
-_EMBEDDER = SentenceTransformer("intfloat/multilingual-e5-small")
-
-# multilingual-e5 models were trained with a "query: "/"passage: " prefix
-# distinguishing which side of retrieval the text is on -- omitting it
-# measurably hurts retrieval quality.
-_EMBED_PREFIXES = {
-    EmbedMode.QUERY: "query: ",
-    EmbedMode.DOCUMENT: "passage: ",
-}
-
 
 class Analyzer(AnalyzerService):
     async def analyze(self, request: AnalyzeRequest, ctx) -> AnalyzeResponse:
         language = request.language or "es"
         nlp = _MODELS.get(language)
         if nlp is None:
-            return AnalyzeResponse(tokens=[])
+            raise ConnectError(Code.INVALID_ARGUMENT, f"unsupported analysis language: {language}")
 
         normalized_text = normalize_text(request.text, _SPELLING_VARIANTS.get(language, {}))
         doc = nlp(normalized_text)
         words = [tok for tok in doc if not tok.is_space]
 
-        # Uses Apertium readings to repair invalid lemmas, compounds, and
-        # unambiguous POS mistakes while preserving spaCy's contextual choice
-        # for ambiguous readings. Batched as one lt-proc call for the whole
-        # request rather than per-token.
-        lemmas, pos_tags = correct_annotations(
-            [tok.text for tok in words],
-            [tok.pos_ for tok in words],
-            [tok.lemma_ for tok in words],
-        )
+        if language == "es":
+            # Apertium is a Spanish-only correction pass. English annotations
+            # use the English spaCy model directly.
+            lemmas, pos_tags = correct_annotations(
+                [tok.text for tok in words],
+                [tok.pos_ for tok in words],
+                [tok.lemma_ for tok in words],
+            )
+        else:
+            lemmas = [tok.lemma_ for tok in words]
+            pos_tags = [tok.pos_ for tok in words]
 
         tokens = []
         for tok, lemma, pos in zip(words, lemmas, pos_tags):
@@ -94,11 +82,6 @@ class Analyzer(AnalyzerService):
                 )
             )
         return AnalyzeResponse(tokens=tokens)
-
-    async def embed(self, request: EmbedRequest, ctx) -> EmbedResponse:
-        prefix = _EMBED_PREFIXES.get(request.mode, "passage: ")
-        vector = _EMBEDDER.encode(prefix + request.text, normalize_embeddings=True)
-        return EmbedResponse(embedding=vector.tolist())
 
     async def score_prosody(self, request: ScoreProsodyRequest, ctx) -> ScoreProsodyResponse:
         # Compares the learner's pitch melody against the native speaker's for

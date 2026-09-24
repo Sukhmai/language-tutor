@@ -3,22 +3,27 @@
 -- sense when one exists. The occurrence's actual sense is stored separately
 -- on word_contexts. A dictionary-less lexeme is still a valid saved word; it
 -- starts with an empty translation until LLM sense enrichment supplies one.
-INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation)
-SELECT $1, l.id, s.id, l.language, l.lemma, l.pos, COALESCE(s.translation, '')
+INSERT INTO user_words (user_id, lexeme_id, lexeme_sense_id, language, target_language, lemma, pos, translation)
+SELECT $1, l.id, s.id, l.language, sqlc.arg(target_language)::text, l.lemma, l.pos, COALESCE(s.translation, '')
 FROM lexemes l
-LEFT JOIN lexeme_senses s ON s.lexeme_id = l.id AND s.id = COALESCE(
+LEFT JOIN lexeme_senses s ON s.lexeme_id = l.id
+  AND s.target_language = sqlc.arg(target_language)::text
+  AND s.id = COALESCE(
   -- A provisional rank-one sense is the stable generic prompt for a
   -- dictionary gap, even when the occurrence being saved resolved to a
   -- different candidate. The occurrence itself is retained on word_contexts.
   (SELECT primary_provisional.id FROM lexeme_senses primary_provisional
    WHERE primary_provisional.lexeme_id = l.id
+     AND primary_provisional.target_language = sqlc.arg(target_language)::text
      AND primary_provisional.source = 'llm'
      AND primary_provisional.status = 'provisional'
      AND primary_provisional.sense_rank = 1),
   (SELECT met.id FROM lexeme_senses met
-   WHERE met.id = sqlc.narg(lexeme_sense_id)::uuid AND met.lexeme_id = l.id),
+   WHERE met.id = sqlc.narg(lexeme_sense_id)::uuid AND met.lexeme_id = l.id
+     AND met.target_language = sqlc.arg(target_language)::text),
   (SELECT def.id FROM lexeme_senses def
    WHERE def.lexeme_id = l.id
+     AND def.target_language = sqlc.arg(target_language)::text
      AND def.source = 'dictionary'
      AND def.status = 'canonical'
    ORDER BY def.sense_rank LIMIT 1)
@@ -27,7 +32,7 @@ WHERE l.id = sqlc.arg(lexeme_id)::uuid
 -- Meeting a saved word again in a different sense records a context; it must
 -- never rewrite the headline gloss the learner already associates with it.
 -- The no-op SET exists only so RETURNING yields the existing row.
-ON CONFLICT (user_id, lexeme_id) DO UPDATE SET
+ON CONFLICT (user_id, lexeme_id, target_language) DO UPDATE SET
   lexeme_id = user_words.lexeme_id
 RETURNING *;
 
@@ -127,7 +132,7 @@ ON CONFLICT (user_word_id, text_id, token_position) DO NOTHING;
 
 -- name: DeleteUserWordByLexeme :execrows
 DELETE FROM user_words
-WHERE user_id = $1 AND lexeme_id = $2;
+WHERE user_id = $1 AND lexeme_id = $2 AND target_language = $3;
 
 -- name: GetUserWordsByLexemeIDs :many
 SELECT * FROM user_words
@@ -190,17 +195,6 @@ FROM lemma_frequencies lf
 LEFT JOIN lexeme_frequencies lxf
   ON lxf.language = lf.language AND lxf.lemma = lf.lemma AND lxf.pos = $3
 WHERE lf.language = $1 AND lf.lemma = $2;
-
--- name: UpdateLemmaFrequencyEmbedding :exec
-UPDATE lemma_frequencies SET embedding = $3
-WHERE language = $1 AND lemma = $2;
-
--- name: ListLemmaFrequenciesWithoutEmbedding :many
--- Used by the offline embed_frequencies backfill script (see db/seed) --
--- lets it resume after a partial run instead of re-embedding everything.
-SELECT language, lemma FROM lemma_frequencies
-WHERE embedding IS NULL
-ORDER BY language, rank;
 
 -- name: GetTextToken :one
 SELECT * FROM text_tokens
@@ -302,6 +296,40 @@ GROUP BY status;
 SELECT COALESCE(SUM(mastery_score), 0)::float8 AS total
 FROM user_words
 WHERE user_id = $1 AND language = $2;
+
+-- name: SumUserVideoSeconds :one
+-- Feeds GetVocabStats' video_seconds. No duration column exists, so an
+-- audio-transcribed video's length is its last diarized turn's end; a
+-- caption-only video (no turn timings) is estimated from its transcript's
+-- word count at ~150 spoken words per minute.
+SELECT COALESCE(SUM(COALESCE(
+    (SELECT MAX(tt.end_millis) FROM text_transcript_turns tt WHERE tt.text_id = t.id) / 1000.0,
+    array_length(regexp_split_to_array(btrim(t.content), '\s+'), 1) * 60.0 / 150
+)), 0)::float8 AS seconds
+FROM texts t
+WHERE t.user_id = $1
+  AND t.language = $2
+  AND t.source = 'youtube'
+  AND (t.transcript_downloaded_at IS NOT NULL OR t.transcribed_at IS NOT NULL)
+  AND btrim(t.content) <> '';
+
+-- name: SumUserPracticeSeconds :one
+-- Feeds GetVocabStats' practice_seconds with active time across practice
+-- sessions. Session wall-clock is unusable (abandoning a stale session stamps
+-- completed_at at abandon time), so count the gap since the previous answer
+-- (or session start), capped at 5 minutes so a walked-away tab doesn't count.
+WITH practice_items AS (
+    SELECT EXTRACT(EPOCH FROM psi.completed_at - COALESCE(
+        LAG(psi.completed_at) OVER (PARTITION BY psi.session_id ORDER BY psi.completed_at),
+        ps.created_at
+    )) AS seconds
+    FROM practice_session_items psi
+    JOIN practice_sessions ps ON ps.id = psi.session_id
+    WHERE ps.user_id = sqlc.arg(user_id) AND ps.language = sqlc.arg(language)
+      AND psi.completed_at IS NOT NULL
+)
+SELECT COALESCE(SUM(LEAST(GREATEST(seconds, 0), 300)), 0)::float8 AS seconds
+FROM practice_items;
 
 -- name: ListEffectiveVocabHistory :many
 -- Rebuild the historical form of SumUserWordsMastery from the append-only
@@ -600,6 +628,7 @@ JOIN lexeme_senses s ON s.lexeme_id = uw.lexeme_id
 LEFT JOIN word_contexts wc
   ON wc.user_word_id = uw.id AND wc.lexeme_sense_id = s.id
 WHERE uw.id = $1 AND uw.user_id = $2
+  AND s.target_language = uw.target_language
   AND s.status <> 'rejected'
 GROUP BY s.id, s.sense_rank, s.translation, s.source, s.status
 ORDER BY s.sense_rank;
