@@ -13,6 +13,14 @@ It includes stored audio and real word timings for playback, paragraph seeking
 and Shadow. The previous transcript-only v1 remains unchanged for existing users.
 No special frontend mode is used.
 
+The first practice worker to prepare a given excerpt of a welcome lesson
+generates its two comprehension questions. The worker
+caches a complete, validated pair by immutable lesson ID and token range;
+later learners receive copies in their own practice sets without another model
+call. A partial result is usable for that set but is not shared. Concurrent
+first starts serialize around the cache fill. This also applies to already
+published welcome versions, so no preparation rerun is needed.
+
 ## Prepare each database
 
 Apply migrations before starting the updated API. From `backend/`, with the
@@ -27,11 +35,15 @@ The command loads `backend/.env`, uses `ANALYZER_URL`, `ANTHROPIC_API_KEY` and
 optional `ANTHROPIC_MODEL`, and analyzes/translates the embedded
 `backend/internal/welcome/transcript.es.txt` once. The default video also requires
 `yt-dlp`, `ffmpeg`, the existing R2 configuration and `ASSEMBLYAI_API_KEY`.
-The audio is stored in R2 and transcribed by AssemblyAI for word timing evidence;
+The audio is stored in R2, transcribed by AssemblyAI for word timing evidence,
+and decoded locally into waveform peaks before the draft is published;
 the reviewed script, not ASR spelling/punctuation, is used as the lesson content.
 The script is sent to the configured translation provider. It creates an internal draft
 with no browser session, validates enrichment, and atomically activates an
 immutable database snapshot. Running the same active version again is a no-op.
+Validation rejects a video draft without waveform peaks. An already published
+version remains immutable, so this preparation fix applies to new versions;
+running the command again with `welcome-es-en-v2` does not add peaks to v2.
 Failed preparation leaves its draft for inspection and never replaces the
 active lesson. No provider calls or background jobs occur during provisioning.
 
@@ -39,10 +51,11 @@ Prepared payloads contain database-local lexeme/sense IDs: do not copy the JSON
 alone between databases. Run preparation in each deployment database. If no
 active lesson exists, signup retains the ordinary empty-library behavior.
 
-For this recording, ASR recognizes “Sukhmai” as “Sukhme”. A narrowly scoped
-correction in the preparation command maps that provider word's actual timing
-to the reviewed name, without modifying the raw transcription. No timings are
-estimated. Validation refuses activation if any lexical token lacks timing.
+For this recording, ASR has recognized “Sukhmai” as “Sukhme” and “Sufman”. A
+narrowly scoped correction in the preparation command maps the provider word
+between “llamo” and “y” to the reviewed name using its actual timing, without
+modifying the raw transcription. No timings are estimated. Validation refuses
+activation if any lexical token lacks timing.
 
 ## Replace the recording later
 

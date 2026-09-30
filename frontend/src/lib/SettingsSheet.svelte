@@ -3,13 +3,13 @@
 	// Modal (scrim blocks, focus trapped, page behind inert, body scroll locked)
 	// and two-state -- no detents, no drag. The sheet *chrome* is SheetShell,
 	// shared with BottomSheet so the two can't visually diverge; everything
-	// modal-specific lives here. Text/translation language is picked on the
-	// submit form, not here.
+	// modal-specific lives here. The course (text/translation language) is
+	// switched from the lockup, not here.
 
 	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
 	import FeedbackForm from '$lib/FeedbackForm.svelte';
-	import { defaultInputLanguage } from '$lib/languages';
+	import { activeCourse } from '$lib/course';
 	import { googleSignInHref } from '$lib/googleSignInHref';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
@@ -50,7 +50,7 @@
 
 	function recordChange(setting: 'theme' | 'interface_language', value: string) {
 		captureAnalytics('setting changed', {
-			language: defaultInputLanguage,
+			language: activeCourse().language,
 			source: 'mobile_sheet',
 			setting,
 			value

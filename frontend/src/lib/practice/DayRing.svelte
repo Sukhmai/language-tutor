@@ -9,7 +9,8 @@
 		closed,
 		ghost = false,
 		size = 34,
-		innerBg = 'var(--bg-color)'
+		innerBg = 'var(--bg-color)',
+		label
 	}: {
 		setCount: number;
 		usual: number;
@@ -20,6 +21,8 @@
 		// The inner disc's background -- matches whatever surface the ring
 		// sits on (the sidebar's --sub-alt-color vs. the hub's --bg-color).
 		innerBg?: string;
+		// Overrides the default "n of usual sets" label (e.g. for excerpts).
+		label?: string;
 	} = $props();
 
 	const fillFraction = $derived(usual > 0 ? Math.min(setCount / usual, 1) : 0);
@@ -38,7 +41,7 @@
 	class="day-ring"
 	style={`width:${size}px; height:${size}px; background:${gradient}`}
 	role="img"
-	aria-label={m.practiceDayRingLabel({ count: setCount, usual })}
+	aria-label={label ?? m.practiceDayRingLabel({ count: setCount, usual })}
 >
 	<span class="inner" style={`width:${size - 8}px; height:${size - 8}px; background:${innerBg}`}>
 		{#if closed}✓{/if}

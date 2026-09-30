@@ -2393,7 +2393,7 @@ export declare const GetPracticeTierFlowResponseSchema: GenMessage<GetPracticeTi
  * PracticePassage is one text feeding the learner's sets. known_share_* are
  * 0..1 fractions of the passage's distinct lexemes the learner has moved off
  * "new"; known_share_before is the value snapshotted at the last set that
- * touched this passage (0 when never practised).
+ * touched this passage (0 when never practiced).
  *
  * @generated from message vocab.v1.PracticePassage
  */
@@ -3030,6 +3030,14 @@ export declare type GetPracticeProgressResponse = Message<"vocab.v1.GetPracticeP
    * @generated from field: repeated vocab.v1.PracticeStrugglingWord struggling = 4;
    */
   struggling: PracticeStrugglingWord[];
+
+  /**
+   * The same week run counted in completed video excerpts instead of review
+   * sets (each day's set_count is excerpts); the practice hub's rings.
+   *
+   * @generated from field: vocab.v1.PracticeWeekRun excerpt_week_run = 5;
+   */
+  excerptWeekRun?: PracticeWeekRun | undefined;
 };
 
 /**

@@ -331,6 +331,8 @@ type Text struct {
 	AudioDownloadedAt      pgtype.Timestamptz
 	TranscribedAt          pgtype.Timestamptz
 	CreatedAt              pgtype.Timestamptz
+	AudioAlignedAt         pgtype.Timestamptz
+	ExcerptsPlannedAt      pgtype.Timestamptz
 }
 
 type TextAudioTrack struct {
@@ -469,6 +471,87 @@ type UserWordSource struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
+type VideoExcerpt struct {
+	TextID      pgtype.UUID
+	TokenStart  int32
+	TokenEnd    int32
+	StartMillis pgtype.Int4
+	EndMillis   pgtype.Int4
+	HasAudio    bool
+	Text        string
+	Translation string
+	Score       int32
+	CreatedAt   pgtype.Timestamptz
+}
+
+type VideoPracticeAttempt struct {
+	ID           pgtype.UUID
+	ItemID       pgtype.UUID
+	SubmissionID pgtype.UUID
+	Response     []byte
+	Correct      pgtype.Bool
+	Feedback     string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+}
+
+type VideoPracticeItem struct {
+	ID          pgtype.UUID
+	SetID       pgtype.UUID
+	Position    int32
+	Kind        string
+	Prompt      []byte
+	Answer      []byte
+	UserWordID  pgtype.UUID
+	TokenStart  pgtype.Int4
+	TokenEnd    pgtype.Int4
+	Status      string
+	CompletedAt pgtype.Timestamptz
+}
+
+type VideoPracticeSet struct {
+	ID               pgtype.UUID
+	UserID           pgtype.UUID
+	TextID           pgtype.UUID
+	Language         string
+	TargetLanguage   string
+	TokenStart       int32
+	TokenEnd         int32
+	StartMillis      pgtype.Int4
+	EndMillis        pgtype.Int4
+	Excerpt          string
+	Translation      string
+	Status           string
+	GenerationStatus string
+	CreatedAt        pgtype.Timestamptz
+	CompletedAt      pgtype.Timestamptz
+	Adaptive         bool
+	BegunAt          pgtype.Timestamptz
+}
+
+type VideoPracticeSetWord struct {
+	SetID          pgtype.UUID
+	UserWordID     pgtype.UUID
+	RosterPosition int32
+	TokenPosition  int32
+	Role           string
+	Ladder         []string
+	StartRung      int32
+	Rung           int32
+	Misses         int32
+	LastPosition   pgtype.Int4
+	LastCorrect    pgtype.Bool
+	Status         string
+	FinishedAt     pgtype.Timestamptz
+}
+
+type VideoWordInspection struct {
+	UserID        pgtype.UUID
+	TextID        pgtype.UUID
+	TokenPosition int32
+	InspectedAt   pgtype.Timestamptz
+}
+
 type VocabProbeItem struct {
 	ID           pgtype.UUID
 	SessionID    pgtype.UUID
@@ -518,6 +601,14 @@ type WelcomeLesson struct {
 	AudioAssetID   pgtype.UUID
 	Active         bool
 	CreatedAt      pgtype.Timestamptz
+}
+
+type WelcomePracticeQuestion struct {
+	LessonID   pgtype.UUID
+	TokenStart int32
+	TokenEnd   int32
+	Questions  []byte
+	CreatedAt  pgtype.Timestamptz
 }
 
 type WelcomeProvision struct {

@@ -35,11 +35,6 @@
 	const masteryScore = $derived(word?.masteryScore ?? 0);
 
 	const dateFormatter = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' });
-	const dateTimeFormatter = new Intl.DateTimeFormat(getLocale(), {
-		dateStyle: 'medium',
-		timeStyle: 'short'
-	});
-
 	function reviewTypeLabel(mode: ReviewMode, skill = '', source = ''): string {
 		switch (masteryEventKind(skill, source, mode)) {
 			case 'production':
@@ -195,18 +190,6 @@
 	{/if}
 
 	<div class="bottom">
-		{#if word}
-			<div class="review-footer">
-				<span class="next">
-					{word.nextReviewAt === ''
-						? m.vocabNotScheduledLabel()
-						: m.vocabNextReviewShort({
-								date: dateTimeFormatter.format(new Date(word.nextReviewAt))
-							})}
-				</span>
-				<span class="mode">{reviewTypeLabel(word.nextReviewMode)}</span>
-			</div>
-		{/if}
 		{#if !inSheet}
 			<StudySettings {hasAccount} />
 		{/if}
@@ -448,28 +431,6 @@
 		position: relative;
 		z-index: 1;
 		flex: 0 0 auto;
-	}
-
-	.review-footer {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 0.75rem 1.125rem;
-		border-top: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
-
-	.review-footer .next {
-		color: var(--main-color);
-	}
-
-	.review-footer .mode {
-		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
 	/* Mobile: the word panel is delivered as the BottomSheet body (see

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/option"
 	"strings"
 
 	"github.com/hibiken/asynq"
@@ -20,15 +22,17 @@ import (
 )
 
 type Handlers struct {
-	pool      *pgxpool.Pool
-	queries   *db.Queries
-	analyzer  text.AnalyzerClient
-	grader    ProductionGrader
-	analytics *analytics.Client
+	pool           *pgxpool.Pool
+	queries        *db.Queries
+	analyzer       text.AnalyzerClient
+	grader         ProductionGrader
+	analytics      *analytics.Client
+	questionClient anthropic.Client
+	questionModel  anthropic.Model
 }
 
-func NewHandlers(pool *pgxpool.Pool, analyzer text.AnalyzerClient, grader ProductionGrader, analyticsClient *analytics.Client) *Handlers {
-	return &Handlers{pool: pool, queries: db.New(pool), analyzer: analyzer, grader: grader, analytics: analyticsClient}
+func NewHandlers(pool *pgxpool.Pool, analyzer text.AnalyzerClient, grader ProductionGrader, analyticsClient *analytics.Client, apiKey, model string) *Handlers {
+	return &Handlers{pool: pool, queries: db.New(pool), analyzer: analyzer, grader: grader, analytics: analyticsClient, questionClient: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithMaxRetries(2)), questionModel: anthropic.Model(model)}
 }
 
 func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) error {

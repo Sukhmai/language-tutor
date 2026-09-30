@@ -48,7 +48,8 @@ INSERT INTO word_contexts (
 SELECT us.user_id, us.lexeme_id, sqlc.narg(lexeme_sense_id)::uuid, us.id,
        $2, $3, $4, $5, $6, $7, $8, $9
 FROM user_words us
-WHERE us.id = $1;
+WHERE us.id = $1
+ON CONFLICT (user_word_id, text_id, token_position) DO NOTHING;
 
 -- name: TrimWordContexts :exec
 -- Caps the context pool per word so passive/backfill capture doesn't grow

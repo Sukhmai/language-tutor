@@ -38,24 +38,12 @@ const (
 	// UserServiceUpsertOAuthUserProcedure is the fully-qualified name of the UserService's
 	// UpsertOAuthUser RPC.
 	UserServiceUpsertOAuthUserProcedure = "/user.v1.UserService/UpsertOAuthUser"
-	// UserServiceListSupportedCoursesProcedure is the fully-qualified name of the UserService's
-	// ListSupportedCourses RPC.
-	UserServiceListSupportedCoursesProcedure = "/user.v1.UserService/ListSupportedCourses"
-	// UserServiceGetActiveCourseProcedure is the fully-qualified name of the UserService's
-	// GetActiveCourse RPC.
-	UserServiceGetActiveCourseProcedure = "/user.v1.UserService/GetActiveCourse"
-	// UserServiceSetActiveCourseProcedure is the fully-qualified name of the UserService's
-	// SetActiveCourse RPC.
-	UserServiceSetActiveCourseProcedure = "/user.v1.UserService/SetActiveCourse"
 )
 
 // UserServiceClient is a client for the user.v1.UserService service.
 type UserServiceClient interface {
 	CreateUser(context.Context, *connect.Request[v1.CreateUserRequest]) (*connect.Response[v1.CreateUserResponse], error)
 	UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error)
-	ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error)
-	GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error)
-	SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the user.v1.UserService service. By default, it uses
@@ -81,34 +69,13 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("UpsertOAuthUser")),
 			connect.WithClientOptions(opts...),
 		),
-		listSupportedCourses: connect.NewClient[v1.ListSupportedCoursesRequest, v1.ListSupportedCoursesResponse](
-			httpClient,
-			baseURL+UserServiceListSupportedCoursesProcedure,
-			connect.WithSchema(userServiceMethods.ByName("ListSupportedCourses")),
-			connect.WithClientOptions(opts...),
-		),
-		getActiveCourse: connect.NewClient[v1.GetActiveCourseRequest, v1.GetActiveCourseResponse](
-			httpClient,
-			baseURL+UserServiceGetActiveCourseProcedure,
-			connect.WithSchema(userServiceMethods.ByName("GetActiveCourse")),
-			connect.WithClientOptions(opts...),
-		),
-		setActiveCourse: connect.NewClient[v1.SetActiveCourseRequest, v1.SetActiveCourseResponse](
-			httpClient,
-			baseURL+UserServiceSetActiveCourseProcedure,
-			connect.WithSchema(userServiceMethods.ByName("SetActiveCourse")),
-			connect.WithClientOptions(opts...),
-		),
 	}
 }
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	createUser           *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
-	upsertOAuthUser      *connect.Client[v1.UpsertOAuthUserRequest, v1.UpsertOAuthUserResponse]
-	listSupportedCourses *connect.Client[v1.ListSupportedCoursesRequest, v1.ListSupportedCoursesResponse]
-	getActiveCourse      *connect.Client[v1.GetActiveCourseRequest, v1.GetActiveCourseResponse]
-	setActiveCourse      *connect.Client[v1.SetActiveCourseRequest, v1.SetActiveCourseResponse]
+	createUser      *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
+	upsertOAuthUser *connect.Client[v1.UpsertOAuthUserRequest, v1.UpsertOAuthUserResponse]
 }
 
 // CreateUser calls user.v1.UserService.CreateUser.
@@ -121,28 +88,10 @@ func (c *userServiceClient) UpsertOAuthUser(ctx context.Context, req *connect.Re
 	return c.upsertOAuthUser.CallUnary(ctx, req)
 }
 
-// ListSupportedCourses calls user.v1.UserService.ListSupportedCourses.
-func (c *userServiceClient) ListSupportedCourses(ctx context.Context, req *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error) {
-	return c.listSupportedCourses.CallUnary(ctx, req)
-}
-
-// GetActiveCourse calls user.v1.UserService.GetActiveCourse.
-func (c *userServiceClient) GetActiveCourse(ctx context.Context, req *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error) {
-	return c.getActiveCourse.CallUnary(ctx, req)
-}
-
-// SetActiveCourse calls user.v1.UserService.SetActiveCourse.
-func (c *userServiceClient) SetActiveCourse(ctx context.Context, req *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error) {
-	return c.setActiveCourse.CallUnary(ctx, req)
-}
-
 // UserServiceHandler is an implementation of the user.v1.UserService service.
 type UserServiceHandler interface {
 	CreateUser(context.Context, *connect.Request[v1.CreateUserRequest]) (*connect.Response[v1.CreateUserResponse], error)
 	UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error)
-	ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error)
-	GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error)
-	SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -164,36 +113,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("UpsertOAuthUser")),
 		connect.WithHandlerOptions(opts...),
 	)
-	userServiceListSupportedCoursesHandler := connect.NewUnaryHandler(
-		UserServiceListSupportedCoursesProcedure,
-		svc.ListSupportedCourses,
-		connect.WithSchema(userServiceMethods.ByName("ListSupportedCourses")),
-		connect.WithHandlerOptions(opts...),
-	)
-	userServiceGetActiveCourseHandler := connect.NewUnaryHandler(
-		UserServiceGetActiveCourseProcedure,
-		svc.GetActiveCourse,
-		connect.WithSchema(userServiceMethods.ByName("GetActiveCourse")),
-		connect.WithHandlerOptions(opts...),
-	)
-	userServiceSetActiveCourseHandler := connect.NewUnaryHandler(
-		UserServiceSetActiveCourseProcedure,
-		svc.SetActiveCourse,
-		connect.WithSchema(userServiceMethods.ByName("SetActiveCourse")),
-		connect.WithHandlerOptions(opts...),
-	)
 	return "/user.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceCreateUserProcedure:
 			userServiceCreateUserHandler.ServeHTTP(w, r)
 		case UserServiceUpsertOAuthUserProcedure:
 			userServiceUpsertOAuthUserHandler.ServeHTTP(w, r)
-		case UserServiceListSupportedCoursesProcedure:
-			userServiceListSupportedCoursesHandler.ServeHTTP(w, r)
-		case UserServiceGetActiveCourseProcedure:
-			userServiceGetActiveCourseHandler.ServeHTTP(w, r)
-		case UserServiceSetActiveCourseProcedure:
-			userServiceSetActiveCourseHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -209,16 +134,4 @@ func (UnimplementedUserServiceHandler) CreateUser(context.Context, *connect.Requ
 
 func (UnimplementedUserServiceHandler) UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.UpsertOAuthUser is not implemented"))
-}
-
-func (UnimplementedUserServiceHandler) ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.ListSupportedCourses is not implemented"))
-}
-
-func (UnimplementedUserServiceHandler) GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.GetActiveCourse is not implemented"))
-}
-
-func (UnimplementedUserServiceHandler) SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.SetActiveCourse is not implemented"))
 }

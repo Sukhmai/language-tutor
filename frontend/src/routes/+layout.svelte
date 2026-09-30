@@ -1,6 +1,6 @@
 <script lang="ts">
 	import AccountPrompt from '$lib/AccountPrompt.svelte';
-	import BrandLockup from '$lib/BrandLockup.svelte';
+	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
 	import ActionKey from '$lib/ActionKey.svelte';
 	import AppNav from '$lib/AppNav.svelte';
 	import ReaderStudySheet from '$lib/ReaderStudySheet.svelte';
@@ -127,12 +127,7 @@
 	{:else}
 		{#snippet threadList()}
 			<div class="rail-lockup">
-				<BrandLockup
-					size={20}
-					wordmarkSize="1.125rem"
-					gap="0.5rem"
-					glyph="var(--sub-alt-color)"
-				/>
+				<CourseSwitcher course={data.course} />
 			</div>
 			<p class="eyebrow">{m.sidebarTitle()}</p>
 			<hr />

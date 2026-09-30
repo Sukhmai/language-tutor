@@ -5,30 +5,33 @@
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import SetRail from '$lib/practice/SetRail.svelte';
 	import PracticePanel from '$lib/practice/PracticePanel.svelte';
+	import { isVideoRunnerPath } from '$lib/practice/videoSets';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-	const selectedSessionId = $derived((page.params.sessionId ?? '') as string);
+	const selectedSessionId = $derived((page.params.sessionId ?? page.params.setId ?? '') as string);
 </script>
 
 <svelte:head>
 	<title>{m.practiceHubTitleTab()} · {APP_NAME}</title>
 </svelte:head>
 
+{#if isVideoRunnerPath(page.url.pathname)}
+	{@render children()}
+{:else}
 <ThreeColumnLayout
 	mobileLabel={m.practiceHubEyebrow()}
 	mobileMenuLabel={m.practiceHubMenuLabel()}
 >
 	{#snippet left()}
 		<SetRail
-			sets={data.sets}
+			videoSets={data.videoSets}
 			sort={data.sort}
 			selectedSessionId={selectedSessionId}
 			timezone={data.timezone}
-			preview={data.nextSetPreview}
-			active={data.activeSession}
 			progress={data.progress}
+			library={data.library}
 		/>
 	{/snippet}
 
@@ -39,3 +42,4 @@
 	{/snippet}
 
 </ThreeColumnLayout>
+{/if}

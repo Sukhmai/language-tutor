@@ -5,8 +5,9 @@
 		textId,
 		tokenStart,
 		tokenEnd,
-		preload = true
-	}: { textId: string; tokenStart: number; tokenEnd: number; preload?: boolean } = $props();
+		preload = true,
+		onPlayback
+	}: { textId: string; tokenStart: number; tokenEnd: number; preload?: boolean; onPlayback?: () => void } = $props();
 
 	type Playback = { url: string; startMillis: number; endMillis: number; peaks: number[] };
 
@@ -41,6 +42,9 @@
 	let playing = $state(false);
 	let speed = $state<0.75 | 1 | 1.25>(1);
 	let loop = $state(false);
+	// Set when playback stops at the clip end, so the next play rewinds to
+	// startSec instead of resuming from the parked playhead just before endSec.
+	let finished = false;
 	let loadedFor = '';
 
 	const rangeKey = $derived(`${textId}:${tokenStart}-${tokenEnd}`);
@@ -83,10 +87,14 @@
 			audioEl.pause();
 			return;
 		}
-		if (audioEl.currentTime < startSec || audioEl.currentTime >= endSec) audioEl.currentTime = startSec;
+		if (finished || audioEl.currentTime < startSec || audioEl.currentTime >= endSec) {
+			audioEl.currentTime = startSec;
+			finished = false;
+		}
 		audioEl.playbackRate = speed;
 		try {
 			await audioEl.play();
+			onPlayback?.();
 		} catch {
 			/* autoplay/interaction guard -- ignore */
 		}
@@ -98,6 +106,7 @@
 		if (curSec < endSec) return;
 		if (loop) audioEl.currentTime = startSec;
 		else {
+			finished = true;
 			audioEl.pause();
 			audioEl.currentTime = Math.max(0, endSec - 0.01);
 		}
@@ -118,6 +127,7 @@
 		curSec = 0;
 		peaks = [];
 		playing = false;
+		finished = false;
 		if (preload) void ensureLoaded();
 	});
 </script>
@@ -128,7 +138,10 @@
 	ontimeupdate={onTimeUpdate}
 	onplay={() => (playing = true)}
 	onpause={() => (playing = false)}
-	onended={() => (playing = false)}
+	onended={() => {
+		playing = false;
+		finished = true;
+	}}
 ></audio>
 
 {#if loadState === 'unavailable'}

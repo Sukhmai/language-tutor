@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sukhmai/language-tutor/internal/analytics"
-	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
+	coursev1 "github.com/sukhmai/language-tutor/internal/gen/course/v1"
 	userv1 "github.com/sukhmai/language-tutor/internal/gen/user/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	"github.com/sukhmai/language-tutor/internal/languages"
@@ -31,6 +31,7 @@ var _ userv1connect.UserServiceHandler = (*UserHandler)(nil)
 // browser on first visit (see the frontend's hooks.server.ts) so a visitor
 // can use the product as a guest before ever signing in.
 func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv1.CreateUserRequest]) (*connect.Response[userv1.CreateUserResponse], error) {
+	language, target, courseSource := initialCourse(req.Msg.PreferredCourse)
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -42,25 +43,41 @@ func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if _, err = qtx.UpsertActiveCourse(ctx, db.UpsertActiveCourseParams{
-		UserID: user.ID, Language: welcome.Language, TargetLanguage: welcome.TargetLanguage,
+		UserID: user.ID, Language: language, TargetLanguage: target,
 	}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	lesson, err := welcome.Provision(ctx, qtx, user.ID, welcome.Language, welcome.TargetLanguage)
+	lesson, err := welcome.Provision(ctx, qtx, user.ID, language, target)
 	if err != nil {
-		slog.ErrorContext(ctx, "welcome provisioning failed", "language", welcome.Language, "target_language", welcome.TargetLanguage)
+		slog.ErrorContext(ctx, "welcome provisioning failed", "language", language, "target_language", target)
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	h.analytics.Capture(user.ID.String(), "guest created", map[string]any{
-		"has_account": false, "language": welcome.Language, "target_language": welcome.TargetLanguage,
+		"has_account": false, "language": language, "target_language": target,
+		"course_source": courseSource,
 	})
-	h.captureWelcome(user.ID, lesson)
+	captureWelcome(h.analytics, user.ID, lesson)
 	return connect.NewResponse(&userv1.CreateUserResponse{
 		UserId: user.ID.String(),
 	}), nil
+}
+
+// initialCourse picks a new guest's course: the BFF's browser-language
+// guess when it names a supported pair, otherwise the launched default.
+// courseSource says which, for the "guest created" event: "inferred",
+// "inferred_unsupported" (a guess we can't serve yet -- e.g. en->es with
+// EN_ES_ENABLED off), or "default" (no guess sent).
+func initialCourse(preferred *coursev1.Course) (language, target, courseSource string) {
+	if preferred == nil || preferred.Language == "" {
+		return welcome.Language, welcome.TargetLanguage, "default"
+	}
+	if !languages.IsSupported(preferred.Language, preferred.TargetLanguage) {
+		return welcome.Language, welcome.TargetLanguage, "inferred_unsupported"
+	}
+	return preferred.Language, preferred.TargetLanguage, "inferred"
 }
 
 // UpsertOAuthUser looks up the user linked to a given provider identity
@@ -160,7 +177,7 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		properties["target_language"] = course.TargetLanguage
 	}
 	h.analytics.Capture(targetUserID.String(), "user signed up", properties)
-	h.captureWelcome(targetUserID, lesson)
+	captureWelcome(h.analytics, targetUserID, lesson)
 
 	return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
 		UserId:  targetUserID.String(),
@@ -168,91 +185,15 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
-func (h *UserHandler) captureWelcome(userID pgtype.UUID, lesson *welcome.Result) {
+// captureWelcome records a freshly provisioned welcome lesson. Shared by
+// guest creation (UserHandler) and course switching (CourseHandler), both of
+// which provision one.
+func captureWelcome(a *analytics.Client, userID pgtype.UUID, lesson *welcome.Result) {
 	if lesson == nil {
 		return
 	}
-	h.analytics.CaptureOnce(userID.String(), "welcome lesson provisioned", lesson.TextID.String(), map[string]any{
+	a.CaptureOnce(userID.String(), "welcome lesson provisioned", lesson.TextID.String(), map[string]any{
 		"text_id": lesson.TextID.String(), "thread_id": lesson.ThreadID.String(),
 		"lesson_version": lesson.Version, "language": lesson.Language, "target_language": lesson.TargetLanguage,
 	})
-}
-
-func (h *UserHandler) ListSupportedCourses(ctx context.Context, _ *connect.Request[userv1.ListSupportedCoursesRequest]) (*connect.Response[userv1.ListSupportedCoursesResponse], error) {
-	userID, err := auth.RequiredUserID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	pairs := languages.SupportedPairs()
-	courses := make([]*userv1.Course, 0, len(pairs))
-	for _, pair := range pairs {
-		courses = append(courses, &userv1.Course{Language: pair.Language, TargetLanguage: pair.TargetLanguage})
-	}
-	if active, err := h.db.GetActiveCourse(ctx, userID); err == nil {
-		h.analytics.Capture(userID.String(), "supported courses viewed", map[string]any{
-			"language": active.Language, "target_language": active.TargetLanguage,
-			"supported_course_count": len(courses),
-		})
-	}
-	return connect.NewResponse(&userv1.ListSupportedCoursesResponse{Courses: courses}), nil
-}
-
-func (h *UserHandler) GetActiveCourse(ctx context.Context, _ *connect.Request[userv1.GetActiveCourseRequest]) (*connect.Response[userv1.GetActiveCourseResponse], error) {
-	userID, err := auth.RequiredUserID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	active, err := h.db.GetActiveCourse(ctx, userID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	return connect.NewResponse(&userv1.GetActiveCourseResponse{Course: &userv1.Course{
-		Language: active.Language, TargetLanguage: active.TargetLanguage,
-	}}), nil
-}
-
-func (h *UserHandler) SetActiveCourse(ctx context.Context, req *connect.Request[userv1.SetActiveCourseRequest]) (*connect.Response[userv1.SetActiveCourseResponse], error) {
-	userID, err := auth.RequiredUserID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	captureFailure := func(stage string) {
-		h.analytics.Capture(userID.String(), "course selection failed", map[string]any{
-			"language": req.Msg.Language, "target_language": req.Msg.TargetLanguage, "stage": stage,
-		})
-	}
-	if !languages.IsSupported(req.Msg.Language, req.Msg.TargetLanguage) {
-		captureFailure("validation")
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported language pair"))
-	}
-	tx, err := h.pool.Begin(ctx)
-	if err != nil {
-		captureFailure("persist")
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	qtx := h.db.WithTx(tx)
-	active, err := qtx.UpsertActiveCourse(ctx, db.UpsertActiveCourseParams{
-		UserID: userID, Language: req.Msg.Language, TargetLanguage: req.Msg.TargetLanguage,
-	})
-	if err != nil {
-		captureFailure("persist")
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	lesson, err := welcome.Provision(ctx, qtx, userID, active.Language, active.TargetLanguage)
-	if err != nil {
-		captureFailure("welcome")
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		captureFailure("persist")
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	h.analytics.Capture(userID.String(), "course selected", map[string]any{
-		"language": active.Language, "target_language": active.TargetLanguage,
-	})
-	h.captureWelcome(userID, lesson)
-	return connect.NewResponse(&userv1.SetActiveCourseResponse{Course: &userv1.Course{
-		Language: active.Language, TargetLanguage: active.TargetLanguage,
-	}}), nil
 }

@@ -24,6 +24,16 @@ export type InspectedToken = {
 	position: number;
 	token: Token;
 	savedSenses: Record<string, string>;
+	/** Set on screens that stage words for a later save instead of saving on
+	    tap (practice's listen-first); the inspector's bookmark then stages. */
+	stage?: StageControl;
+};
+
+/** A screen-owned staging set, keyed by vocabularyKey(). isStaged must read
+    reactive state so every token and the inspector follow a toggle. */
+export type StageControl = {
+	isStaged: (key: string) => boolean;
+	toggle: (token: Token) => void;
 };
 
 // Order matters: index is used for "one detent up / down" stepping and for the

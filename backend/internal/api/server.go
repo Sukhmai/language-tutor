@@ -14,7 +14,9 @@ import (
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
 	askv1connect "github.com/sukhmai/language-tutor/internal/gen/ask/v1/askv1connect"
+	coursev1connect "github.com/sukhmai/language-tutor/internal/gen/course/v1/coursev1connect"
 	feedbackv1connect "github.com/sukhmai/language-tutor/internal/gen/feedback/v1/feedbackv1connect"
+	practicev1connect "github.com/sukhmai/language-tutor/internal/gen/practice/v1/practicev1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
 	userv1connect "github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
@@ -41,6 +43,7 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 		db:        queries,
 		analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	mux.Handle(practicev1connect.NewPracticeServiceHandler(&VideoPracticeHandler{pool: pool, jobs: jobsClient, analytics: analyticsClient}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
 		db:            queries,
 		jobsClient:    jobsClient,
@@ -65,6 +68,11 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, mediaStore media.St
 		db:        queries,
 		analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor)))
+	mux.Handle(coursev1connect.NewCourseServiceHandler(&CourseHandler{
+		pool:      pool,
+		db:        queries,
+		analytics: analyticsClient,
+	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 
 	// "Ask a tutor" is optional: without OMNARA_* the AskService RPCs and the
 	// SSE stream are simply not mounted, and the RPC client the BFF calls

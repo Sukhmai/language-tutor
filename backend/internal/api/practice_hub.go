@@ -866,9 +866,21 @@ func (h *VocabHandler) GetPracticeProgress(ctx context.Context, req *connect.Req
 	}
 	dateStr := func(t time.Time) string { return t.Format("2006-01-02") }
 
+	excerptRows, err := h.db.GetVideoExcerptRhythm(ctx, db.GetVideoExcerptRhythmParams{
+		UserID: userID, Language: req.Msg.Language, Timezone: timezone, Days: int32(windowDays),
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	excerptCountByDate := make(map[string]int32, len(excerptRows))
+	for _, row := range excerptRows {
+		excerptCountByDate[row.Day] = row.ExcerptCount
+	}
+
 	resp := &vocabv1.GetPracticeProgressResponse{
 		UsualSetsPerDay: usualSetsPerDay(setCountByDate, today, dateStr),
 		WeekRun:         buildWeekRun(setCountByDate, today, weekStart, dateStr),
+		ExcerptWeekRun:  buildWeekRun(excerptCountByDate, today, weekStart, dateStr),
 	}
 
 	promotions, err := h.db.GetPracticeTodayPromotions(ctx, db.GetPracticeTodayPromotionsParams{

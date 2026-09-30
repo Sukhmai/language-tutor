@@ -85,7 +85,7 @@ INSERT INTO texts (user_id, thread_id, content, language, target_language, sourc
 SELECT $1, $2, t.content, t.language, t.target_language, 'youtube', t.url,
  t.analyzed_at, t.translated_at, t.transcript_downloaded_at, t.transcript_formatted_at,
  t.transcript_source, t.audio_downloaded_at, t.transcribed_at
-FROM jsonb_populate_record(NULL::texts, $3::jsonb->'text') t RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
+FROM jsonb_populate_record(NULL::texts, $3::jsonb->'text') t RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
 `
 
 type CloneWelcomeTextParams struct {
@@ -116,6 +116,8 @@ func (q *Queries) CloneWelcomeText(ctx context.Context, arg CloneWelcomeTextPara
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
 	)
 	return &i, err
 }

@@ -27,6 +27,10 @@ FROM threads
 WHERE
   threads.user_id = @user_id
   AND threads.kind = 'text'
+  -- Course scope. Nullable so callers that want every course (tests,
+  -- admin tooling) can omit it; the API always passes the active course.
+  AND (sqlc.narg('language')::text IS NULL OR threads.language = sqlc.narg('language')::text)
+  AND (sqlc.narg('target_language')::text IS NULL OR threads.target_language = sqlc.narg('target_language')::text)
   AND EXISTS (
     SELECT 1 FROM texts
     WHERE texts.thread_id = threads.id AND texts.source = 'youtube'

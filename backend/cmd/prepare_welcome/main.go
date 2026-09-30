@@ -228,9 +228,10 @@ func run(version, source, script, language, target, videoURL string) error {
 	return nil
 }
 
-// This recording's ASR spells the founder's name "Sukhme". Preserve the raw
-// provider word and use its acoustic boundaries for the reviewed spelling.
-// Do not apply this correction to other videos or guess any missing timing.
+// This recording's ASR has rendered the founder's name as "Sukhme" and
+// "Sufman". Use the provider word between "llamo" and "y" only when the
+// reviewed script has "Sukhmai" in that exact position. Preserve the raw ASR
+// word and its acoustic boundaries. Do not apply this to other recordings.
 func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
 	row, err := q.GetTextByID(ctx, id)
 	if err != nil {
@@ -251,7 +252,11 @@ func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID
 	if err != nil {
 		return err
 	}
-	if len(tokens) <= 9 || len(words) <= 8 || tokens[9].Surface != "Sukhmai" || words[8].Surface != "Sukhme" {
+	if len(tokens) <= 10 || len(words) <= 9 ||
+		!strings.EqualFold(tokens[8].Surface, "llamo") || tokens[9].Surface != "Sukhmai" || !strings.EqualFold(tokens[10].Surface, "y") ||
+		!strings.EqualFold(words[7].Surface, "llamo") || !strings.EqualFold(words[9].Surface, "y") ||
+		words[7].Position != 7 || words[8].Position != 8 || words[9].Position != 9 ||
+		words[8].StartMillis < words[7].EndMillis || words[8].EndMillis > words[9].StartMillis || words[8].EndMillis <= words[8].StartMillis {
 		return nil
 	}
 	existing, err := q.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{TextID: id, Position: 9, Position_2: 9})

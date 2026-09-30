@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { captureAnalytics } from '$lib/analytics';
 	import FeedbackForm from '$lib/FeedbackForm.svelte';
-	import { inputLanguageStore } from '$lib/languageSettings.svelte';
+	import { activeCourse } from '$lib/course';
 	import { m } from '$lib/paraglide/messages.js';
 
 	let open = $state(false);
@@ -11,7 +11,7 @@
 		open = !open;
 		if (open) {
 			captureAnalytics('feedback form opened', {
-				language: inputLanguageStore.current,
+				language: activeCourse().language,
 				source: 'desktop_menu'
 			});
 		}

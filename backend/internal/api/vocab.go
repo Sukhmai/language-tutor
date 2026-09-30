@@ -832,24 +832,9 @@ func (h *VocabHandler) ListDueWords(ctx context.Context, req *connect.Request[vo
 		return connect.NewResponse(active), nil
 	}
 
-	plan, rowsByID, contextByWord, err := h.computePracticePlan(ctx, userID, req.Msg.Language, req.Msg.ReviewLimit, req.Msg.NewLimit, req.Msg.OmitContext)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if len(plan.cards) == 0 {
-		return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
-	}
-
-	response, err := h.persistPracticeSession(ctx, userID, req.Msg.Language, plan, rowsByID, contextByWord)
-	if err != nil {
-		// A concurrent request may have won the one-active-session race. Prefer
-		// its durable roster over surfacing a transient uniqueness error.
-		if active, ok, loadErr := h.activePracticeSession(ctx, userID, req.Msg.Language); loadErr == nil && ok {
-			return connect.NewResponse(active), nil
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	return connect.NewResponse(response), nil
+	// Legacy access is resume-only while existing sessions drain. New practice
+	// starts from excerpts through PracticeService.
+	return connect.NewResponse(&vocabv1.ListDueWordsResponse{}), nil
 }
 
 // computePracticePlan runs the full candidate pull + session composer without
@@ -2054,8 +2039,6 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		if len(lemmaRows) > 0 {
-			now := time.Now()
-
 			lemmas := make([]string, len(lemmaRows))
 			statuses := make([]string, len(lemmaRows))
 			masteryScores := make([]float64, len(lemmaRows))
@@ -2065,18 +2048,14 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			for i, row := range lemmaRows {
 				probabilities[i] = vocab.ProbePosteriorConfidenceForRank(row.Rank, theta, thetaSE)
 			}
-			reviewDays := vocab.ProbeVerificationScheduleDays(probabilities)
-			reviewDaysByRank := make(map[int32]int32, len(lemmaRows))
-
 			for i, row := range lemmaRows {
 				confidence := probabilities[i]
-				reviewDaysByRank[row.Rank] = reviewDays[i]
 
 				lemmas[i] = row.Lemma
 				statuses[i] = review.StatusFor(confidence, false)
 				masteryScores[i] = confidence
 				priorStrengths[i] = vocab.ProbePriorStrength
-				nextReviewAts[i] = pgtype.Timestamptz{Time: now.AddDate(0, 0, int(reviewDays[i])), Valid: true}
+				nextReviewAts[i] = pgtype.Timestamptz{}
 			}
 			if _, err := qtx.UpsertLemmaProbeEvidence(ctx, db.UpsertLemmaProbeEvidenceParams{
 				UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage,
@@ -2144,32 +2123,13 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 			if err != nil {
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
-			// Priors are refit for every probe-owned lexeme; verification
-			// cards go only to each lemma's primary one, since the probe
-			// asked about the spelling once.
+			// Priors are refit for every probe-owned lexeme.
 			ownedIDs := make([]pgtype.UUID, len(owned))
 			masteryScores = make([]float64, len(owned))
 			priorStrengths = make([]float64, len(owned))
-			cardIDs := make([]pgtype.UUID, 0, len(owned))
-			cardReviewAts := make([]pgtype.Timestamptz, 0, len(owned))
-			cardModes := make([]string, 0, len(owned))
 			for i, row := range owned {
 				confidence := vocab.ProbePosteriorConfidenceForRank(row.Rank, theta, thetaSE)
 				ownedIDs[i], masteryScores[i], priorStrengths[i] = row.UserWordID, confidence, vocab.ProbePriorStrength
-				if !row.IsPrimaryLemma {
-					continue
-				}
-				days, ok := reviewDaysByRank[row.Rank]
-				if !ok {
-					// This can happen for a probe-owned word from an earlier
-					// session whose rank is outside the current seed zone. Its
-					// existing card is protected by ON CONFLICT, so this fallback
-					// is only a defensive value for the bulk insert.
-					days = vocab.ProbeVerificationScheduleDays([]float64{confidence})[0]
-				}
-				cardIDs = append(cardIDs, row.UserWordID)
-				cardReviewAts = append(cardReviewAts, pgtype.Timestamptz{Time: now.AddDate(0, 0, int(days)), Valid: true})
-				cardModes = append(cardModes, "recognition")
 			}
 			if _, err := qtx.SeedWordMasteryPriors(ctx, db.SeedWordMasteryPriorsParams{
 				UserWordIds:   ownedIDs,
@@ -2179,13 +2139,6 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
 			if _, err := qtx.RefreshUserWordCachesFromMastery(ctx, ownedIDs); err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
-			}
-			if _, err := qtx.SeedProvisionalReviewCards(ctx, db.SeedProvisionalReviewCardsParams{
-				UserWordIds:     cardIDs,
-				NextReviewAts:   cardReviewAts,
-				NextReviewModes: cardModes,
-			}); err != nil {
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
 		}

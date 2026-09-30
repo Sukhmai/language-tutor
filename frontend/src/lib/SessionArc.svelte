@@ -78,21 +78,24 @@
 	// (the design's 8-card 2/4/2 mock, or a real 2/5/3 ten-card set) and the
 	// inter-group gap carries the three-movement shape.
 	const groups = $derived.by(() => {
-		const buckets: { warmup: ArcItem[]; focus: ArcItem[]; transfer: ArcItem[] } = {
+		// Each entry keeps its index in `items` (data-seg), so a caller can
+		// find the segment for an item even when sections are interleaved.
+		type Entry = { it: ArcItem; index: number };
+		const buckets: { warmup: Entry[]; focus: Entry[]; transfer: Entry[] } = {
 			warmup: [],
 			focus: [],
 			transfer: []
 		};
-		for (const it of items) {
-			if (it.section === 'warmup') buckets.warmup.push(it);
-			else if (it.section === 'focus' || it.section === 'production') buckets.focus.push(it);
-			else buckets.transfer.push(it);
-		}
+		items.forEach((it, index) => {
+			if (it.section === 'warmup') buckets.warmup.push({ it, index });
+			else if (it.section === 'focus' || it.section === 'production') buckets.focus.push({ it, index });
+			else buckets.transfer.push({ it, index });
+		});
 		let flat = 0;
 		const out: {
 			key: string;
 			flex: number;
-			segs: { color: string; flat: number; emph: boolean }[];
+			segs: { color: string; flat: number; index: number; emph: boolean }[];
 		}[] = [];
 		for (const key of ['warmup', 'focus', 'transfer'] as const) {
 			const bucket = buckets[key];
@@ -100,10 +103,11 @@
 			out.push({
 				key,
 				flex: bucket.length,
-				segs: bucket.map((it) => {
+				segs: bucket.map(({ it, index }) => {
 					const seg = {
 						color: segColor(it, flat),
 						flat,
+						index,
 						emph: emphasizeCurrent && variant === 'live' && flat === current
 					};
 					flat += 1;
@@ -134,6 +138,7 @@
 			{#each group.segs as seg (seg.flat)}
 				<span
 					class="seg"
+					data-seg={seg.index}
 					class:emph={seg.emph}
 					style={seg.emph
 						? `flex:2.4;background:var(--main-color);box-shadow:${GLOW}`

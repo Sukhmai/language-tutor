@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
 	import { deserialize } from '$app/forms';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
@@ -90,14 +91,8 @@
 		selectedWord && selectedWordId !== '' && !selectionInList ? selectedWord : undefined
 	);
 
-	const dateFormatter = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' });
-	function formatDate(rfc3339: string): string {
-		return rfc3339 === '' ? '' : dateFormatter.format(new Date(rfc3339));
-	}
-
 	function rowMeta(word: UserWord): string {
-		const when = formatDate(word.nextReviewAt);
-		return [posLabel(word.pos), when].filter((part) => part !== '').join(' · ');
+		return posLabel(word.pos);
 	}
 
 	/** Rewrites the query string while staying on the current word. Selecting a
@@ -344,6 +339,10 @@
 <svelte:window onkeydown={onWindowKeydown} onclick={onWindowClick} />
 
 <nav class="rail" aria-label={m.vocabLabel()}>
+	<!-- The course scope, same lockup as the texts rail. -->
+	<div class="lockup">
+		<CourseSwitcher course={page.data.course} />
+	</div>
 	<div class="head">
 		<div class="title-line">
 			<span class="eyebrow">{m.vocabEyebrow()}</span>
@@ -451,19 +450,6 @@
 								{m.vocabSortMasteryDesc()}
 							</button>
 						</li>
-						<li>
-							<button
-								type="button"
-								class="sort-option"
-								class:active={filters.sort === WordSort.NEXT_REVIEW}
-								role="option"
-								aria-selected={filters.sort === WordSort.NEXT_REVIEW}
-								onclick={() => selectSort(WordSort.NEXT_REVIEW)}
-								onkeydown={onSortOptionKeydown}
-							>
-								{m.vocabSortNextReview()}
-							</button>
-						</li>
 					</ul>
 				{/if}
 			</div>
@@ -540,6 +526,11 @@
 
 	/* Region 1: fixed. Stays put while the list scrolls, so the filters are
 	   still reachable at word 900. */
+	.lockup {
+		flex: 0 0 auto;
+		padding: 1.375rem 1.125rem 0.25rem 1.5rem;
+	}
+
 	.head {
 		display: flex;
 		flex-direction: column;

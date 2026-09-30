@@ -1,16 +1,12 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getUserClient } from '$lib/server/userClient';
+import { getCourseClient } from '$lib/server/courseClient';
+import { loadCourseState } from '$lib/server/course';
 
 // BFF contract for the active directional course. UI placement is kept
 // separate; callers never talk directly to the Go service.
 export const GET: RequestHandler = async ({ locals }) => {
-	const client = getUserClient(locals.userId);
-	const [supported, active] = await Promise.all([
-		client.listSupportedCourses({}),
-		client.getActiveCourse({})
-	]);
-	return json({ courses: supported.courses, active: active.course });
+	return json(await loadCourseState(locals.userId));
 };
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
@@ -25,9 +21,11 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 	) {
 		return json({ error: 'language and targetLanguage are required' }, { status: 400 });
 	}
-	const { course } = await getUserClient(locals.userId).setActiveCourse({
+	const { course } = await getCourseClient(locals.userId).setActiveCourse({
 		language: body.language,
 		targetLanguage: body.targetLanguage
 	});
-	return json({ active: course });
+	return json({
+		active: course && { language: course.language, targetLanguage: course.targetLanguage }
+	});
 };

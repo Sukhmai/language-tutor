@@ -1,24 +1,34 @@
+import { fallbackCourseState } from '$lib/course';
+import { loadCourseState } from '$lib/server/course';
 import { getThreadClient } from '$lib/server/threadClient';
-import { getVocabClient } from '$lib/server/vocabClient';
-import { defaultInputLanguage } from '$lib/languages';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
-	depends('app:dueCount');
 	depends('app:threads');
+	depends('app:course');
 
 	if (url.pathname.startsWith('/auth')) {
-		return { threads: [], userId: locals.userId, hasAccount: locals.hasAccount, dueCount: 0 };
+		return {
+			threads: [],
+			course: fallbackCourseState,
+			userId: locals.userId,
+			hasAccount: locals.hasAccount,
+			dueCount: 0
+		};
 	}
 
 	const threadClient = getThreadClient(locals.userId);
-	const vocabClient = getVocabClient(locals.userId);
-	const [list, due] = await Promise.all([
+	// The thread list is scoped server-side to the active course, so both
+	// load in parallel.
+	const [list, course] = await Promise.all([
 		threadClient.listThreads({ pageSize: 50 }),
-		// This runs on every navigation, so use the aggregate-only RPC rather
-		// than constructing review cards whose prompts will be discarded.
-		vocabClient.getDueCount({ language: defaultInputLanguage })
+		loadCourseState(locals.userId)
 	]);
-
-	return { threads: list.threads, userId: locals.userId, hasAccount: locals.hasAccount, dueCount: due.count };
+	return {
+		threads: list.threads,
+		course,
+		userId: locals.userId,
+		hasAccount: locals.hasAccount,
+		dueCount: 0
+	};
 };

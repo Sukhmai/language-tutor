@@ -56,9 +56,18 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 		pageSize = defaultPageSize
 	}
 
+	// The sidebar is scoped to the active course: the course is a workspace,
+	// so another course's texts don't belong in this list.
+	active, err := h.db.GetActiveCourse(ctx, userID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	params := db.ListThreadsParams{
-		UserID:   userID,
-		PageSize: pageSize + 1, // fetch one extra to determine has_next_page
+		UserID:         userID,
+		Language:       pgtype.Text{String: active.Language, Valid: true},
+		TargetLanguage: pgtype.Text{String: active.TargetLanguage, Valid: true},
+		PageSize:       pageSize + 1, // fetch one extra to determine has_next_page
 	}
 
 	if req.Msg.CursorTime != "" && req.Msg.CursorId != "" {

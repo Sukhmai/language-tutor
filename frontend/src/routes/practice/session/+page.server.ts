@@ -1,14 +1,17 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
 import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
-import { defaultInputLanguage } from '$lib/languages';
+import { loadActiveCourse } from '$lib/server/course';
 import { m } from '$lib/paraglide/messages.js';
 import { ReviewMode, type ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
+	const { language } = await loadActiveCourse(locals.userId);
 	const client = getVocabClient(locals.userId);
-	const response = await client.listDueWords({ language: defaultInputLanguage });
+	const active = await client.getActivePracticeSession({ language });
+	if (!active.active) redirect(303, '/practice');
+	const response = await client.listDueWords({ language });
 	return {
 		cards: response.cards,
 		sessionId: response.sessionId,

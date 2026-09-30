@@ -1,65 +1,18 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { inputLanguageStore, targetLanguageStore } from '$lib/languageSettings.svelte';
-	import {
-		isInputLanguage,
-		isTargetLanguage,
-		languageDisplayName
-	} from '$lib/languages';
-	import type { ActionData, PageData } from './$types';
+	import { languageDisplayName } from '$lib/languages';
+	import type { ActionData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { form }: { form: ActionData } = $props();
 	let submitting = $state(false);
 
-	const locale = getLocale();
-	const inputLanguageOptions = ['es', 'en'].map((code) => ({
-		code,
-		available: data.supportedCourses.some((pair) => pair.language === code)
-	}));
-	const targetLanguageOptions = ['en', 'es'].map((code) => ({
-		code,
-		available: data.supportedCourses.some((pair) => pair.targetLanguage === code)
-	}));
-
-	onMount(() => {
-		const active = data.activeCourse;
-		if (active && data.supportedCourses.some((pair) => pair.language === active.language && pair.targetLanguage === active.targetLanguage)) {
-			inputLanguageStore.set(active.language as 'es' | 'en');
-			targetLanguageStore.set(active.targetLanguage as 'en' | 'es');
-		} else if (!data.supportedCourses.some((pair) => pair.language === inputLanguageStore.current && pair.targetLanguage === targetLanguageStore.current)) {
-			inputLanguageStore.set('es');
-			targetLanguageStore.set('en');
-		}
-	});
-
-	function optionLabel(code: string, available: boolean): string {
-		const name = languageDisplayName(code, locale);
-		return available ? name : m.languageOptionComingSoon({ language: name });
-	}
-
-	function onInputLanguageChange(event: Event) {
-		const value = (event.currentTarget as HTMLSelectElement).value;
-		if (!isInputLanguage(value)) return;
-		const pair = data.supportedCourses.find((course) => course.language === value);
-		if (pair) {
-			inputLanguageStore.set(value);
-			targetLanguageStore.set(pair.targetLanguage as 'en' | 'es');
-		}
-	}
-
-	function onTargetLanguageChange(event: Event) {
-		const value = (event.currentTarget as HTMLSelectElement).value;
-		if (!isTargetLanguage(value)) return;
-		const pair = data.supportedCourses.find((course) => course.targetLanguage === value);
-		if (pair) {
-			targetLanguageStore.set(value);
-			inputLanguageStore.set(pair.language as 'es' | 'en');
-		}
-	}
+	// The pair is always the active course, chosen from the rail lockup.
+	const active = $derived(page.data.course.active);
+	const languageLabel = $derived(languageDisplayName(active.language, getLocale()));
 </script>
 
 <svelte:head>
@@ -70,7 +23,7 @@
 	<div class="panel">
 		<header class="intro">
 			<h1>{m.newTextHeading()}</h1>
-			<p class="lede">{m.newTextIntro()}</p>
+			<p class="lede">{m.newTextIntroCourse({ language: languageLabel })}</p>
 		</header>
 
 		<form
@@ -93,39 +46,8 @@
 				required
 			/>
 
-			<div class="lang-row">
-				<label class="lang-field">
-					<span>{m.inputLanguageLabel()}</span>
-					<select
-						name="language"
-						value={inputLanguageStore.current}
-						onchange={onInputLanguageChange}
-						disabled={submitting}
-					>
-						{#each inputLanguageOptions as option (option.code)}
-							<option value={option.code} disabled={!option.available}>
-								{optionLabel(option.code, option.available)}
-							</option>
-						{/each}
-					</select>
-				</label>
-
-				<label class="lang-field">
-					<span>{m.targetLanguageLabel()}</span>
-					<select
-						name="targetLanguage"
-						value={targetLanguageStore.current}
-						onchange={onTargetLanguageChange}
-						disabled={submitting}
-					>
-						{#each targetLanguageOptions as option (option.code)}
-							<option value={option.code} disabled={!option.available}>
-								{optionLabel(option.code, option.available)}
-							</option>
-						{/each}
-					</select>
-				</label>
-			</div>
+			<input type="hidden" name="language" value={active.language} />
+			<input type="hidden" name="targetLanguage" value={active.targetLanguage} />
 
 			{#if form?.message}
 				<p class="error">{form.message}</p>
@@ -209,49 +131,6 @@
 	.content-input:focus {
 		outline: none;
 		border-color: var(--main-color);
-	}
-
-	.lang-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.85rem;
-	}
-
-	.lang-field {
-		flex: 1 1 12rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-
-	.lang-field span {
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
-	.lang-field select {
-		width: 100%;
-		font-family: var(--font-body);
-		font-size: 0.95rem;
-		color: var(--text-color);
-		background: var(--sub-alt-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 6px;
-		padding: 0.55rem 0.9rem;
-		cursor: pointer;
-	}
-
-	.lang-field select:focus {
-		outline: none;
-		border-color: var(--main-color);
-	}
-
-	.lang-field select:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
 	}
 
 	.error {

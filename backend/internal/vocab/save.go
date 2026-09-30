@@ -21,8 +21,5 @@ func EnsureSavedLexeme(ctx context.Context, q *db.Queries, userID, lexemeID, sen
 	if _, err = q.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{UserWordID: word.ID, Skill: mastery.SkillMeaningRecognition, TargetForm: ""}); err != nil {
 		return nil, err
 	}
-	if _, err = q.UpsertReviewCard(ctx, db.UpsertReviewCardParams{UserWordID: word.ID, Skill: "lemma_recall", TargetForm: ""}); err != nil {
-		return nil, err
-	}
 	return word, nil
 }

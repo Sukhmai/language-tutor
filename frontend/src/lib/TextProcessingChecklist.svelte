@@ -27,6 +27,10 @@
 				return m.processingStepAnalyze();
 			case 'translate':
 				return m.processingStepTranslate();
+			case 'align':
+				return m.processingStepAlign();
+			case 'excerpts':
+				return m.processingStepExcerpts();
 			default:
 				return key;
 		}

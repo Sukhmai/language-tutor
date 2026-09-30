@@ -1,29 +1,37 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
-	import RhythmChart from '$lib/practice/RhythmChart.svelte';
-	import TierFlow from '$lib/practice/TierFlow.svelte';
-	import PassagesInRotation from '$lib/practice/PassagesInRotation.svelte';
 	import WeekRun from '$lib/practice/WeekRun.svelte';
 	import DayRing from '$lib/practice/DayRing.svelte';
-	import VocabWord from '$lib/VocabWord.svelte';
+	import ContinueCard from '$lib/practice/hub/ContinueCard.svelte';
+	import VideoCard from '$lib/practice/hub/VideoCard.svelte';
+	import {
+		EXCERPTS_PER_DAY,
+		LIBRARY_FILTERS,
+		featuredVideo,
+		matchesFilter,
+		readLibraryFilter,
+		wordsMovedSince,
+		type LibraryFilter,
+		type LibraryVideo
+	} from '$lib/practice/library';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	const rhythmDayCount = $derived(data.rhythm?.days?.length ?? 0);
-	const hasHistory = $derived((data.sets?.totalCount ?? 0) > 0);
-	// The tier-flow section stays hidden until there is a week of data.
-	const showTierFlow = $derived(rhythmDayCount >= 7);
-
-	const usual = $derived(data.progress?.usualSetsPerDay ?? 5);
-	const weeksKept = $derived(data.progress?.weekRun?.weeksKept ?? 0);
-	const recentWeeks = $derived(data.progress?.weekRun?.recentWeeks ?? []);
+	// Weeks kept and the day rings count completed excerpts.
+	const run = $derived(data.progress?.excerptWeekRun);
+	const weeksKept = $derived(run?.weeksKept ?? 0);
+	const recentWeeks = $derived(run?.recentWeeks ?? []);
+	const weekDays = $derived(run?.currentWeek?.days ?? []);
+	const excerptsThisWeek = $derived(weekDays.reduce((sum, d) => sum + d.setCount, 0));
 
 	// Mon-Sun day rings: currentWeek.days runs Monday..today (partial week),
 	// so day 0 is Monday and any day after the last entry is a not-yet-here
 	// future day, shown as a flat disc with no count.
-	type DayCell = { date: string; setCount: number; initial: string; isToday: boolean; isFuture: boolean };
+	type DayCell = { date: string; count: number; initial: string; isToday: boolean; isFuture: boolean };
 	function addDaysUTC(dateStr: string, n: number): string {
 		const [y, mo, d] = dateStr.split('-').map(Number);
 		const dt = new Date(Date.UTC(y, mo - 1, d));
@@ -31,142 +39,174 @@
 		return dt.toISOString().slice(0, 10);
 	}
 	const weekCells = $derived.by((): DayCell[] => {
-		const days = data.progress?.weekRun?.currentWeek?.days ?? [];
-		if (days.length === 0) return [];
-		const monday = days[0].date;
-		const todayDate = days[days.length - 1].date;
-		const byDate = new Map(days.map((d) => [d.date, d.setCount]));
+		if (weekDays.length === 0) return [];
+		const monday = weekDays[0].date;
+		const todayDate = weekDays[weekDays.length - 1].date;
+		const byDate = new Map(weekDays.map((d) => [d.date, d.setCount]));
 		const fmt = new Intl.DateTimeFormat(getLocale(), { weekday: 'narrow', timeZone: 'UTC' });
-		const cells: DayCell[] = [];
-		for (let i = 0; i < 7; i++) {
+		return Array.from({ length: 7 }, (_, i) => {
 			const date = addDaysUTC(monday, i);
-			cells.push({
+			return {
 				date,
-				setCount: byDate.get(date) ?? 0,
+				count: byDate.get(date) ?? 0,
 				initial: fmt.format(new Date(`${date}T00:00:00Z`)),
 				isToday: date === todayDate,
 				isFuture: date > todayDate
-			});
-		}
-		return cells;
+			};
+		});
 	});
 
-	const todayPromotions = $derived(data.progress?.todayPromotions ?? []);
-	const shownPromotions = $derived(todayPromotions.slice(0, 12));
-	const extraPromotions = $derived(Math.max(todayPromotions.length - 12, 0));
-	const struggling = $derived(data.progress?.struggling ?? []);
+	// The active chip lives in ?f= (shallow, so the loads don't rerun).
+	let filter = $state<LibraryFilter>(readLibraryFilter(page.url.searchParams.get('f')));
+	function setFilter(next: LibraryFilter) {
+		filter = next;
+		const url = new URL(page.url);
+		if (next === 'all') url.searchParams.delete('f');
+		else url.searchParams.set('f', next);
+		replaceState(url, page.state);
+	}
+	const FILTER_LABELS: Record<LibraryFilter, () => string> = {
+		all: m.practiceHubFilterAll,
+		progress: m.practiceHubFilterProgress,
+		new: m.practiceHubFilterNew,
+		done: m.practiceHubFilterDone
+	};
+
+	// The grid excludes the featured video; chip counts match the grid.
+	function shelf(videos: LibraryVideo[]) {
+		const featured = featuredVideo(videos);
+		const rest = videos.filter((v) => v !== featured);
+		const counts = Object.fromEntries(
+			LIBRARY_FILTERS.map((f) => [f, rest.filter((v) => matchesFilter(v, f)).length])
+		) as Record<LibraryFilter, number>;
+		return { featured, rest, counts };
+	}
 </script>
 
+{#snippet dayRings()}
+	<div class="day-rings">
+		{#each weekCells as cell (cell.date)}
+			<div class="day-cell">
+				{#if cell.isFuture}
+					<span class="future-disc" aria-hidden="true"></span>
+				{:else}
+					<DayRing
+						setCount={cell.count}
+						usual={EXCERPTS_PER_DAY}
+						closed={cell.count >= EXCERPTS_PER_DAY}
+						ghost={cell.isToday}
+						size={34}
+						label={m.practiceDayRingExcerptLabel({ count: cell.count, usual: EXCERPTS_PER_DAY })}
+					/>
+				{/if}
+				<span class="initial" class:today={cell.isToday}>{cell.initial}</span>
+			</div>
+		{/each}
+	</div>
+{/snippet}
+
 <main class="hub">
-	{#if hasHistory}
-		<div class="week-strip">
-			<WeekRun {weeksKept} {recentWeeks} />
-			<div class="day-rings">
-				{#each weekCells as cell (cell.date)}
-					<div class="day-cell">
-						{#if cell.isFuture}
-							<span class="future-disc" aria-hidden="true"></span>
-						{:else}
-							<DayRing
-								setCount={cell.setCount}
-								{usual}
-								closed={cell.setCount >= usual}
-								ghost={cell.isToday}
-								size={34}
-							/>
-						{/if}
-						<span class="initial" class:today={cell.isToday}>{cell.initial}</span>
+	<div class="header">
+		<WeekRun {weeksKept} {recentWeeks} />
+		{@render dayRings()}
+	</div>
+
+	{#await data.library}
+		<div class="mobile-week">{@render dayRings()}</div>
+		<section class="videos" aria-busy="true">
+			<div class="grid">
+				{#each [0, 1, 2] as i (i)}
+					<div class="skeleton" aria-hidden="true">
+						<div class="skeleton-thumb"><i></i></div>
+						<div class="skeleton-body"><b></b><b class="short"></b></div>
 					</div>
 				{/each}
 			</div>
+		</section>
+	{:then videos}
+		{@const { featured, rest, counts } = shelf(videos)}
+		<div class="mobile-week">
+			{@render dayRings()}
+			<p class="week-line">
+				<b>{m.practiceHubWeeksKept({ n: weeksKept })}</b>
+				{m.practiceHubWeekSummary({
+					excerpts: excerptsThisWeek,
+					words: weekDays.length ? wordsMovedSince(videos, weekDays[0].date, data.timezone) : 0
+				})}
+			</p>
 		</div>
 
-		<PassagesInRotation passages={data.passages} nextAnchorTextId={data.nextSetPreview?.anchorTextId} />
+		{#if videos.length === 0}
+			<p class="empty">
+				{m.practiceHubEmpty()}
+				<a href="/">{m.practiceHubEmptyLink()}</a>
+			</p>
+		{:else}
+			{#if featured}
+				<ContinueCard video={featured} />
+			{/if}
 
-		<div class="words">
-			<div class="col">
-				<span class="col-head up">↑ {todayPromotions.length}</span>
-				<div class="promotions">
-					{#each shownPromotions as w (w.userWordId)}
-						<div class="promo-item">
-							<VocabWord
-								lemma={w.lemma}
-								userWordId={w.userWordId}
-								textId={w.textId}
-								tier={w.toTier}
-								tierGainedToday
-							/>
+			{#if rest.length}
+				<section class="videos" aria-label={m.practiceHubVideosLabel()}>
+					<div class="videos-head">
+						<h2>{m.practiceHubVideosLabel()}</h2>
+						<div class="chips" role="group" aria-label={m.practiceHubFilterLabel()}>
+							{#each LIBRARY_FILTERS as f (f)}
+								<button
+									type="button"
+									class="chip"
+									class:active={filter === f}
+									aria-pressed={filter === f}
+									onclick={() => setFilter(f)}
+								>
+									{FILTER_LABELS[f]()} <span class="count">{counts[f]}</span>
+								</button>
+							{/each}
 						</div>
-					{/each}
-				</div>
-				{#if extraPromotions > 0}
-					<span class="more">+{extraPromotions}</span>
-				{/if}
-			</div>
-			<div class="col">
-				<span class="col-head down">✕ {struggling.length}</span>
-				<div class="struggling">
-					{#each struggling as w (w.userWordId)}
-						<div class="struggle-item">
-							<VocabWord lemma={w.lemma} userWordId={w.userWordId} textId={w.textId}>
-								{#snippet trailing()}
-									<span class="attempts">
-										{#each w.recentAttempts as correct, i (i)}
-											<i class={correct ? 'correct' : 'wrong'}></i>
-										{/each}
-									</span>
-								{/snippet}
-							</VocabWord>
-						</div>
-					{/each}
-				</div>
-			</div>
-		</div>
-
-		{#if showTierFlow}
-			<section class="more-history">
-				<h2>{m.practiceReviewHistoryLabel()}</h2>
-				<RhythmChart rhythm={data.rhythm} days={Math.min(28, Math.max(rhythmDayCount, 1))} />
-				<TierFlow tierFlow={data.tierFlow} days={7} />
-			</section>
+					</div>
+					<div class="grid">
+						{#each rest.filter((v) => matchesFilter(v, filter)) as video (video.textId)}
+							<VideoCard {video} />
+						{/each}
+					</div>
+				</section>
+			{/if}
 		{/if}
-	{:else}
-		<p class="first-set">{m.practiceHubFirstSet()}</p>
-	{/if}
+	{/await}
 </main>
 
 <style>
 	.hub {
-		--dim: color-mix(in srgb, var(--sub-color) 35%, var(--text-color));
-		--rule: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
 		flex: 1 1 auto;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 1.625rem;
-		max-width: 58rem;
+		gap: 24px;
+		width: 100%;
+		max-width: 928px;
 		margin: 0 auto;
-		padding: 1.875rem 2.25rem 3rem;
+		padding: 30px 36px 48px;
 		background: var(--bg-color);
+		container-type: inline-size;
 	}
 
-	.week-strip {
+	.header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1.5rem;
+		gap: 24px;
 	}
 
 	.day-rings {
 		display: flex;
-		gap: 0.75rem;
+		gap: 12px;
 	}
 
 	.day-cell {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.3125rem;
+		gap: 5px;
 	}
 
 	.future-disc {
@@ -187,116 +227,186 @@
 		color: var(--main-color);
 	}
 
-	.words {
-		display: grid;
-		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-		gap: 2rem;
+	.mobile-week {
+		display: none;
 	}
 
-	.col {
-		display: flex;
-		flex-direction: column;
-		gap: 0.625rem;
-		min-height: 0;
-	}
-
-	.col-head {
-		font-family: var(--font-mono);
-		font-size: 0.8125rem;
-		font-weight: 600;
-	}
-
-	.col-head.up {
-		color: var(--label-number);
-	}
-
-	.col-head.down {
-		color: var(--error-color);
-	}
-
-	.promotions {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.25rem 1.125rem;
-	}
-
-	.promo-item,
-	.struggle-item {
-		display: flex;
-		min-width: 0;
-		padding: 0.25rem 0;
-	}
-
-	.struggling {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-	}
-
-	.more {
+	.week-line {
+		margin: 0;
 		font-family: var(--font-mono);
 		font-size: 0.625rem;
 		color: var(--sub-color);
 	}
 
-	.attempts {
+	.week-line b {
+		font-weight: 400;
+		color: var(--main-color);
+	}
+
+	.videos {
 		display: flex;
-		gap: 2px;
+		flex-direction: column;
+		gap: 14px;
 	}
 
-	.attempts i {
-		width: 7px;
-		height: 7px;
-		border-radius: 1px;
+	.videos-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
 	}
 
-	.attempts i.correct {
-		background: var(--label-number);
-	}
-
-	.attempts i.wrong {
-		background: var(--error-color);
-	}
-
-	.more-history {
-		margin-top: 0.5rem;
-	}
-
-	.more-history h2 {
+	.videos-head h2 {
 		margin: 0;
-		font: 0.7rem var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: 0.65625rem;
+		font-weight: 400;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		letter-spacing: 0.08em;
+		color: var(--main-color);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.chip {
+		padding: 4px 10px;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
+		border-radius: 999px;
+		background: transparent;
 		color: var(--sub-color);
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		cursor: pointer;
+		transition: background 150ms ease;
 	}
 
-	.more-history > :global(*:not(h2)) {
-		margin-top: 1rem;
+	.chip.active {
+		border-color: var(--main-color);
+		background: var(--main-color);
+		color: var(--bg-color);
 	}
 
-	.first-set {
+	.chip .count {
+		opacity: 0.7;
+	}
+
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+
+	/* 3 columns once the centre is wide enough (content box ≥ 820px). */
+	@container (min-width: 820px) {
+		.grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
+	.skeleton {
+		overflow: hidden;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
+		border-radius: 6px;
+	}
+
+	.skeleton-thumb {
+		position: relative;
+		aspect-ratio: 16 / 9;
+		background: repeating-linear-gradient(
+			135deg,
+			color-mix(in srgb, var(--sub-color) 22%, var(--bg-color)) 0 2px,
+			transparent 2px 5px
+		);
+	}
+
+	.skeleton-thumb i {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		height: 7px;
+		background: color-mix(in srgb, var(--sub-color) 28%, var(--bg-color));
+	}
+
+	.skeleton-body {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px 14px 14px;
+	}
+
+	.skeleton-body b {
+		height: 12px;
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--sub-color) 18%, var(--bg-color));
+	}
+
+	.skeleton-body b.short {
+		width: 55%;
+	}
+
+	.empty {
 		margin: 0;
-		font-family: var(--font-display);
+		font-family: var(--font-body);
 		font-style: italic;
 		font-size: 1rem;
 		color: var(--sub-color);
 	}
 
-	@media (max-width: 700px) {
+	.empty a {
+		margin-left: 0.4em;
+		font-style: normal;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--main-color);
+	}
+
+	/* Mobile: rings + one summary line, stacked cards. Every direct child
+	   stays flex:none so none shrinks in the fixed-height scroll container. */
+	@media (max-width: 1023px) {
 		.hub {
-			gap: 1.5rem;
-			padding: 1.25rem 1rem calc(120px + env(safe-area-inset-bottom, 0));
+			gap: 16px;
+			padding: 16px 16px calc(120px + env(safe-area-inset-bottom, 0));
 		}
 
-		.week-strip {
+		.hub > :global(*) {
+			flex: none;
+		}
+
+		.header {
+			display: none;
+		}
+
+		.mobile-week {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+
+		.mobile-week .day-rings {
+			justify-content: space-between;
+		}
+
+		.chip {
+			padding: 4px 9px;
+		}
+
+		.videos-head {
 			flex-direction: column;
 			align-items: flex-start;
-			gap: 1rem;
 		}
 
-		.words {
-			grid-template-columns: 1fr;
-			gap: 1.25rem;
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 12px;
 		}
 	}
 </style>

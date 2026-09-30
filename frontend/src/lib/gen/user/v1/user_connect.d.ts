@@ -3,10 +3,14 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { CreateUserRequest, CreateUserResponse, GetActiveCourseRequest, GetActiveCourseResponse, ListSupportedCoursesRequest, ListSupportedCoursesResponse, SetActiveCourseRequest, SetActiveCourseResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
+import { CreateUserRequest, CreateUserResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
+ * UserService is account bootstrap: it runs before a session/JWT exists,
+ * so it has no auth interceptor. Anything acting on an authenticated user
+ * belongs in another service (see course.v1.CourseService).
+ *
  * @generated from service user.v1.UserService
  */
 export declare const UserService: {
@@ -28,33 +32,6 @@ export declare const UserService: {
       readonly name: "UpsertOAuthUser",
       readonly I: typeof UpsertOAuthUserRequest,
       readonly O: typeof UpsertOAuthUserResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc user.v1.UserService.ListSupportedCourses
-     */
-    readonly listSupportedCourses: {
-      readonly name: "ListSupportedCourses",
-      readonly I: typeof ListSupportedCoursesRequest,
-      readonly O: typeof ListSupportedCoursesResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc user.v1.UserService.GetActiveCourse
-     */
-    readonly getActiveCourse: {
-      readonly name: "GetActiveCourse",
-      readonly I: typeof GetActiveCourseRequest,
-      readonly O: typeof GetActiveCourseResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc user.v1.UserService.SetActiveCourse
-     */
-    readonly setActiveCourse: {
-      readonly name: "SetActiveCourse",
-      readonly I: typeof SetActiveCourseRequest,
-      readonly O: typeof SetActiveCourseResponse,
       readonly kind: MethodKind.Unary,
     },
   }

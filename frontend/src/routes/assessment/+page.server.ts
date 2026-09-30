@@ -1,12 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { defaultInputLanguage } from '$lib/languages';
+import { loadActiveCourse } from '$lib/server/course';
 import { m } from '$lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
+	const { language } = await loadActiveCourse(locals.userId);
 	const client = getVocabClient(locals.userId);
-	const response = await client.startVocabProbe({ language: defaultInputLanguage });
+	const response = await client.startVocabProbe({ language });
 	return {
 		sessionId: response.sessionId,
 		items: response.items
@@ -15,6 +16,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 export const actions: Actions = {
 	submitProbe: async ({ request, locals }) => {
+		const { language } = await loadActiveCourse(locals.userId);
 		const form = await request.formData();
 		const sessionId = (form.get('sessionId') ?? '').toString();
 		const itemIds = form.getAll('itemId').map((v) => v.toString());
@@ -27,7 +29,7 @@ export const actions: Actions = {
 		const client = getVocabClient(locals.userId);
 		try {
 			const response = await client.submitVocabProbe({
-				language: defaultInputLanguage,
+				language,
 				sessionId,
 				responses: itemIds.map((itemId, i) => ({ itemId, known: knowns[i] }))
 			});

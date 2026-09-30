@@ -114,7 +114,7 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 	})
 
 	return connect.NewResponse(&textv1.SubmitURLResponse{
-		Text: textRowToProto(row, nil, nil), ThreadId: thread.ID.String(),
+		Text: textRowToProto(row, nil, nil, false), ThreadId: thread.ID.String(),
 	}), nil
 }
 
@@ -153,8 +153,13 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 		})
 	}
 
+	legacyAligned, err := h.legacyAlignedTextIDs(ctx, []*db.Text{row})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	return connect.NewResponse(&textv1.GetTextResponse{
-		Text: textRowToProto(row, tokens, sentenceTranslations),
+		Text: textRowToProto(row, tokens, sentenceTranslations, legacyAligned[row.ID]),
 	}), nil
 }
 
@@ -553,9 +558,14 @@ func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1
 		}
 	}
 
+	legacyAligned, err := h.legacyAlignedTextIDs(ctx, rows)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
 	texts := make([]*textv1.Text, len(rows))
 	for i, row := range rows {
-		texts[i] = textRowToProto(row, tokensByTextID[row.ID], nil)
+		texts[i] = textRowToProto(row, tokensByTextID[row.ID], nil, legacyAligned[row.ID])
 	}
 
 	return connect.NewResponse(&textv1.ListTextsResponse{
@@ -564,7 +574,32 @@ func (h *TextHandler) ListTexts(ctx context.Context, req *connect.Request[textv1
 	}), nil
 }
 
-func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations []*db.TextSentenceTranslation) *textv1.Text {
+// legacyAlignedTextIDs finds audio-pipeline rows that were aligned before
+// texts.audio_aligned_at existed, so their align step doesn't read as pending
+// forever. Transitional: remove (and the legacyAligned parameters) once the
+// backfill migration has run in production.
+func (h *TextHandler) legacyAlignedTextIDs(ctx context.Context, rows []*db.Text) (map[pgtype.UUID]bool, error) {
+	var ids []pgtype.UUID
+	for _, row := range rows {
+		if usesAudioPipeline(row) && row.AnalyzedAt.Valid && !row.AudioAlignedAt.Valid {
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	aligned, err := h.db.ListTextIDsWithTokenAudioTimings(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[pgtype.UUID]bool, len(aligned))
+	for _, id := range aligned {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations []*db.TextSentenceTranslation, legacyAligned bool) *textv1.Text {
 	t := &textv1.Text{
 		Id:              row.ID.String(),
 		Content:         row.Content,
@@ -573,7 +608,7 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations [
 		CreatedAt:       row.CreatedAt.Time.Format(time.RFC3339),
 		Source:          row.Source,
 		Url:             row.Url.String,
-		ProcessingSteps: processingSteps(row),
+		ProcessingSteps: processingSteps(row, legacyAligned),
 	}
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)
@@ -617,10 +652,19 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations [
 	return t
 }
 
-func processingSteps(row *db.Text) []*textv1.ProcessingStep {
-	// YouTube normally follows the audio pipeline. Only switch the checklist
-	// to the legacy caption flow after a real caption fallback was recorded.
-	if row.Source == "youtube" && row.TranscriptSource.String != "youtube_caption" {
+// usesAudioPipeline reports whether a text follows the audio pipeline. YouTube
+// normally does; only a recorded caption fallback switches it to the legacy
+// caption flow.
+func usesAudioPipeline(row *db.Text) bool {
+	return row.Source == "youtube" && row.TranscriptSource.String != "youtube_caption"
+}
+
+// processingSteps is the checklist the reading view renders and polls until
+// every step is complete. Translation and alignment run in parallel after
+// analysis; excerpts aren't a job but are derived from both (sentence
+// translations + token timings), so they're ready once both are.
+func processingSteps(row *db.Text, legacyAligned bool) []*textv1.ProcessingStep {
+	if usesAudioPipeline(row) {
 		audioDownloadedAt := row.AudioDownloadedAt
 		transcribedAt := row.TranscribedAt
 		// Audio records created before the separate stage timestamps were added
@@ -632,10 +676,20 @@ func processingSteps(row *db.Text) []*textv1.ProcessingStep {
 		if !transcribedAt.Valid {
 			transcribedAt = row.TranscriptDownloadedAt
 		}
-		return buildProcessingSteps(
-			[]string{"download_audio", "transcribe", "format", "analyze", "translate"},
-			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt},
+		alignedAt := row.AudioAlignedAt
+		if !alignedAt.Valid && legacyAligned {
+			alignedAt = row.AnalyzedAt
+		}
+		steps := buildProcessingSteps(
+			[]string{"download_audio", "transcribe", "format", "analyze", "translate", "align", "excerpts"},
+			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt, alignedAt, latestOf(row.TranslatedAt, alignedAt)},
 		)
+		// buildProcessingSteps marks only the first pending step as in
+		// progress, but alignment runs alongside translation.
+		if align := steps[5]; row.AnalyzedAt.Valid && align.Status == textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_PENDING {
+			align.Status = textv1.ProcessingStepStatus_PROCESSING_STEP_STATUS_IN_PROGRESS
+		}
+		return steps
 	}
 	keys := []string{"download", "format", "analyze", "translate"}
 	completed := []pgtype.Timestamptz{
@@ -644,8 +698,25 @@ func processingSteps(row *db.Text) []*textv1.ProcessingStep {
 		row.AnalyzedAt,
 		row.TranslatedAt,
 	}
+	// Caption-fallback videos have no audio, so their excerpts are text-only
+	// and ready once the sentence translations are.
+	if row.Source == "youtube" {
+		keys = append(keys, "excerpts")
+		completed = append(completed, row.TranslatedAt)
+	}
 
 	return buildProcessingSteps(keys, completed)
+}
+
+// latestOf is the later of two completion times, valid only once both are.
+func latestOf(a, b pgtype.Timestamptz) pgtype.Timestamptz {
+	if !a.Valid || !b.Valid {
+		return pgtype.Timestamptz{}
+	}
+	if b.Time.After(a.Time) {
+		return b
+	}
+	return a
 }
 
 func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz) []*textv1.ProcessingStep {

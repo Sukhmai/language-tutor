@@ -683,7 +683,7 @@ message GetPracticeTierFlowResponse {
 // PracticePassage is one text feeding the learner's sets. known_share_* are
 // 0..1 fractions of the passage's distinct lexemes the learner has moved off
 // "new"; known_share_before is the value snapshotted at the last set that
-// touched this passage (0 when never practised).
+// touched this passage (0 when never practiced).
 message PracticePassage {
   string text_id            = 1;
   string thread_id          = 2;
@@ -842,6 +842,9 @@ message GetPracticeProgressResponse {
   PracticeWeekRun week_run               = 2;
   repeated PracticeWordPromotion today_promotions = 3;
   repeated PracticeStrugglingWord struggling      = 4;
+  // The same week run counted in completed video excerpts instead of review
+  // sets (each day's set_count is excerpts); the practice hub's rings.
+  PracticeWeekRun excerpt_week_run       = 5;
 }
 
 // Anki import/export is intentionally vocabulary-shaped rather than a

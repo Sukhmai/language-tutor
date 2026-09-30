@@ -1,13 +1,12 @@
-// Language code lists for the two per-text choices that are independent of
-// the interface language (which is a Paraglide locale, see i18n.svelte.ts):
-// the language of texts being studied ("input"), and the language
-// translations are shown in ("target"). Both are picked on the submit form
-// (see routes/submit/+page.svelte), not in Settings, and persisted in
-// languageSettings.svelte.ts purely so the form can pre-fill next time.
+// Language code lists the analyzer supports: the language of texts being
+// studied ("input") and the language translations are shown in ("target").
+// Both are independent of the interface language (a Paraglide locale, see
+// i18n.svelte.ts).
 //
-// These are analyzer-supported language codes, not the set of course pairs
-// currently offered. The backend's supported-course RPC remains the source
-// of truth for direction and rollout gating.
+// These are not the set of courses currently offered. The backend's
+// supported-course RPC is the source of truth for direction and rollout
+// gating, and the active course (lib/course.ts) decides which pair a text
+// is submitted under.
 export const inputLanguages = ['es', 'en'] as const;
 export type InputLanguage = (typeof inputLanguages)[number];
 export const defaultInputLanguage: InputLanguage = 'es';

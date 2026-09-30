@@ -4744,7 +4744,7 @@ func (x *GetPracticeTierFlowResponse) GetSlippedCount() int32 {
 // PracticePassage is one text feeding the learner's sets. known_share_* are
 // 0..1 fractions of the passage's distinct lexemes the learner has moved off
 // "new"; known_share_before is the value snapshotted at the last set that
-// touched this passage (0 when never practised).
+// touched this passage (0 when never practiced).
 type PracticePassage struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	TextId           string                 `protobuf:"bytes,1,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`
@@ -5848,8 +5848,11 @@ type GetPracticeProgressResponse struct {
 	WeekRun         *PracticeWeekRun          `protobuf:"bytes,2,opt,name=week_run,json=weekRun,proto3" json:"week_run,omitempty"`
 	TodayPromotions []*PracticeWordPromotion  `protobuf:"bytes,3,rep,name=today_promotions,json=todayPromotions,proto3" json:"today_promotions,omitempty"`
 	Struggling      []*PracticeStrugglingWord `protobuf:"bytes,4,rep,name=struggling,proto3" json:"struggling,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The same week run counted in completed video excerpts instead of review
+	// sets (each day's set_count is excerpts); the practice hub's rings.
+	ExcerptWeekRun *PracticeWeekRun `protobuf:"bytes,5,opt,name=excerpt_week_run,json=excerptWeekRun,proto3" json:"excerpt_week_run,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetPracticeProgressResponse) Reset() {
@@ -5906,6 +5909,13 @@ func (x *GetPracticeProgressResponse) GetTodayPromotions() []*PracticeWordPromot
 func (x *GetPracticeProgressResponse) GetStruggling() []*PracticeStrugglingWord {
 	if x != nil {
 		return x.Struggling
+	}
+	return nil
+}
+
+func (x *GetPracticeProgressResponse) GetExcerptWeekRun() *PracticeWeekRun {
+	if x != nil {
+		return x.ExcerptWeekRun
 	}
 	return nil
 }
@@ -7298,14 +7308,15 @@ const file_vocab_v1_vocab_proto_rawDesc = "" +
 	"\x06misses\x18\x05 \x01(\x05R\x06misses\"T\n" +
 	"\x1aGetPracticeProgressRequest\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1a\n" +
-	"\btimezone\x18\x02 \x01(\tR\btimezone\"\x8e\x02\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\"\xd3\x02\n" +
 	"\x1bGetPracticeProgressResponse\x12+\n" +
 	"\x12usual_sets_per_day\x18\x01 \x01(\x05R\x0fusualSetsPerDay\x124\n" +
 	"\bweek_run\x18\x02 \x01(\v2\x19.vocab.v1.PracticeWeekRunR\aweekRun\x12J\n" +
 	"\x10today_promotions\x18\x03 \x03(\v2\x1f.vocab.v1.PracticeWordPromotionR\x0ftodayPromotions\x12@\n" +
 	"\n" +
 	"struggling\x18\x04 \x03(\v2 .vocab.v1.PracticeStrugglingWordR\n" +
-	"struggling\"5\n" +
+	"struggling\x12C\n" +
+	"\x10excerpt_week_run\x18\x05 \x01(\v2\x19.vocab.v1.PracticeWeekRunR\x0eexcerptWeekRun\"5\n" +
 	"\tAnkiField\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\x05R\x05index\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"@\n" +
@@ -7595,76 +7606,77 @@ var file_vocab_v1_vocab_proto_depIdxs = []int32{
 	77, // 47: vocab.v1.GetPracticeProgressResponse.week_run:type_name -> vocab.v1.PracticeWeekRun
 	78, // 48: vocab.v1.GetPracticeProgressResponse.today_promotions:type_name -> vocab.v1.PracticeWordPromotion
 	79, // 49: vocab.v1.GetPracticeProgressResponse.struggling:type_name -> vocab.v1.PracticeStrugglingWord
-	82, // 50: vocab.v1.AnkiNoteType.fields:type_name -> vocab.v1.AnkiField
-	83, // 51: vocab.v1.AnkiNoteType.card_templates:type_name -> vocab.v1.AnkiCardTemplate
-	85, // 52: vocab.v1.InspectAnkiImportResponse.decks:type_name -> vocab.v1.AnkiDeck
-	84, // 53: vocab.v1.InspectAnkiImportResponse.note_types:type_name -> vocab.v1.AnkiNoteType
-	88, // 54: vocab.v1.PreviewAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
-	90, // 55: vocab.v1.PreviewAnkiImportResponse.samples:type_name -> vocab.v1.AnkiImportSample
-	88, // 56: vocab.v1.CommitAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
-	4,  // 57: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
-	17, // 58: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
-	6,  // 59: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
-	19, // 60: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
-	23, // 61: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
-	25, // 62: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
-	27, // 63: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
-	30, // 64: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
-	32, // 65: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
-	35, // 66: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
-	39, // 67: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
-	41, // 68: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
-	11, // 69: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
-	15, // 70: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
-	46, // 71: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
-	50, // 72: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
-	52, // 73: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
-	54, // 74: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
-	57, // 75: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
-	60, // 76: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
-	63, // 77: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
-	66, // 78: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
-	69, // 79: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
-	73, // 80: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
-	80, // 81: vocab.v1.VocabService.GetPracticeProgress:input_type -> vocab.v1.GetPracticeProgressRequest
-	86, // 82: vocab.v1.VocabService.InspectAnkiImport:input_type -> vocab.v1.InspectAnkiImportRequest
-	89, // 83: vocab.v1.VocabService.PreviewAnkiImport:input_type -> vocab.v1.PreviewAnkiImportRequest
-	92, // 84: vocab.v1.VocabService.CommitAnkiImport:input_type -> vocab.v1.CommitAnkiImportRequest
-	94, // 85: vocab.v1.VocabService.ExportAnkiPackage:input_type -> vocab.v1.ExportAnkiPackageRequest
-	5,  // 86: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
-	18, // 87: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
-	7,  // 88: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
-	20, // 89: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
-	24, // 90: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
-	26, // 91: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
-	28, // 92: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
-	31, // 93: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
-	33, // 94: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
-	36, // 95: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
-	40, // 96: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
-	42, // 97: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
-	12, // 98: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
-	16, // 99: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
-	48, // 100: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
-	51, // 101: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
-	53, // 102: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
-	55, // 103: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
-	58, // 104: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
-	61, // 105: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
-	64, // 106: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
-	67, // 107: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
-	70, // 108: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
-	74, // 109: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
-	81, // 110: vocab.v1.VocabService.GetPracticeProgress:output_type -> vocab.v1.GetPracticeProgressResponse
-	87, // 111: vocab.v1.VocabService.InspectAnkiImport:output_type -> vocab.v1.InspectAnkiImportResponse
-	91, // 112: vocab.v1.VocabService.PreviewAnkiImport:output_type -> vocab.v1.PreviewAnkiImportResponse
-	93, // 113: vocab.v1.VocabService.CommitAnkiImport:output_type -> vocab.v1.CommitAnkiImportResponse
-	95, // 114: vocab.v1.VocabService.ExportAnkiPackage:output_type -> vocab.v1.ExportAnkiPackageResponse
-	86, // [86:115] is the sub-list for method output_type
-	57, // [57:86] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	77, // 50: vocab.v1.GetPracticeProgressResponse.excerpt_week_run:type_name -> vocab.v1.PracticeWeekRun
+	82, // 51: vocab.v1.AnkiNoteType.fields:type_name -> vocab.v1.AnkiField
+	83, // 52: vocab.v1.AnkiNoteType.card_templates:type_name -> vocab.v1.AnkiCardTemplate
+	85, // 53: vocab.v1.InspectAnkiImportResponse.decks:type_name -> vocab.v1.AnkiDeck
+	84, // 54: vocab.v1.InspectAnkiImportResponse.note_types:type_name -> vocab.v1.AnkiNoteType
+	88, // 55: vocab.v1.PreviewAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
+	90, // 56: vocab.v1.PreviewAnkiImportResponse.samples:type_name -> vocab.v1.AnkiImportSample
+	88, // 57: vocab.v1.CommitAnkiImportRequest.mappings:type_name -> vocab.v1.AnkiNoteMapping
+	4,  // 58: vocab.v1.VocabService.SaveWord:input_type -> vocab.v1.SaveWordRequest
+	17, // 59: vocab.v1.VocabService.RemoveWord:input_type -> vocab.v1.RemoveWordRequest
+	6,  // 60: vocab.v1.VocabService.ListUserWords:input_type -> vocab.v1.ListUserWordsRequest
+	19, // 61: vocab.v1.VocabService.GetSavedLexemes:input_type -> vocab.v1.GetSavedLexemesRequest
+	23, // 62: vocab.v1.VocabService.ListDueWords:input_type -> vocab.v1.ListDueWordsRequest
+	25, // 63: vocab.v1.VocabService.GetDueCount:input_type -> vocab.v1.GetDueCountRequest
+	27, // 64: vocab.v1.VocabService.SubmitAnswer:input_type -> vocab.v1.SubmitAnswerRequest
+	30, // 65: vocab.v1.VocabService.SubmitProduction:input_type -> vocab.v1.SubmitProductionRequest
+	32, // 66: vocab.v1.VocabService.GetProductionAttempt:input_type -> vocab.v1.GetProductionAttemptRequest
+	35, // 67: vocab.v1.VocabService.StartVocabProbe:input_type -> vocab.v1.StartVocabProbeRequest
+	39, // 68: vocab.v1.VocabService.SubmitVocabProbe:input_type -> vocab.v1.SubmitVocabProbeRequest
+	41, // 69: vocab.v1.VocabService.GetVocabAbility:input_type -> vocab.v1.GetVocabAbilityRequest
+	11, // 70: vocab.v1.VocabService.GetVocabStats:input_type -> vocab.v1.GetVocabStatsRequest
+	15, // 71: vocab.v1.VocabService.GetReviewForecast:input_type -> vocab.v1.GetReviewForecastRequest
+	46, // 72: vocab.v1.VocabService.GetWordDetail:input_type -> vocab.v1.GetWordDetailRequest
+	50, // 73: vocab.v1.VocabService.PreviewPracticeSession:input_type -> vocab.v1.PreviewPracticeSessionRequest
+	52, // 74: vocab.v1.VocabService.GetActivePracticeSession:input_type -> vocab.v1.GetActivePracticeSessionRequest
+	54, // 75: vocab.v1.VocabService.AbandonPracticeSession:input_type -> vocab.v1.AbandonPracticeSessionRequest
+	57, // 76: vocab.v1.VocabService.GetPracticeSets:input_type -> vocab.v1.GetPracticeSetsRequest
+	60, // 77: vocab.v1.VocabService.GetPracticeDiscoveries:input_type -> vocab.v1.GetPracticeDiscoveriesRequest
+	63, // 78: vocab.v1.VocabService.GetPracticeRhythm:input_type -> vocab.v1.GetPracticeRhythmRequest
+	66, // 79: vocab.v1.VocabService.GetPracticeTierFlow:input_type -> vocab.v1.GetPracticeTierFlowRequest
+	69, // 80: vocab.v1.VocabService.GetPracticePassages:input_type -> vocab.v1.GetPracticePassagesRequest
+	73, // 81: vocab.v1.VocabService.GetPracticeSetRecap:input_type -> vocab.v1.GetPracticeSetRecapRequest
+	80, // 82: vocab.v1.VocabService.GetPracticeProgress:input_type -> vocab.v1.GetPracticeProgressRequest
+	86, // 83: vocab.v1.VocabService.InspectAnkiImport:input_type -> vocab.v1.InspectAnkiImportRequest
+	89, // 84: vocab.v1.VocabService.PreviewAnkiImport:input_type -> vocab.v1.PreviewAnkiImportRequest
+	92, // 85: vocab.v1.VocabService.CommitAnkiImport:input_type -> vocab.v1.CommitAnkiImportRequest
+	94, // 86: vocab.v1.VocabService.ExportAnkiPackage:input_type -> vocab.v1.ExportAnkiPackageRequest
+	5,  // 87: vocab.v1.VocabService.SaveWord:output_type -> vocab.v1.SaveWordResponse
+	18, // 88: vocab.v1.VocabService.RemoveWord:output_type -> vocab.v1.RemoveWordResponse
+	7,  // 89: vocab.v1.VocabService.ListUserWords:output_type -> vocab.v1.ListUserWordsResponse
+	20, // 90: vocab.v1.VocabService.GetSavedLexemes:output_type -> vocab.v1.GetSavedLexemesResponse
+	24, // 91: vocab.v1.VocabService.ListDueWords:output_type -> vocab.v1.ListDueWordsResponse
+	26, // 92: vocab.v1.VocabService.GetDueCount:output_type -> vocab.v1.GetDueCountResponse
+	28, // 93: vocab.v1.VocabService.SubmitAnswer:output_type -> vocab.v1.SubmitAnswerResponse
+	31, // 94: vocab.v1.VocabService.SubmitProduction:output_type -> vocab.v1.SubmitProductionResponse
+	33, // 95: vocab.v1.VocabService.GetProductionAttempt:output_type -> vocab.v1.GetProductionAttemptResponse
+	36, // 96: vocab.v1.VocabService.StartVocabProbe:output_type -> vocab.v1.StartVocabProbeResponse
+	40, // 97: vocab.v1.VocabService.SubmitVocabProbe:output_type -> vocab.v1.SubmitVocabProbeResponse
+	42, // 98: vocab.v1.VocabService.GetVocabAbility:output_type -> vocab.v1.GetVocabAbilityResponse
+	12, // 99: vocab.v1.VocabService.GetVocabStats:output_type -> vocab.v1.GetVocabStatsResponse
+	16, // 100: vocab.v1.VocabService.GetReviewForecast:output_type -> vocab.v1.GetReviewForecastResponse
+	48, // 101: vocab.v1.VocabService.GetWordDetail:output_type -> vocab.v1.GetWordDetailResponse
+	51, // 102: vocab.v1.VocabService.PreviewPracticeSession:output_type -> vocab.v1.PreviewPracticeSessionResponse
+	53, // 103: vocab.v1.VocabService.GetActivePracticeSession:output_type -> vocab.v1.GetActivePracticeSessionResponse
+	55, // 104: vocab.v1.VocabService.AbandonPracticeSession:output_type -> vocab.v1.AbandonPracticeSessionResponse
+	58, // 105: vocab.v1.VocabService.GetPracticeSets:output_type -> vocab.v1.GetPracticeSetsResponse
+	61, // 106: vocab.v1.VocabService.GetPracticeDiscoveries:output_type -> vocab.v1.GetPracticeDiscoveriesResponse
+	64, // 107: vocab.v1.VocabService.GetPracticeRhythm:output_type -> vocab.v1.GetPracticeRhythmResponse
+	67, // 108: vocab.v1.VocabService.GetPracticeTierFlow:output_type -> vocab.v1.GetPracticeTierFlowResponse
+	70, // 109: vocab.v1.VocabService.GetPracticePassages:output_type -> vocab.v1.GetPracticePassagesResponse
+	74, // 110: vocab.v1.VocabService.GetPracticeSetRecap:output_type -> vocab.v1.GetPracticeSetRecapResponse
+	81, // 111: vocab.v1.VocabService.GetPracticeProgress:output_type -> vocab.v1.GetPracticeProgressResponse
+	87, // 112: vocab.v1.VocabService.InspectAnkiImport:output_type -> vocab.v1.InspectAnkiImportResponse
+	91, // 113: vocab.v1.VocabService.PreviewAnkiImport:output_type -> vocab.v1.PreviewAnkiImportResponse
+	93, // 114: vocab.v1.VocabService.CommitAnkiImport:output_type -> vocab.v1.CommitAnkiImportResponse
+	95, // 115: vocab.v1.VocabService.ExportAnkiPackage:output_type -> vocab.v1.ExportAnkiPackageResponse
+	87, // [87:116] is the sub-list for method output_type
+	58, // [58:87] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_vocab_v1_vocab_proto_init() }

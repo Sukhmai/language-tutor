@@ -220,6 +220,17 @@ WHERE id = $1;
 -- name: MarkTextTranslated :exec
 UPDATE texts SET translated_at = NOW() WHERE id = $1;
 
+-- name: MarkTextAudioAligned :exec
+UPDATE texts SET audio_aligned_at = NOW() WHERE id = $1;
+
+-- name: ListTextIDsWithTokenAudioTimings :many
+-- Transitional fallback for rows aligned before texts.audio_aligned_at
+-- existed; drop once the backfill migration has run in production.
+SELECT DISTINCT tat.text_id
+FROM text_audio_tracks tat
+JOIN text_token_audio_timings tm ON tm.track_id = tat.id
+WHERE tat.text_id = ANY(@text_ids::uuid[]);
+
 -- name: BulkUpdateTokenTranslations :exec
 -- Every token in one translated batch, in a single statement. The
 -- document-wide pass writes hundreds of tokens, and a statement each is
@@ -252,3 +263,23 @@ WHERE t.text_id = @text_id AND t.position = v.position;
 UPDATE text_tokens
 SET lexeme_id = $1
 WHERE text_id = $2 AND position = $3;
+
+-- name: GetTextForExcerptPlan :one
+-- Locks the text row so the two stages that can trigger planning (translate
+-- and align finish independently) never plan the same text twice.
+SELECT * FROM texts WHERE id = $1 FOR UPDATE;
+
+-- name: MarkTextExcerptsPlanned :exec
+UPDATE texts SET excerpts_planned_at = NOW() WHERE id = $1;
+
+-- name: InsertVideoExcerpt :exec
+INSERT INTO video_excerpts (
+  text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (text_id, token_start) DO NOTHING;
+
+-- name: ListVideoExcerpts :many
+SELECT * FROM video_excerpts WHERE text_id = $1 ORDER BY token_start;
+
+-- name: ListVideoExcerptsForTexts :many
+SELECT * FROM video_excerpts WHERE text_id = ANY(@text_ids::uuid[]) ORDER BY text_id, token_start;

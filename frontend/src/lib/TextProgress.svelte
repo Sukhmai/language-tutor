@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import HoverToken from '$lib/HoverToken.svelte';
@@ -8,7 +8,15 @@
 	import ShadowFocus from '$lib/ShadowFocus.svelte';
 	import AskTakeover from '$lib/AskTakeover.svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { buildSegments, buildParagraphs, paragraphTokenPositions } from '$lib/segments';
+	import {
+		buildSegments,
+		buildParagraphs,
+		groupParagraphs,
+		paragraphTokenPositions,
+		splitParagraphsAt
+	} from '$lib/segments';
+	import { excerptPanel } from '$lib/excerptState.svelte';
+	import type { ExcerptEntry } from '$lib/practice/excerpts';
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
@@ -21,7 +29,7 @@
 	import { writeTextToClipboard } from '$lib/selectionClipboard';
 	import { captureAnalytics } from '$lib/analytics';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
-	import { type Text } from '$lib/gen/text/v1/text_pb';
+	import { ProcessingStepStatus, type Text } from '$lib/gen/text/v1/text_pb';
 
 	type TokenTiming = { startMillis: number; endMillis: number };
 
@@ -40,6 +48,14 @@
 		// Optional sticky chrome rendered above the passage. Deep links position
 		// their token below its live bottom edge instead of behind it.
 		scrollObstruction?: HTMLElement;
+		// Video excerpts bracketed in the transcript, each headed by
+		// excerptHeader (time range + the action for its state).
+		excerpts?: ExcerptEntry[];
+		excerptHeader?: Snippet<[ExcerptEntry]>;
+		// Called with a processing step's key when a poll sees it become
+		// complete, for data the embedding page loads outside this component
+		// (e.g. token timings, excerpts).
+		onStepComplete?: (key: string) => void;
 	};
 
 	let {
@@ -50,7 +66,10 @@
 		tokenTimings = null,
 		currentTimeMillis = null,
 		onSeek,
-		scrollObstruction
+		scrollObstruction,
+		excerpts = [],
+		excerptHeader,
+		onStepComplete
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -68,7 +87,15 @@
 	const analyzed = $derived(currentText !== null && currentText.analyzedAt !== '');
 	const content = $derived(currentText?.content ?? '');
 	const segments = $derived(currentText ? buildSegments(currentText.content, currentText.tokens) : []);
-	const paragraphs = $derived(buildParagraphs(segments));
+	// Excerpts can start or end mid-paragraph; split there so each one's
+	// paragraphs can be wrapped as a group.
+	const paragraphs = $derived(
+		splitParagraphsAt(
+			buildParagraphs(segments),
+			excerpts.flatMap((e) => [e.tokenStart, e.tokenEnd + 1])
+		)
+	);
+	const blocks = $derived(groupParagraphs(paragraphs, excerpts));
 	let passageEl = $state<HTMLDivElement | undefined>();
 
 	// --- Video sync: per-paragraph seek time and the currently-active one ---
@@ -284,12 +311,20 @@
 			};
 			const contentChanged = next.text.content !== previousContent;
 			const wasComplete = pipelineComplete;
+			const previouslyComplete = new Set(
+				steps.filter((step) => step.status === ProcessingStepStatus.COMPLETE).map((step) => step.key)
+			);
 			text = next.text;
 			savedSenses = next.savedSenses;
 			previousContent = next.text.content;
 
 			if (contentChanged || (!wasComplete && pipelineComplete)) {
 				void invalidate('app:threads');
+			}
+			for (const step of next.text.processingSteps) {
+				if (step.status === ProcessingStepStatus.COMPLETE && !previouslyComplete.has(step.key)) {
+					onStepComplete?.(step.key);
+				}
 			}
 		} catch {
 			// A transient BFF/network failure should not stop the next poll.
@@ -570,7 +605,8 @@
 	data-text-id={textId}
 >
 	{#if analyzed && currentText && currentText.tokens.length > 0}
-		{#each paragraphs as paragraph, pi (pi)}
+		{#snippet paragraphBlock(pi: number)}
+			{@const paragraph = paragraphs[pi]}
 			<p class="paragraph" class:active-paragraph={pi === activeParagraphIndex} data-paragraph-index={pi}>
 				{#if onSeek && paragraphSeekMillis[pi] !== null && paragraphSeekMillis[pi] !== undefined}
 					<button
@@ -594,6 +630,25 @@
 					{/if}
 				{/each}
 			</p>
+		{/snippet}
+		{#each blocks as block (block.indices[0])}
+			{#if block.range}
+				<div
+					class="excerpt-group {block.range.state}"
+					class:hovered={excerptPanel.hovered === block.range.tokenStart}
+					data-excerpt-start={block.range.tokenStart}
+				>
+					<span class="excerpt-bracket" aria-hidden="true"></span>
+					{#if excerptHeader}
+						<div class="excerpt-head" data-selection-ui>{@render excerptHeader(block.range)}</div>
+					{/if}
+					{#each block.indices as pi (pi)}
+						{@render paragraphBlock(pi)}
+					{/each}
+				</div>
+			{:else}
+				{@render paragraphBlock(block.indices[0])}
+			{/if}
 		{/each}
 	{:else if content}
 		<p class="paragraph">{content}</p>
@@ -643,6 +698,68 @@
 
 	.paragraph:last-child {
 		margin-bottom: 0;
+	}
+
+	/* A video excerpt: its paragraphs, a header row, and a bracket in the
+	   right margin. "next" is tinted; "done" goes green. */
+	.excerpt-group {
+		--excerpt-ink: color-mix(in srgb, var(--sub-color) 55%, transparent);
+		position: relative;
+		margin: 0 -14px 1.1em;
+		padding: 10px 14px 2px;
+		border-radius: 4px;
+		transition: background 160ms ease, box-shadow 160ms ease;
+	}
+
+	.excerpt-group:last-child {
+		margin-bottom: 0;
+	}
+
+	.excerpt-group .paragraph {
+		margin-bottom: 0.9em;
+	}
+
+	.excerpt-group.next {
+		--excerpt-ink: var(--main-color);
+		background: color-mix(in srgb, var(--main-color) 4%, transparent);
+	}
+
+	.excerpt-group.done {
+		--excerpt-ink: var(--label-number);
+	}
+
+	.excerpt-group.hovered {
+		background: color-mix(in srgb, var(--main-color) 5%, transparent);
+		box-shadow: inset 2px 0 0 var(--main-color);
+	}
+
+	.excerpt-bracket {
+		position: absolute;
+		top: 6px;
+		right: -22px;
+		bottom: 6px;
+		width: 8px;
+		border: 1.5px solid var(--excerpt-ink);
+		border-left: none;
+	}
+
+	.excerpt-head {
+		margin-bottom: 6px;
+		color: var(--excerpt-ink);
+		white-space: normal;
+	}
+
+	/* The phone gutter is too narrow for the margin bracket; tuck it inside. */
+	@media (max-width: 700px) {
+		.excerpt-group {
+			margin: 0 -10px 1.1em;
+			padding: 10px 16px 2px 10px;
+		}
+
+		.excerpt-bracket {
+			right: 2px;
+			width: 6px;
+		}
 	}
 
 	/* Highlights the paragraph the video is currently on top of. Background

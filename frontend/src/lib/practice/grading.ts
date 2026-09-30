@@ -63,3 +63,73 @@ export function gradeLocally(
 			return null;
 	}
 }
+
+/** A line split for display: words keep their index, punctuation and spaces don't. */
+export type LineSegment = { text: string; word: number | null };
+export type LineSide = { segments: LineSegment[]; ok: boolean[] };
+
+function splitLine(s: string): { words: string[]; segments: LineSegment[] } {
+	const words: string[] = [];
+	const segments: LineSegment[] = [];
+	let last = 0;
+	for (const match of s.matchAll(/[\p{L}\p{N}]+/gu)) {
+		const at = match.index ?? 0;
+		if (at > last) segments.push({ text: s.slice(last, at), word: null });
+		segments.push({ text: match[0], word: words.length });
+		words.push(match[0]);
+		last = at + match[0].length;
+	}
+	if (last < s.length) segments.push({ text: s.slice(last), word: null });
+	return { words, segments };
+}
+
+/**
+ * review.CompareLine, plus the alignment behind it: which transcript words
+ * were heard (ok) and which typed words were right. Shares
+ * backend/internal/review/testdata/line_cases.json with the Go tests.
+ */
+export function alignLine(
+	typed: string,
+	correct: string
+): { errors: number; correct: LineSide; typed: LineSide } {
+	const t = splitLine(typed);
+	const c = splitLine(correct);
+	const matches = (i: number, j: number) =>
+		/\p{N}/u.test(c.words[i]) || compare(t.words[j], c.words[i]) !== CheckResult.INCORRECT;
+
+	const dist = Array.from({ length: c.words.length + 1 }, (_, i) =>
+		Array.from({ length: t.words.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
+	);
+	for (let i = 1; i <= c.words.length; i++) {
+		for (let j = 1; j <= t.words.length; j++) {
+			const substitution = dist[i - 1][j - 1] + (matches(i - 1, j - 1) ? 0 : 1);
+			dist[i][j] = Math.min(substitution, dist[i - 1][j] + 1, dist[i][j - 1] + 1);
+		}
+	}
+
+	const correctOk = c.words.map(() => false);
+	const typedOk = t.words.map(() => false);
+	let i = c.words.length;
+	let j = t.words.length;
+	while (i > 0 || j > 0) {
+		if (i > 0 && j > 0 && dist[i][j] === dist[i - 1][j - 1] && matches(i - 1, j - 1)) {
+			correctOk[i - 1] = true;
+			typedOk[j - 1] = true;
+			i--;
+			j--;
+		} else if (i > 0 && j > 0 && dist[i][j] === dist[i - 1][j - 1] + 1) {
+			i--;
+			j--;
+		} else if (i > 0 && dist[i][j] === dist[i - 1][j] + 1) {
+			i--;
+		} else {
+			j--;
+		}
+	}
+
+	return {
+		errors: dist[c.words.length][t.words.length],
+		correct: { segments: c.segments, ok: correctOk },
+		typed: { segments: t.segments, ok: typedOk }
+	};
+}

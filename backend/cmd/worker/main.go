@@ -87,7 +87,7 @@ func main() {
 	}
 
 	handlers := text.NewHandlers(pool, analyzer, translator, segmenter, transcriber, youtubeClient, mediaStore, jobsClient, analyticsClient)
-	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader, analyticsClient)
+	practiceHandlers := practice.NewHandlers(pool, analyzer, productionGrader, analyticsClient, anthropicAPIKey, anthropicModel)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(jobs.TypeAnalyzeText, handlers.InstrumentJob(jobs.TypeAnalyzeText, handlers.HandleAnalyze))
@@ -95,10 +95,13 @@ func main() {
 	mux.HandleFunc(jobs.TypeFetchTranscript, handlers.InstrumentJob(jobs.TypeFetchTranscript, handlers.HandleFetchTranscript))
 	mux.HandleFunc(jobs.TypeFormatTranscript, handlers.InstrumentJob(jobs.TypeFormatTranscript, handlers.HandleFormatTranscript))
 	mux.HandleFunc(jobs.TypeAlignTextAudio, handlers.InstrumentJob(jobs.TypeAlignTextAudio, handlers.HandleAlignTextAudio))
+	mux.HandleFunc(jobs.TypePlanExcerpts, handlers.InstrumentJob(jobs.TypePlanExcerpts, handlers.HandlePlanExcerpts))
 	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.InstrumentJob(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody))
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.InstrumentJob(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses))
 	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.InstrumentJob(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts))
 	mux.HandleFunc(jobs.TypeGradeProduction, practiceHandlers.HandleGradeProduction)
+	mux.HandleFunc(jobs.TypeGeneratePracticeQuestion, practiceHandlers.HandleGeneratePracticeQuestion)
+	mux.HandleFunc(jobs.TypeGradeVideoUse, practiceHandlers.HandleGradeVideoUse)
 
 	srv := asynq.NewServer(redisConnOpt, jobs.NewServerConfig())
 

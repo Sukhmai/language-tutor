@@ -116,6 +116,12 @@ func installWelcomeFixture(t *testing.T, pool *pgxpool.Pool, audio bool) *db.Wel
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := q.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
+			ID: track.ID, WaveformPeaks: []byte{76, 128},
+			WaveformPeakHz: pgtype.Int4{Int32: 10, Valid: true},
+		}); err != nil {
+			t.Fatal(err)
+		}
 		tokens, err := q.GetTextTokens(ctx, row.ID)
 		if err != nil {
 			t.Fatal(err)

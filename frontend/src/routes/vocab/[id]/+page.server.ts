@@ -1,15 +1,16 @@
 import { error } from '@sveltejs/kit';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { defaultInputLanguage } from '$lib/languages';
+import { loadActiveCourse } from '$lib/server/course';
 import { m } from '$lib/paraglide/messages.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
+	const { language } = await loadActiveCourse(locals.userId);
 	const client = getVocabClient(locals.userId);
 	try {
 		const detail = await client.getWordDetail({
-			language: defaultInputLanguage,
+			language,
 			userWordId: params.id
 		});
 		return { detail };

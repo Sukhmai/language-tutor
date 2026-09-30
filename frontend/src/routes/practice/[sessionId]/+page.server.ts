@@ -1,12 +1,24 @@
 import { getVocabClient } from '$lib/server/vocabClient';
 import { fail } from '@sveltejs/kit';
+import { loadActiveCourse } from '$lib/server/course';
+import type { PreviewPracticeSessionResponse } from '$lib/gen/vocab/v1/vocab_pb';
 import type { Actions, PageServerLoad } from './$types';
 
-// The finished set's resolved manifest.
+// A legacy review set's resolved manifest. The hub no longer lists review
+// sets, so this page loads its own resume state rather than the layout's.
 export const load: PageServerLoad = async ({ params, locals }) => {
+	const { language } = await loadActiveCourse(locals.userId);
 	const client = getVocabClient(locals.userId);
 	const recap = await client.getPracticeSetRecap({ sessionId: params.sessionId });
-	return { recap };
+	const activeSession =
+		recap.found && !recap.completedAt
+			? await client.getActivePracticeSession({ language }).catch(() => undefined)
+			: undefined;
+	return {
+		recap,
+		activeSession,
+		nextSetPreview: undefined as PreviewPracticeSessionResponse | undefined
+	};
 };
 
 export const actions: Actions = {

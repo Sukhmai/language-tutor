@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { defaultInputLanguage } from '$lib/languages';
+import { loadActiveCourse } from '$lib/server/course';
 import type { RequestHandler } from './$types';
 
 const MAX_PACKAGE_BYTES = 25 * 1024 * 1024;
@@ -17,9 +17,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const form = await request.formData();
 		const mode = String(form.get('mode') ?? 'inspect');
 		const bytes = await packageBytes(form.get('file'));
+		const { language } = await loadActiveCourse(locals.userId);
 		const client = getVocabClient(locals.userId);
 		if (mode === 'inspect') {
-			const result = await client.inspectAnkiImport({ package: bytes, language: defaultInputLanguage });
+			const result = await client.inspectAnkiImport({ package: bytes, language });
 			return json({
 				packageVersion: result.packageVersion,
 				decks: result.decks.map((d) => ({ id: d.id, name: d.name, cardCount: d.cardCount })),
@@ -35,11 +36,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			noteTypeId: string; termField: number; translationField: number; posField?: number; cardOrdinal: number;
 		}>;
 		if (mode === 'preview') {
-			const result = await client.previewAnkiImport({ package: bytes, language: defaultInputLanguage, deckIds, mappings });
+			const result = await client.previewAnkiImport({ package: bytes, language, deckIds, mappings });
 			return json(result);
 		}
 		if (mode === 'commit') {
-			const result = await client.commitAnkiImport({ package: bytes, language: defaultInputLanguage, deckIds, mappings });
+			const result = await client.commitAnkiImport({ package: bytes, language, deckIds, mappings });
 			return json(result);
 		}
 		return json({ error: 'invalid_mode' }, { status: 400 });
@@ -52,7 +53,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 export const GET: RequestHandler = async ({ locals }) => {
 	try {
-		const result = await getVocabClient(locals.userId).exportAnkiPackage({ language: defaultInputLanguage });
+		const { language } = await loadActiveCourse(locals.userId);
+		const result = await getVocabClient(locals.userId).exportAnkiPackage({ language });
 		return new Response(new Blob([result.package as Uint8Array<ArrayBuffer>]), {
 			headers: {
 				'Content-Type': 'application/apkg',

@@ -6,7 +6,7 @@
 	} from '$lib/wordLabels';
 	import { m } from '$lib/paraglide/messages.js';
 	import { mobile } from '$lib/mobile.svelte';
-	import { readerUi } from '$lib/readerUi.svelte';
+	import { readerUi, type StageControl } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
 	import { studyReport } from '$lib/studyReport.svelte';
 	import { toggleSavedWord } from '$lib/saveWord';
@@ -19,12 +19,16 @@
 		token,
 		textId,
 		savedSenses,
-		anchorId = ''
+		anchorId = '',
+		stage
 	}: {
 		token: Token;
 		textId: string;
 		savedSenses: Record<string, string>;
 		anchorId?: string;
+		/** Stage-instead-of-save mode: a click stages an unsaved word for the
+		    screen to save later, and does nothing on a saved one. */
+		stage?: StageControl;
 	} = $props();
 
 	const domId = $derived(anchorId || `token-${token.position}`);
@@ -37,6 +41,16 @@
 	let iconPop = $state(false);
 	let confirmOpen = $state(false);
 	let confirmButtonEl: HTMLButtonElement | undefined = $state();
+	let inspectionTimer: ReturnType<typeof setTimeout> | undefined;
+	let inspectionRecorded = false;
+	function recordInspection() {
+		if (inspectionRecorded || token.pos === 'PUNCT') return;
+		inspectionRecorded = true;
+		void fetch(`/api/text/${encodeURIComponent(textId)}/inspect`, {
+			method: 'POST', headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ position: token.position })
+		});
+	}
 	// Keep the closed modal block adjacent to the token span below. A newline
 	// between them becomes a rendered space, which would duplicate the gap
 	// already preserved by buildSegments.
@@ -50,7 +64,9 @@
 	const isSaved = $derived(status !== undefined);
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
-	const underlineOpacity = $derived(statusUnderlineOpacity(status));
+	const staged = $derived(stage?.isStaged(vocabularyKey(token)) ?? false);
+	// A staged word wears the pool tint instead of its mastery mark.
+	const underlineOpacity = $derived(staged ? 0 : statusUnderlineOpacity(status));
 
 	// Staged for the study panel's add pool but not committed yet. Transient
 	// decoration, unlike the underline above -- so it must compose with it,
@@ -92,7 +108,13 @@
 		// its dedicated bookmark is the only mobile save affordance. Desktop
 		// activation deliberately retains the existing direct-save behaviour.
 		if (mobile.active) {
-			readerUi.inspect({ textId, position: token.position, token, savedSenses });
+			readerUi.inspect({ textId, position: token.position, token, savedSenses, stage });
+			recordInspection();
+			return;
+		}
+
+		if (stage) {
+			if (!isSaved) stage.toggle(token);
 			return;
 		}
 
@@ -179,9 +201,12 @@
 		// passage; the single-word gloss must stay out of the way.
 		if (selection.dragging || selection.range) return;
 		active = true;
+		// A sustained gloss view is deliberate inspection; a passing pointer is not.
+		inspectionTimer = setTimeout(() => { if (active) recordInspection(); }, 1200);
 	}
 	function hide() {
 		active = false;
+		clearTimeout(inspectionTimer);
 	}
 
 	$effect(() => {
@@ -203,6 +228,7 @@
 	// in place). Do not let the app-level sheet keep showing a token whose
 	// owning occurrence no longer exists.
 	onDestroy(() => {
+		clearTimeout(inspectionTimer);
 		if (readerUi.inspectedToken?.token === token) readerUi.clearInspect();
 	});
 </script>
@@ -216,19 +242,25 @@
 	class="token"
 	class:active
 	class:inspected
-	class:pooled
+	class:pooled={pooled || staged}
+	class:fixed={!!stage && isSaved}
 	class:under-drag={underDrag}
 	class:in-selection={inSelection}
 	style={`--underline-opacity: ${underlineOpacity}`}
 	tabindex="0"
 	role="button"
-	aria-pressed={token.pos !== 'PUNCT' && !mobile.active ? isSaved : undefined}
+	aria-pressed={token.pos !== 'PUNCT' && !mobile.active ? isSaved || staged : undefined}
+	aria-disabled={stage && isSaved && !mobile.active ? true : undefined}
 	aria-label={token.pos !== 'PUNCT'
 		? mobile.active
 			? m.inspectWordLabel({ word: token.surface })
-			: isSaved
-				? m.unsaveWordLabel()
-				: m.saveWordLabel()
+			: stage && !isSaved
+				? staged
+					? m.practiceVideoUnstageWord()
+					: m.practiceVideoStageWord()
+				: isSaved
+					? m.unsaveWordLabel()
+					: m.saveWordLabel()
 		: undefined}
 	aria-describedby={active && !mobile.active ? `gloss-${token.start}` : undefined}
 	onmouseenter={show}
@@ -253,12 +285,14 @@
 		>
 			{#if token.pos !== 'PUNCT'}
 				<div class="card-badges">
-					{#if isSaved}
+					{#if staged}
+						<StrengthChip status="learning" label={m.practiceVideoAdding()} />
+					{:else if isSaved}
 						<StrengthChip status={status} />
 					{/if}
 					<svg
 						class="save-icon"
-						class:saved={isSaved}
+						class:saved={isSaved || staged}
 						class:pop={iconPop}
 						viewBox="0 0 24 24"
 						width="15"
@@ -267,7 +301,7 @@
 					>
 						<path
 							d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
-							fill={isSaved ? 'var(--sub-color)' : 'none'}
+							fill={isSaved || staged ? 'var(--sub-color)' : 'none'}
 							stroke="var(--sub-color)"
 							stroke-width="1.5"
 							stroke-linejoin="round"
@@ -349,6 +383,11 @@
 	.token.pooled {
 		background: color-mix(in srgb, var(--tier-learning) 16%, transparent);
 		box-shadow: 0 1px 0 color-mix(in srgb, var(--tier-learning) 60%, transparent);
+	}
+
+	/* Stage mode leaves saved words alone; unsaving stays in the reader. */
+	.token.fixed {
+		cursor: default;
 	}
 
 	/* The word being dragged gets a ring instead, so it reads as in motion. */

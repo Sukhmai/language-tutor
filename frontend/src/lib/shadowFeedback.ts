@@ -119,3 +119,10 @@ export function takeaway(result: FeedbackResult, prosody: FeedbackProsody): Take
 	// 6. Nothing stands out — say so.
 	return { key: 'shadowTakeawaySolid', params: { score: Math.round(result.pronScore) } };
 }
+
+/** Colour band for a 0–100 accuracy score, shared by word and phoneme marks. */
+export function scoreClass(score: number): 'good' | 'fair' | 'poor' {
+	if (score >= 80) return 'good';
+	if (score >= 60) return 'fair';
+	return 'poor';
+}

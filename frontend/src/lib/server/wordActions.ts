@@ -2,7 +2,7 @@ import { fail, type RequestEvent } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
 import { m } from '$lib/paraglide/messages.js';
 
-type SaveWordTarget = {
+export type SaveWordTarget = {
 	textId: string;
 	tokenPosition: number;
 };
@@ -12,7 +12,7 @@ type SaveWordTarget = {
 // reports partial failure, so a larger batch costs breadth, not depth.
 const maxBulkSaveTargets = 25;
 
-function parseSaveWordTargets(value: FormDataEntryValue | null): SaveWordTarget[] | null {
+export function parseSaveWordTargets(value: FormDataEntryValue | null): SaveWordTarget[] | null {
 	if (typeof value !== 'string') return null;
 
 	try {
@@ -64,6 +64,23 @@ export async function saveWord({ request, locals }: RequestEvent) {
 	return { saved: true };
 }
 
+/** Saves each target through SaveWord concurrently; returns the ones that
+ * succeeded. */
+export async function saveWordTargets(userId: string, targets: SaveWordTarget[]): Promise<SaveWordTarget[]> {
+	const client = getVocabClient(userId);
+	const results = await Promise.all(
+		targets.map(async (target) => {
+			try {
+				await client.saveWord(target);
+				return target;
+			} catch {
+				return null;
+			}
+		})
+	);
+	return results.filter((target): target is SaveWordTarget => target !== null);
+}
+
 /**
  * Saves a deliberately short report section in one BFF request. Each target
  * still goes through SaveWord, so a bulk add produces precisely the same
@@ -76,18 +93,7 @@ export async function saveWords({ request, locals }: RequestEvent) {
 	const targets = parseSaveWordTargets(form.get('targets'));
 	if (!targets) return fail(400, { message: m.saveWordErrorGeneric() });
 
-	const client = getVocabClient(locals.userId);
-	const results = await Promise.all(
-		targets.map(async (target) => {
-			try {
-				await client.saveWord(target);
-				return target;
-			} catch {
-				return null;
-			}
-		})
-	);
-	const saved = results.filter((target): target is SaveWordTarget => target !== null);
+	const saved = await saveWordTargets(locals.userId, targets);
 	if (saved.length === 0) return fail(502, { message: m.saveWordErrorGeneric() });
 
 	return { saved, failedCount: targets.length - saved.length };

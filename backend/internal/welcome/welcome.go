@@ -108,7 +108,9 @@ func Validate(payload []byte) error {
 			Translation string
 		}
 		Track *struct {
-			Asset string `json:"audio_asset_id"`
+			Asset         string `json:"audio_asset_id"`
+			WaveformPeaks string `json:"waveform_peaks"`
+			WaveformHz    int    `json:"waveform_peak_hz"`
 		}
 		Timings []struct {
 			Position int
@@ -165,6 +167,9 @@ func Validate(payload []byte) error {
 		}
 		if p.Track == nil || p.Track.Asset == "" {
 			return errors.New("video lesson needs stored audio")
+		}
+		if p.Track.WaveformPeaks == "" || p.Track.WaveformHz <= 0 {
+			return errors.New("video lesson needs waveform peaks")
 		}
 		aligned := make(map[int]bool)
 		lastStart := -1

@@ -5,8 +5,9 @@
 	// Language endonyms -- shown in their own language regardless of the
 	// current interface language, same convention as native OS language
 	// pickers (and consistent with ThemeSwitcher showing theme names
-	// untranslated). The text/translation language of a submission is picked
-	// on the submit form, not here.
+	// untranslated). This only changes the interface language; the course
+	// (text/translation language) is switched from the lockup and is never
+	// changed by picking a locale here.
 	const localeNames: Record<Locale, string> = {
 		en: 'English',
 		es: 'Español'

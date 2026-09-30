@@ -6,16 +6,20 @@
 
 from __future__ import annotations
 
-from typing import Literal, NoReturn, TYPE_CHECKING, TypeAlias
+from typing import Literal, TYPE_CHECKING, TypeAlias
 
 from protobuf import Message
 from protobuf._codegen import file_desc
 
+from ...course.v1 import course_pb
+
 if TYPE_CHECKING:
     from protobuf import DescFile
 
+    from ...course.v1.course_pb import Course
 
-_CreateUserRequestFields: TypeAlias = NoReturn
+
+_CreateUserRequestFields: TypeAlias = Literal["preferred_course"]
 
 class CreateUserRequest(Message[_CreateUserRequestFields]):
     """
@@ -27,16 +31,30 @@ class CreateUserRequest(Message[_CreateUserRequestFields]):
     ```proto
     message user.v1.CreateUserRequest
     ```
+
+    Attributes:
+        preferred_course:
+            The BFF's first guess at the visitor's course, from their browser
+            language. Used only if it's a supported pair; otherwise the launched
+            default applies. Never consulted again after creation.
+
+            ```proto
+            optional course.v1.Course preferred_course = 1;
+            ```
     """
 
-    __slots__ = ()
+    __slots__ = ("preferred_course",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
+            *,
+            preferred_course: Course | None = None,
         ) -> None:
             pass
+
+        preferred_course: Course | None
 
 _CreateUserResponseFields: TypeAlias = Literal["user_id"]
 
@@ -160,212 +178,17 @@ class UpsertOAuthUserResponse(Message[_UpsertOAuthUserResponseFields]):
         user_id: str
         created: bool
 
-_CourseFields: TypeAlias = Literal["language", "target_language"]
-
-class Course(Message[_CourseFields]):
-    """
-    A directional study course; source and target order is significant.
-
-    ```proto
-    message user.v1.Course
-    ```
-
-    Attributes:
-        language:
-            ```proto
-            string language = 1;
-            ```
-        target_language:
-            ```proto
-            string target_language = 2;
-            ```
-    """
-
-    __slots__ = ("language", "target_language")
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            language: str = "",
-            target_language: str = "",
-        ) -> None:
-            pass
-
-        language: str
-        target_language: str
-
-_ListSupportedCoursesRequestFields: TypeAlias = NoReturn
-
-class ListSupportedCoursesRequest(Message[_ListSupportedCoursesRequestFields]):
-    """
-    ```proto
-    message user.v1.ListSupportedCoursesRequest
-    ```
-    """
-
-    __slots__ = ()
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-        ) -> None:
-            pass
-
-_ListSupportedCoursesResponseFields: TypeAlias = Literal["courses"]
-
-class ListSupportedCoursesResponse(Message[_ListSupportedCoursesResponseFields]):
-    """
-    ```proto
-    message user.v1.ListSupportedCoursesResponse
-    ```
-
-    Attributes:
-        courses:
-            ```proto
-            repeated user.v1.Course courses = 1;
-            ```
-    """
-
-    __slots__ = ("courses",)
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            courses: list[Course] | None = None,
-        ) -> None:
-            pass
-
-        courses: list[Course]
-
-_GetActiveCourseRequestFields: TypeAlias = NoReturn
-
-class GetActiveCourseRequest(Message[_GetActiveCourseRequestFields]):
-    """
-    ```proto
-    message user.v1.GetActiveCourseRequest
-    ```
-    """
-
-    __slots__ = ()
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-        ) -> None:
-            pass
-
-_GetActiveCourseResponseFields: TypeAlias = Literal["course"]
-
-class GetActiveCourseResponse(Message[_GetActiveCourseResponseFields]):
-    """
-    ```proto
-    message user.v1.GetActiveCourseResponse
-    ```
-
-    Attributes:
-        course:
-            ```proto
-            optional user.v1.Course course = 1;
-            ```
-    """
-
-    __slots__ = ("course",)
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            course: Course | None = None,
-        ) -> None:
-            pass
-
-        course: Course | None
-
-_SetActiveCourseRequestFields: TypeAlias = Literal["language", "target_language"]
-
-class SetActiveCourseRequest(Message[_SetActiveCourseRequestFields]):
-    """
-    ```proto
-    message user.v1.SetActiveCourseRequest
-    ```
-
-    Attributes:
-        language:
-            ```proto
-            string language = 1;
-            ```
-        target_language:
-            ```proto
-            string target_language = 2;
-            ```
-    """
-
-    __slots__ = ("language", "target_language")
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            language: str = "",
-            target_language: str = "",
-        ) -> None:
-            pass
-
-        language: str
-        target_language: str
-
-_SetActiveCourseResponseFields: TypeAlias = Literal["course"]
-
-class SetActiveCourseResponse(Message[_SetActiveCourseResponseFields]):
-    """
-    ```proto
-    message user.v1.SetActiveCourseResponse
-    ```
-
-    Attributes:
-        course:
-            ```proto
-            optional user.v1.Course course = 1;
-            ```
-    """
-
-    __slots__ = ("course",)
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            course: Course | None = None,
-        ) -> None:
-            pass
-
-        course: Course | None
-
 
 _DESC = file_desc(
-    b'\n\x12user/v1/user.proto\x12\x07user.v1"\x13\n\x11CreateUserRequest"-\n\x12CreateUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"\x9b\x01\n\x16UpsertOAuthUserRequest\x12\x1a\n\x08provider\x18\x01 \x01(\tR\x08provider\x12\x18\n\x07subject\x18\x02 \x01(\tR\x07subject\x12!\n\x0cprofile_json\x18\x03 \x01(\tR\x0bprofileJson\x12(\n\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId"L\n\x17UpsertOAuthUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x18\n\x07created\x18\x02 \x01(\x08R\x07created"M\n\x06Course\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"\x1d\n\x1bListSupportedCoursesRequest"I\n\x1cListSupportedCoursesResponse\x12)\n\x07courses\x18\x01 \x03(\x0b2\x0f.user.v1.CourseR\x07courses"\x18\n\x16GetActiveCourseRequest"B\n\x17GetActiveCourseResponse\x12\'\n\x06course\x18\x01 \x01(\x0b2\x0f.user.v1.CourseR\x06course"]\n\x16SetActiveCourseRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"B\n\x17SetActiveCourseResponse\x12\'\n\x06course\x18\x01 \x01(\x0b2\x0f.user.v1.CourseR\x06course2\xc5\x03\n\x0bUserService\x12G\n\nCreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse"\x00\x12V\n\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse"\x00\x12e\n\x14ListSupportedCourses\x12$.user.v1.ListSupportedCoursesRequest\x1a%.user.v1.ListSupportedCoursesResponse"\x00\x12V\n\x0fGetActiveCourse\x12\x1f.user.v1.GetActiveCourseRequest\x1a .user.v1.GetActiveCourseResponse"\x00\x12V\n\x0fSetActiveCourse\x12\x1f.user.v1.SetActiveCourseRequest\x1a .user.v1.SetActiveCourseResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3',
-    [],
+    b'\n\x12user/v1/user.proto\x12\x07user.v1\x1a\x16course/v1/course.proto"Q\n\x11CreateUserRequest\x12<\n\x10preferred_course\x18\x01 \x01(\x0b2\x11.course.v1.CourseR\x0fpreferredCourse"-\n\x12CreateUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"\x9b\x01\n\x16UpsertOAuthUserRequest\x12\x1a\n\x08provider\x18\x01 \x01(\tR\x08provider\x12\x18\n\x07subject\x18\x02 \x01(\tR\x07subject\x12!\n\x0cprofile_json\x18\x03 \x01(\tR\x0bprofileJson\x12(\n\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId"L\n\x17UpsertOAuthUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x18\n\x07created\x18\x02 \x01(\x08R\x07created2\xae\x01\n\x0bUserService\x12G\n\nCreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse"\x00\x12V\n\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3',
+    [
+        course_pb.desc(),
+    ],
     {
         "CreateUserRequest": CreateUserRequest,
         "CreateUserResponse": CreateUserResponse,
         "UpsertOAuthUserRequest": UpsertOAuthUserRequest,
         "UpsertOAuthUserResponse": UpsertOAuthUserResponse,
-        "Course": Course,
-        "ListSupportedCoursesRequest": ListSupportedCoursesRequest,
-        "ListSupportedCoursesResponse": ListSupportedCoursesResponse,
-        "GetActiveCourseRequest": GetActiveCourseRequest,
-        "GetActiveCourseResponse": GetActiveCourseResponse,
-        "SetActiveCourseRequest": SetActiveCourseRequest,
-        "SetActiveCourseResponse": SetActiveCourseResponse,
     },
 )
 

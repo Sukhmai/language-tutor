@@ -7,6 +7,7 @@
 package userv1
 
 import (
+	v1 "github.com/sukhmai/language-tutor/internal/gen/course/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -26,9 +27,13 @@ const (
 // they can use the product immediately and sign up later without losing
 // progress.
 type CreateUserRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The BFF's first guess at the visitor's course, from their browser
+	// language. Used only if it's a supported pair; otherwise the launched
+	// default applies. Never consulted again after creation.
+	PreferredCourse *v1.Course `protobuf:"bytes,1,opt,name=preferred_course,json=preferredCourse,proto3" json:"preferred_course,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CreateUserRequest) Reset() {
@@ -59,6 +64,13 @@ func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CreateUserRequest.ProtoReflect.Descriptor instead.
 func (*CreateUserRequest) Descriptor() ([]byte, []int) {
 	return file_user_v1_user_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *CreateUserRequest) GetPreferredCourse() *v1.Course {
+	if x != nil {
+		return x.PreferredCourse
+	}
+	return nil
 }
 
 type CreateUserResponse struct {
@@ -228,321 +240,13 @@ func (x *UpsertOAuthUserResponse) GetCreated() bool {
 	return false
 }
 
-// A directional study course; source and target order is significant.
-type Course struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Language       string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	TargetLanguage string                 `protobuf:"bytes,2,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *Course) Reset() {
-	*x = Course{}
-	mi := &file_user_v1_user_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Course) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Course) ProtoMessage() {}
-
-func (x *Course) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Course.ProtoReflect.Descriptor instead.
-func (*Course) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *Course) GetLanguage() string {
-	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *Course) GetTargetLanguage() string {
-	if x != nil {
-		return x.TargetLanguage
-	}
-	return ""
-}
-
-type ListSupportedCoursesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListSupportedCoursesRequest) Reset() {
-	*x = ListSupportedCoursesRequest{}
-	mi := &file_user_v1_user_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListSupportedCoursesRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListSupportedCoursesRequest) ProtoMessage() {}
-
-func (x *ListSupportedCoursesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListSupportedCoursesRequest.ProtoReflect.Descriptor instead.
-func (*ListSupportedCoursesRequest) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{5}
-}
-
-type ListSupportedCoursesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Courses       []*Course              `protobuf:"bytes,1,rep,name=courses,proto3" json:"courses,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListSupportedCoursesResponse) Reset() {
-	*x = ListSupportedCoursesResponse{}
-	mi := &file_user_v1_user_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListSupportedCoursesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListSupportedCoursesResponse) ProtoMessage() {}
-
-func (x *ListSupportedCoursesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListSupportedCoursesResponse.ProtoReflect.Descriptor instead.
-func (*ListSupportedCoursesResponse) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *ListSupportedCoursesResponse) GetCourses() []*Course {
-	if x != nil {
-		return x.Courses
-	}
-	return nil
-}
-
-type GetActiveCourseRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetActiveCourseRequest) Reset() {
-	*x = GetActiveCourseRequest{}
-	mi := &file_user_v1_user_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetActiveCourseRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetActiveCourseRequest) ProtoMessage() {}
-
-func (x *GetActiveCourseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetActiveCourseRequest.ProtoReflect.Descriptor instead.
-func (*GetActiveCourseRequest) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{7}
-}
-
-type GetActiveCourseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Course        *Course                `protobuf:"bytes,1,opt,name=course,proto3" json:"course,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetActiveCourseResponse) Reset() {
-	*x = GetActiveCourseResponse{}
-	mi := &file_user_v1_user_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetActiveCourseResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetActiveCourseResponse) ProtoMessage() {}
-
-func (x *GetActiveCourseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetActiveCourseResponse.ProtoReflect.Descriptor instead.
-func (*GetActiveCourseResponse) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *GetActiveCourseResponse) GetCourse() *Course {
-	if x != nil {
-		return x.Course
-	}
-	return nil
-}
-
-type SetActiveCourseRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Language       string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	TargetLanguage string                 `protobuf:"bytes,2,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *SetActiveCourseRequest) Reset() {
-	*x = SetActiveCourseRequest{}
-	mi := &file_user_v1_user_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetActiveCourseRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetActiveCourseRequest) ProtoMessage() {}
-
-func (x *SetActiveCourseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetActiveCourseRequest.ProtoReflect.Descriptor instead.
-func (*SetActiveCourseRequest) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *SetActiveCourseRequest) GetLanguage() string {
-	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *SetActiveCourseRequest) GetTargetLanguage() string {
-	if x != nil {
-		return x.TargetLanguage
-	}
-	return ""
-}
-
-type SetActiveCourseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Course        *Course                `protobuf:"bytes,1,opt,name=course,proto3" json:"course,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetActiveCourseResponse) Reset() {
-	*x = SetActiveCourseResponse{}
-	mi := &file_user_v1_user_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetActiveCourseResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetActiveCourseResponse) ProtoMessage() {}
-
-func (x *SetActiveCourseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_v1_user_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetActiveCourseResponse.ProtoReflect.Descriptor instead.
-func (*SetActiveCourseResponse) Descriptor() ([]byte, []int) {
-	return file_user_v1_user_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *SetActiveCourseResponse) GetCourse() *Course {
-	if x != nil {
-		return x.Course
-	}
-	return nil
-}
-
 var File_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_user_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x12user/v1/user.proto\x12\auser.v1\"\x13\n" +
-	"\x11CreateUserRequest\"-\n" +
+	"\x12user/v1/user.proto\x12\auser.v1\x1a\x16course/v1/course.proto\"Q\n" +
+	"\x11CreateUserRequest\x12<\n" +
+	"\x10preferred_course\x18\x01 \x01(\v2\x11.course.v1.CourseR\x0fpreferredCourse\"-\n" +
 	"\x12CreateUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x9b\x01\n" +
 	"\x16UpsertOAuthUserRequest\x12\x1a\n" +
@@ -552,28 +256,11 @@ const file_user_v1_user_proto_rawDesc = "" +
 	"\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId\"L\n" +
 	"\x17UpsertOAuthUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated\"M\n" +
-	"\x06Course\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage\"\x1d\n" +
-	"\x1bListSupportedCoursesRequest\"I\n" +
-	"\x1cListSupportedCoursesResponse\x12)\n" +
-	"\acourses\x18\x01 \x03(\v2\x0f.user.v1.CourseR\acourses\"\x18\n" +
-	"\x16GetActiveCourseRequest\"B\n" +
-	"\x17GetActiveCourseResponse\x12'\n" +
-	"\x06course\x18\x01 \x01(\v2\x0f.user.v1.CourseR\x06course\"]\n" +
-	"\x16SetActiveCourseRequest\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage\"B\n" +
-	"\x17SetActiveCourseResponse\x12'\n" +
-	"\x06course\x18\x01 \x01(\v2\x0f.user.v1.CourseR\x06course2\xc5\x03\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated2\xae\x01\n" +
 	"\vUserService\x12G\n" +
 	"\n" +
 	"CreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse\"\x00\x12V\n" +
-	"\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse\"\x00\x12e\n" +
-	"\x14ListSupportedCourses\x12$.user.v1.ListSupportedCoursesRequest\x1a%.user.v1.ListSupportedCoursesResponse\"\x00\x12V\n" +
-	"\x0fGetActiveCourse\x12\x1f.user.v1.GetActiveCourseRequest\x1a .user.v1.GetActiveCourseResponse\"\x00\x12V\n" +
-	"\x0fSetActiveCourse\x12\x1f.user.v1.SetActiveCourseRequest\x1a .user.v1.SetActiveCourseResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3"
+	"\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3"
 
 var (
 	file_user_v1_user_proto_rawDescOnce sync.Once
@@ -587,39 +274,25 @@ func file_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_user_v1_user_proto_rawDescData
 }
 
-var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_user_v1_user_proto_goTypes = []any{
-	(*CreateUserRequest)(nil),            // 0: user.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),           // 1: user.v1.CreateUserResponse
-	(*UpsertOAuthUserRequest)(nil),       // 2: user.v1.UpsertOAuthUserRequest
-	(*UpsertOAuthUserResponse)(nil),      // 3: user.v1.UpsertOAuthUserResponse
-	(*Course)(nil),                       // 4: user.v1.Course
-	(*ListSupportedCoursesRequest)(nil),  // 5: user.v1.ListSupportedCoursesRequest
-	(*ListSupportedCoursesResponse)(nil), // 6: user.v1.ListSupportedCoursesResponse
-	(*GetActiveCourseRequest)(nil),       // 7: user.v1.GetActiveCourseRequest
-	(*GetActiveCourseResponse)(nil),      // 8: user.v1.GetActiveCourseResponse
-	(*SetActiveCourseRequest)(nil),       // 9: user.v1.SetActiveCourseRequest
-	(*SetActiveCourseResponse)(nil),      // 10: user.v1.SetActiveCourseResponse
+	(*CreateUserRequest)(nil),       // 0: user.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),      // 1: user.v1.CreateUserResponse
+	(*UpsertOAuthUserRequest)(nil),  // 2: user.v1.UpsertOAuthUserRequest
+	(*UpsertOAuthUserResponse)(nil), // 3: user.v1.UpsertOAuthUserResponse
+	(*v1.Course)(nil),               // 4: course.v1.Course
 }
 var file_user_v1_user_proto_depIdxs = []int32{
-	4,  // 0: user.v1.ListSupportedCoursesResponse.courses:type_name -> user.v1.Course
-	4,  // 1: user.v1.GetActiveCourseResponse.course:type_name -> user.v1.Course
-	4,  // 2: user.v1.SetActiveCourseResponse.course:type_name -> user.v1.Course
-	0,  // 3: user.v1.UserService.CreateUser:input_type -> user.v1.CreateUserRequest
-	2,  // 4: user.v1.UserService.UpsertOAuthUser:input_type -> user.v1.UpsertOAuthUserRequest
-	5,  // 5: user.v1.UserService.ListSupportedCourses:input_type -> user.v1.ListSupportedCoursesRequest
-	7,  // 6: user.v1.UserService.GetActiveCourse:input_type -> user.v1.GetActiveCourseRequest
-	9,  // 7: user.v1.UserService.SetActiveCourse:input_type -> user.v1.SetActiveCourseRequest
-	1,  // 8: user.v1.UserService.CreateUser:output_type -> user.v1.CreateUserResponse
-	3,  // 9: user.v1.UserService.UpsertOAuthUser:output_type -> user.v1.UpsertOAuthUserResponse
-	6,  // 10: user.v1.UserService.ListSupportedCourses:output_type -> user.v1.ListSupportedCoursesResponse
-	8,  // 11: user.v1.UserService.GetActiveCourse:output_type -> user.v1.GetActiveCourseResponse
-	10, // 12: user.v1.UserService.SetActiveCourse:output_type -> user.v1.SetActiveCourseResponse
-	8,  // [8:13] is the sub-list for method output_type
-	3,  // [3:8] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	4, // 0: user.v1.CreateUserRequest.preferred_course:type_name -> course.v1.Course
+	0, // 1: user.v1.UserService.CreateUser:input_type -> user.v1.CreateUserRequest
+	2, // 2: user.v1.UserService.UpsertOAuthUser:input_type -> user.v1.UpsertOAuthUserRequest
+	1, // 3: user.v1.UserService.CreateUser:output_type -> user.v1.CreateUserResponse
+	3, // 4: user.v1.UserService.UpsertOAuthUser:output_type -> user.v1.UpsertOAuthUserResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_user_v1_user_proto_init() }
@@ -633,7 +306,7 @@ func file_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_v1_user_proto_rawDesc), len(file_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

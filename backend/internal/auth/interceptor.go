@@ -20,6 +20,12 @@ func UserIDFromContext(ctx context.Context) string {
 	return id
 }
 
+// WithUserID returns ctx carrying userID as the authenticated user, as the
+// interceptor stores it. For tests that call handlers directly.
+func WithUserID(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, contextKey{}, userID)
+}
+
 // Interceptor verifies JWT bearer tokens on every request and stores the
 // user ID in context. When required is true, requests without a valid token
 // are rejected immediately. When required is false, missing tokens are allowed

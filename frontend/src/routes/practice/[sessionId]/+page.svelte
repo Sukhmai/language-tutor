@@ -146,10 +146,10 @@
 	// reuse the hub's resume card (NextSetCard) instead.
 	const inProgress = $derived(!!recap?.found && !recap.completedAt);
 
-	// The rhythm (from the practice layout load) counts every session created
-	// today, the in-progress one included, so its last row's setCount is this
-	// active set's place in today's log -- matching the hub's resume label.
-	const setsToday = $derived(data.rhythm?.days?.at(-1)?.setCount ?? 0);
+	// The review week run counts every session created today, the in-progress
+	// one included, so today's setCount is this active set's place in today's
+	// log.
+	const setsToday = $derived(data.progress?.weekRun?.currentWeek?.days.at(-1)?.setCount ?? 0);
 
 	// One row per exercise, in presentation order (never re-sorted or grouped),
 	// left-joined to its word by userWordId. A word with several exercises

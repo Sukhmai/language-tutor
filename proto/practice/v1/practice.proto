@@ -1,0 +1,204 @@
+syntax = "proto3";
+package practice.v1;
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/practice/v1;practicev1";
+
+message Excerpt {
+  int32 token_start = 1;
+  int32 token_end = 2;
+  int32 start_millis = 3;
+  int32 end_millis = 4;
+  string text = 5;
+  bool has_audio = 6;
+  int32 score = 7;
+}
+message SuggestExcerptsRequest { string text_id = 1; }
+message SuggestExcerptsResponse { repeated Excerpt suggestions = 1; repeated Excerpt alternatives = 2; }
+message InspectWordRequest { string text_id = 1; int32 token_position = 2; }
+message InspectWordResponse {}
+message StartSetRequest { string text_id = 1; int32 token_start = 2; int32 token_end = 3; }
+message StartSetResponse { string set_id = 1; }
+message Item {
+  string id = 1;
+  int32 position = 2;
+  string kind = 3;
+  string prompt_json = 4;
+  string status = 5;
+  bool completed = 6;
+  string attempt_json = 7;
+  int32 token_start = 8;
+  int32 token_end = 9;
+  string answer_json = 10;
+}
+message GetSetRequest { string set_id = 1; }
+message GetSetResponse {
+  string set_id = 1;
+  string text_id = 2;
+  string language = 3;
+  string status = 4;
+  Excerpt excerpt = 5;
+  string translation = 6;
+  repeated Item items = 7;
+  string generation_status = 8;
+  string thread_id = 9;
+  // Adaptive sets build their word items one at a time from a roster fixed
+  // at Begin; older sets carry a static item list and leave these empty.
+  bool adaptive = 10;
+  bool begun = 11;
+  repeated RosterWord roster = 12;
+  // Before Begin: the excerpt's saved words suggested for review.
+  repeated RosterWord review_candidates = 13;
+}
+// One word of an adaptive set. ladder is the item kinds the word climbs, in
+// order; rung indexes it. status is active | learned | unfinished.
+message RosterWord {
+  string user_word_id = 1;
+  string lemma = 2;
+  string surface = 3;
+  int32 token_position = 4;
+  string role = 5;
+  repeated string ladder = 6;
+  int32 start_rung = 7;
+  int32 rung = 8;
+  int32 misses = 9;
+  string status = 10;
+  string gloss = 11;
+}
+// Fixes an adaptive set's roster: new_positions are the staged words (saved
+// by the caller first), review_positions the saved words kept for review.
+message BeginSetRequest { string set_id = 1; repeated int32 new_positions = 2; repeated int32 review_positions = 3; }
+message BeginSetResponse {}
+message SubmitAnswerRequest {
+  string set_id = 1;
+  string item_id = 2;
+  string submission_id = 3;
+  string answer = 4;
+  string shadow_attempt_id = 5;
+}
+message SubmitAnswerResponse { string status = 1; bool correct = 2; string feedback = 3; }
+message AbandonSetRequest { string set_id = 1; }
+message AbandonSetResponse {}
+message ChooseUseWordRequest { string set_id = 1; string item_id = 2; bool save = 3; }
+message ChooseUseWordResponse { bool ready = 1; }
+// Attaches the learner's saved words to the set's unfinished word items (and
+// clears a use item's needs_save), for words saved after the set was planned.
+message LinkSavedWordsRequest { string set_id = 1; }
+message LinkSavedWordsResponse { int32 linked = 1; }
+// text_id narrows to one video (the thread page's excerpt states). limit
+// defaults to 50; offset pages the practice rail. sort "oldest" lists oldest
+// first; anything else is newest first.
+message ListSetsRequest { string language = 1; string text_id = 2; int32 limit = 3; int32 offset = 4; string sort = 5; }
+// One arc segment. outcome is "correct", "wrong", or "" (not yet graded).
+message ArcItem { string section = 1; string outcome = 2; }
+message SetSummary {
+  string set_id = 1;
+  string title = 2;
+  string status = 3;
+  string completed_at = 4;
+  string text_id = 5;
+  int32 token_start = 6;
+  int32 token_end = 7;
+  int32 start_millis = 8;
+  int32 end_millis = 9;
+  string created_at = 10;
+  int32 correct_count = 11;
+  int32 graded_count = 12;
+  repeated ArcItem items = 13;
+  // Tier changes of saved words during the set.
+  int32 moves_up = 14;
+  int32 moves_down = 15;
+  bool has_audio = 16;
+  string excerpt = 17;
+}
+message ListSetsResponse { repeated SetSummary sets = 1; bool has_more = 2; }
+message GetSetRecapRequest { string set_id = 1; }
+message RecapItem {
+  string id = 1;
+  int32 position = 2;
+  string kind = 3;
+  string section = 4;
+  string prompt_json = 5;
+  string answer_json = 6;
+  // The learner's latest submitted answer ({answer, shadow_attempt_id}).
+  string response_json = 7;
+  // graded | pending | failed, or "" when never attempted.
+  string attempt_status = 8;
+  bool correct = 9;
+  string feedback = 10;
+  int32 token_start = 11;
+  int32 token_end = 12;
+  // Start of the item's first token in the video, or -1 without timings.
+  int32 start_millis = 13;
+  string lemma = 14;
+  string user_word_id = 15;
+  // Tier names (new|learning|familiar|strong|known), "" for kinds that
+  // record no word evidence.
+  string strength_from = 16;
+  string strength_to = 17;
+  // Shadow items: pronunciation score 0-100, -1 when absent.
+  int32 pron_score = 18;
+  // Use items: production points out of 5, -1 when absent.
+  int32 production_points = 19;
+  // Word items: the form as it appears in the excerpt.
+  string surface = 20;
+}
+message RecapWord {
+  string lemma = 1;
+  string gloss = 2;
+  string strength_from = 3;
+  string strength_to = 4;
+  // Saved during this set; the UI shows one "new · saved" chip.
+  bool newly_saved = 5;
+  int32 token_start = 6;
+  string surface = 7;
+}
+message GetSetRecapResponse {
+  SetSummary summary = 1;
+  string thread_id = 2;
+  string excerpt = 3;
+  string translation = 4;
+  int32 duration_seconds = 5;
+  repeated RecapItem items = 6;
+  repeated RecapWord words = 7;
+  // Best shadow score in the set, -1 when there was none; delta against the
+  // learner's previous video shadow attempt (0 when there is no previous).
+  int32 pron_score = 8;
+  int32 pron_delta = 9;
+  // The next undone suggested excerpt on the same video, if any.
+  Excerpt next_excerpt = 10;
+  // Adaptive sets: each roster word's final state.
+  repeated RosterWord roster = 11;
+}
+// The practice hub's video library: the learner's YouTube videos, most
+// recently practised (else added) first.
+message ListVideosRequest { string language = 1; }
+message LibraryVideo {
+  string text_id = 1;
+  string thread_id = 2;
+  string title = 3;
+  string url = 4;
+  // The last token audio timing, or 0 when the video has none yet.
+  int32 duration_millis = 5;
+  // Analysis (or excerpt planning) hasn't finished, so there are no
+  // suggestions yet.
+  bool processing = 6;
+  string created_at = 7;
+  // Same as SuggestExcerpts' suggestions.
+  repeated Excerpt suggestions = 8;
+  // Every non-abandoned set on the video, newest first (ListSets shape).
+  repeated SetSummary sets = 9;
+}
+message ListVideosResponse { repeated LibraryVideo videos = 1; }
+service PracticeService {
+  rpc SuggestExcerpts(SuggestExcerptsRequest) returns (SuggestExcerptsResponse);
+  rpc InspectWord(InspectWordRequest) returns (InspectWordResponse);
+  rpc StartSet(StartSetRequest) returns (StartSetResponse);
+  rpc GetSet(GetSetRequest) returns (GetSetResponse);
+  rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse);
+  rpc AbandonSet(AbandonSetRequest) returns (AbandonSetResponse);
+  rpc ChooseUseWord(ChooseUseWordRequest) returns (ChooseUseWordResponse);
+  rpc LinkSavedWords(LinkSavedWordsRequest) returns (LinkSavedWordsResponse);
+  rpc BeginSet(BeginSetRequest) returns (BeginSetResponse);
+  rpc ListSets(ListSetsRequest) returns (ListSetsResponse);
+  rpc GetSetRecap(GetSetRecapRequest) returns (GetSetRecapResponse);
+  rpc ListVideos(ListVideosRequest) returns (ListVideosResponse);
+}

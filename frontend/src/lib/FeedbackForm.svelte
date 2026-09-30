@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { captureAnalytics, normalizeRoute } from '$lib/analytics';
-	import { inputLanguageStore } from '$lib/languageSettings.svelte';
+	import { activeCourse } from '$lib/course';
 	import { m } from '$lib/paraglide/messages.js';
 
 	type Category = 'bug' | 'idea' | 'confusing' | 'other';
@@ -25,7 +25,7 @@
 		expanded = true;
 		status = 'idle';
 		captureAnalytics('feedback form opened', {
-			language: inputLanguageStore.current,
+			language: activeCourse().language,
 			source
 		});
 	}
@@ -44,7 +44,7 @@
 					category,
 					message: trimmed,
 					route: normalizeRoute(window.location.pathname),
-					language: inputLanguageStore.current,
+					language: activeCourse().language,
 					source
 				})
 			});
@@ -57,7 +57,7 @@
 		} catch {
 			status = 'error';
 			captureAnalytics('feedback submission failed', {
-				language: inputLanguageStore.current,
+				language: activeCourse().language,
 				category,
 				source,
 				stage: 'browser_request'

@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { invalidate } from '$app/navigation';
 	import TextProgress from '$lib/TextProgress.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
@@ -7,9 +9,21 @@
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { selection } from '$lib/selection.svelte';
 	import { captureAnalytics } from '$lib/analytics';
-	import type { PageData } from './$types';
+	import SessionArc from '$lib/SessionArc.svelte';
+	import ExcerptStart from '$lib/ExcerptStart.svelte';
+	import ExcerptStrip from '$lib/ExcerptStrip.svelte';
+	import { excerptPanel, scrollToExcerpt } from '$lib/excerptState.svelte';
+	import { formatClock, formatClockRange } from '$lib/formatClock';
+	import {
+		buildExcerptEntries,
+		doneCount,
+		nextEntry,
+		type ExcerptEntry
+	} from '$lib/practice/excerpts';
+	import { extractVideoId } from '$lib/youtubeId';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	// Feed the mobile top-bar eyebrow ({LANG} · material).
 	$effect(() => {
@@ -17,33 +31,84 @@
 	});
 	onDestroy(() => readerUi.setEyebrowLang(''));
 
-	function extractVideoId(rawUrl: string): string | null {
-		try {
-			const url = new URL(rawUrl);
-			const host = url.hostname.toLowerCase().replace(/^www\./, '');
-			let videoId = '';
+	const videoId = $derived(data.text.source === 'youtube' ? extractVideoId(data.text.url) : null);
 
-			if (host === 'youtu.be') {
-				videoId = url.pathname.slice(1).split('/')[0] ?? '';
-			} else if (host === 'youtube.com' || host === 'm.youtube.com') {
-				videoId = url.searchParams.get('v') ?? '';
-				if (!videoId) {
-					for (const prefix of ['/shorts/', '/embed/', '/live/']) {
-						if (url.pathname.startsWith(prefix)) {
-							videoId = url.pathname.slice(prefix.length).split('/')[0] ?? '';
-							break;
-						}
-					}
-				}
+	// --- Video excerpts ----------------------------------------------------
+	// Suggested excerpts merged with the learner's sets on this video; shared
+	// with the study panel card through excerptPanel.
+	const excerptEntries = $derived(
+		videoId ? buildExcerptEntries(data.excerpts?.suggestions ?? [], data.excerptSets?.sets ?? []) : []
+	);
+	$effect(() => {
+		excerptPanel.publish({
+			threadId: data.thread.id,
+			textId: data.text.id,
+			entries: excerptEntries
+		});
+	});
+	onDestroy(() => excerptPanel.clear(data.thread.id));
+
+	function playingIn(entry: ExcerptEntry): boolean {
+		return (
+			isPlaying &&
+			entry.hasAudio &&
+			currentTimeMillis !== null &&
+			currentTimeMillis >= entry.startMillis &&
+			currentTimeMillis < entry.endMillis
+		);
+	}
+
+	// The strip under the video: once the playhead passes an excerpt's end
+	// with >= 70% of it watched, offer it, at most once per excerpt per page
+	// load. Dismissed offers collapse into a "▶ N ready" pill.
+	const STRIP_WATCHED_SHARE = 0.7;
+	let excerptWatchedMs = new Map<number, number>();
+	let excerptOffered = new Set<number>();
+	let lastExcerptPositionMs: number | null = null;
+	let stripEntry = $state<ExcerptEntry | null>(null);
+	let readyStarts = $state<number[]>([]);
+
+	function trackExcerptWatch(positionMs: number) {
+		const previous = lastExcerptPositionMs;
+		lastExcerptPositionMs = positionMs;
+		if (previous === null) return;
+		const delta = positionMs - previous;
+		// Seeks (jumps, or backwards) don't count as watching.
+		if (delta <= 0 || delta > 1000) return;
+		for (const entry of excerptEntries) {
+			if (!entry.hasAudio || entry.state === 'done') continue;
+			if (previous >= entry.startMillis && previous < entry.endMillis) {
+				excerptWatchedMs.set(entry.tokenStart, (excerptWatchedMs.get(entry.tokenStart) ?? 0) + delta);
 			}
-
-			return /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
-		} catch {
-			return null;
+			const crossedEnd = previous < entry.endMillis && positionMs >= entry.endMillis;
+			if (!crossedEnd || excerptOffered.has(entry.tokenStart)) continue;
+			const watched = excerptWatchedMs.get(entry.tokenStart) ?? 0;
+			if (watched < STRIP_WATCHED_SHARE * (entry.endMillis - entry.startMillis)) continue;
+			if (selection.askOpen || selection.focusOpen) continue;
+			excerptOffered.add(entry.tokenStart);
+			if (stripEntry) dismissStrip();
+			stripEntry = entry;
+			captureAnalytics('practice excerpt offered', {
+				text_id: data.text.id,
+				language: data.text.language,
+				token_start: entry.tokenStart
+			});
 		}
 	}
 
-	const videoId = $derived(data.text.source === 'youtube' ? extractVideoId(data.text.url) : null);
+	function dismissStrip() {
+		const entry = stripEntry;
+		stripEntry = null;
+		if (entry && !readyStarts.includes(entry.tokenStart)) readyStarts = [...readyStarts, entry.tokenStart];
+	}
+
+	// Ask / Shadow take over the column; the strip steps aside for them.
+	$effect(() => {
+		if ((selection.askOpen || selection.focusOpen) && stripEntry) dismissStrip();
+	});
+
+	const nextExcerpt = $derived(nextEntry(excerptEntries));
+	const excerptsDone = $derived(doneCount(excerptEntries));
 
 	// --- YouTube IFrame Player API -----------------------------------------
 	// Loaded once per page; the iframe needs enablejsapi=1 and an id for the
@@ -79,14 +144,6 @@
 		) => YTPlayer;
 		PlayerState: { PLAYING: number };
 	};
-
-	function formatClock(millis: number | null): string {
-		if (millis === null || !Number.isFinite(millis)) return '0:00';
-		const total = Math.max(0, Math.round(millis / 1000));
-		const mm = Math.floor(total / 60);
-		const ss = total % 60;
-		return `${mm}:${ss.toString().padStart(2, '0')}`;
-	}
 
 	function togglePlay() {
 		if (!player) return;
@@ -130,6 +187,7 @@
 			if (YT && player.getPlayerState() !== YT.PlayerState.PLAYING) return;
 			const positionSeconds = player.getCurrentTime();
 			currentTimeMillis = Math.round(positionSeconds * 1000);
+			trackExcerptWatch(currentTimeMillis);
 			if (lastWatchPositionSeconds !== null) {
 				const delta = positionSeconds - lastWatchPositionSeconds;
 				if (delta > 0 && delta < 2) watchedSeconds += delta;
@@ -168,6 +226,11 @@
 		watchedSeconds = 0;
 	}
 
+	function startParamMillis(raw: string | null): number | null {
+		const seconds = Number(raw);
+		return raw && Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : null;
+	}
+
 	function stopPolling() {
 		if (pollTimer !== undefined) window.clearInterval(pollTimer);
 		pollTimer = undefined;
@@ -180,12 +243,19 @@
 		let ownedPlayer: YTPlayer | undefined;
 		player = undefined;
 		playerReady = false;
-		pendingSeekMillis = null;
+		// ?t=<seconds> (e.g. a recap's "Open at 0:42") seeks once the player
+		// is ready. Read untracked so a later URL change doesn't rebuild it.
+		pendingSeekMillis = untrack(() => startParamMillis(page.url.searchParams.get('t')));
 		currentTimeMillis = null;
 		playbackTracked = false;
 		watchedSeconds = 0;
 		lastWatchPositionSeconds = null;
 		reachedMilestones = new Set<number>();
+		excerptWatchedMs = new Map<number, number>();
+		excerptOffered = new Set<number>();
+		lastExcerptPositionMs = null;
+		stripEntry = null;
+		readyStarts = [];
 		loadIframeApi().then((YT) => {
 			if (cancelled) return;
 			ownedPlayer = new YT.Player(iframe, {
@@ -223,6 +293,7 @@
 							if (!nowPlaying && isPlaying) flushVideoWatchTime();
 							isPlaying = nowPlaying;
 							lastWatchPositionSeconds = nowPlaying ? ownedPlayer.getCurrentTime() : null;
+							if (!nowPlaying) lastExcerptPositionMs = null;
 							if (durationMillis === null || durationMillis === 0) {
 								durationMillis = Math.round(ownedPlayer.getDuration() * 1000);
 							}
@@ -261,10 +332,14 @@
 
 	// --- Whole-text audio alignment, for transcript sync -------------------
 	let tokenTimings = $state<Map<number, { startMillis: number; endMillis: number }> | null>(null);
+	// Bumped when the pipeline's align step completes, so a page opened
+	// before alignment finished refetches instead of keeping its 404.
+	let timingsVersion = $state(0);
 
 	$effect(() => {
 		const activeVideoId = videoId;
 		const textId = data.text.id;
+		void timingsVersion;
 		tokenTimings = null;
 		if (!activeVideoId) return;
 		let cancelled = false;
@@ -283,6 +358,13 @@
 		};
 	});
 
+	// Data loaded outside TextProgress's poll, refreshed as the pipeline
+	// steps it depends on land.
+	function handleStepComplete(key: string) {
+		if (key === 'align') timingsVersion++;
+		else if (key === 'excerpts') void invalidate('app:thread-excerpts');
+	}
+
 	// --- Auto-pause on Ask/Shadow takeover, or phrase-audio playback --------
 	// The phrase "Listen" action plays its own audio clip; let it not fight the
 	// video for the ear.
@@ -298,6 +380,30 @@
 	const videoCollapsed = $derived(mobile.active && readerUi.videoCollapsed);
 </script>
 
+{#snippet excerptHeader(entry: ExcerptEntry)}
+	<div class="excerpt-header">
+		<span class="excerpt-range">
+			{entry.hasAudio ? formatClockRange(entry.startMillis, entry.endMillis) : m.excerptTextOnly()}
+			{#if playingIn(entry)}<span class="playing" title={m.excerptPlaying()}> ●</span>{/if}
+		</span>
+		{#if entry.done}
+			<a class="excerpt-done" href={`/practice/video/${entry.done.setId}/recap`}>
+				<span class="excerpt-arc"><SessionArc items={entry.done.items} size="rail" variant="historical" /></span>
+				<b>{entry.done.correct}/{entry.done.graded}</b>
+				<span class="excerpt-recap">{m.excerptRecap()}</span>
+			</a>
+		{:else}
+			<ExcerptStart
+				threadId={data.thread.id}
+				textId={data.text.id}
+				excerpt={entry}
+				activeSetId={entry.activeSetId}
+				variant={entry.state === 'next' ? 'filled' : 'outline'}
+			/>
+		{/if}
+	</div>
+{/snippet}
+
 <svelte:head>
 	<title>{data.thread.title || data.thread.preview || 'Study thread'} · {APP_NAME}</title>
 </svelte:head>
@@ -305,34 +411,71 @@
 <main>
 	{#if videoId}
 		<div bind:this={videoFrameEl} class="video-frame" class:collapsed={videoCollapsed}>
-			{#key videoId}
-				<iframe
-					bind:this={iframeEl}
-					src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&playsinline=1`}
-					title={data.thread.title || 'YouTube video'}
-					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-					allowfullscreen
-				></iframe>
-			{/key}
-			{#if videoCollapsed}
-				<div class="transport" aria-label={m.videoTransportLabel()}>
-					<button
-						type="button"
-						class="transport-play"
-						aria-label={isPlaying ? m.videoPauseLabel() : m.videoPlayLabel()}
-						onclick={togglePlay}
-					>
-						{isPlaying ? '❚❚' : '▶'}
+			<!-- Clips the embed (and the collapsed mobile transport) while the
+			     frame itself stays overflow-visible for the excerpt strip. -->
+			<div class="video-clip">
+				{#key videoId}
+					<iframe
+						bind:this={iframeEl}
+						src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&playsinline=1`}
+						title={data.thread.title || 'YouTube video'}
+						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+						allowfullscreen
+					></iframe>
+				{/key}
+				{#if videoCollapsed}
+					<div class="transport" aria-label={m.videoTransportLabel()}>
+						<button
+							type="button"
+							class="transport-play"
+							aria-label={isPlaying ? m.videoPauseLabel() : m.videoPlayLabel()}
+							onclick={togglePlay}
+						>
+							{isPlaying ? '❚❚' : '▶'}
+						</button>
+						<span class="transport-time">
+							{formatClock(currentTimeMillis)} / {formatClock(durationMillis)}
+						</span>
+					</div>
+				{/if}
+				{#if readyStarts.length > 0 && !stripEntry && !videoCollapsed}
+					<button type="button" class="ready-pill" onclick={() => scrollToExcerpt(readyStarts[0])}>
+						▶ {m.excerptReady({ count: readyStarts.length })}
 					</button>
-					<span class="transport-time">
-						{formatClock(currentTimeMillis)} / {formatClock(durationMillis)}
-					</span>
-				</div>
+				{/if}
+			</div>
+			{#if stripEntry}
+				{#key stripEntry.tokenStart}
+					<ExcerptStrip
+						entry={stripEntry}
+						threadId={data.thread.id}
+						textId={data.text.id}
+						ondismiss={dismissStrip}
+					/>
+				{/key}
 			{/if}
 		</div>
 	{/if}
 	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>
 	<h1>{data.thread.title || data.thread.preview}</h1>
+	{#if videoId}
+		{#if excerptEntries.length > 0}
+			<button
+				type="button"
+				class="excerpt-count"
+				onclick={() => scrollToExcerpt((nextExcerpt ?? excerptEntries[0]).tokenStart)}
+			>
+				<span class="excerpt-count-mark" aria-hidden="true"></span>
+				<span>{m.excerptCountLink({ count: excerptEntries.length, done: excerptsDone })}</span>
+				<span aria-hidden="true">↓</span>
+			</button>
+		{:else if !data.text.analyzedAt}
+			<p class="excerpt-note">{m.excerptProcessing()}</p>
+		{/if}
+		{#if form && 'practiceError' in form && form.practiceError}
+			<p class="excerpt-error" role="alert">{form.practiceError}</p>
+		{/if}
+	{/if}
 	<hr />
 	{#key data.thread.id}
 		<TextProgress
@@ -343,7 +486,10 @@
 			{tokenTimings}
 			{currentTimeMillis}
 			onSeek={videoId ? seekTo : undefined}
+			onStepComplete={videoId ? handleStepComplete : undefined}
 			scrollObstruction={videoFrameEl}
+			excerpts={excerptEntries}
+			{excerptHeader}
 		/>
 	{/key}
 </main>
@@ -358,13 +504,68 @@
 		z-index: 5;
 		aspect-ratio: 16 / 9;
 		margin-bottom: 2rem;
-		overflow: hidden;
 		background: var(--sub-alt-color);
 		box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.5);
 	}
+	.video-clip { position: absolute; inset: 0; overflow: hidden; }
 	.video-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+	.ready-pill {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		z-index: 3;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 9px;
+		border: 0;
+		border-radius: 999px;
+		background: rgba(28, 28, 26, 0.82);
+		color: var(--bg-color);
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		cursor: pointer;
+	}
 	.eyebrow { margin: 0 0 .6rem; font-family: var(--font-mono); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--sub-color); }
 	h1 { margin: 0; font-family: var(--font-display); font-size: clamp(1.55rem, 3vw, 2.2rem); font-weight: 500; line-height: 1.15; }
+	.excerpt-count {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 14px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--main-color);
+		cursor: pointer;
+	}
+	.excerpt-count:hover span:nth-child(2) { text-decoration: underline; text-underline-offset: 3px; }
+	.excerpt-count-mark { display: inline-block; width: 7px; height: 14px; border: 1.5px solid var(--main-color); border-left: none; }
+	.excerpt-note { margin: 14px 0 0; font-size: .84rem; color: var(--sub-color); }
+	.excerpt-error { margin: 14px 0 0; color: var(--error-color); font-size: .84rem; }
+	.excerpt-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		font-family: var(--font-mono);
+		font-size: 0.65625rem;
+		line-height: 1.3;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+	.excerpt-range { white-space: nowrap; }
+	.playing { color: var(--error-color); }
+	.excerpt-done { display: flex; align-items: center; gap: 10px; color: var(--label-number); text-decoration: none; }
+	.excerpt-arc { display: block; width: 64px; }
+	.excerpt-done b { font-weight: 600; }
+	.excerpt-recap { text-decoration: underline; text-underline-offset: 3px; }
 	hr { margin: 1.6rem 0 2rem; border: none; border-top: 1px solid var(--sub-color); opacity: .35; }
 
 	.transport {

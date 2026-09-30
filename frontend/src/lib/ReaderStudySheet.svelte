@@ -20,6 +20,8 @@
 	import GlossInspector from '$lib/GlossInspector.svelte';
 	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import TextReport from '$lib/TextReport.svelte';
+	import ExcerptCard from '$lib/ExcerptCard.svelte';
+	import { excerptPanel } from '$lib/excerptState.svelte';
 
 	const slots = $derived(studyReport.slots);
 	const coverage = $derived(buildCoverage(buildLexemeIndex(slots), mergeSavedSenses(slots)));
@@ -97,6 +99,9 @@
 	{/snippet}
 
 	{#snippet peek()}
+		{#if excerptPanel.visible && !showInspector}
+			<div class="peek-excerpts"><ExcerptCard mode="compact" /></div>
+		{/if}
 		<div class="peek-row">
 			<div class="peek-summary">
 				<div class="peek-headline">
@@ -118,6 +123,8 @@
 
 	{#if showInspector}
 		<GlossInspector />
+	{:else if excerptPanel.visible}
+		<div class="sheet-excerpts"><ExcerptCard mode="rows" /></div>
 	{/if}
 	<div class="report-slot">
 		<TextReport inSheet expanded={detent === 'full'} />
@@ -129,6 +136,14 @@
 </BottomSheet>
 
 <style>
+	.peek-excerpts {
+		padding: 4px 16px 8px;
+	}
+
+	.sheet-excerpts {
+		padding: 0 16px 12px;
+	}
+
 	.peek-row {
 		display: flex;
 		align-items: center;

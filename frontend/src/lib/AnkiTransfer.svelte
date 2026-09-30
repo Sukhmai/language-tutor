@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { captureAnalytics } from '$lib/analytics';
-	import { defaultInputLanguage } from '$lib/languages';
+	import { activeCourse } from '$lib/course';
 	import { m } from '$lib/paraglide/messages.js';
 	type Field = { index: number; name: string }; type Template = { ordinal: number; name: string };
 	type NoteType = { id: string; name: string; noteCount: number; fields: Field[]; cardTemplates: Template[] };
@@ -12,7 +12,7 @@
 	let selectedTypeId = $state(''); let selectedDecks = $state<string[]>([]); let termField = $state(0); let translationField = $state(1); let posField = $state(-1); let cardOrdinal = $state(0);
 	let preview = $state<Preview>(); let status = $state<'idle'|'loading'|'importing'|'done'|'error'>('idle'); let errorText = $state('');
 	const noteType = $derived(inspection?.noteTypes.find((n) => n.id === selectedTypeId));
-	function open(){if(status==='done'){file=undefined;inspection=undefined;preview=undefined;status='idle';if(fileInput)fileInput.value=''}captureAnalytics('anki transfer opened',{language:defaultInputLanguage,source:'vocabulary'});dialog.showModal()}
+	function open(){if(status==='done'){file=undefined;inspection=undefined;preview=undefined;status='idle';if(fileInput)fileInput.value=''}captureAnalytics('anki transfer opened',{language:activeCourse().language,source:'vocabulary'});dialog.showModal()}
 	function namedField(type: NoteType | undefined, names: string[], fallback: number) { return type?.fields.find((field) => names.includes(field.name.trim().toLowerCase()))?.index ?? fallback; }
 	function resetMapping(){const type=inspection?.noteTypes.find((n)=>n.id===selectedTypeId);termField=namedField(type,['word','front','term','lemma'],type?.fields[0]?.index??0);translationField=namedField(type,['translation','back','meaning','definition'],type?.fields.find((field)=>field.index!==termField)?.index??termField);posField=namedField(type,['pos','part of speech','part-of-speech'],-1);cardOrdinal=type?.cardTemplates[0]?.ordinal??0;preview=undefined}
 	function requestForm(mode:string){if(!file)throw new Error('missing');const form=new FormData();form.set('mode',mode);form.set('file',file);if(mode!=='inspect'){form.set('deckIds',JSON.stringify(selectedDecks));form.set('mappings',JSON.stringify([{noteTypeId:selectedTypeId,termField,translationField,...(posField>=0?{posField}:{}),cardOrdinal}]))}return form}
@@ -40,7 +40,7 @@
 		</div>
 	{/if}
 	{#if preview && status!=='done'}
-		<div class="preview"><div class="counts"><span><strong>{preview.createCount}</strong>{m.ankiNewLabel()}</span><span><strong>{preview.mergeCount}</strong>{m.ankiMatchedLabel()}</span><span><strong>{preview.scheduleCount}</strong>{m.ankiScheduledLabel()}</span><span><strong>{preview.skipCount}</strong>{m.ankiSkippedLabel()}</span></div><div class="sample-list">{#each preview.samples.slice(0,8) as sample}<div class="sample"><span><strong>{sample.lemma}</strong><small>{sample.pos}</small></span><span>{sample.translation}</span><em>{sample.scheduleStatus}</em></div>{/each}</div><p class="caveat">{m.ankiScheduleCaveat()}</p><button class="primary" type="button" disabled={status==='importing'} onclick={commitImport}>{status==='importing'?m.ankiImportingButton():m.ankiImportButton()}</button></div>
+		<div class="preview"><div class="counts"><span><strong>{preview.createCount}</strong>{m.ankiNewLabel()}</span><span><strong>{preview.mergeCount}</strong>{m.ankiMatchedLabel()}</span><span><strong>{preview.skipCount}</strong>{m.ankiSkippedLabel()}</span></div><div class="sample-list">{#each preview.samples.slice(0,8) as sample}<div class="sample"><span><strong>{sample.lemma}</strong><small>{sample.pos}</small></span><span>{sample.translation}</span><em>{sample.scheduleStatus}</em></div>{/each}</div><p class="caveat">{m.ankiScheduleCaveat()}</p><button class="primary" type="button" disabled={status==='importing'} onclick={commitImport}>{status==='importing'?m.ankiImportingButton():m.ankiImportButton()}</button></div>
 	{/if}
 </dialog>
 

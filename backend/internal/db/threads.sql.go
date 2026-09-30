@@ -49,7 +49,7 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (*Th
 }
 
 const getLatestTextsForThreads = `-- name: GetLatestTextsForThreads :many
-SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
+SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
 FROM texts
 WHERE thread_id = ANY($1::uuid[]) AND source = 'youtube'
 ORDER BY thread_id, created_at DESC
@@ -86,6 +86,8 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 			&i.AudioDownloadedAt,
 			&i.TranscribedAt,
 			&i.CreatedAt,
+			&i.AudioAlignedAt,
+			&i.ExcerptsPlannedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -98,7 +100,7 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 }
 
 const getSourceTextForThread = `-- name: GetSourceTextForThread :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
 WHERE thread_id = $1 AND user_id = $2 AND source = 'youtube'
 ORDER BY created_at ASC, id ASC
 LIMIT 1
@@ -131,6 +133,8 @@ func (q *Queries) GetSourceTextForThread(ctx context.Context, arg GetSourceTextF
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
 	)
 	return &i, err
 }
@@ -168,28 +172,36 @@ FROM threads
 WHERE
   threads.user_id = $1
   AND threads.kind = 'text'
+  -- Course scope. Nullable so callers that want every course (tests,
+  -- admin tooling) can omit it; the API always passes the active course.
+  AND ($2::text IS NULL OR threads.language = $2::text)
+  AND ($3::text IS NULL OR threads.target_language = $3::text)
   AND EXISTS (
     SELECT 1 FROM texts
     WHERE texts.thread_id = threads.id AND texts.source = 'youtube'
   )
   AND (
-    $2::timestamptz IS NULL
-    OR (last_activity_at, id) < ($2::timestamptz, $3::uuid)
+    $4::timestamptz IS NULL
+    OR (last_activity_at, id) < ($4::timestamptz, $5::uuid)
   )
 ORDER BY last_activity_at DESC, id DESC
-LIMIT $4
+LIMIT $6
 `
 
 type ListThreadsParams struct {
-	UserID     pgtype.UUID
-	CursorTime pgtype.Timestamptz
-	CursorID   pgtype.UUID
-	PageSize   int32
+	UserID         pgtype.UUID
+	Language       pgtype.Text
+	TargetLanguage pgtype.Text
+	CursorTime     pgtype.Timestamptz
+	CursorID       pgtype.UUID
+	PageSize       int32
 }
 
 func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]*Thread, error) {
 	rows, err := q.db.Query(ctx, listThreads,
 		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
 		arg.CursorTime,
 		arg.CursorID,
 		arg.PageSize,

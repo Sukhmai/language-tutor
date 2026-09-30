@@ -2,7 +2,6 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { defaultInputLanguage } from '$lib/languages';
 	import type { VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
 
@@ -70,45 +69,6 @@
 		return positionForWords(effectiveWords, lastMarker.wordCount);
 	});
 
-	const trend = $derived(stats?.effectiveVocabHistory ?? []);
-	const TREND_W = 640;
-	const TREND_H = 220;
-	const TREND_LEFT = 38;
-	const TREND_RIGHT = 10;
-	const TREND_TOP = 12;
-	const TREND_BOTTOM = 28;
-	const trendStart = $derived(trend[0]);
-	const trendEnd = $derived(trend[trend.length - 1]);
-	const trendDateFormatter = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
-	const trendStartLabel = $derived(trendStart ? trendDateFormatter.format(new Date(`${trendStart.date}T00:00:00Z`)) : '');
-	const trendEndLabel = $derived(trendEnd ? trendDateFormatter.format(new Date(`${trendEnd.date}T00:00:00Z`)) : '');
-	const trendScaleMax = $derived.by(() => {
-		const largest = Math.max(0, ...trend.map((point) => point.effectiveKnownWords));
-		return Math.max(1, Math.ceil(largest));
-	});
-	const trendLatest = $derived(trendEnd?.effectiveKnownWords ?? 0);
-
-	function trendY(value: number): number {
-		return TREND_H - TREND_BOTTOM - Math.min(Math.max(value / trendScaleMax, 0), 1) * (TREND_H - TREND_TOP - TREND_BOTTOM);
-	}
-
-	const trendPolyline = $derived.by(() => {
-		if (trend.length < 2) return '';
-		const start = Date.parse(`${trend[0].date}T00:00:00Z`);
-		const end = Date.parse(`${trend[trend.length - 1].date}T00:00:00Z`);
-		const span = Math.max(end - start, 1);
-		return trend
-			.map((point) => {
-				const x = TREND_LEFT + ((Date.parse(`${point.date}T00:00:00Z`) - start) / span) * (TREND_W - TREND_LEFT - TREND_RIGHT);
-				return `${x},${trendY(point.effectiveKnownWords)}`;
-			})
-			.join(' ');
-	});
-	const trendArea = $derived(
-		trendPolyline === ''
-			? ''
-			: `${trendPolyline} ${TREND_W - TREND_RIGHT},${TREND_H - TREND_BOTTOM} ${TREND_LEFT},${TREND_H - TREND_BOTTOM}`
-	);
 </script>
 
 <svelte:head>
@@ -184,37 +144,6 @@
 		{/if}
 
 		<p class="method-note"><span aria-hidden="true">↳</span> {m.vocabLevelMethod()}</p>
-	</section>
-
-	<section class="mastery-card" aria-labelledby="mastery-heading">
-		<header class="mastery-card-header">
-			<p class="eyebrow" id="mastery-heading">{m.vocabEffectiveWordsLabel()}</p>
-			{#if trendEnd}
-				<span class="mastery-latest"><strong>{formatCount(trendLatest)}</strong><span>{trendEndLabel}</span></span>
-			{/if}
-		</header>
-
-		{#if trendPolyline}
-			<div
-				class="mastery-chart"
-				role="img"
-				aria-label={`${m.vocabEffectiveWordsLabel()}: ${trendStartLabel} to ${trendEndLabel}`}
-			>
-				<svg viewBox={`0 0 ${TREND_W} ${TREND_H}`} preserveAspectRatio="none" aria-hidden="true">
-					{#each [trendScaleMax, trendScaleMax / 2, 0] as value (value)}
-						<line x1={TREND_LEFT} y1={trendY(value)} x2={TREND_W - TREND_RIGHT} y2={trendY(value)} class="trend-grid" />
-						<text x="0" y={trendY(value) + 3} class="trend-axis-label">{formatCount(value)}</text>
-					{/each}
-					<polyline points={trendArea} class="trend-area" />
-					<polyline points={trendPolyline} class="trend-line" />
-					<circle cx={TREND_W - TREND_RIGHT} cy={trendY(trendEnd?.effectiveKnownWords ?? 0)} r="3.5" class="trend-endpoint" />
-					<text x={TREND_LEFT} y={TREND_H - 5} text-anchor="start" class="trend-axis-label">{trendStartLabel}</text>
-					<text x={TREND_W - TREND_RIGHT} y={TREND_H - 5} text-anchor="end" class="trend-axis-label">{trendEndLabel}</text>
-				</svg>
-			</div>
-		{:else}
-			<p class="mastery-empty">{m.vocabMasteryTrendEmpty()}</p>
-		{/if}
 	</section>
 
 </main>
@@ -542,90 +471,6 @@
 	.method-note span {
 		margin-right: 0.25rem;
 		color: var(--main-color);
-	}
-
-	.mastery-card {
-		margin-top: 1.25rem;
-		padding: clamp(1.25rem, 3vw, 2rem);
-		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
-		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
-		box-shadow: 0 1.25rem 3rem color-mix(in srgb, var(--bg-color) 55%, transparent);
-	}
-
-	.mastery-card-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-
-	.mastery-latest {
-		display: flex;
-		align-items: flex-end;
-		flex-direction: column;
-		gap: 0.2rem;
-		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
-		color: var(--sub-color);
-	}
-
-	.mastery-latest strong {
-		font-family: var(--font-display);
-		font-size: 2rem;
-		font-weight: 400;
-		letter-spacing: -0.05em;
-		line-height: 0.9;
-		color: var(--main-color);
-	}
-
-	.mastery-chart {
-		height: clamp(11rem, 26vw, 14rem);
-		margin-top: 1.5rem;
-	}
-
-	.mastery-chart svg {
-		display: block;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
-	}
-
-	.trend-grid {
-		stroke: color-mix(in srgb, var(--sub-color) 24%, transparent);
-		stroke-width: 1;
-	}
-
-	.trend-axis-label {
-		fill: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-	}
-
-	.trend-area {
-		fill: color-mix(in srgb, var(--main-color) 12%, transparent);
-		stroke: none;
-	}
-
-	.trend-line {
-		fill: none;
-		stroke: var(--main-color);
-		stroke-width: 2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	.trend-endpoint {
-		fill: var(--main-color);
-		stroke: var(--sub-alt-color);
-		stroke-width: 2;
-	}
-
-	.mastery-empty {
-		margin: 0.8rem 0 0;
-		font-size: 0.75rem;
-		line-height: 1.5;
-		color: var(--sub-color);
 	}
 
 	@media (max-width: 560px) {

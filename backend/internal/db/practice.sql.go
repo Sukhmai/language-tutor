@@ -998,3 +998,112 @@ func (q *Queries) GetTextKnownShares(ctx context.Context, arg GetTextKnownShares
 	}
 	return items, nil
 }
+
+const getVideoExcerptRhythm = `-- name: GetVideoExcerptRhythm :many
+SELECT
+  to_char((s.completed_at AT TIME ZONE $1::text)::date, 'YYYY-MM-DD') AS day,
+  COUNT(*)::int AS excerpt_count
+FROM video_practice_sets s
+WHERE s.user_id = $2
+  AND s.language = $3
+  AND s.status = 'completed'
+  AND s.completed_at IS NOT NULL
+  AND (s.completed_at AT TIME ZONE $1::text)::date
+      >= (NOW() AT TIME ZONE $1::text)::date - ($4::int - 1)
+GROUP BY 1
+ORDER BY 1
+`
+
+type GetVideoExcerptRhythmParams struct {
+	Timezone string
+	UserID   pgtype.UUID
+	Language string
+	Days     int32
+}
+
+type GetVideoExcerptRhythmRow struct {
+	Day          string
+	ExcerptCount int32
+}
+
+// Completed video excerpt sets per calendar day (request timezone), for the
+// hub's excerpt-counted week run. Same window semantics as GetPracticeRhythm.
+func (q *Queries) GetVideoExcerptRhythm(ctx context.Context, arg GetVideoExcerptRhythmParams) ([]*GetVideoExcerptRhythmRow, error) {
+	rows, err := q.db.Query(ctx, getVideoExcerptRhythm,
+		arg.Timezone,
+		arg.UserID,
+		arg.Language,
+		arg.Days,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GetVideoExcerptRhythmRow
+	for rows.Next() {
+		var i GetVideoExcerptRhythmRow
+		if err := rows.Scan(&i.Day, &i.ExcerptCount); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVideoSetRangesForText = `-- name: ListVideoSetRangesForText :many
+SELECT DISTINCT ON (token_start, token_end)
+  token_start, token_end, start_millis, end_millis, excerpt, translation, created_at
+FROM video_practice_sets
+WHERE user_id = $1 AND text_id = $2 AND status <> 'abandoned'
+ORDER BY token_start, token_end, created_at DESC
+`
+
+type ListVideoSetRangesForTextParams struct {
+	UserID pgtype.UUID
+	TextID pgtype.UUID
+}
+
+type ListVideoSetRangesForTextRow struct {
+	TokenStart  int32
+	TokenEnd    int32
+	StartMillis pgtype.Int4
+	EndMillis   pgtype.Int4
+	Excerpt     string
+	Translation string
+	CreatedAt   pgtype.Timestamptz
+}
+
+// Ranges the learner already has (or had completed) sets on, with the excerpt
+// data a set snapshotted; pinned into the excerpt plan so practised excerpts
+// survive planning even if they would no longer be chosen. One row per range,
+// from its newest set.
+func (q *Queries) ListVideoSetRangesForText(ctx context.Context, arg ListVideoSetRangesForTextParams) ([]*ListVideoSetRangesForTextRow, error) {
+	rows, err := q.db.Query(ctx, listVideoSetRangesForText, arg.UserID, arg.TextID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListVideoSetRangesForTextRow
+	for rows.Next() {
+		var i ListVideoSetRangesForTextRow
+		if err := rows.Scan(
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.StartMillis,
+			&i.EndMillis,
+			&i.Excerpt,
+			&i.Translation,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

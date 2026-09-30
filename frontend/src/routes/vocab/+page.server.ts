@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { defaultInputLanguage } from '$lib/languages';
+import { loadActiveCourse } from '$lib/server/course';
 import { m } from '$lib/paraglide/messages.js';
 import { WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 import { pageSize } from '$lib/vocabFilters';
@@ -17,6 +17,7 @@ function parseSort(value: FormDataEntryValue | null): WordSort {
 // discard everything already scrolled past.
 export const actions: Actions = {
 	loadMoreWords: async ({ request, locals }) => {
+		const { language } = await loadActiveCourse(locals.userId);
 		const form = await request.formData();
 		const search = (form.get('search') ?? '').toString();
 		const statuses = form.getAll('status').map((v) => v.toString());
@@ -27,7 +28,7 @@ export const actions: Actions = {
 		const client = getVocabClient(locals.userId);
 		try {
 			const response = await client.listUserWords({
-				language: defaultInputLanguage,
+				language,
 				pageSize,
 				search,
 				statuses,

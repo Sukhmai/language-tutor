@@ -87,7 +87,7 @@ func (q *Queries) CreateAudioAsset(ctx context.Context, arg CreateAudioAssetPara
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
+RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
 `
 
 type CreateTextParams struct {
@@ -130,6 +130,8 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
 	)
 	return &i, err
 }
@@ -234,7 +236,7 @@ func (q *Queries) GetAudioTranscriptWords(ctx context.Context, trackID pgtype.UU
 }
 
 const getText = `-- name: GetText :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -265,6 +267,8 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
 	)
 	return &i, err
 }
@@ -357,7 +361,7 @@ func (q *Queries) GetTextAudioTrack(ctx context.Context, textID pgtype.UUID) (*G
 }
 
 const getTextByID = `-- name: GetTextByID :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
 WHERE id = $1
 `
 
@@ -385,6 +389,42 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.AudioDownloadedAt,
 		&i.TranscribedAt,
 		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
+	)
+	return &i, err
+}
+
+const getTextForExcerptPlan = `-- name: GetTextForExcerptPlan :one
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts WHERE id = $1 FOR UPDATE
+`
+
+// Locks the text row so the two stages that can trigger planning (translate
+// and align finish independently) never plan the same text twice.
+func (q *Queries) GetTextForExcerptPlan(ctx context.Context, id pgtype.UUID) (*Text, error) {
+	row := q.db.QueryRow(ctx, getTextForExcerptPlan, id)
+	var i Text
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ThreadID,
+		&i.Content,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.AnalyzedAt,
+		&i.TranslatedAt,
+		&i.TranscriptDownloadedAt,
+		&i.TranscriptFormattedAt,
+		&i.Source,
+		&i.Url,
+		&i.TranscriptSource,
+		&i.TranscriptProvider,
+		&i.TranscriptModel,
+		&i.AudioDownloadedAt,
+		&i.TranscribedAt,
+		&i.CreatedAt,
+		&i.AudioAlignedAt,
+		&i.ExcerptsPlannedAt,
 	)
 	return &i, err
 }
@@ -651,7 +691,7 @@ func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID
 }
 
 const getTextsByIDs = `-- name: GetTextsByIDs :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
 WHERE id = ANY($1::uuid[])
 `
 
@@ -688,6 +728,8 @@ func (q *Queries) GetTextsByIDs(ctx context.Context, ids []pgtype.UUID) ([]*Text
 			&i.AudioDownloadedAt,
 			&i.TranscribedAt,
 			&i.CreatedAt,
+			&i.AudioAlignedAt,
+			&i.ExcerptsPlannedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -834,8 +876,71 @@ func (q *Queries) InsertTextTranscriptTurn(ctx context.Context, arg InsertTextTr
 	return err
 }
 
+const insertVideoExcerpt = `-- name: InsertVideoExcerpt :exec
+INSERT INTO video_excerpts (
+  text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (text_id, token_start) DO NOTHING
+`
+
+type InsertVideoExcerptParams struct {
+	TextID      pgtype.UUID
+	TokenStart  int32
+	TokenEnd    int32
+	StartMillis pgtype.Int4
+	EndMillis   pgtype.Int4
+	HasAudio    bool
+	Text        string
+	Translation string
+	Score       int32
+}
+
+func (q *Queries) InsertVideoExcerpt(ctx context.Context, arg InsertVideoExcerptParams) error {
+	_, err := q.db.Exec(ctx, insertVideoExcerpt,
+		arg.TextID,
+		arg.TokenStart,
+		arg.TokenEnd,
+		arg.StartMillis,
+		arg.EndMillis,
+		arg.HasAudio,
+		arg.Text,
+		arg.Translation,
+		arg.Score,
+	)
+	return err
+}
+
+const listTextIDsWithTokenAudioTimings = `-- name: ListTextIDsWithTokenAudioTimings :many
+SELECT DISTINCT tat.text_id
+FROM text_audio_tracks tat
+JOIN text_token_audio_timings tm ON tm.track_id = tat.id
+WHERE tat.text_id = ANY($1::uuid[])
+`
+
+// Transitional fallback for rows aligned before texts.audio_aligned_at
+// existed; drop once the backfill migration has run in production.
+func (q *Queries) ListTextIDsWithTokenAudioTimings(ctx context.Context, textIds []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listTextIDsWithTokenAudioTimings, textIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var text_id pgtype.UUID
+		if err := rows.Scan(&text_id); err != nil {
+			return nil, err
+		}
+		items = append(items, text_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTexts = `-- name: ListTexts :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
 FROM texts
 WHERE
   user_id = $1
@@ -888,6 +993,78 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.AudioDownloadedAt,
 			&i.TranscribedAt,
 			&i.CreatedAt,
+			&i.AudioAlignedAt,
+			&i.ExcerptsPlannedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVideoExcerpts = `-- name: ListVideoExcerpts :many
+SELECT text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score, created_at FROM video_excerpts WHERE text_id = $1 ORDER BY token_start
+`
+
+func (q *Queries) ListVideoExcerpts(ctx context.Context, textID pgtype.UUID) ([]*VideoExcerpt, error) {
+	rows, err := q.db.Query(ctx, listVideoExcerpts, textID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*VideoExcerpt
+	for rows.Next() {
+		var i VideoExcerpt
+		if err := rows.Scan(
+			&i.TextID,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.StartMillis,
+			&i.EndMillis,
+			&i.HasAudio,
+			&i.Text,
+			&i.Translation,
+			&i.Score,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVideoExcerptsForTexts = `-- name: ListVideoExcerptsForTexts :many
+SELECT text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score, created_at FROM video_excerpts WHERE text_id = ANY($1::uuid[]) ORDER BY text_id, token_start
+`
+
+func (q *Queries) ListVideoExcerptsForTexts(ctx context.Context, textIds []pgtype.UUID) ([]*VideoExcerpt, error) {
+	rows, err := q.db.Query(ctx, listVideoExcerptsForTexts, textIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*VideoExcerpt
+	for rows.Next() {
+		var i VideoExcerpt
+		if err := rows.Scan(
+			&i.TextID,
+			&i.TokenStart,
+			&i.TokenEnd,
+			&i.StartMillis,
+			&i.EndMillis,
+			&i.HasAudio,
+			&i.Text,
+			&i.Translation,
+			&i.Score,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -910,6 +1087,15 @@ func (q *Queries) MarkTextAnalyzed(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const markTextAudioAligned = `-- name: MarkTextAudioAligned :exec
+UPDATE texts SET audio_aligned_at = NOW() WHERE id = $1
+`
+
+func (q *Queries) MarkTextAudioAligned(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextAudioAligned, id)
+	return err
+}
+
 const markTextAudioDownloaded = `-- name: MarkTextAudioDownloaded :exec
 UPDATE texts
 SET audio_downloaded_at = NOW(),
@@ -919,6 +1105,15 @@ WHERE id = $1
 
 func (q *Queries) MarkTextAudioDownloaded(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markTextAudioDownloaded, id)
+	return err
+}
+
+const markTextExcerptsPlanned = `-- name: MarkTextExcerptsPlanned :exec
+UPDATE texts SET excerpts_planned_at = NOW() WHERE id = $1
+`
+
+func (q *Queries) MarkTextExcerptsPlanned(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markTextExcerptsPlanned, id)
 	return err
 }
 

@@ -60,3 +60,70 @@ export function paragraphTokenPositions(paragraph: Segment[]): number[] {
 		.filter((segment): segment is { type: 'token'; token: Token } => segment.type === 'token')
 		.map((segment) => segment.token.position);
 }
+
+function firstTokenPosition(paragraph: Segment[]): number | null {
+	for (const segment of paragraph) if (segment.type === 'token') return segment.token.position;
+	return null;
+}
+
+/**
+ * Splits paragraphs so each boundary token position starts a paragraph of
+ * its own. Video excerpts are sentence-aligned but can start or end inside
+ * a transcript paragraph; splitting there lets an excerpt's paragraphs be
+ * wrapped as one group. Gaps before the boundary token stay with the
+ * preceding piece.
+ */
+export function splitParagraphsAt(paragraphs: Segment[][], boundaries: number[]): Segment[][] {
+	if (boundaries.length === 0) return paragraphs;
+	const at = new Set(boundaries);
+	const out: Segment[][] = [];
+	for (const paragraph of paragraphs) {
+		let current: Segment[] = [];
+		let hasToken = false;
+		for (const segment of paragraph) {
+			if (segment.type === 'token' && hasToken && at.has(segment.token.position)) {
+				out.push(current);
+				current = [];
+			}
+			if (segment.type === 'token') hasToken = true;
+			current.push(segment);
+		}
+		if (current.length > 0) out.push(current);
+	}
+	return out;
+}
+
+export type ParagraphRange = { tokenStart: number; tokenEnd: number };
+
+export type ParagraphBlock<R extends ParagraphRange> =
+	| { range: null; indices: number[] }
+	| { range: R; indices: number[] };
+
+/**
+ * Groups consecutive paragraphs into blocks: a paragraph whose first token
+ * falls inside a range (inclusive) joins that range's block; every other
+ * paragraph is a block of its own. Ranges must not overlap.
+ */
+export function groupParagraphs<R extends ParagraphRange>(
+	paragraphs: Segment[][],
+	ranges: R[]
+): ParagraphBlock<R>[] {
+	const blocks: ParagraphBlock<R>[] = [];
+	paragraphs.forEach((paragraph, index) => {
+		const first = firstTokenPosition(paragraph);
+		const range =
+			first === null ? null : (ranges.find((r) => first >= r.tokenStart && first <= r.tokenEnd) ?? null);
+		const last = blocks.at(-1);
+		if (range && last && last.range === range) {
+			last.indices.push(index);
+		} else if (range) {
+			blocks.push({ range, indices: [index] });
+		} else if (first === null && last && last.range) {
+			// A token-less fragment (stray punctuation gap) stays with its group.
+			last.indices.push(index);
+		} else {
+			blocks.push({ range: null, indices: [index] });
+		}
+	});
+	return blocks;
+}

@@ -49,6 +49,10 @@
 	const key = $derived(token ? vocabularyKey(token) : '');
 	const status = $derived(savedSenses && key ? savedSenses[key] : undefined);
 	const isSaved = $derived(status !== undefined);
+	// Screens that stage words for a later save (practice's listen-first) turn
+	// the bookmark into a stage/unstage toggle; saved words are left alone.
+	const stage = $derived(target?.stage);
+	const staged = $derived(!!stage && !!key && stage.isStaged(key));
 	const occurrences = $derived(
 		token && slot ? slot.tokens.filter((t) => vocabularyKey(t) === key).length : token ? 1 : 0
 	);
@@ -94,6 +98,10 @@
 	// modal would only add friction.
 	function onBookmark() {
 		if (!token || saving) return;
+		if (stage) {
+			if (!isSaved) stage.toggle(token);
+			return;
+		}
 		void persist(isSaved);
 	}
 </script>
@@ -149,7 +157,9 @@
 						{#if token.frequencyRank > 0}
 							<span class="freq-chip">#{token.frequencyRank}</span>
 						{/if}
-						{#if isSaved && status}
+						{#if staged}
+							<StrengthChip status="learning" label={m.practiceVideoAdding()} />
+						{:else if isSaved && status}
 							<StrengthChip {status} />
 						{/if}
 					</div>
@@ -158,13 +168,20 @@
 			<button
 				type="button"
 				class="save"
-				aria-pressed={isSaved}
-				aria-label={isSaved ? m.unsaveWordLabel() : m.saveWordLabel()}
+				aria-pressed={isSaved || staged}
+				aria-label={stage && !isSaved
+					? staged
+						? m.practiceVideoUnstageWord()
+						: m.practiceVideoStageWord()
+					: isSaved
+						? m.unsaveWordLabel()
+						: m.saveWordLabel()}
+				disabled={!!stage && isSaved}
 				onclick={onBookmark}
 			>
 				<svg
 					class="save-icon"
-					class:saved={isSaved}
+					class:saved={isSaved || staged}
 					class:pop={iconPop}
 					viewBox="0 0 24 24"
 					width="17"
@@ -173,7 +190,7 @@
 				>
 					<path
 						d="M6 2.5a1.5 1.5 0 0 0-1.5 1.5v17.5l7.5-5 7.5 5V4a1.5 1.5 0 0 0-1.5-1.5H6z"
-						fill={isSaved ? 'var(--sub-color)' : 'none'}
+						fill={isSaved || staged ? 'var(--sub-color)' : 'none'}
 						stroke="var(--sub-color)"
 						stroke-width="1.5"
 						stroke-linejoin="round"
@@ -244,6 +261,10 @@
 		border-radius: 6px;
 		background: none;
 		cursor: pointer;
+	}
+
+	.save:disabled {
+		cursor: default;
 	}
 
 	.save-icon {

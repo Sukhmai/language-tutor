@@ -5,6 +5,9 @@
 	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import TextReport from '$lib/TextReport.svelte';
+	import ExcerptCard from '$lib/ExcerptCard.svelte';
+	import { excerptPanel } from '$lib/excerptState.svelte';
+	import { mobile } from '$lib/mobile.svelte';
 
 	let { hasAccount = false }: { hasAccount?: boolean } = $props();
 </script>
@@ -14,6 +17,9 @@
      underneath the panel. -->
 <aside class="study-panel" data-study-panel aria-label={m.studyPanelLabel()}>
 	<div class="app-nav"><AppNav variant="rail" /></div>
+	{#if excerptPanel.visible}
+		<div class="excerpts"><ExcerptCard shortcut={!mobile.active} /></div>
+	{/if}
 	<TextReport />
 	<StudyPoolCommit />
 	<PanelSignature />
@@ -49,6 +55,15 @@
 	.app-nav {
 		flex: 0 0 auto;
 		padding: 1.25rem 1.125rem 0;
+	}
+
+	/* Above the report; scrolls on its own if the excerpt list runs long. */
+	.excerpts {
+		flex: 0 1 auto;
+		min-height: 0;
+		max-height: 55vh;
+		overflow-y: auto;
+		padding: 0 1.125rem 1rem;
 	}
 
 	/* Mobile: the panel becomes ThreeColumnLayout's supplied bottom sheet. The element

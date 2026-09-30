@@ -79,12 +79,7 @@ func (h *VocabHandler) PreviewAnkiImport(ctx context.Context, req *connect.Reque
 		}
 		status := "new"
 		if c.card != nil && c.card.Stability > 0 && c.card.Difficulty > 0 {
-			status = "transferred"
-			if c.existing && !c.existingLastReview.IsZero() && !c.card.LastReviewedAt.After(c.existingLastReview) {
-				status = "local_newer"
-			} else {
-				out.ScheduleCount++
-			}
+			status = "prior_knowledge"
 		} else if c.card != nil && c.card.Type != 0 {
 			status = "unavailable"
 		}
@@ -151,13 +146,9 @@ func (h *VocabHandler) CommitAnkiImport(ctx context.Context, req *connect.Reques
 		if _, err = q.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{UserWordID: wordID, Skill: mastery.SkillMeaningRecognition, TargetForm: ""}); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		if _, err = q.UpsertReviewCard(ctx, db.UpsertReviewCardParams{UserWordID: wordID, Skill: "lemma_recall", TargetForm: ""}); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
 		if c.card == nil || c.card.Stability <= 0 || c.card.Difficulty <= 0 {
 			continue
 		}
-		due := ankiDueAt(c.card, time.Now())
 		prior := ankiRetrievability(c.card, time.Now())
 		strength := math.Min(10, math.Max(2, math.Sqrt(float64(c.card.Reps))))
 		if created {
@@ -166,21 +157,6 @@ func (h *VocabHandler) CommitAnkiImport(ctx context.Context, req *connect.Reques
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
 			_, err = tx.Exec(ctx, `UPDATE user_words SET mastery_score=$2,status=$3 WHERE id=$1`, wordID, prior, review.StatusFor(prior, false))
-			if err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
-			}
-		}
-		mode := "recognition"
-		if c.cardOrdinal > 0 {
-			mode = "typed_recognition"
-		}
-		ct, err := tx.Exec(ctx, `UPDATE review_cards SET phase='active',next_review_at=$2,stability=$3,difficulty=$4,fsrs_state=$5,reps=$6,lapses=$7,scheduled_days=$8,last_reviewed_at=$9,next_review_mode=$10,updated_at=NOW() WHERE user_word_id=$1 AND skill='lemma_recall' AND target_form='' AND (last_reviewed_at IS NULL OR last_reviewed_at < $9)`, wordID, due, c.card.Stability, c.card.Difficulty, int16(c.card.Type), c.card.Reps, c.card.Lapses, c.card.Interval, c.card.LastReviewedAt, mode)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
-		if ct.RowsAffected() > 0 {
-			out.ScheduleCount++
-			_, err = tx.Exec(ctx, `UPDATE user_words SET next_review_at=$2,next_review_mode=$3 WHERE id=$1`, wordID, due, mode)
 			if err != nil {
 				return nil, connect.NewError(connect.CodeInternal, err)
 			}
@@ -201,27 +177,16 @@ func (h *VocabHandler) ExportAnkiPackage(ctx context.Context, req *connect.Reque
 	if req.Msg.Language == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
 	}
-	rows, err := h.pool.Query(ctx, `SELECT uw.id::text,uw.lemma,uw.translation,uw.pos,uw.language,COALESCE(rc.phase,'new'),rc.next_review_at,rc.last_reviewed_at,COALESCE(rc.fsrs_state,0),COALESCE(rc.stability,0),COALESCE(rc.difficulty,0),COALESCE(rc.reps,0),COALESCE(rc.lapses,0),COALESCE(rc.scheduled_days,0) FROM user_words uw LEFT JOIN review_cards rc ON rc.user_word_id=uw.id AND rc.skill='lemma_recall' AND rc.target_form='' WHERE uw.user_id=$1 AND uw.language=$2 ORDER BY uw.created_at,uw.id`, userID, req.Msg.Language)
+	rows, err := h.pool.Query(ctx, `SELECT uw.id::text,uw.lemma,uw.translation,uw.pos,uw.language FROM user_words uw WHERE uw.user_id=$1 AND uw.language=$2 ORDER BY uw.created_at,uw.id`, userID, req.Msg.Language)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	defer rows.Close()
 	var words []anki.ExportWord
-	var scheduled int32
 	for rows.Next() {
 		var w anki.ExportWord
-		var due, last pgtype.Timestamptz
-		if err := rows.Scan(&w.ID, &w.Lemma, &w.Translation, &w.POS, &w.Language, &w.Phase, &due, &last, &w.State, &w.Stability, &w.Difficulty, &w.Reps, &w.Lapses, &w.ScheduledDays); err != nil {
+		if err := rows.Scan(&w.ID, &w.Lemma, &w.Translation, &w.POS, &w.Language); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
-		}
-		if due.Valid {
-			w.Due = due.Time
-		}
-		if last.Valid {
-			w.LastReview = last.Time
-		}
-		if w.Phase == "active" && w.Stability > 0 {
-			scheduled++
 		}
 		words = append(words, w)
 	}
@@ -230,8 +195,8 @@ func (h *VocabHandler) ExportAnkiPackage(ctx context.Context, req *connect.Reque
 		h.captureAnkiFailure(userID.String(), "export", req.Msg.Language, "generate", ankiReason(err))
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	h.analytics.Capture(userID.String(), "anki export completed", map[string]any{"language": req.Msg.Language, "format": "apkg", "word_count": len(words), "schedule_count": scheduled})
-	return connect.NewResponse(&vocabv1.ExportAnkiPackageResponse{Package: data, Filename: "language-tutor-" + req.Msg.Language + ".apkg", WordCount: int32(len(words)), ScheduleCount: scheduled}), nil
+	h.analytics.Capture(userID.String(), "anki export completed", map[string]any{"language": req.Msg.Language, "format": "apkg", "word_count": len(words), "schedule_count": 0})
+	return connect.NewResponse(&vocabv1.ExportAnkiPackageResponse{Package: data, Filename: "language-tutor-" + req.Msg.Language + ".apkg", WordCount: int32(len(words)), ScheduleCount: 0}), nil
 }
 
 func (h *VocabHandler) prepareAnkiCandidates(ctx context.Context, userID pgtype.UUID, data []byte, language string, deckIDs []string, mappings []*vocabv1.AnkiNoteMapping) ([]ankiCandidate, int, error) {

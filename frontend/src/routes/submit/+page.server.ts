@@ -10,25 +10,7 @@ import {
 } from '$lib/languages';
 import type { Actions } from './$types';
 import { captureServerEvent } from '$lib/server/analytics';
-import { getUserClient } from '$lib/server/userClient';
-import type { PageServerLoad } from './$types';
-
-export const load: PageServerLoad = async ({ locals }) => {
-	try {
-		const client = getUserClient(locals.userId);
-		const [supported, active] = await Promise.all([
-			client.listSupportedCourses({}),
-			client.getActiveCourse({})
-		]);
-		return { supportedCourses: supported.courses, activeCourse: active.course };
-	} catch {
-		// A mixed-version deploy must keep the already-supported course usable.
-		return {
-			supportedCourses: [{ language: 'es', targetLanguage: 'en' }],
-			activeCourse: { language: 'es', targetLanguage: 'en' }
-		};
-	}
-};
+import { getCourseClient } from '$lib/server/courseClient';
 
 export const actions: Actions = {
 	submitUrl: async ({ request, locals }) => {
@@ -48,7 +30,7 @@ export const actions: Actions = {
 			: defaultTargetLanguage;
 		let supportedCourses;
 		try {
-			supportedCourses = (await getUserClient(locals.userId).listSupportedCourses({})).courses;
+			supportedCourses = (await getCourseClient(locals.userId).listSupportedCourses({})).courses;
 		} catch {
 			supportedCourses = [{ language: defaultInputLanguage, targetLanguage: defaultTargetLanguage }];
 		}

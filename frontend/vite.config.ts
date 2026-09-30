@@ -8,7 +8,10 @@ export default defineConfig({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			strategy: ['cookie', 'baseLocale']
+			// An explicit pick (cookie) wins; otherwise the browser's
+			// Accept-Language. hooks.server.ts also derives a new guest's default
+			// course from this same resolution, once, at guest creation.
+			strategy: ['cookie', 'preferredLanguage', 'baseLocale']
 		}),
 		sveltekit({
 			compilerOptions: {

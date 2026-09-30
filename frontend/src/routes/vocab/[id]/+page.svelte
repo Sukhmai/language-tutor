@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
-	import { defaultInputLanguage } from '$lib/languages';
+	import { activeCourse } from '$lib/course';
 	import { statusColorVar } from '$lib/wordLabels';
 	import PosChip from '$lib/PosChip.svelte';
 	import WordCard from '$lib/WordCard.svelte';
@@ -52,7 +52,7 @@
 
 <main style={`--tier-color: var(${statusColorVar(word?.status)})`}>
 	<p class="eyebrow">
-		{m.vocabWordEyebrow({ lang: (word?.language ?? defaultInputLanguage).toUpperCase() })}
+		{m.vocabWordEyebrow({ lang: (word?.language ?? activeCourse().language).toUpperCase() })}
 	</p>
 
 	<div class="identity">

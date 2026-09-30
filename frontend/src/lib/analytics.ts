@@ -19,7 +19,11 @@ export type AnalyticsEvent =
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted'
-	| 'anki transfer opened';
+	| 'anki transfer opened'
+	| 'practice excerpt replayed'
+	| 'practice excerpt played'
+	| 'practice excerpt offered'
+	| 'course switched';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 

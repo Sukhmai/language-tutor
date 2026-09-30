@@ -248,6 +248,22 @@ WHERE ps.user_id = sqlc.arg(user_id)
 GROUP BY 1
 ORDER BY 1;
 
+-- name: GetVideoExcerptRhythm :many
+-- Completed video excerpt sets per calendar day (request timezone), for the
+-- hub's excerpt-counted week run. Same window semantics as GetPracticeRhythm.
+SELECT
+  to_char((s.completed_at AT TIME ZONE sqlc.arg(timezone)::text)::date, 'YYYY-MM-DD') AS day,
+  COUNT(*)::int AS excerpt_count
+FROM video_practice_sets s
+WHERE s.user_id = sqlc.arg(user_id)
+  AND s.language = sqlc.arg(language)
+  AND s.status = 'completed'
+  AND s.completed_at IS NOT NULL
+  AND (s.completed_at AT TIME ZONE sqlc.arg(timezone)::text)::date
+      >= (NOW() AT TIME ZONE sqlc.arg(timezone)::text)::date - (sqlc.arg(days)::int - 1)
+GROUP BY 1
+ORDER BY 1;
+
 -- name: GetPracticeTierFlow :many
 -- Tier crossings over the last @days, from consecutive scheduled-review
 -- mastery_after values. from bucket -1 = the word's first scheduled review
@@ -408,3 +424,14 @@ GROUP BY t.id, t.thread_id, th.title, touched.sets_touched,
   touched.known_share_before, touched.last_touched_at
 ORDER BY touched.last_touched_at DESC
 LIMIT 12;
+
+-- name: ListVideoSetRangesForText :many
+-- Ranges the learner already has (or had completed) sets on, with the excerpt
+-- data a set snapshotted; pinned into the excerpt plan so practised excerpts
+-- survive planning even if they would no longer be chosen. One row per range,
+-- from its newest set.
+SELECT DISTINCT ON (token_start, token_end)
+  token_start, token_end, start_millis, end_millis, excerpt, translation, created_at
+FROM video_practice_sets
+WHERE user_id = $1 AND text_id = $2 AND status <> 'abandoned'
+ORDER BY token_start, token_end, created_at DESC;

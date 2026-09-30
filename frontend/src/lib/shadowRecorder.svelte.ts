@@ -88,10 +88,15 @@ export function createShadowRecorder() {
 		rafId = requestAnimationFrame(tick);
 	}
 
+	function stopMeter() {
+		if (rafId && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(rafId);
+		rafId = 0;
+	}
+
 	async function stop(): Promise<RecordResult> {
 		if (!recorder || model.state !== 'recording') return { ok: false, reason: 'error' };
 		model.state = 'encoding';
-		cancelAnimationFrame(rafId);
+		stopMeter();
 
 		const recorded = await new Promise<Blob>((resolve) => {
 			recorder!.onstop = () => resolve(new Blob(chunks, { type: chunks[0]?.type ?? 'audio/webm' }));
@@ -117,7 +122,7 @@ export function createShadowRecorder() {
 		} catch {
 			/* already stopped */
 		}
-		cancelAnimationFrame(rafId);
+		stopMeter();
 		releaseStream();
 		model.state = 'idle';
 		model.levels = [];

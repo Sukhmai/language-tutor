@@ -3,10 +3,13 @@
 	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
 	import { mobile } from '$lib/mobile.svelte';
-	import { inputLanguageStore } from '$lib/languageSettings.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import BrandMark from '$lib/BrandMark.svelte';
 	import SettingsSheet from '$lib/SettingsSheet.svelte';
+	import CourseSheet from '$lib/CourseSheet.svelte';
+	import { activeCourse, type CourseState } from '$lib/course';
+	import { languageDisplayName } from '$lib/languages';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -47,6 +50,21 @@
 	let settingsTriggerEl: HTMLButtonElement | undefined = $state();
 	const hasAccount = $derived(Boolean(page.data.hasAccount));
 
+	// The course crumb after the mobile brand mark ("/ Spanish ▾"). Only
+	// offered when there is a choice to make; a single-course learner still
+	// sees the course in the drawer's lockup.
+	const courseState = $derived(page.data.course as CourseState | undefined);
+	const showCourseCrumb = $derived(brandMark && (courseState?.courses.length ?? 0) > 1);
+	let courseSheetOpen = $state(false);
+	let courseTriggerEl: HTMLButtonElement | undefined = $state();
+
+	async function closeCourseSheet() {
+		if (!courseSheetOpen) return;
+		courseSheetOpen = false;
+		await tick();
+		courseTriggerEl?.focus();
+	}
+
 	async function openDrawer() {
 		drawerOpen = true;
 		await tick();
@@ -60,7 +78,7 @@
 	function openSettings() {
 		settingsOpen = true;
 		captureAnalytics('settings opened', {
-			language: inputLanguageStore.current,
+			language: activeCourse().language,
 			source: 'mobile_bar'
 		});
 	}
@@ -145,6 +163,24 @@
 		</svg>
 	</button>
 	{#if brandMark}<BrandMark size={18} label="Amari" />{/if}
+	{#if showCourseCrumb}
+		<span class="course-sep" aria-hidden="true">/</span>
+		<button
+			bind:this={courseTriggerEl}
+			type="button"
+			class="course-trigger"
+			aria-haspopup="dialog"
+			aria-expanded={courseSheetOpen}
+			aria-controls="mobile-course-sheet"
+			aria-label={m.courseTriggerLabel({
+				language: languageDisplayName(activeCourse().language, getLocale())
+			})}
+			onclick={() => (courseSheetOpen = true)}
+		>
+			<span class="course-name">{languageDisplayName(activeCourse().language, getLocale())}</span>
+			<span class="course-chevron" aria-hidden="true">▾</span>
+		</button>
+	{/if}
 	<span class="mobile-label">{mobileLabel}</span>
 	{#if mobileAux}{@render mobileAux()}{/if}
 	{#if mobileAction}{@render mobileAction()}{/if}
@@ -200,13 +236,20 @@
 	{#if mobilePanel}
 		<div
 			class="mobile-panel"
-			class:settings-open={settingsOpen}
-			inert={settingsOpen ? true : undefined}
+			class:settings-open={settingsOpen || courseSheetOpen}
+			inert={settingsOpen || courseSheetOpen ? true : undefined}
 		>
 			{@render mobilePanel()}
 		</div>
 	{/if}
 	<SettingsSheet open={settingsOpen} {hasAccount} onClose={() => void closeSettings()} />
+	{#if courseState && showCourseCrumb}
+		<CourseSheet
+			open={courseSheetOpen}
+			course={courseState}
+			onClose={() => void closeCourseSheet()}
+		/>
+	{/if}
 {/if}
 
 <style>
@@ -297,6 +340,68 @@
 			letter-spacing: 0.12em;
 			text-transform: uppercase;
 			color: var(--sub-color);
+		}
+
+		/* "/ Spanish ▾": the desktop lockup trigger, compacted for the bar. */
+		.course-sep {
+			margin: 0 -4px;
+			font-family: var(--font-display);
+			font-size: 1rem;
+			line-height: 1;
+			color: var(--sub-color);
+			transform: translateY(-0.1em);
+		}
+
+		.course-trigger {
+			position: relative;
+			flex: 0 1 auto;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-width: 0;
+			margin: -4px 0 -4px -3px;
+			padding: 4px 5px 4px 3px;
+			border: none;
+			border-radius: 4px;
+			background: color-mix(in srgb, var(--sub-alt-color) 70%, transparent);
+			color: var(--text-color);
+			cursor: pointer;
+		}
+
+		.course-trigger::after {
+			position: absolute;
+			inset: -6px -4px;
+			content: '';
+		}
+
+		.course-trigger:focus-visible {
+			outline: 2px solid var(--main-color);
+			outline-offset: 2px;
+		}
+
+		.course-name {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			/* Italic Fraunces overhangs its advance box (and line-height: 1
+			   crops ascenders), so the ellipsis clip would shave the glyphs. Pad
+			   the clip box out to the ink, and cancel the padding with margins so
+			   layout doesn't move. */
+			padding: 0.12em 0.14em 0.12em 0.08em;
+			margin: -0.12em -0.14em -0.12em -0.08em;
+			white-space: nowrap;
+			font-family: var(--font-display);
+			font-style: italic;
+			font-weight: 500;
+			font-size: 0.9375rem;
+			line-height: 1;
+			transform: translateY(-0.08em);
+		}
+
+		.course-chevron {
+			flex: none;
+			font-family: var(--font-mono);
+			font-size: 9px;
+			color: var(--main-color);
 		}
 
 		.settings-trigger {

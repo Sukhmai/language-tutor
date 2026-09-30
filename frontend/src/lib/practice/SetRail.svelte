@@ -2,106 +2,111 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
 	import { deserialize } from '$app/forms';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import DayRing from '$lib/practice/DayRing.svelte';
-	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import { passageColorVar } from '$lib/passageColor';
+	import { formatClock } from '$lib/formatClock';
+	import { toVideoRailSet, videoSetHref, type VideoRailSet } from '$lib/practice/videoSets';
+	import {
+		EXCERPTS_PER_DAY,
+		excerptLabels,
+		type ExcerptLabel,
+		type LibraryVideo
+	} from '$lib/practice/library';
+	import type { ListSetsResponse } from '$lib/gen/practice/v1/practice_pb';
 	import {
 		practiceSortToQuery,
 		type PracticeSort
 	} from '$lib/practiceSort';
-	import type {
-		GetActivePracticeSessionResponse,
-		GetPracticeProgressResponse,
-		GetPracticeSetsResponse,
-		PracticeSet,
-		PreviewPracticeSessionResponse
-	} from '$lib/gen/vocab/v1/vocab_pb';
+	import type { GetPracticeProgressResponse } from '$lib/gen/vocab/v1/vocab_pb';
 
+	// The excerpt-set history. sessionId is the video set id and startMillis
+	// the excerpt start (-1 without audio timings).
 	type SetRow = {
 		sessionId: string;
+		href: string;
+		startMillis: number;
 		createdAt: string;
 		completedAt: string;
-		totalItems: number;
 		anchorTitle: string;
 		anchorTextId: string;
 		movesUp: number;
 		movesDown: number;
-		accuracy: number;
-		medianLatencyMs: number;
 		items: ArcItem[];
 	};
 
 	let {
-		sets: initial,
+		videoSets: initialVideo,
 		sort,
 		selectedSessionId = '',
 		timezone = 'UTC',
-		preview,
-		active,
-		progress
+		progress,
+		library
 	}: {
-		sets: GetPracticeSetsResponse | undefined;
+		videoSets?: ListSetsResponse;
 		sort: PracticeSort;
 		selectedSessionId?: string;
 		timezone?: string;
-		preview?: PreviewPracticeSessionResponse;
-		active?: GetActivePracticeSessionResponse;
 		progress?: GetPracticeProgressResponse;
+		// Streamed from the layout; names each row "Excerpt n of N" once it lands.
+		library?: Promise<LibraryVideo[]>;
 	} = $props();
 
-	function toRows(list: readonly PracticeSet[] | undefined): SetRow[] {
-		return (list ?? []).map((s) => ({
-			sessionId: s.sessionId,
-			createdAt: s.createdAt,
-			completedAt: s.completedAt,
-			totalItems: s.totalItems,
-			anchorTitle: s.anchorTitle,
-			anchorTextId: s.anchorTextId,
-			movesUp: s.movesUp,
-			movesDown: s.movesDown,
-			accuracy: s.accuracy,
-			medianLatencyMs: s.medianLatencyMs,
-			items: s.items.map((i) => ({ section: i.section, completed: i.completed, outcome: i.outcome }))
-		}));
+	// Abandoned sets are left out of the history.
+	function toVideoRows(list: readonly VideoRailSet[]): SetRow[] {
+		return list
+			.filter((s) => s.status !== 'abandoned')
+			.map((s) => ({
+				sessionId: s.setId,
+				href: videoSetHref(s),
+				startMillis: s.startMillis,
+				createdAt: s.createdAt,
+				completedAt: s.completedAt,
+				anchorTitle: s.title,
+				anchorTextId: s.textId,
+				movesUp: s.movesUp,
+				movesDown: s.movesDown,
+				items: s.items
+			}));
 	}
+	const initialVideoRows = (v: ListSetsResponse | undefined) =>
+		toVideoRows((v?.sets ?? []).map(toVideoRailSet));
 
-	// --- today ring + next-set slot -----------------------------------------
-	const setsToday = $derived(progress?.weekRun?.currentWeek?.days.at(-1)?.setCount ?? 0);
-	const usualToday = $derived(progress?.usualSetsPerDay ?? 5);
-	const dayClosed = $derived(setsToday >= usualToday);
+	let labels = $state<Record<string, ExcerptLabel>>({});
+	$effect(() => {
+		let live = true;
+		library?.then((videos) => {
+			if (live) labels = excerptLabels(videos);
+		});
+		return () => {
+			live = false;
+		};
+	});
+
+	// --- today ring (completed excerpts against the daily goal) -------------
+	const excerptsToday = $derived(progress?.excerptWeekRun?.currentWeek?.days.at(-1)?.setCount ?? 0);
+	const dayClosed = $derived(excerptsToday >= EXCERPTS_PER_DAY);
 	const wordsUpToday = $derived(progress?.todayPromotions.length ?? 0);
-
-	const isResuming = $derived(!!active?.active);
-	const hasNextSlot = $derived(isResuming || !!preview?.available);
-	const nextSetNumber = $derived(setsToday + (isResuming ? 0 : 1));
-	const nextAnchorTitle = $derived(
-		(isResuming ? active?.anchorTitle : preview?.anchorTitle) || m.practiceArcFocusGeneric()
-	);
-	const nextAnchorTextId = $derived(isResuming ? '' : (preview?.anchorTextId ?? ''));
-	const nextItems = $derived<ArcItem[]>(
-		isResuming
-			? (active?.items ?? []).map((i) => ({ section: i.section, completed: i.completed }))
-			: (preview?.items ?? []).map((i) => ({ section: i.section }))
-	);
-	const nextArcVariant = $derived(isResuming ? 'live' : 'empty');
-	const beginNextSet = new BeginNextSet();
 
 	// Seeded eagerly (SSR runs no effects) and re-seeded only when the sort
 	// changes -- not merely because the pathname moved to another set.
 	let loadedSort = $state(untrack(() => sort));
-	let rows = $state<SetRow[]>(untrack(() => toRows(initial?.sets)));
-	let hasNextPage = $state(untrack(() => initial?.hasNextPage ?? false));
+	let rows = $state<SetRow[]>(untrack(() => initialVideoRows(initialVideo)));
+	// Raw count fetched, abandoned sets included, for the next offset.
+	let videoFetched = $state(untrack(() => initialVideo?.sets.length ?? 0));
+	let videoHasMore = $state(untrack(() => initialVideo?.hasMore ?? false));
 	let loading = $state(false);
 
 	$effect(() => {
 		if (sort === loadedSort) return;
 		loadedSort = sort;
-		rows = toRows(initial?.sets);
-		hasNextPage = initial?.hasNextPage ?? false;
+		rows = initialVideoRows(initialVideo);
+		videoFetched = initialVideo?.sets.length ?? 0;
+		videoHasMore = initialVideo?.hasMore ?? false;
 	});
 
 	const query = $derived(practiceSortToQuery(sort));
@@ -114,7 +119,7 @@
 	);
 	const todayKey = $derived(dayKeyFmt.format(new Date()));
 
-	type SetDayRow = SetRow & { ts: string; setNumber: number };
+	type SetDayRow = SetRow & { ts: string };
 	type DaySection = {
 		key: string;
 		label: string;
@@ -123,21 +128,14 @@
 		setCount: number;
 		items: SetDayRow[];
 	};
-	// Number sets newest-first in the rail while keeping the label sequence
-	// ascending from the oldest set in each day.
+	// Day headers read "{excerpts} · ↑{words}".
 	const daySections = $derived.by(() => {
+		const direction = sort === 'oldest' ? 1 : -1;
 		const merged = rows.map((r) => ({ ...r, ts: r.completedAt || r.createdAt }));
-		merged.sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime());
-
-		const perDay = new Map<string, number>();
-		for (const item of merged) {
-			const key = dayKeyFmt.format(new Date(item.ts));
-			perDay.set(key, (perDay.get(key) ?? 0) + 1);
-		}
+		merged.sort((a, b) => direction * (new Date(a.ts).getTime() - new Date(b.ts).getTime()));
 
 		const out: DaySection[] = [];
 		let bucket: DaySection | null = null;
-		const seen = new Map<string, number>();
 		for (const item of merged) {
 			const key = dayKeyFmt.format(new Date(item.ts));
 			if (!bucket || bucket.key !== key) {
@@ -146,7 +144,7 @@
 					key,
 					isToday,
 					totalMovesUp: 0,
-					setCount: perDay.get(key) ?? 0,
+					setCount: 0,
 					label: isToday
 						? m.practiceRailToday()
 						: collapsedLabelFmt.format(new Date(item.ts)).toUpperCase(),
@@ -154,10 +152,9 @@
 				};
 				out.push(bucket);
 			}
-			const idx = (seen.get(key) ?? 0) + 1;
-			seen.set(key, idx);
+			bucket.setCount++;
 			bucket.totalMovesUp += item.movesUp;
-			bucket.items.push({ ...item, setNumber: (perDay.get(key) ?? 0) - idx + 1 });
+			bucket.items.push(item);
 		}
 		return out;
 	});
@@ -191,8 +188,11 @@
 	);
 
 	function applySort(next: PracticeSort) {
-		const query = practiceSortToQuery(next);
-		goto(`${page.url.pathname}${query === '' ? '' : `?${query}`}`, {
+		// Keeps other params (the hub's ?f= filter chip).
+		const url = new URL(page.url);
+		url.searchParams.delete('sort');
+		for (const [key, value] of new URLSearchParams(practiceSortToQuery(next))) url.searchParams.set(key, value);
+		goto(`${url.pathname}${url.search}`, {
 			keepFocus: true,
 			noScroll: true
 		});
@@ -243,7 +243,7 @@
 	}
 
 	// --- keyboard: up/down step through set rows --------------------------
-	const flatRows = $derived(rows);
+	const flatRows = $derived(daySections.flatMap((section) => section.items));
 	function onWindowKeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement | null;
 		if (event.key === 'Escape' && sortOpen) {
@@ -266,7 +266,7 @@
 				: Math.min(Math.max(current + step, 0), flatRows.length - 1);
 		const next = flatRows[nextIndex];
 		if (!next || next.sessionId === selectedSessionId) return;
-		goto(`/practice/${next.sessionId}${querySuffix}`, {
+		goto(`${next.href}${querySuffix}`, {
 			replaceState: true,
 			noScroll: true,
 			keepFocus: true
@@ -278,20 +278,21 @@
 	let listEl: HTMLElement | undefined = $state();
 
 	async function loadMore() {
-		if (loading || !hasNextPage) return;
+		if (loading || !videoHasMore) return;
 		loading = true;
 		const formData = new FormData();
-		formData.set('offset', String(rows.length));
+		formData.set('offset', String(videoFetched));
 		formData.set('sort', sort);
 		try {
 			const response = await fetch('/practice?/loadMoreSets', { method: 'POST', body: formData });
 			const result = deserialize(await response.text());
 			if (result.type !== 'success') throw new Error('load more failed');
-			const payload = result.data as { sets: SetRow[]; hasNextPage: boolean };
-			rows = [...rows, ...payload.sets];
-			hasNextPage = payload.hasNextPage;
+			const payload = result.data as { videoSets: VideoRailSet[]; videoHasMore: boolean };
+			rows = [...rows, ...toVideoRows(payload.videoSets)];
+			videoFetched += payload.videoSets.length;
+			videoHasMore = payload.videoHasMore;
 		} catch {
-			hasNextPage = false;
+			videoHasMore = false;
 		} finally {
 			loading = false;
 		}
@@ -313,13 +314,17 @@
 <svelte:window onkeydown={onWindowKeydown} onclick={onWindowClick} />
 
 <nav class="rail" aria-label={m.practiceRailEyebrow()}>
+	<!-- The course scope, same lockup as the texts rail. -->
+	<div class="lockup">
+		<CourseSwitcher course={page.data.course} />
+	</div>
 	<div class="head">
 		<DayRing
-			setCount={setsToday}
-			usual={usualToday}
+			setCount={excerptsToday}
+			usual={EXCERPTS_PER_DAY}
 			closed={dayClosed}
-			ghost={hasNextSlot && !isResuming}
 			innerBg="var(--sub-alt-color)"
+			label={m.practiceDayRingExcerptLabel({ count: excerptsToday, usual: EXCERPTS_PER_DAY })}
 		/>
 		<span class="today-label">{m.practiceRailToday()}</span>
 		<span class="up-today">↑{wordsUpToday}</span>
@@ -366,45 +371,37 @@
 	</div>
 
 	<div class="list" bind:this={listEl}>
-		{#if hasNextSlot}
-			<button
-				type="button"
-				class="next-slot"
-				class:resuming={isResuming}
-				aria-busy={beginNextSet.inFlight}
-				onclick={beginNextSet.begin}
-			>
-				<span class="next-top">
-					<span class="next-label">{m.practiceSetRowLabel({ n: nextSetNumber })}</span>
-					<span class="next-hint">
-						<kbd>↵</kbd>
-						<span class="play">▶</span>
-					</span>
-				</span>
-				<span class="next-passage">
-					<i style={`background:var(${passageColorVar(nextAnchorTextId)})`}></i>
-					<span class="next-title">{nextAnchorTitle}</span>
-				</span>
-				<SessionArc items={nextItems} size="rail" variant={nextArcVariant} current={active?.answeredCount ?? -1} />
-			</button>
-		{/if}
-
 		{#snippet setRow(row: SetDayRow)}
 			{@const isSelected = row.sessionId === selectedSessionId}
+			{@const label = labels[row.sessionId]}
 			<a
 				class="row"
 				class:selected={isSelected}
-				href={`/practice/${row.sessionId}${querySuffix}`}
+				href={`${row.href}${querySuffix}`}
 				style={`--tier-color: ${tierColorVar(row.movesUp, row.movesDown)}`}
 				aria-current={isSelected ? 'page' : undefined}
 			>
 				<span class="row-text">
 					<span class="row-top">
-						<span class="set-label">{m.practiceSetRowLabel({ n: row.setNumber })}</span>
+						<span class="set-label">
+							{#if label}
+								{m.practiceExcerptRowLabel({ n: label.number })}
+								<span class="row-of">{m.practiceExcerptRowOf({ total: label.total })}</span>
+							{:else}
+								{m.practiceRailVideoSet()}
+							{/if}
+							{#if row.startMillis >= 0}
+								<span class="row-start">▶ {formatClock(row.startMillis)}</span>
+							{/if}
+						</span>
 						<span class="row-up">↑{row.movesUp}</span>
 					</span>
 					<span class="row-passage">
-						<i style={`background:var(${passageColorVar(row.anchorTextId)})`}></i>
+						<b
+							class="video-marker"
+							style={`border-left-color:var(${passageColorVar(row.anchorTextId)})`}
+							aria-hidden="true"
+						></b>
 						<span class="row-title">{row.anchorTitle}</span>
 					</span>
 					<SessionArc items={row.items} size="rail" variant="historical" />
@@ -436,7 +433,7 @@
 			<p class="empty">{m.practiceRailEmpty()}</p>
 		{/if}
 
-		{#if hasNextPage}
+		{#if videoHasMore}
 			<div class="sentinel" bind:this={sentinelEl}></div>
 		{/if}
 	</div>
@@ -454,6 +451,11 @@
 		background: var(--sub-alt-color);
 		min-width: 0;
 		overflow: hidden;
+	}
+
+	.lockup {
+		flex: 0 0 auto;
+		padding: 1.375rem 1rem 0.25rem 1.5rem;
 	}
 
 	.head {
@@ -567,67 +569,6 @@
 		padding: 0.5rem 0.75rem;
 	}
 
-	.next-slot {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3125rem;
-		width: 100%;
-		margin-bottom: 4px;
-		padding: 0.5625rem 0.625rem;
-		border: 1.5px dashed var(--main-color);
-		border-radius: 4px;
-		background: transparent;
-		color: var(--text-color);
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.next-slot:hover {
-		border-style: solid;
-		background: color-mix(in srgb, var(--main-color) 7%, transparent);
-	}
-
-	.next-slot.resuming {
-		border-style: solid;
-		background: color-mix(in srgb, var(--main-color) 6%, transparent);
-	}
-
-	.next-slot[aria-busy='true'] {
-		opacity: 0.7;
-		pointer-events: none;
-	}
-
-	.next-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.next-label {
-		font-size: 0.875rem;
-	}
-
-	.next-hint {
-		display: flex;
-		align-items: center;
-		gap: 0.375rem;
-	}
-
-	.next-hint kbd {
-		padding: 1px 5px;
-		border: 1px solid var(--sub-color);
-		border-radius: 3px;
-		font-family: var(--font-mono);
-		font-size: 0.59375rem;
-		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
-	}
-
-	.next-hint .play {
-		font-size: 0.8125rem;
-		color: var(--main-color);
-	}
-
-	.next-passage,
 	.row-passage {
 		display: flex;
 		align-items: center;
@@ -635,15 +576,6 @@
 		min-width: 0;
 	}
 
-	.next-passage i,
-	.row-passage i {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		border-radius: 2px;
-	}
-
-	.next-title,
 	.row-title {
 		overflow: hidden;
 		font-family: var(--font-body);
@@ -720,9 +652,35 @@
 	}
 
 	.set-label {
+		display: flex;
+		align-items: baseline;
+		gap: 0.4375rem;
 		font-family: var(--font-body);
 		font-size: 0.875rem;
 		color: var(--text-color);
+	}
+
+	.row-of {
+		font-family: var(--font-mono);
+		font-size: 0.625rem;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--text-color));
+	}
+
+	.row-start {
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.06em;
+		color: color-mix(in srgb, var(--sub-color) 80%, var(--text-color));
+	}
+
+	/* Video sets: a play triangle in the passage colour instead of the square. */
+	.video-marker {
+		width: 0;
+		height: 0;
+		flex: none;
+		border-top: 4px solid transparent;
+		border-bottom: 4px solid transparent;
+		border-left: 7px solid var(--sub-color);
 	}
 
 	.row-up {

@@ -4,11 +4,18 @@ package user.v1;
 
 option go_package = "github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1";
 
+import "course/v1/course.proto";
+
 // CreateUser creates a bare user with no linked credential -- used to give
 // a brand-new visitor a real (guest) identity before they've signed in, so
 // they can use the product immediately and sign up later without losing
 // progress.
-message CreateUserRequest {}
+message CreateUserRequest {
+  // The BFF's first guess at the visitor's course, from their browser
+  // language. Used only if it's a supported pair; otherwise the launched
+  // default applies. Never consulted again after creation.
+  course.v1.Course preferred_course = 1;
+}
 
 message CreateUserResponse {
   string user_id = 1;
@@ -29,26 +36,10 @@ message UpsertOAuthUserResponse {
   bool   created = 2; // true when a new user row was just created
 }
 
-// A directional study course; source and target order is significant.
-message Course {
-  string language = 1;
-  string target_language = 2;
-}
-
-message ListSupportedCoursesRequest {}
-message ListSupportedCoursesResponse { repeated Course courses = 1; }
-message GetActiveCourseRequest {}
-message GetActiveCourseResponse { Course course = 1; }
-message SetActiveCourseRequest {
-  string language = 1;
-  string target_language = 2;
-}
-message SetActiveCourseResponse { Course course = 1; }
-
+// UserService is account bootstrap: it runs before a session/JWT exists,
+// so it has no auth interceptor. Anything acting on an authenticated user
+// belongs in another service (see course.v1.CourseService).
 service UserService {
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse) {}
   rpc UpsertOAuthUser(UpsertOAuthUserRequest) returns (UpsertOAuthUserResponse) {}
-  rpc ListSupportedCourses(ListSupportedCoursesRequest) returns (ListSupportedCoursesResponse) {}
-  rpc GetActiveCourse(GetActiveCourseRequest) returns (GetActiveCourseResponse) {}
-  rpc SetActiveCourse(SetActiveCourseRequest) returns (SetActiveCourseResponse) {}
 }

@@ -1,0 +1,14 @@
+[
+	{ "name": "exact", "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 0, "accepted": true },
+	{ "name": "no punctuation or accents", "typed": "y desde entonces se investiga el por que pesan menos y ahi esta lo que les puedes copiar", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 0, "accepted": true },
+	{ "name": "one missed word", "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 1, "accepted": true },
+	{ "name": "one wrong conjugation", "typed": "Y desde entonces se investiga el por qué pesaron menos, y ahí está lo que les puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 1, "accepted": true },
+	{ "name": "two slips on seventeen words", "typed": "Y desde entonces se investigó el por qué pesan menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 2, "accepted": true },
+	{ "name": "four slips", "typed": "Y desde entonces investigó el por qué pesaron menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 4, "accepted": false },
+	{ "name": "extra word", "typed": "el primer gran secreto las porciones", "correct": "El primer secreto: las porciones.", "errors": 1, "accepted": false },
+	{ "name": "empty", "typed": "", "correct": "El primer secreto: las porciones.", "errors": 5, "accepted": false },
+	{ "name": "short line without punctuation", "typed": "el primer secreto las porciones", "correct": "El primer secreto: las porciones.", "errors": 0, "accepted": true },
+	{ "name": "short line with a wrong word", "typed": "el primer secreto las porción", "correct": "El primer secreto: las porciones.", "errors": 1, "accepted": false },
+	{ "name": "spelled-out number", "typed": "es para dos personas", "correct": "es para 2 personas", "errors": 0, "accepted": true },
+	{ "name": "inverted question mark", "typed": "¿Qué es lo que le puedes copiar?", "correct": "Que es lo que le puedes copiar", "errors": 0, "accepted": true }
+]

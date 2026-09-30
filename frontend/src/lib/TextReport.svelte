@@ -6,6 +6,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { ProcessingStepStatus } from '$lib/gen/text/v1/text_pb';
 	import { studyReport } from '$lib/studyReport.svelte';
+	import { excerptPanel } from '$lib/excerptState.svelte';
 	import TextProcessingChecklist from '$lib/TextProcessingChecklist.svelte';
 	import { statusColorVar, statusLabel } from '$lib/wordLabels';
 	import {
@@ -86,6 +87,17 @@
 		if (expanded) {
 			coverageOpen = true;
 		}
+	});
+
+	// On a video thread the excerpts card sits above this report, so the
+	// coverage legend starts collapsed to make room. Once per thread; the
+	// learner's own toggle wins after that.
+	let collapsedForThread = '';
+	$effect(() => {
+		const threadId = excerptPanel.visible ? excerptPanel.threadId : '';
+		if (threadId === '' || threadId === collapsedForThread) return;
+		collapsedForThread = threadId;
+		if (!expanded) coverageOpen = false;
 	});
 
 	let occurrenceIndexes = $state<Record<string, number>>({});

@@ -18,6 +18,7 @@ import (
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/media"
+	"github.com/sukhmai/language-tutor/internal/videopractice"
 	"github.com/sukhmai/language-tutor/internal/vocab"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
@@ -275,7 +276,23 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	transcriptPersistDurationMS := logStage("transcript_persist", transcriptPersistStartedAt)
 
 	slog.Info("text worker: diarized audio transcription complete", "text_id", row.ID.String(), "video_id", videoID, "provider", transcript.Provider, "turns", len(transcript.Turns))
+	storeWaveform := func() error {
+		peaks, hz, err := computeWaveformPeaks(ctx, audio.Path)
+		if err != nil {
+			return err
+		}
+		return h.queries.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
+			ID:             track.ID,
+			WaveformPeaks:  peaks,
+			WaveformPeakHz: pgtype.Int4{Int32: hz, Valid: true},
+		})
+	}
 	if h.preparing {
+		waveformStartedAt := time.Now()
+		if err := storeWaveform(); err != nil {
+			return fmt.Errorf("prepare video waveform: %w", err)
+		}
+		logStage("waveform_generate_and_persist", waveformStartedAt)
 		return nil
 	}
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
@@ -297,14 +314,8 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	// until it finishes avoids another R2 download, while removing waveform
 	// generation from the path to visible, interactive text.
 	waveformStartedAt := time.Now()
-	if peaks, hz, werr := computeWaveformPeaks(ctx, audio.Path); werr != nil {
-		slog.Warn("text worker: waveform peak generation failed; Listen card will show a flat bar row", "text_id", row.ID.String(), "err", werr)
-	} else if err := h.queries.SetTextAudioTrackWaveform(ctx, db.SetTextAudioTrackWaveformParams{
-		ID:             track.ID,
-		WaveformPeaks:  peaks,
-		WaveformPeakHz: pgtype.Int4{Int32: hz, Valid: true},
-	}); err != nil {
-		slog.Warn("text worker: storing waveform peaks failed", "text_id", row.ID.String(), "err", err)
+	if err := storeWaveform(); err != nil {
+		slog.Warn("text worker: waveform unavailable; Listen card will show a flat bar row", "text_id", row.ID.String(), "err", err)
 	}
 	logStage("waveform_generate_and_persist", waveformStartedAt)
 	return nil
@@ -673,15 +684,74 @@ func (h *Handlers) HandleAnalyze(ctx context.Context, t *asynq.Task) error {
 // HandleAlignTextAudio maps provider word timing evidence onto the freshly
 // written linguistic tokens. It is safe to retry: the track's prior timing
 // rows are replaced atomically in the same transaction.
+//
+// audio_aligned_at is set whenever alignment is finished with, including a
+// text with no audio and a final failed retry, since the reading view polls
+// until it is set. Like translation, a final failure is an enrichment miss
+// (transcript sync stays off) rather than a dead task.
 func (h *Handlers) HandleAlignTextAudio(ctx context.Context, t *asynq.Task) error {
 	id, err := unmarshalPayload(t)
 	if err != nil {
 		return err
 	}
+	if err := h.alignTextAudio(ctx, id); err != nil {
+		retried, hasRetried := asynq.GetRetryCount(ctx)
+		maxRetry, hasMaxRetry := asynq.GetMaxRetry(ctx)
+		// Outside the queue (Prepare) there is no retry budget; surface it.
+		if !hasRetried || !hasMaxRetry || retried < maxRetry {
+			return err
+		}
+		slog.Error("text worker: audio alignment failed after final retry, continuing without timings", "text_id", id.String(), "err", err)
+		if err := h.queries.MarkTextAudioAligned(ctx, id); err != nil {
+			return fmt.Errorf("mark text audio aligned %q: %w", id, err)
+		}
+	}
+	// Alignment is finished with either way; if translation already is too,
+	// this is the stage that completes the inputs to the excerpt plan.
+	h.enqueuePlanExcerpts(ctx, id)
+	return nil
+}
+
+// HandlePlanExcerpts is the last pipeline stage: it freezes the video's
+// practice excerpts once both translation (sentence splits) and alignment
+// (audio timings) are done. Translation and alignment run in parallel and
+// each enqueues this task, so it no-ops until the second one lands, and after
+// the plan exists. An empty plan is still a plan (excerpts_planned_at is set).
+func (h *Handlers) HandlePlanExcerpts(ctx context.Context, t *asynq.Task) error {
+	id, err := unmarshalPayload(t)
+	if err != nil {
+		return err
+	}
+	planned, err := videopractice.PlanExcerpts(ctx, h.pool, id)
+	if err != nil {
+		return fmt.Errorf("plan excerpts %q: %w", id, err)
+	}
+	if planned {
+		slog.Info("text worker: excerpt plan written", "text_id", id.String())
+	}
+	return nil
+}
+
+// enqueuePlanExcerpts schedules the plan task. Failure to enqueue never fails
+// the stage it follows; the text just stays on the excerpts step until the
+// plan_excerpts seed command (or a re-run of a stage) plans it.
+func (h *Handlers) enqueuePlanExcerpts(ctx context.Context, id pgtype.UUID) {
+	if h.preparing || h.jobsClient == nil {
+		return
+	}
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypePlanExcerpts, id.String(), asynq.MaxRetry(6)); err != nil {
+		slog.Error("text worker: failed to enqueue excerpt plan", "text_id", id.String(), "err", err)
+	}
+}
+
+func (h *Handlers) alignTextAudio(ctx context.Context, id pgtype.UUID) error {
 	track, err := h.queries.GetTextAudioTrack(ctx, id)
 	if err != nil {
 		// Pasted text and caption-fallback YouTube rows simply have no audio.
 		if errors.Is(err, pgx.ErrNoRows) {
+			if err := h.queries.MarkTextAudioAligned(ctx, id); err != nil {
+				return fmt.Errorf("mark text audio aligned %q: %w", id, err)
+			}
 			return nil
 		}
 		return fmt.Errorf("get text audio track: %w", err)
@@ -714,6 +784,9 @@ func (h *Handlers) HandleAlignTextAudio(ctx context.Context, t *asynq.Task) erro
 		}); err != nil {
 			return fmt.Errorf("insert token timing: %w", err)
 		}
+	}
+	if err := qtx.MarkTextAudioAligned(ctx, id); err != nil {
+		return fmt.Errorf("mark text audio aligned %q: %w", id, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit audio alignment: %w", err)
@@ -932,6 +1005,10 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 		"target_language": row.TargetLanguage, "translated_token_count": len(translations),
 		"full_document": tokenPosition == nil,
 	})
+
+	if tokenPosition == nil {
+		h.enqueuePlanExcerpts(ctx, id)
+	}
 
 	h.captureReappearedContexts(ctx, row, tokens)
 

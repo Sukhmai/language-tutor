@@ -186,11 +186,12 @@ interacted in the previous minute; it is the better measure of learning time.
 |---|---|---|
 | `$pageview` | Browser | `route` |
 | `learning time recorded` | Browser | `active_seconds`, `route` |
-| `guest created` | Go API | `has_account`, `language`, `target_language` |
+| `guest created` | Go API | `has_account`, `language`, `target_language`, `course_source` (`inferred` from browser language \| `inferred_unsupported` guess not offered, fell back \| `default` no guess) |
 | `user signed up`, `user signed in` | Go API | `provider`, `has_account`, `language`, `target_language` |
 | `supported courses viewed` | Go API | active `language` + `target_language`, `supported_course_count` |
 | `course selected` | Go API | `language`, `target_language` |
 | `course selection failed` | Go API | `language`, `target_language`, fixed `stage`; no error strings |
+| `course switched` | Browser | `from`, `to` (course keys like `es-en`), `source` (`lockup` \| `mobile_bar`) |
 | `video submitted` | Go API | `text_id`, `language`, `target_language` |
 | `video submission failed` | SvelteKit | `language`, `target_language`, `stage` |
 | `video transcription completed` | Worker | `text_id`, `language`, `target_language`, `provider`, `model`, counts, end-to-end `time_to_transcript_ready_ms`, worker `transcript_pipeline_ms`, and per-stage `*_ms` durations |
@@ -262,3 +263,28 @@ Review monthly:
 - Internal/test traffic is excluded.
 - Event volume remains comfortably below the project limit; active-time events
   should be the largest custom stream, but only one per active minute.
+
+## Video excerpt practice (current flow)
+
+The practice funnel is `practice offer viewed` → `practice set started` →
+`practice item answered` → `practice set completed`. A learner can begin from
+an unfinished video; no due date is involved. Inspect conversion by language,
+source, audio availability, and item kind. Do not use legacy scheduled set
+counts as a denominator for this funnel.
+
+| Event | Owner | Properties |
+|---|---|---|
+| `practice offer viewed` | Go API | `language`, `source` (`youtube`), `suggestion_count`, `audio_available`; no text or URL |
+| `practice set started` | Go API, after commit | `language`, `source`, `set_id`, `audio_available`, `item_count` |
+| `practice question prepared` | Worker, after commit | `language`, `source`, `set_id`, `question_source` (`generated` or `shared`), `question_count`; idempotent by set ID |
+| `practice item answered` | Go API, after commit | `language`, `kind`, `status`, `correct`, `set_id`; idempotent by attempt ID |
+| `practice word saved` | Go API, after commit | `language`, `source` (`video_practice`), `set_id` |
+| `practice question failed` | Worker or Go API, terminal failure | `language`, `stage` (`generation` or `enqueue`); idempotent by set ID |
+| `practice question omitted` | Go API, when its slot arrives | `language`, `stage` (`slot`); idempotent by set ID |
+| `practice use graded`, `practice use failed` | Worker, terminal outcome | `language`, `status` or `stage`, and `points` when graded; idempotent by attempt ID |
+| `practice set completed` | Go API, after commit | `language`, `source`, `set_id`; idempotent by set ID |
+| `practice excerpt played`, `practice excerpt replayed` | Browser | `language`, `stage` (`opening` or `closing`); only after playback starts |
+
+Track continuation as a later `video playback started` after a completed set,
+joined by the authenticated distinct ID and time window. The browser never
+reports answers, transcript content, lemmas, or video URLs to PostHog.

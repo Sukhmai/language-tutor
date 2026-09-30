@@ -19,10 +19,13 @@ const (
 	TypeFetchTranscript           = "text:fetch_transcript"
 	TypeFormatTranscript          = "text:format_transcript"
 	TypeAlignTextAudio            = "audio:align_text_tokens"
+	TypePlanExcerpts              = "text:plan_excerpts"
 	TypeScoreShadowProsody        = "audio:score_shadow_prosody"
 	TypeGenerateLemmaSenses       = "vocab:generate_lemma_senses"
 	TypeBackfillProbeWordContexts = "vocab:backfill_probe_word_contexts"
 	TypeGradeProduction           = "practice:grade_production"
+	TypeGeneratePracticeQuestion  = "practice:generate_question"
+	TypeGradeVideoUse           = "practice:grade_video_use"
 )
 
 // TextPayload is the task payload shared by every text-pipeline job -- each
