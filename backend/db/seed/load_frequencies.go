@@ -9,28 +9,31 @@ package main
 import (
 	"context"
 	"encoding/csv"
+	"io"
 	"log"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/seedcli"
 )
-
-const language = "es"
 
 const batchSize = 1000
 
 func main() {
+	opts, err := seedcli.ParseReference(os.Args[1:], seedcli.LemmaFrequency)
+	if err != nil {
+		log.Fatal(err)
+	}
+	language := opts.Language
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("DATABASE_URL is not set")
 	}
 
-	csvPath := "../data/es_lemma_freq.csv"
-	if len(os.Args) > 1 {
-		csvPath = os.Args[1]
-	}
+	csvPath := opts.CSVPath
 
 	f, err := os.Open(csvPath)
 	if err != nil {
@@ -39,8 +42,12 @@ func main() {
 	defer f.Close()
 
 	reader := csv.NewReader(f)
-	if _, err := reader.Read(); err != nil { // header
+	header, err := reader.Read()
+	if err != nil {
 		log.Fatalf("read header: %v", err)
+	}
+	if strings.Join(header, ",") != "lemma,frequency" {
+		log.Fatalf("%s has an unexpected frequency format", csvPath)
 	}
 
 	ctx := context.Background()
@@ -49,6 +56,11 @@ func main() {
 		log.Fatalf("postgres: %v", err)
 	}
 	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		log.Fatalf("begin frequency refresh: %v", err)
+	}
+	defer tx.Rollback(ctx)
 
 	batch := &pgx.Batch{}
 	total := 0
@@ -57,7 +69,7 @@ func main() {
 		if batch.Len() == 0 {
 			return
 		}
-		br := pool.SendBatch(ctx, batch)
+		br := tx.SendBatch(ctx, batch)
 		for i := 0; i < batch.Len(); i++ {
 			if _, err := br.Exec(); err != nil {
 				log.Fatalf("upsert lemma frequency: %v", err)
@@ -71,16 +83,19 @@ func main() {
 
 	for {
 		record, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
 		if err != nil {
-			break // EOF or malformed trailing line
+			log.Fatalf("read frequency row: %v", err)
 		}
 		if len(record) != 2 {
-			continue
+			log.Fatalf("frequency row %d has %d columns, want 2", total+1, len(record))
 		}
 		lemma := record[0]
 		frequency, err := strconv.ParseFloat(record[1], 64)
 		if err != nil {
-			continue
+			log.Fatalf("parse frequency for %q: %v", lemma, err)
 		}
 
 		rank++
@@ -97,6 +112,12 @@ func main() {
 		}
 	}
 	flush()
+	if total == 0 {
+		log.Fatal("frequency artifact has no data rows")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		log.Fatalf("commit frequency refresh: %v", err)
+	}
 
 	log.Printf("seeded %d lemma frequencies for language=%q", total, language)
 }

@@ -426,14 +426,13 @@ ORDER BY a.created_at DESC LIMIT 1`, user, id, created).Scan(&prev)
 // nextExcerpt is the first suggested excerpt on the video, in time order,
 // that has no completed set and isn't the current one.
 func (h *VideoPracticeHandler) nextExcerpt(ctx context.Context, user, textID pgtype.UUID, current *practicev1.SetSummary) (*practicev1.Excerpt, error) {
-	all, _, _, err := h.loadCandidates(ctx, user, textID)
+	selected, _, _, err := h.loadPlannedExcerpts(ctx, user, textID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil // the text is no longer an analyzed video
 	}
 	if err != nil {
 		return nil, err
 	}
-	selected, _ := videopractice.Suggestions(all)
 	type span struct{ start, end int32 }
 	done := map[span]bool{{current.TokenStart, current.TokenEnd}: true}
 	rows, err := h.pool.Query(ctx, `SELECT token_start,token_end FROM video_practice_sets WHERE user_id=$1 AND text_id=$2 AND status='completed'`, user, textID)

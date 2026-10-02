@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
 	import { m } from '$lib/paraglide/messages.js';
 	import SessionArc from '$lib/SessionArc.svelte';
 	import ExcerptStart from '$lib/ExcerptStart.svelte';
@@ -23,6 +25,23 @@
 	const selected = $derived(excerptPanel.selectedEntry);
 	const done = $derived(doneCount(entries));
 	let starter: ExcerptStart | undefined = $state();
+
+	// Collapsed, the list is a window of VISIBLE_ROWS centered on the selected
+	// row (clamped at the ends), so you can step both up and down from it.
+	const VISIBLE_ROWS = 3;
+	// Rows glide to their new slot when the window recenters; none of it
+	// plays under reduced motion.
+	const motion = $derived(
+		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1
+	);
+	let expanded = $state(false);
+	const collapsible = $derived(entries.length > VISIBLE_ROWS);
+	const shown = $derived.by(() => {
+		if (expanded || !collapsible) return entries;
+		const at = Math.max(entries.indexOf(selected!), 0);
+		const start = Math.min(Math.max(at - 1, 0), entries.length - VISIBLE_ROWS);
+		return entries.slice(start, start + VISIBLE_ROWS);
+	});
 
 	function rangeLabel(e: ExcerptRange): string {
 		return e.hasAudio ? formatClockRange(e.startMillis, e.endMillis) : m.excerptTextOnly();
@@ -57,12 +76,14 @@
 
 		{#if showRows}
 			<div class="rows">
-				{#each entries as entry (entry.tokenStart)}
+				{#each shown as entry (entry.tokenStart)}
 					{@const isSelected = entry === selected}
 					<button
 						type="button"
 						class="row"
 						class:selected={isSelected}
+						animate:flip={{ duration: 420 * motion }}
+						in:fade={{ duration: 320 * motion }}
 						aria-pressed={isSelected}
 						onclick={() => select(entry)}
 						onmouseenter={() => (excerptPanel.hovered = entry.tokenStart)}
@@ -158,6 +179,32 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+
+	/* Expanded, the list scrolls inside the card so its border and the start
+	   button stay whole. The sheet's body scrolls itself. */
+	.excerpt-card.full .rows {
+		min-height: 0;
+		max-height: 42vh;
+		overflow-y: auto;
+	}
+
+	.toggle {
+		align-self: flex-start;
+		padding: 2px 9px;
+		border: 0;
+		background: none;
+		font-family: var(--font-mono);
+		font-size: 0.5625rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--sub-color);
+		cursor: pointer;
+	}
+
+	.toggle:hover,
+	.toggle:focus-visible {
+		color: var(--main-color);
 	}
 
 	.row {

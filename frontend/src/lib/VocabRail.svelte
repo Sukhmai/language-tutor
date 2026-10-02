@@ -11,6 +11,7 @@
 	import { posLabel, statusColorVar, statusLabel } from '$lib/wordLabels';
 	import { filtersToQuery, type VocabFilters } from '$lib/vocabFilters';
 	import AnkiTransfer from '$lib/AnkiTransfer.svelte';
+	import { activeCourse, courseKey } from '$lib/course';
 
 	let {
 		stats,
@@ -45,9 +46,11 @@
 	// The layout's load re-runs on every word navigation, which would discard
 	// pages appended by loadMore. Keep the accumulated list keyed by the filter
 	// signature and re-seed only when that signature actually changes -- not
-	// merely because the URL's pathname moved to another word.
+	// merely because the URL's pathname moved to another word. The active
+	// course is part of the signature: switching language leaves the filters
+	// untouched but replaces the whole word set.
 	const signature = $derived(
-		`${filters.search}|${[...filters.tiers].sort().join(',')}|${filters.sort}`
+		`${courseKey(activeCourse())}|${filters.search}|${[...filters.tiers].sort().join(',')}|${filters.sort}`
 	);
 	// Seeded eagerly from the props rather than left to the effect below:
 	// effects don't run during SSR, so a lazily-filled list would render the

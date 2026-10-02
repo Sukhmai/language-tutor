@@ -57,12 +57,9 @@
 		padding: 1.25rem 1.125rem 0;
 	}
 
-	/* Above the report; scrolls on its own if the excerpt list runs long. */
+	/* Above the report. The card caps and scrolls its own list. */
 	.excerpts {
-		flex: 0 1 auto;
-		min-height: 0;
-		max-height: 55vh;
-		overflow-y: auto;
+		flex: 0 0 auto;
 		padding: 0 1.125rem 1rem;
 	}
 

@@ -571,6 +571,8 @@
 	"excerptCountLink": "{count} fragmentos · {done}/{count}",
 	"excerptPanelTitle": "Fragmentos",
 	"excerptNextStatus": "Siguiente",
+	"excerptShowAll": "Ver los {n}",
+	"excerptShowFewer": "Ver menos",
 	"excerptStart": "Practicar fragmento {n}",
 	"excerptTextOnly": "Fragmento de texto",
 	"excerptReady": "{count} listo",

@@ -571,6 +571,8 @@
 	"excerptCountLink": "{count} passages · {done}/{count}",
 	"excerptPanelTitle": "Passages",
 	"excerptNextStatus": "Next",
+	"excerptShowAll": "Show all {n}",
+	"excerptShowFewer": "Show fewer",
 	"excerptStart": "Practice passage {n}",
 	"excerptTextOnly": "Text passage",
 	"excerptReady": "{count} ready",

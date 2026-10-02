@@ -58,9 +58,9 @@ ON CONFLICT (language, lemma) DO UPDATE SET frequency = EXCLUDED.frequency, rank
 -- source so the caller can keep them in a separate list. Without them, a
 -- lemma the dictionary doesn't cover pays a fresh LLM call in every text
 -- forever, even though a previous text already generated and stored senses
--- for it. They cannot collide with dictionary senses within a lexeme --
--- lexeme_senses is UNIQUE (lexeme_id, sense_rank), so provisional rows only
--- ever exist for lexemes with no dictionary entry at all.
+-- for it. A dictionary refresh retires provisional rows to "rejected" and
+-- moves their ranks out of the active range, retaining historical IDs while
+-- keeping the active lists disjoint.
 SELECT l.lemma, l.pos, s.id AS lexeme_sense_id, s.sense_rank, s.translation, s.source
 FROM lexeme_senses s
 JOIN lexemes l ON l.id = s.lexeme_id

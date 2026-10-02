@@ -1351,8 +1351,8 @@ func canonicalLexemePOS(pos string) string {
 // senses: rank is an index into the dictionary list everywhere it is used --
 // senseIDForRank maps the model's answer back through it, and HandleAnalyze
 // fills alt_translations from its tail -- so mixing the two sources into one
-// slice would silently shift both. The two lists are naturally disjoint per
-// lexeme (see GetLemmaSenses), so a group has one or the other, never both.
+// slice would silently shift both. A dictionary refresh retires older LLM
+// senses, so GetLemmaSenses returns only one active source per lexeme.
 type senseGroup struct {
 	senses []string
 	ids    []pgtype.UUID

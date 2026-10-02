@@ -22,49 +22,91 @@ pseudowords from this output:
 
     python scripts/build_probe_lexicon.py
     python scripts/build_pseudoword_dict.py
+
+For another language, pass --language and (if the reference artifacts are not
+in data/) --artifact-dir, e.g. after backend/scripts/build_english_reference.py:
+
+    python scripts/build_probe_lexicon.py --language en --target-language es \
+        --artifact-dir ../backend/tmp/reference
 """
 
+import argparse
 import csv
+import re
 from pathlib import Path
 
-FREQ_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
-SENSES_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_senses.csv"
-OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_probe_lexemes.csv"
+DEFAULT_ARTIFACT_DIR = Path(__file__).resolve().parent.parent.parent / "data"
+
+# English reference data (OpenSubtitles + spaCy) carries tokens that have a
+# Wiktionary entry but are not test-worthy words: ordinals ("4th"), anything
+# with a digit, and stray single letters. Spanish sense data doesn't, so this is
+# applied only where listed.
+_NON_LEXICAL = re.compile(r"\d|^[b-hj-z]$")  # digits, stray letters ("a"/"i" are real words)
+NON_LEXICAL_FILTERS = {"en": _NON_LEXICAL}
 
 
-def load_lexical_lemmas() -> tuple[set[str], set[str]]:
+def artifact_paths(language: str, target_language: str, artifact_dir: Path) -> tuple[Path, Path, Path]:
+    """(frequency csv, senses csv, output csv). The Spanish->English sense file
+    keeps its historical unprefixed name; other pairs use <src>_<tgt>_."""
+    senses_name = (
+        "es_lemma_senses.csv"
+        if (language, target_language) == ("es", "en")
+        else f"{language}_{target_language}_lemma_senses.csv"
+    )
+    return (
+        artifact_dir / f"{language}_lemma_freq.csv",
+        artifact_dir / senses_name,
+        artifact_dir / f"{language}_probe_lexemes.csv",
+    )
+
+
+def load_lexical_lemmas(senses_csv_path: Path, language: str) -> tuple[set[str], set[str]]:
     """Returns (eligible, proper_only) lemmas from the validated senses file."""
     all_pos: dict[str, set[str]] = {}
-    with SENSES_CSV_PATH.open(newline="", encoding="utf-8") as f:
+    with senses_csv_path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         required = {"lemma", "pos"}
         if not required.issubset(reader.fieldnames or set()):
-            raise ValueError(f"{SENSES_CSV_PATH} must contain {sorted(required)}")
+            raise ValueError(f"{senses_csv_path} must contain {sorted(required)}")
         for row in reader:
             lemma = (row.get("lemma") or "").strip()
             pos = (row.get("pos") or "").strip()
             if lemma and pos:
                 all_pos.setdefault(lemma, set()).add(pos)
 
-    eligible = {lemma for lemma, pos_tags in all_pos.items() if pos_tags - {"PROPN"}}
+    non_lexical = NON_LEXICAL_FILTERS.get(language)
+    eligible = {
+        lemma
+        for lemma, pos_tags in all_pos.items()
+        if pos_tags - {"PROPN"} and not (non_lexical and non_lexical.search(lemma))
+    }
     proper_only = {lemma for lemma, pos_tags in all_pos.items() if pos_tags == {"PROPN"}}
     return eligible, proper_only
 
 
 def main() -> None:
-    eligible, proper_only = load_lexical_lemmas()
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--language", default="es")
+    parser.add_argument("--target-language", default="en")
+    parser.add_argument("--artifact-dir", type=Path, default=DEFAULT_ARTIFACT_DIR)
+    args = parser.parse_args()
+    freq_csv_path, senses_csv_path, output_path = artifact_paths(
+        args.language, args.target_language, args.artifact_dir
+    )
+
+    eligible, proper_only = load_lexical_lemmas(senses_csv_path, args.language)
     print(f"Loaded {len(eligible)} dictionary-validated non-PROPN lemmas")
 
     included = 0
     excluded_proper = 0
     excluded_unvalidated = 0
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with FREQ_CSV_PATH.open(newline="", encoding="utf-8") as source, OUTPUT_PATH.open(
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with freq_csv_path.open(newline="", encoding="utf-8") as source, output_path.open(
         "w", newline="", encoding="utf-8"
     ) as output:
         reader = csv.DictReader(source)
         if "lemma" not in (reader.fieldnames or []):
-            raise ValueError(f"{FREQ_CSV_PATH} must contain a lemma column")
+            raise ValueError(f"{freq_csv_path} must contain a lemma column")
         writer = csv.writer(output)
         writer.writerow(["lemma", "rank"])
         for row in reader:
@@ -77,7 +119,7 @@ def main() -> None:
             else:
                 excluded_unvalidated += 1
 
-    print(f"Wrote {included} probe lexemes to {OUTPUT_PATH}")
+    print(f"Wrote {included} probe lexemes to {output_path}")
     print(f"Excluded {excluded_proper} proper-name-only and {excluded_unvalidated} unvalidated lemmas")
 
 

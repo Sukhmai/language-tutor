@@ -3,7 +3,7 @@
 // analyzer/scripts/build_pseudoword_dict.py). Run manually after schema
 // migrations are applied and whenever the CSV is rebuilt:
 //
-//	DATABASE_URL=... go run ./db/seed/load_pseudowords
+//	DATABASE_URL=... go run ./db/seed/load_pseudowords [-language en] [-file path]
 package main
 
 import (
@@ -15,22 +15,23 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/seedcli"
 )
-
-const language = "es"
 
 const batchSize = 1000
 
 func main() {
+	opts, err := seedcli.ParseReference(os.Args[1:], seedcli.LemmaPseudowords)
+	if err != nil {
+		log.Fatal(err)
+	}
+	language := opts.Language
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("DATABASE_URL is not set")
 	}
 
-	csvPath := "../data/es_lemma_pseudowords.csv"
-	if len(os.Args) > 1 {
-		csvPath = os.Args[1]
-	}
+	csvPath := opts.CSVPath
 
 	f, err := os.Open(csvPath)
 	if err != nil {

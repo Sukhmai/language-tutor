@@ -50,54 +50,21 @@ func excerptProto(c videopractice.Candidate) *practicev1.Excerpt {
 	return &practicev1.Excerpt{TokenStart: c.TokenStart, TokenEnd: c.TokenEnd, StartMillis: int32(c.StartMS), EndMillis: int32(c.EndMS), Text: c.Text, HasAudio: c.HasAudio, Score: int32(c.Score)}
 }
 
-func (h *VideoPracticeHandler) loadCandidates(ctx context.Context, userID, textID pgtype.UUID) ([]videopractice.Candidate, string, string, error) {
-	var body, language, target string
-	err := h.pool.QueryRow(ctx, `SELECT content,language,target_language FROM texts WHERE id=$1 AND user_id=$2 AND source='youtube' AND analyzed_at IS NOT NULL`, textID, userID).Scan(&body, &language, &target)
+func (h *VideoPracticeHandler) loadPlannedExcerpts(ctx context.Context, userID, textID pgtype.UUID) ([]videopractice.Candidate, string, string, error) {
+	var language, target string
+	var planned bool
+	err := h.pool.QueryRow(ctx, `SELECT language,target_language,excerpts_planned_at IS NOT NULL FROM texts WHERE id=$1 AND user_id=$2 AND source='youtube' AND analyzed_at IS NOT NULL`, textID, userID).Scan(&language, &target, &planned)
 	if err != nil {
 		return nil, "", "", err
 	}
-	var rank int
-	_ = h.pool.QueryRow(ctx, `SELECT COALESCE(ROUND(EXP(theta))::int,0) FROM user_vocab_ability WHERE user_id=$1 AND language=$2`, userID, language).Scan(&rank)
-	rows, err := h.pool.Query(ctx, `SELECT source_start_offset,source_end_offset,token_start,token_end,source_text,translation FROM text_sentence_translations WHERE text_id=$1 ORDER BY position`, textID)
+	if !planned {
+		return nil, language, target, nil
+	}
+	rows, err := db.New(h.pool).ListVideoExcerpts(ctx, textID)
 	if err != nil {
 		return nil, "", "", err
 	}
-	defer rows.Close()
-	var sentences []videopractice.Sentence
-	for rows.Next() {
-		var s videopractice.Sentence
-		if err = rows.Scan(&s.Start, &s.End, &s.TokenStart, &s.TokenEnd, &s.Text, &s.Translation); err != nil {
-			return nil, "", "", err
-		}
-		sentences = append(sentences, s)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, "", "", err
-	}
-	rows.Close()
-	rows, err = h.pool.Query(ctx, `SELECT t.position,t.start_offset,t.end_offset,t.pos,uw.id IS NOT NULL,vi.user_id IS NOT NULL,COALESCE(lf.rank,0),tm.start_millis,tm.end_millis FROM text_tokens t JOIN texts x ON x.id=t.text_id LEFT JOIN user_words uw ON uw.user_id=$2 AND uw.lexeme_id=t.lexeme_id LEFT JOIN video_word_inspections vi ON vi.user_id=$2 AND vi.text_id=t.text_id AND vi.token_position=t.position LEFT JOIN lexeme_frequencies lf ON lf.language=x.language AND lf.lemma=t.lemma AND lf.pos=t.pos LEFT JOIN text_token_audio_timings tm ON tm.text_token_id=t.id WHERE t.text_id=$1 ORDER BY t.position`, textID, userID)
-	if err != nil {
-		return nil, "", "", err
-	}
-	defer rows.Close()
-	var tokens []videopractice.Token
-	for rows.Next() {
-		var t videopractice.Token
-		var start, end pgtype.Int4
-		if err = rows.Scan(&t.Position, &t.Start, &t.End, &t.POS, &t.Saved, &t.Inspected, &t.Rank, &start, &end); err != nil {
-			return nil, "", "", err
-		}
-		if start.Valid && end.Valid {
-			t.Timed = true
-			t.StartMS = int(start.Int32)
-			t.EndMS = int(end.Int32)
-		}
-		tokens = append(tokens, t)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, "", "", err
-	}
-	return videopractice.Candidates(body, sentences, tokens, rank), language, target, nil
+	return videopractice.FromRows(rows), language, target, nil
 }
 func (h *VideoPracticeHandler) SuggestExcerpts(ctx context.Context, req *connect.Request[practicev1.SuggestExcerptsRequest]) (*connect.Response[practicev1.SuggestExcerptsResponse], error) {
 	user, err := auth.RequiredUserID(ctx)
@@ -108,19 +75,15 @@ func (h *VideoPracticeHandler) SuggestExcerpts(ctx context.Context, req *connect
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	all, language, _, err := h.loadCandidates(ctx, user, id)
+	all, language, _, err := h.loadPlannedExcerpts(ctx, user, id)
 	if err != nil {
 		return nil, practiceErr(err)
 	}
-	selected, alternatives := videopractice.Suggestions(all)
 	out := &practicev1.SuggestExcerptsResponse{}
-	for _, c := range selected {
+	for _, c := range all {
 		out.Suggestions = append(out.Suggestions, excerptProto(c))
 	}
-	for _, c := range alternatives {
-		out.Alternatives = append(out.Alternatives, excerptProto(c))
-	}
-	h.analytics.Capture(user.String(), "practice offer viewed", map[string]any{"language": language, "source": "youtube", "suggestion_count": len(selected), "audio_available": len(selected) > 0 && selected[0].HasAudio})
+	h.analytics.Capture(user.String(), "practice offer viewed", map[string]any{"language": language, "source": "youtube", "suggestion_count": len(all), "audio_available": len(all) > 0 && all[0].HasAudio})
 	return connect.NewResponse(out), nil
 }
 func (h *VideoPracticeHandler) InspectWord(ctx context.Context, req *connect.Request[practicev1.InspectWordRequest]) (*connect.Response[practicev1.InspectWordResponse], error) {
@@ -158,7 +121,7 @@ func (h *VideoPracticeHandler) StartSet(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	all, language, target, err := h.loadCandidates(ctx, user, textID)
+	all, language, target, err := h.loadPlannedExcerpts(ctx, user, textID)
 	if err != nil {
 		return nil, practiceErr(err)
 	}

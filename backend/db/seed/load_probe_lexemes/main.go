@@ -3,7 +3,7 @@
 // analyzer/scripts/build_probe_lexicon.py). Run it after frequencies and
 // senses have been seeded, and before regenerating/loading pseudowords:
 //
-//	DATABASE_URL=... go run ./db/seed/load_probe_lexemes
+//	DATABASE_URL=... go run ./db/seed/load_probe_lexemes [-language en] [-file path]
 package main
 
 import (
@@ -16,22 +16,23 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/seedcli"
 )
-
-const language = "es"
 
 const batchSize = 1000
 
 func main() {
+	opts, err := seedcli.ParseReference(os.Args[1:], seedcli.ProbeLexemes)
+	if err != nil {
+		log.Fatal(err)
+	}
+	language := opts.Language
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("DATABASE_URL is not set")
 	}
 
-	csvPath := "../data/es_probe_lexemes.csv"
-	if len(os.Args) > 1 {
-		csvPath = os.Args[1]
-	}
+	csvPath := opts.CSVPath
 
 	f, err := os.Open(csvPath)
 	if err != nil {

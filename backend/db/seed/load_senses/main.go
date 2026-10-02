@@ -19,24 +19,24 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/seedcli"
 )
-
-const language = "es"
-const targetLanguage = "en"
 
 const batchSize = 1000
 const parkedRankOffset = 1_000_000
 
 func main() {
+	opts, err := seedcli.ParseReference(os.Args[1:], seedcli.LemmaSenses)
+	if err != nil {
+		log.Fatal(err)
+	}
+	language, targetLanguage := opts.Language, opts.TargetLanguage
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("DATABASE_URL is not set")
 	}
 
-	csvPath := "../data/es_lemma_senses.csv"
-	if len(os.Args) > 1 {
-		csvPath = os.Args[1]
-	}
+	csvPath := opts.CSVPath
 
 	f, err := os.Open(csvPath)
 	if err != nil {
@@ -77,8 +77,9 @@ func main() {
 		UPDATE lexeme_senses s
 		SET sense_rank = s.sense_rank + $2
 		FROM lexemes l
-		WHERE l.id = s.lexeme_id AND l.language = $1 AND s.source = 'dictionary'`,
-		language, parkedRankOffset); err != nil {
+		WHERE l.id = s.lexeme_id AND l.language = $1
+		  AND s.target_language = $3 AND s.source = 'dictionary'`,
+		language, parkedRankOffset, targetLanguage); err != nil {
 		log.Fatalf("park existing dictionary ranks: %v", err)
 	}
 
@@ -111,12 +112,12 @@ func main() {
 			log.Fatalf("read sense row: %v", err)
 		}
 		if len(record) != 5 {
-			continue
+			log.Fatalf("sense row %d has %d columns, want 5", total+1, len(record))
 		}
 		lemma, pos := record[0], record[1]
 		senseRank, err := strconv.Atoi(record[2])
 		if err != nil {
-			continue
+			log.Fatalf("parse sense rank for %s/%s: %v", lemma, pos, err)
 		}
 		translation := record[3]
 		primary, err := strconv.ParseBool(record[4])
@@ -132,10 +133,15 @@ func main() {
 				ON CONFLICT (language, lemma, pos) DO UPDATE
 				SET is_primary_lemma = lexemes.is_primary_lemma OR EXCLUDED.is_primary_lemma
 				RETURNING id
-			), retired_provisional AS (
-				DELETE FROM lexeme_senses s
-				USING lexeme
-				WHERE s.lexeme_id = lexeme.id AND s.target_language = $9 AND s.source = 'llm'
+			), parked_provisional AS (
+				-- Keep historical sense IDs referenced by saved words and contexts.
+				-- Retire them from new analysis once dictionary coverage exists.
+				UPDATE lexeme_senses s
+				SET sense_rank = s.sense_rank + $8 * 2, status = 'rejected'
+				FROM lexeme
+				WHERE s.lexeme_id = lexeme.id AND s.target_language = $9
+				  AND s.source = 'llm' AND s.status = 'provisional'
+				  AND s.sense_rank < $8
 				RETURNING s.id
 			), matched AS (
 				UPDATE lexeme_senses s
@@ -161,7 +167,7 @@ func main() {
 			INSERT INTO lexeme_senses (lexeme_id, target_language, sense_key, sense_rank, translation, source, status)
 			SELECT id, $9, $5, $6, $7, 'dictionary', 'canonical' FROM lexeme
 			WHERE NOT EXISTS (SELECT 1 FROM matched)
-			  AND (SELECT count(*) FROM retired_provisional) >= 0
+			  AND (SELECT count(*) FROM parked_provisional) >= 0
 			ON CONFLICT (sense_key) DO UPDATE SET
 				sense_key = EXCLUDED.sense_key,
 				sense_rank = EXCLUDED.sense_rank,
@@ -178,6 +184,9 @@ func main() {
 		}
 	}
 	flush()
+	if total == 0 {
+		log.Fatal("sense artifact has no data rows")
+	}
 
 	// Anything still parked was removed by the new artifact. Deleting a sense
 	// sets historical sense FKs to NULL but leaves lexemes and learner data

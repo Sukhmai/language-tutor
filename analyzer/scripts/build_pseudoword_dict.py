@@ -1,6 +1,6 @@
-"""One-off offline script: builds data/es_lemma_pseudowords.csv.
+"""One-off offline script: builds data/<lang>_lemma_pseudowords.csv.
 
-Generates plausible-but-nonexistent Spanish word forms ("pseudowords") used
+Generates plausible-but-nonexistent word forms ("pseudowords") used
 as the overclaiming-detection items in the Yes/No vocabulary probe (see
 backend/internal/vocab/probe.go, backend/internal/vocab/irt). A user
 claiming to know a pseudoword is direct per-item evidence of overclaiming
@@ -25,10 +25,11 @@ script:
   3. Rejects any candidate that collides with a real lemma anywhere in the
      full frequency list (case-insensitive), not just the eligible pool --
      guarantees genuine non-words regardless of which band produced it.
-  4. Also rejects any candidate that happens to be a common English word
-     (hermitdave/FrequencyWords' en_50k.txt, same MIT-licensed source
-     family as build_frequency_dict.py's es_50k.txt). The training corpus
-     is Spanish-language movie/TV subtitles, which are full of English
+  4. Also rejects any candidate that happens to be a common word of the
+     learner's *other* language (FOREIGN_WORD_LISTS: hermitdave/
+     FrequencyWords' en_50k.txt for Spanish, es_50k.txt for English; same
+     MIT-licensed source family as build_frequency_dict.py). The training
+     corpus is Spanish-language movie/TV subtitles, which are full of English
      proper nouns and loanwords, so the character model can and does
      occasionally reproduce a real English word (spot-checked: "her",
      "north", "comet" all showed up in an early run) -- a bad "catch" item
@@ -45,11 +46,15 @@ does need network access to fetch the English exclusion list:
 
     python scripts/build_pseudoword_dict.py
 
+Pass --language (and --artifact-dir if the artifacts are not in data/) for
+another language; it reads <lang>_lemma_freq.csv and <lang>_probe_lexemes.csv.
+
 Only needs to be re-run if the frequency or probe-lexicon artifact changes,
 or the generation parameters below change. The output CSV is checked into
 git; nothing at runtime depends on this script.
 """
 
+import argparse
 import csv
 import math
 import random
@@ -57,11 +62,11 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-FREQ_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_freq.csv"
-PROBE_LEXICON_CSV_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_probe_lexemes.csv"
-OUTPUT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "es_lemma_pseudowords.csv"
+DEFAULT_ARTIFACT_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 
-ENGLISH_WORDS_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
+FREQUENCY_WORDS_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{lang}/{lang}_50k.txt"
+# Language whose common words a pseudoword must not accidentally spell.
+FOREIGN_WORD_LISTS = {"es": "en", "en": "es"}
 
 NUM_BANDS = 10
 PSEUDOWORDS_PER_BAND = 60
@@ -73,35 +78,36 @@ RNG_SEED = 42
 START = "\0"  # sentinel for "start of word" in the n-gram model
 
 
-def load_ranked_probe_lemmas() -> list[str]:
-    with PROBE_LEXICON_CSV_PATH.open(newline="", encoding="utf-8") as f:
+def load_ranked_probe_lemmas(probe_lexicon_csv_path: Path) -> list[str]:
+    with probe_lexicon_csv_path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         required = {"lemma", "rank"}
         if not required.issubset(reader.fieldnames or set()):
-            raise ValueError(f"{PROBE_LEXICON_CSV_PATH} must contain {sorted(required)}")
+            raise ValueError(f"{probe_lexicon_csv_path} must contain {sorted(required)}")
         rows = [(row["lemma"], int(row["rank"])) for row in reader if row.get("lemma")]
     rows.sort(key=lambda row: row[1])
     for expected_rank, (_, rank) in enumerate(rows, start=1):
         if rank != expected_rank:
-            raise ValueError(f"{PROBE_LEXICON_CSV_PATH} has non-contiguous rank {rank}, want {expected_rank}")
+            raise ValueError(f"{probe_lexicon_csv_path} has non-contiguous rank {rank}, want {expected_rank}")
     return [lemma for lemma, _ in rows[:MAX_RANK]]
 
 
-def load_all_frequency_lemmas() -> set[str]:
-    with FREQ_CSV_PATH.open(newline="", encoding="utf-8") as f:
+def load_all_frequency_lemmas(freq_csv_path: Path) -> set[str]:
+    with freq_csv_path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         if "lemma" not in (reader.fieldnames or []):
-            raise ValueError(f"{FREQ_CSV_PATH} must contain a lemma column")
+            raise ValueError(f"{freq_csv_path} must contain a lemma column")
         return {row["lemma"].lower() for row in reader if row.get("lemma")}
 
 
-def load_english_words() -> set[str]:
-    """Word-form column of hermitdave/FrequencyWords' en_50k.txt, lowercased
-    -- used only to reject generated pseudowords that happen to be real
-    English words (see module docstring point 4), not as a primary data
-    source."""
-    print(f"Downloading {ENGLISH_WORDS_URL} ...")
-    with urllib.request.urlopen(ENGLISH_WORDS_URL) as resp:
+def load_foreign_words(foreign_language: str) -> set[str]:
+    """Word-form column of hermitdave/FrequencyWords' <lang>_50k.txt,
+    lowercased -- used only to reject generated pseudowords that happen to be
+    real words of the learner's other language (see module docstring point
+    4), not as a primary data source."""
+    url = FREQUENCY_WORDS_URL.format(lang=foreign_language)
+    print(f"Downloading {url} ...")
+    with urllib.request.urlopen(url) as resp:
         lines = resp.read().decode("utf-8").splitlines()
     words = set()
     for line in lines:
@@ -156,14 +162,22 @@ def sample_word(model: dict[str, list[str]], length: int, rng: random.Random) ->
 
 
 def main() -> None:
-    lemmas = load_ranked_probe_lemmas()
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--language", default="es", choices=sorted(FOREIGN_WORD_LISTS))
+    parser.add_argument("--artifact-dir", type=Path, default=DEFAULT_ARTIFACT_DIR)
+    args = parser.parse_args()
+    freq_csv_path = args.artifact_dir / f"{args.language}_lemma_freq.csv"
+    probe_csv_path = args.artifact_dir / f"{args.language}_probe_lexemes.csv"
+    output_path = args.artifact_dir / f"{args.language}_lemma_pseudowords.csv"
+
+    lemmas = load_ranked_probe_lemmas(probe_csv_path)
     if not lemmas:
         raise ValueError("probe lexicon is empty")
     print(f"Loaded {len(lemmas)} ranked probe lexemes (capped at {MAX_RANK})")
 
-    real_lemma_set = load_all_frequency_lemmas()
-    english_word_set = load_english_words()
-    print(f"Loaded {len(english_word_set)} English words to exclude")
+    real_lemma_set = load_all_frequency_lemmas(freq_csv_path)
+    foreign_word_set = load_foreign_words(FOREIGN_WORD_LISTS[args.language])
+    print(f"Loaded {len(foreign_word_set)} {FOREIGN_WORD_LISTS[args.language]} words to exclude")
     rng = random.Random(RNG_SEED)
 
     rows: list[tuple[str, float]] = []
@@ -177,36 +191,43 @@ def main() -> None:
             # pseudowords for sampling/fitting to draw on.
             band_words = lemmas
 
-        model = train_ngram_model(band_words)
-        lengths = [len(w) for w in band_words if MIN_LEN <= len(w) <= MAX_LEN] or [6]
-
         midpoint_rank = (start + end) / 2 + 1  # +1: ranks are 1-indexed
         difficulty = math.log(midpoint_rank)
 
         produced = 0
-        attempts = 0
-        while produced < PSEUDOWORDS_PER_BAND and attempts < PSEUDOWORDS_PER_BAND * 50:
-            attempts += 1
-            length = rng.choice(lengths)
-            candidate = sample_word(model, length, rng)
-            if candidate is None:
-                continue
-            if candidate in real_lemma_set or candidate in english_word_set or candidate in seen_forms:
-                continue
-            seen_forms.add(candidate)
-            rows.append((candidate, difficulty))
-            produced += 1
+        # A band of a few very short, very common words (English ranks
+        # 16-38: "the", "and", ...) yields a model that mostly reproduces
+        # real words, all rejected below. Retry on the whole list if the
+        # band's own model underproduces. Bands that already fill their
+        # quota never reach the retry, so existing outputs are unchanged.
+        for training_words in (band_words, lemmas):
+            model = train_ngram_model(training_words)
+            lengths = [len(w) for w in training_words if MIN_LEN <= len(w) <= MAX_LEN] or [6]
+            attempts = 0
+            while produced < PSEUDOWORDS_PER_BAND and attempts < PSEUDOWORDS_PER_BAND * 50:
+                attempts += 1
+                length = rng.choice(lengths)
+                candidate = sample_word(model, length, rng)
+                if candidate is None:
+                    continue
+                if candidate in real_lemma_set or candidate in foreign_word_set or candidate in seen_forms:
+                    continue
+                seen_forms.add(candidate)
+                rows.append((candidate, difficulty))
+                produced += 1
+            if produced >= PSEUDOWORDS_PER_BAND or training_words is lemmas:
+                break
 
         print(f"Band {band_idx} (ranks {start + 1}-{end}): generated {produced} pseudowords, difficulty={difficulty:.3f}")
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with OUTPUT_PATH.open("w", newline="", encoding="utf-8") as f:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["form", "difficulty"])
         for form, difficulty in rows:
             writer.writerow([form, difficulty])
 
-    print(f"Wrote {len(rows)} pseudowords to {OUTPUT_PATH}")
+    print(f"Wrote {len(rows)} pseudowords to {output_path}")
 
 
 if __name__ == "__main__":

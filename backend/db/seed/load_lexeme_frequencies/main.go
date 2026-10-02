@@ -17,29 +17,67 @@ package main
 import (
 	"context"
 	"encoding/csv"
+	"io"
 	"log"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sukhmai/language-tutor/internal/postgres"
+	"github.com/sukhmai/language-tutor/internal/seedcli"
 )
-
-const language = "es"
 
 const batchSize = 1000
 
+type lexemeRow struct {
+	lemma, pos string
+	share      float64
+	magnitude  float64
+	rank       int32
+}
+
+func rankedRows(rows []lexemeRow, lemmaFrequency map[string]float64) ([]lexemeRow, int) {
+	ranked := make([]lexemeRow, 0, len(rows))
+	skipped := 0
+	for _, row := range rows {
+		frequency, ok := lemmaFrequency[row.lemma]
+		if !ok {
+			skipped++
+			continue
+		}
+		row.magnitude = frequency * row.share
+		ranked = append(ranked, row)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		a, b := ranked[i], ranked[j]
+		if a.magnitude != b.magnitude {
+			return a.magnitude > b.magnitude
+		}
+		if a.lemma != b.lemma {
+			return a.lemma < b.lemma
+		}
+		return a.pos < b.pos
+	})
+	for i := range ranked {
+		ranked[i].rank = int32(i + 1)
+	}
+	return ranked, skipped
+}
+
 func main() {
+	opts, err := seedcli.ParseReference(os.Args[1:], seedcli.LexemeFrequency)
+	if err != nil {
+		log.Fatal(err)
+	}
+	language := opts.Language
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Fatal("DATABASE_URL is not set")
 	}
 
-	csvPath := "../data/es_lexeme_freq.csv"
-	if len(os.Args) > 1 {
-		csvPath = os.Args[1]
-	}
+	csvPath := opts.CSVPath
 
 	f, err := os.Open(csvPath)
 	if err != nil {
@@ -56,27 +94,75 @@ func main() {
 		log.Fatalf("%s has an unexpected format; regenerate it with analyzer/scripts/build_lexeme_freq_dict.py", csvPath)
 	}
 
+	input := make([]lexemeRow, 0, 50000)
+	for {
+		record, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			log.Fatalf("read lexeme frequency row: %v", err)
+		}
+		if len(record) != 3 {
+			log.Fatalf("lexeme frequency row %d has %d columns, want 3", len(input)+1, len(record))
+		}
+		lemma, pos := record[0], record[1]
+		posShare, err := strconv.ParseFloat(record[2], 64)
+		if err != nil {
+			log.Fatalf("parse POS share for %s/%s: %v", lemma, pos, err)
+		}
+
+		input = append(input, lexemeRow{lemma: lemma, pos: pos, share: posShare})
+	}
+	if len(input) == 0 {
+		log.Fatal("lexeme frequency artifact has no data rows")
+	}
+
 	ctx := context.Background()
 	pool, err := postgres.New(ctx, dsn)
 	if err != nil {
 		log.Fatalf("postgres: %v", err)
 	}
 	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		log.Fatalf("begin lexeme frequency refresh: %v", err)
+	}
+	defer tx.Rollback(ctx)
 
-	// A rebuilt CSV can drop a (lemma, pos) that fell below the sampling
-	// floor; upserting alone would leave the stale split behind.
-	if _, err := pool.Exec(ctx, `DELETE FROM lexeme_frequencies WHERE language = $1`, language); err != nil {
-		log.Fatalf("clear existing lexeme frequencies: %v", err)
+	frequencyRows, err := tx.Query(ctx, `SELECT lemma, frequency FROM lemma_frequencies WHERE language = $1`, language)
+	if err != nil {
+		log.Fatalf("get lemma frequencies: %v", err)
+	}
+	frequencies := make(map[string]float64)
+	for frequencyRows.Next() {
+		var lemma string
+		var frequency float64
+		if err := frequencyRows.Scan(&lemma, &frequency); err != nil {
+			log.Fatalf("scan lemma frequency: %v", err)
+		}
+		frequencies[lemma] = frequency
+	}
+	if err := frequencyRows.Err(); err != nil {
+		log.Fatalf("read lemma frequencies: %v", err)
+	}
+	frequencyRows.Close()
+	ranked, skipped := rankedRows(input, frequencies)
+	if len(ranked) == 0 {
+		log.Fatal("no lexeme rows match loaded lemma frequencies")
 	}
 
+	// A rebuilt CSV can drop a (lemma, pos) that fell below the sampling
+	// floor; clear only this language, then insert pre-ranked rows atomically.
+	if _, err := tx.Exec(ctx, `DELETE FROM lexeme_frequencies WHERE language = $1`, language); err != nil {
+		log.Fatalf("clear existing lexeme frequencies: %v", err)
+	}
 	batch := &pgx.Batch{}
-	total := 0
-	skipped := 0
 	flush := func() {
 		if batch.Len() == 0 {
 			return
 		}
-		br := pool.SendBatch(ctx, batch)
+		br := tx.SendBatch(ctx, batch)
 		for i := 0; i < batch.Len(); i++ {
 			if _, err := br.Exec(); err != nil {
 				log.Fatalf("insert lexeme frequency: %v", err)
@@ -87,62 +173,20 @@ func main() {
 		}
 		batch = &pgx.Batch{}
 	}
-
-	for {
-		record, err := reader.Read()
-		if err != nil {
-			break // EOF or malformed trailing line
-		}
-		if len(record) != 3 {
-			continue
-		}
-		lemma, pos := record[0], record[1]
-		posShare, err := strconv.ParseFloat(record[2], 64)
-		if err != nil {
-			continue
-		}
-
-		// rank is filled in below; a lemma absent from lemma_frequencies
-		// would violate the FK, so skip rather than abort the whole load.
+	for _, row := range ranked {
 		batch.Queue(
 			`INSERT INTO lexeme_frequencies (language, lemma, pos, pos_share, rank)
-			 SELECT $1, $2, $3, $4, 0
-			 WHERE EXISTS (SELECT 1 FROM lemma_frequencies WHERE language = $1 AND lemma = $2)
-			 ON CONFLICT (language, lemma, pos) DO UPDATE SET pos_share = EXCLUDED.pos_share`,
-			language, lemma, pos, posShare,
+			 VALUES ($1, $2, $3, $4, $5)`,
+			language, row.lemma, row.pos, row.share, row.rank,
 		)
-		total++
-
 		if batch.Len() >= batchSize {
 			flush()
 		}
 	}
 	flush()
-
-	var inserted int64
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM lexeme_frequencies WHERE language = $1`, language,
-	).Scan(&inserted); err != nil {
-		log.Fatalf("count loaded rows: %v", err)
-	}
-	skipped = total - int(inserted)
-
-	// Dense rank over the derived magnitude, most frequent first.
-	if _, err := pool.Exec(ctx, `
-		UPDATE lexeme_frequencies lxf
-		SET rank = ranked.rank
-		FROM (
-			SELECT lxf.lemma, lxf.pos,
-			       row_number() OVER (ORDER BY lf.frequency * lxf.pos_share DESC, lxf.lemma, lxf.pos) AS rank
-			FROM lexeme_frequencies lxf
-			JOIN lemma_frequencies lf ON lf.language = lxf.language AND lf.lemma = lxf.lemma
-			WHERE lxf.language = $1
-		) ranked
-		WHERE lxf.language = $1 AND lxf.lemma = ranked.lemma AND lxf.pos = ranked.pos`,
-		language,
-	); err != nil {
-		log.Fatalf("assign lexeme ranks: %v", err)
+	if err := tx.Commit(ctx); err != nil {
+		log.Fatalf("commit lexeme frequency refresh: %v", err)
 	}
 
-	log.Printf("seeded %d lexeme frequencies for language=%q (%d skipped: no lemma_frequencies row)", inserted, language, skipped)
+	log.Printf("seeded %d lexeme frequencies for language=%q (%d skipped: no lemma_frequencies row)", len(ranked), language, skipped)
 }
