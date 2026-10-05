@@ -68,8 +68,8 @@ func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv
 // initialCourse picks a new guest's course: the BFF's browser-language
 // guess when it names a supported pair, otherwise the launched default.
 // courseSource says which, for the "guest created" event: "inferred",
-// "inferred_unsupported" (a guess we can't serve yet -- e.g. en->es with
-// EN_ES_ENABLED off), or "default" (no guess sent).
+// "inferred_unsupported" (a guess outside the supported pairs), or
+// "default" (no guess sent).
 func initialCourse(preferred *coursev1.Course) (language, target, courseSource string) {
 	if preferred == nil || preferred.Language == "" {
 		return welcome.Language, welcome.TargetLanguage, "default"

@@ -51,10 +51,10 @@ existing four-item sets).
 
 ## Migration
 
-`00009_video_practice_more_kinds.sql` widens `video_practice_items_kind_check`
+`00002_post_launch.sql` widens `video_practice_items_kind_check`
 to add `cloze` and `recognition`. Widening can't fail on existing rows; the
-new constraint is added `NOT VALID` then validated. Down restores the narrow
-list `NOT VALID`, so it never fails on rows created in the meantime.
+new constraint is added `NOT VALID` then validated. Downgrading `00002` removes
+the video practice tables along with the other post-launch changes.
 
 ## Rollout
 

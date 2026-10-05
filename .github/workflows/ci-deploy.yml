@@ -1,4 +1,4 @@
-name: CI and production deploy
+name: CI and manual production deploy
 
 on:
   pull_request:
@@ -95,7 +95,7 @@ jobs:
 
   deploy:
     name: Deploy production
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: [backend, frontend, analyzer, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 45

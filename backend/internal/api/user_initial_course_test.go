@@ -12,22 +12,19 @@ func TestInitialCourse(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		flag       string
 		preferred  *coursev1.Course
 		wantLang   string
 		wantTarget string
 		wantSource string
 	}{
-		{"no guess", "", nil, "es", "en", "default"},
-		{"empty guess", "true", &coursev1.Course{}, "es", "en", "default"},
-		{"supported guess", "", esEn, "es", "en", "inferred"},
-		{"en->es with flag on", "true", enEs, "en", "es", "inferred"},
-		{"en->es with flag off falls back", "", enEs, "es", "en", "inferred_unsupported"},
-		{"unknown pair falls back", "true", &coursev1.Course{Language: "fr", TargetLanguage: "en"}, "es", "en", "inferred_unsupported"},
+		{"no guess", nil, "es", "en", "default"},
+		{"empty guess", &coursev1.Course{}, "es", "en", "default"},
+		{"Spanish guess", esEn, "es", "en", "inferred"},
+		{"English guess", enEs, "en", "es", "inferred"},
+		{"unknown pair falls back", &coursev1.Course{Language: "fr", TargetLanguage: "en"}, "es", "en", "inferred_unsupported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("EN_ES_ENABLED", tt.flag)
 			lang, target, source := initialCourse(tt.preferred)
 			if lang != tt.wantLang || target != tt.wantTarget || source != tt.wantSource {
 				t.Fatalf("initialCourse() = (%q, %q, %q), want (%q, %q, %q)",

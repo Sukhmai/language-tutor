@@ -83,9 +83,31 @@ function splitLine(s: string): { words: string[]; segments: LineSegment[] } {
 	return { words, segments };
 }
 
+// The shortest transcript word that tolerates a one-letter slip.
+const MIN_FUZZY_WORD_LENGTH = 5;
+
+function withinOneEdit(a: string[], b: string[]): boolean {
+	if (a.length < b.length) [a, b] = [b, a];
+	if (a.length - b.length > 1) return false;
+	let i = 0;
+	while (i < b.length && a[i] === b[i]) i++;
+	if (i === b.length) return true;
+	// Same length: substitution at i. One longer: a has an extra rune at i.
+	return a.slice(i + 1).join('') === b.slice(a.length === b.length ? i + 1 : i).join('');
+}
+
+/** review.lineWordMatches: numerals match anything, Compare slips pass, and longer words pass within one edit. */
+function lineWordMatches(typed: string, correct: string): boolean {
+	if (/\p{N}/u.test(correct) || compare(typed, correct) !== CheckResult.INCORRECT) return true;
+	const nc = Array.from(normalize(correct));
+	return nc.length >= MIN_FUZZY_WORD_LENGTH && withinOneEdit(Array.from(normalize(typed)), nc);
+}
+
 /**
  * review.CompareLine, plus the alignment behind it: which transcript words
- * were heard (ok) and which typed words were right. Shares
+ * were heard (ok) and which typed words were right. Extra typed words before
+ * the first or after the last transcript word are free: the playback window
+ * is padded and can bleed in a neighbouring line's words. Shares
  * backend/internal/review/testdata/line_cases.json with the Go tests.
  */
 export function alignLine(
@@ -94,16 +116,17 @@ export function alignLine(
 ): { errors: number; correct: LineSide; typed: LineSide } {
 	const t = splitLine(typed);
 	const c = splitLine(correct);
-	const matches = (i: number, j: number) =>
-		/\p{N}/u.test(c.words[i]) || compare(t.words[j], c.words[i]) !== CheckResult.INCORRECT;
+	const matches = (i: number, j: number) => lineWordMatches(t.words[j], c.words[i]);
+	// Cost of an extra typed word once i transcript words are consumed.
+	const insertCost = (i: number) => (i === 0 || i === c.words.length ? 0 : 1);
 
 	const dist = Array.from({ length: c.words.length + 1 }, (_, i) =>
-		Array.from({ length: t.words.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
+		Array.from({ length: t.words.length + 1 }, (_, j) => (j === 0 ? i : 0))
 	);
 	for (let i = 1; i <= c.words.length; i++) {
 		for (let j = 1; j <= t.words.length; j++) {
 			const substitution = dist[i - 1][j - 1] + (matches(i - 1, j - 1) ? 0 : 1);
-			dist[i][j] = Math.min(substitution, dist[i - 1][j] + 1, dist[i][j - 1] + 1);
+			dist[i][j] = Math.min(substitution, dist[i - 1][j] + 1, dist[i][j - 1] + insertCost(i));
 		}
 	}
 

@@ -1,8 +1,9 @@
-# Automated deployment setup
+# Manual deployment workflow setup
 
 This is the one-time setup for `.github/workflows/ci-deploy.yml`. After it is
-complete, every successful push to `main` deploys that exact commit to the
-existing `/opt/amari` Compose stack. Application secrets remain only in
+complete, **Run workflow** on `main` runs CI and deploys that exact commit to
+the existing `/opt/amari` Compose stack after the checks pass. Pushes to
+`main` run CI without deploying. Application secrets remain only in
 `/opt/amari/.env.production`; GitHub receives only an SSH credential.
 
 The deployment account is separate from normal root access, and its key is
@@ -20,9 +21,8 @@ cd /opt/amari
 git pull --ff-only
 ```
 
-The first workflow run may fail at its deploy job because the variables and
-SSH key do not exist yet. CI still runs normally, and the failed deploy does
-not change the droplet.
+The push runs CI without deploying, so finish the setup below before using
+**Run workflow** for the first time.
 
 ## 2. Create the Actions SSH key
 
@@ -124,8 +124,9 @@ match `PRODUCTION_HOST`.
 ## 5. Configure GitHub
 
 In the repository, open **Settings → Environments** and create an environment
-named `production`. Set its deployment URL to `https://amari.study`. Do not
-add required reviewers if pushes to `main` should remain fully automatic.
+named `production`. Set its deployment URL to `https://amari.study`. Add
+required reviewers if releases should need a second approval after the manual
+workflow trigger.
 
 Under the environment's variables and secrets, add:
 
@@ -148,7 +149,7 @@ merging:
 - `Generated code and deployment policy`
 
 Direct pushes that bypass branch protection are still tested by the workflow;
-production remains unchanged if any check fails.
+production remains unchanged until a manual workflow run passes all checks.
 
 ## 6. Verify the first deployment
 
@@ -159,7 +160,7 @@ must fail with the "only deploy" message:
 ssh -i ./amari_actions amari-deploy@<droplet-ip> status
 ```
 
-In GitHub, open **Actions → CI and production deploy → Run workflow** on
+In GitHub, open **Actions → CI and manual production deploy → Run workflow** on
 `main`. A successful run ends with `release <sha> is healthy`.
 
 Verify on the droplet and publicly:
@@ -178,7 +179,8 @@ other secure recovery store.
 
 ## Operation and recovery
 
-- Normal release: merge or push to `main` and watch the workflow.
+- Normal release: merge or push to `main`, then run the workflow manually on
+  `main` and watch its CI and deploy jobs.
 - Retry/redeploy: run the workflow manually on `main`.
 - CI/build/migration failure: the old application remains running.
 - Health failure: the script restores the previous application images and
@@ -193,5 +195,5 @@ other secure recovery store.
   releases the lock automatically when the process exits.
 
 For emergency inspection, log in as root and use the log commands in
-`DEPLOY.md`. Avoid `git pull` after automation begins because the production
-checkout is intentionally detached at the deployed SHA.
+`DEPLOY.md`. Avoid `git pull` after the first workflow deployment because the
+production checkout is intentionally detached at the deployed SHA.

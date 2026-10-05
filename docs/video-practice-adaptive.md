@@ -63,7 +63,7 @@ and learned / keep-practicing words on the complete screen and recap.
 
 ## Migration and rollout
 
-`00011_video_practice_roster.sql` is additive: `video_practice_sets.adaptive`
+`00002_post_launch.sql` adds `video_practice_sets.adaptive`
 (default false), `begun_at`, and the new roster table. One deploy, migration
 first:
 
@@ -71,6 +71,5 @@ first:
   items. `LinkSavedWords` and the legacy runner paths stay for them.
 - Every new set is adaptive. Frontend and API ship together, so no old
   client ever sees an adaptive set.
-- Down drops the table and columns. Adaptive sets that were in progress then
-  have no roster and will only show their anchor items, so roll back only
+- Downgrading `00002` also removes all video practice tables. Roll back only
   alongside the previous API.

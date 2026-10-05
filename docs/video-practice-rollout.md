@@ -1,8 +1,8 @@
 # Video practice rollout
 
-`00007_video_practice_expand.sql` adds isolated excerpt, item, attempt, and
-inspection tables. `00008_video_practice_active_set.sql` prevents duplicate
-active sets for one excerpt. Neither changes or removes old scheduled rows. The new
+`00002_post_launch.sql` adds isolated excerpt, item, attempt, and
+inspection tables and prevents duplicate active sets for one excerpt. It does
+not change or remove old scheduled rows. The new
 PracticeService, question worker, and `/practice/video/[setId]` runner must be
 deployed before the video page starts using SuggestExcerpts and StartSet.
 

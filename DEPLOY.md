@@ -255,14 +255,10 @@ per-turn; nothing to configure on the Omnara side for the new domain.
 
 ## Environment variables
 
-English → Spanish is intentionally feature-gated. Keep `EN_ES_ENABLED=false`
-until English frequency/POS/probe data and Spanish glosses have been seeded,
-the English onboarding lesson has reviewed narration and timings,
-practice/production requests carry the target language through persistence,
-and the global course switch is surfaced in the UI. The current submit-page
-direction picker is per submission; it does not persist the user's active
-course. Enabling the analyzer model alone is not a complete course rollout;
-the course-list and submission APIs both honor this gate.
+The API offers Spanish → English and English → Spanish courses. Seed the
+English reference data described under "English reference data on an existing
+production database" before deploying the release that exposes English.
+The course switch persists the active direction for each user.
 
 Create `/opt/amari/.env.production` on the droplet. One file is shared by
 `api`, `worker`, `amari-frontend`, `migrate` and `tools`. Never commit it.
@@ -284,10 +280,6 @@ JWT_SECRET=CHANGE_ME
 # --- Go API + worker ---
 
 ANALYZER_URL=http://analyzer:50051
-
-# English -> Spanish remains hidden until its frequency/sense/probe data,
-# welcome audio and pair-aware practice paths are provisioned.
-EN_ES_ENABLED=false
 
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-haiku-4-5
@@ -367,7 +359,7 @@ docker compose -f docker-compose.production.yml --env-file .env.production \
 #    The audio_assets row goes first: welcome_lessons references it.
 docker exec -i amari-db psql -U languagetutor -d languagetutordb -v ON_ERROR_STOP=1 -q \
   -c "\copy audio_assets from stdin" < welcome_audio_asset.tsv
-gunzip -c es_reference.sql.gz | docker exec -i amari-db psql -U languagetutor -d languagetutordb -v ON_ERROR_STOP=1 -q
+gunzip -c course_reference.sql.gz | docker exec -i amari-db psql -U languagetutor -d languagetutordb -v ON_ERROR_STOP=1 -q
 
 # 4. Start everything
 docker compose -f docker-compose.production.yml --env-file .env.production up -d
@@ -392,12 +384,12 @@ the `$pageview` / `guest created` events land in PostHog **Live events**.
 ## Dictionary data
 
 The reference tables (frequency dictionary, lexemes/senses, probe lexicon,
-pseudowords) are seeded from CSVs under `data/`, which is **gitignored** —
-a clone on the droplet has no dictionary. Rather than shipping the CSVs and
-running the Go loaders there (which would need a toolchain or a seed image),
-dump the already-seeded tables from your local dev database and restore
-them. It's ~60MB of data across seven tables and takes seconds. The same
-dump carries `welcome_lessons` (see "Welcome lesson").
+pseudowords) are seeded offline. Spanish CSVs live under `data/`; English
+CSVs live under `backend/tmp/reference/`. Both directories are **gitignored**,
+so a clone on the droplet has no dictionary. For a fresh database, seed both
+courses locally, then dump the reference tables and restore them on the
+droplet. The same dump carries `welcome_lessons` (see "Welcome lesson"). For
+an existing production database, use the English-only loader procedure below.
 
 The vector columns are currently dormant. No runtime query uses them and the
 offline E5 embedding backfill has been removed.
@@ -406,17 +398,22 @@ offline E5 embedding backfill has been removed.
 # Locally, against the dev DB (docker-compose.yml exposes it on 5433)
 LOCAL_DB="postgres://languagetutor:languagetutor@localhost:5433/languagetutordb"
 
+# From backend/, after migrations and after building the English CSVs.
+# PYTHON must be 3.10+; the reference validator uses modern type hints.
+DATABASE_URL="$LOCAL_DB" PYTHON=python3.12 scripts/load_reference.sh es en
+DATABASE_URL="$LOCAL_DB" PYTHON=python3.12 scripts/load_reference.sh en es tmp/reference
+
 pg_dump "$LOCAL_DB" \
   --data-only --no-owner --no-privileges \
   -t lemma_frequencies -t lexeme_frequencies -t lexemes -t lexeme_senses \
   -t probe_lexemes -t lemma_pseudowords -t welcome_lessons \
-  | gzip > es_reference.sql.gz
+  | gzip > course_reference.sql.gz
 
 # welcome_lessons.audio_asset_id references one audio_assets row. pg_dump has
 # no row filter and the full table is dev junk, so pull just that row:
 psql "$LOCAL_DB" -c "\copy (select * from audio_assets where id in (select audio_asset_id from welcome_lessons where audio_asset_id is not null)) to 'welcome_audio_asset.tsv'"
 
-scp es_reference.sql.gz welcome_audio_asset.tsv root@<droplet-ip>:/opt/amari/
+scp course_reference.sql.gz welcome_audio_asset.tsv root@<droplet-ip>:/opt/amari/
 ```
 
 `pg_dump --data-only` orders table data by foreign-key dependency, so the
@@ -425,24 +422,89 @@ restore in "First deploy" step 3 applies cleanly after migrations. The
 `welcome_lessons` has a FK to it; `ON_ERROR_STOP` will catch it if that
 order is ever wrong.
 
-Make sure the local DB is fully seeded first (all of `load_frequencies`,
-`load_lexeme_frequencies`, `load_senses`, `load_probe_lexemes`,
-`load_pseudowords` have been run against it — see the header comment in
-each under `backend/db/seed/`) and that the welcome lesson you want live is
-the `active` row in `welcome_lessons`. A quick sanity check before dumping:
+The loaders also load probe lexemes and pseudowords when both CSVs exist.
+Build those English files using the commands in
+[`backend/db/seed/README.md`](backend/db/seed/README.md) before running the
+English loader. Confirm nonzero rows for both source languages and that the
+welcome lesson you want live is the `active` row before dumping:
 
 ```sql
-select 'lemma_frequencies', count(*) from lemma_frequencies
-union all select 'lexeme_frequencies', count(*) from lexeme_frequencies
-union all select 'lexemes', count(*) from lexemes
-union all select 'lexeme_senses', count(*) from lexeme_senses
-union all select 'probe_lexemes', count(*) from probe_lexemes
-union all select 'lemma_pseudowords', count(*) from lemma_pseudowords;
+select language, 'lemma_frequencies' as kind, count(*) from lemma_frequencies group by language
+union all select language, 'lexeme_frequencies', count(*) from lexeme_frequencies group by language
+union all select language, 'probe_lexemes', count(*) from probe_lexemes group by language
+union all select language, 'lemma_pseudowords', count(*) from lemma_pseudowords group by language
+union all select l.language, 'dictionary_senses', count(*) from lexeme_senses s
+  join lexemes l on l.id = s.lexeme_id where s.source = 'dictionary' and s.status = 'canonical'
+  group by l.language;
 select version, active, audio_asset_id is not null as has_audio from welcome_lessons;
 ```
 
-(As of this writing: ~24k / 60k / 18k / 32k / 14k / 600 rows; welcome
-active = `welcome-es-en-v2` with audio.)
+An English welcome lesson is optional for accepting English input: when no
+active `en → es` lesson exists, new English learners start without a welcome
+thread. Publish a reviewed English lesson separately when it is ready.
+
+### English reference data on an existing production database
+
+Do this **before** deploying the release that exposes English. Keep the CSVs
+on the development machine; the production images do not contain them or the
+Go toolchain. Build and review all five English artifacts as described in
+[`backend/db/seed/README.md`](backend/db/seed/README.md), then validate them:
+
+```bash
+cd backend
+python3.12 scripts/validate_reference.py en es tmp/reference
+python3.12 scripts/review_reference.py en es tmp/reference 100
+```
+
+Take a production database backup before loading. On the droplet, find the
+database container's private address. Then open an SSH tunnel from the
+development machine; leave that command running in its own terminal:
+
+```bash
+# Droplet
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' amari-db
+
+# Development machine: replace both placeholders with the droplet details
+ssh -N -L 15432:<database-container-ip>:5432 root@<droplet-ip>
+```
+
+In another local terminal, from `backend/`, connect through the tunnel and
+load the English frequency, POS, Spanish sense, probe, and pseudoword data.
+The wrapper validates the CSVs before its first database write. Use the
+production password from `.env.production`; do not commit it:
+
+```bash
+export DATABASE_URL='postgres://languagetutor:<POSTGRES_PASSWORD>@localhost:15432/languagetutordb?sslmode=disable'
+PYTHON=python3.12 scripts/load_reference.sh en es tmp/reference
+go run ./db/seed/backfill_token_frequencies -language en
+```
+
+If the password contains URL punctuation, URL-encode it in `DATABASE_URL`.
+The backfill is needed only for English texts analyzed before the reference
+data was loaded. It updates token frequency and rank without rerunning
+analysis. `load_senses` can retire dictionary entries removed from an older
+artifact, so review the CSV and keep the backup before refreshing it later.
+
+Verify the production rows through the same tunnel:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'lemma_frequencies' AS kind, count(*) FROM lemma_frequencies WHERE language = 'en'
+UNION ALL SELECT 'lexeme_frequencies', count(*) FROM lexeme_frequencies WHERE language = 'en'
+UNION ALL SELECT 'probe_lexemes', count(*) FROM probe_lexemes WHERE language = 'en'
+UNION ALL SELECT 'lemma_pseudowords', count(*) FROM lemma_pseudowords WHERE language = 'en'
+UNION ALL SELECT 'dictionary_senses', count(*) FROM lexeme_senses s
+  JOIN lexemes l ON l.id = s.lexeme_id
+  WHERE l.language = 'en' AND s.target_language = 'es'
+    AND s.source = 'dictionary' AND s.status = 'canonical';
+SQL
+```
+
+All five counts must be nonzero. After deployment, select English in the
+course switch, submit an English video, and confirm it reaches analyzed tokens
+with frequency ranks and Spanish glosses. Check PostHog's `video submitted`,
+`video processing completed`, and `video processing failed` events by
+`language`; `word saved` and `review answered` show learning outcomes.
 
 ### Refreshing the dictionary later
 
@@ -522,20 +584,22 @@ calls. See `docs/welcome-lesson.md` for the other flags.
 
 ## Routine deploy
 
-Production normally deploys automatically after the CI checks pass on a push
-to `main`. One-time GitHub and droplet configuration is documented in
+Pushing to `main` runs CI but does not deploy. To release, open GitHub
+**Actions → CI and manual production deploy → Run workflow**, select `main`,
+and run it. The workflow reruns CI and deploys that commit only if all checks
+pass. One-time GitHub and droplet configuration is documented in
 [`docs/automated-deploy-setup.md`](docs/automated-deploy-setup.md).
 
-The deploy workflow builds immutable commit-tagged images on the droplet,
+The manual deploy job builds immutable commit-tagged images on the droplet,
 backs up Postgres when Goose reports pending migrations, applies those
 migrations, starts the release, and verifies `https://amari.study/healthz`.
 If verification fails, it restores the prior application images; migrations
 stay applied, so every production migration must remain compatible with the
 previous application release.
 
-The commands below are retained as the manual recovery path. After automated
-deployment is enabled, the checkout is detached at the deployed commit, so do
-not use a plain `git pull`.
+The commands below are the recovery path if GitHub or the restricted SSH path
+is unavailable. The checkout is detached at the deployed commit, so do not
+use a plain `git pull`.
 
 ```bash
 ssh root@<droplet-ip>
@@ -545,9 +609,8 @@ SHA=$(sudo -u amari-deploy -H git rev-parse origin/main)
 sudo -u amari-deploy -H ./scripts/deploy-production.sh "$SHA"
 ```
 
-GitHub's **Run workflow** button is preferred for an ordinary retry because it
-preserves the deployment audit trail. The root command is for recovery when
-GitHub or the restricted SSH path is unavailable.
+Use GitHub's **Run workflow** button for an ordinary retry so the deployment
+has an audit trail.
 
 If the pull touched `backend/internal/welcome/` (transcript, recording URL
 or prep logic), that doesn't change the active lesson by itself — publish a
@@ -561,7 +624,7 @@ the dictionary later".
 
 ## Updating a single service
 
-Normal releases always go through the workflow, even if only one service
+Normal releases use the manually triggered workflow, even if only one service
 changed. For an emergency rebuild/restart of the currently checked-out release:
 
 ```bash
@@ -601,14 +664,11 @@ AMARI_IMAGE_TAG="$SHA" AMARI_RELEASE_SHA="$SHA" \
 Rerunning is always safe — goose tracks applied versions in
 `goose_db_version`.
 
-For the language-pair rollout on an existing production database, keep the
-expand and contract phases in separate releases: first run `migrate up-to 4`
-to add/backfill pair columns and indexes, deploy the pair-aware API/worker/BFF
-with `EN_ES_ENABLED=false`, then run `migrate up` in a later release to apply
-the uniqueness-contract migrations 00005/00006. The new app uses the additive
-pair indexes while the old constraints remain; English stays hidden until
-the required course data and feature parity are ready. A fresh, empty database
-can apply all migrations during initial setup.
+For the first language-pair migration on an existing production database,
+follow [`docs/migration-00002-rollout.md`](docs/migration-00002-rollout.md).
+Its compatibility boundary requires a coordinated deployment; the routine
+deploy script cannot safely roll back the old application after that migration.
+A fresh, empty database can apply all migrations during initial setup.
 
 Migration history is frozen as of the production launch: `00001_init.sql`
 is the squashed pre-launch schema, and every schema change since is a new

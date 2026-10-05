@@ -2,16 +2,17 @@ package languages
 
 import "testing"
 
-func TestEnglishToSpanishRequiresExplicitEnablement(t *testing.T) {
-	t.Setenv("EN_ES_ENABLED", "")
-	if IsSupported("en", "es") {
-		t.Fatal("English to Spanish unexpectedly enabled by default")
+func TestSupportedPairs(t *testing.T) {
+	pairs := SupportedPairs()
+	if len(pairs) != 2 || pairs[0] != SpanishToEnglish || pairs[1] != EnglishToSpanish {
+		t.Fatalf("SupportedPairs() = %v, want Spanish and English courses", pairs)
 	}
-	t.Setenv("EN_ES_ENABLED", "true")
-	if !IsSupported("en", "es") {
-		t.Fatal("English to Spanish not enabled by EN_ES_ENABLED")
+	for _, pair := range pairs {
+		if !IsSupported(pair.Language, pair.TargetLanguage) {
+			t.Fatalf("listed pair %v is not supported", pair)
+		}
 	}
-	if IsSupported("es", "es") {
-		t.Fatal("unsupported same-language pair was accepted")
+	if IsSupported("es", "es") || IsSupported("fr", "en") {
+		t.Fatal("unsupported language pair was accepted")
 	}
 }

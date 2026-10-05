@@ -34,7 +34,7 @@ done
 
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 
-python3 scripts/validate_reference.py "$source_language" "$target_language" "$artifact_dir"
+"${PYTHON:-python3}" scripts/validate_reference.py "$source_language" "$target_language" "$artifact_dir"
 
 go run ./db/seed/load_frequencies.go -language "$source_language" -file "$frequency_file"
 go run ./db/seed/load_lexeme_frequencies -language "$source_language" -file "$lexeme_file"

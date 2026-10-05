@@ -1,14 +1,149 @@
 [
-	{ "name": "exact", "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 0, "accepted": true },
-	{ "name": "no punctuation or accents", "typed": "y desde entonces se investiga el por que pesan menos y ahi esta lo que les puedes copiar", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 0, "accepted": true },
-	{ "name": "one missed word", "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 1, "accepted": true },
-	{ "name": "one wrong conjugation", "typed": "Y desde entonces se investiga el por qué pesaron menos, y ahí está lo que les puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 1, "accepted": true },
-	{ "name": "two slips on seventeen words", "typed": "Y desde entonces se investigó el por qué pesan menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 2, "accepted": true },
-	{ "name": "four slips", "typed": "Y desde entonces investigó el por qué pesaron menos, y ahí está lo que puedes copiar.", "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.", "errors": 4, "accepted": false },
-	{ "name": "extra word", "typed": "el primer gran secreto las porciones", "correct": "El primer secreto: las porciones.", "errors": 1, "accepted": false },
-	{ "name": "empty", "typed": "", "correct": "El primer secreto: las porciones.", "errors": 5, "accepted": false },
-	{ "name": "short line without punctuation", "typed": "el primer secreto las porciones", "correct": "El primer secreto: las porciones.", "errors": 0, "accepted": true },
-	{ "name": "short line with a wrong word", "typed": "el primer secreto las porción", "correct": "El primer secreto: las porciones.", "errors": 1, "accepted": false },
-	{ "name": "spelled-out number", "typed": "es para dos personas", "correct": "es para 2 personas", "errors": 0, "accepted": true },
-	{ "name": "inverted question mark", "typed": "¿Qué es lo que le puedes copiar?", "correct": "Que es lo que le puedes copiar", "errors": 0, "accepted": true }
+ {
+  "name": "exact",
+  "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "no punctuation or accents",
+  "typed": "y desde entonces se investiga el por que pesan menos y ahi esta lo que les puedes copiar",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "one missed word",
+  "typed": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que puedes copiar.",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "one wrong conjugation",
+  "typed": "Y desde entonces se investiga el por qué pesaron menos, y ahí está lo que les puedes copiar.",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "two slips on seventeen words",
+  "typed": "Y desde entonces se investigó el por qué pesan menos, y ahí está lo que puedes copiar.",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "five slips",
+  "typed": "Y desde entonces investigó el por qué pesaron menos, y ahí está lo puedes",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 5,
+  "accepted": false
+ },
+ {
+  "name": "extra word",
+  "typed": "el primer gran secreto las porciones",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "empty",
+  "typed": "",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 5,
+  "accepted": false
+ },
+ {
+  "name": "short line without punctuation",
+  "typed": "el primer secreto las porciones",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "short line with a wrong word",
+  "typed": "el primer secreto las porción",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "spelled-out number",
+  "typed": "es para dos personas",
+  "correct": "es para 2 personas",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "inverted question mark",
+  "typed": "¿Qué es lo que le puedes copiar?",
+  "correct": "Que es lo que le puedes copiar",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "seven slips",
+  "typed": "Y desde entonces investigó el por qué pesaron menos, ahí lo puedes",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 7,
+  "accepted": false
+ },
+ {
+  "name": "three words must be exact",
+  "typed": "no lo se",
+  "correct": "No lo sé hoy",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "short line one wrong of three",
+  "typed": "el gato come",
+  "correct": "El perro come",
+  "errors": 1,
+  "accepted": false
+ },
+ {
+  "name": "one-letter slip on a long word",
+  "typed": "el gato comio mucho",
+  "correct": "El gato comía mucho",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "one-letter slip on a short word",
+  "typed": "el gata come",
+  "correct": "El gato come",
+  "errors": 1,
+  "accepted": false
+ },
+ {
+  "name": "neighbour word bleeding in before",
+  "typed": "dijo entonces el primer secreto las porciones",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "neighbour word bleeding in after",
+  "typed": "el primer secreto las porciones pero luego",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 0,
+  "accepted": true
+ },
+ {
+  "name": "extra word in the middle still costs",
+  "typed": "el primer gran secreto las porciones",
+  "correct": "El primer secreto: las porciones.",
+  "errors": 1,
+  "accepted": true
+ },
+ {
+  "name": "four slips on seventeen words",
+  "typed": "Y desde entonces investiga el por qué pesan menos, y ahí lo puedes copiar.",
+  "correct": "Y desde entonces se investiga el por qué pesan menos, y ahí está lo que les puedes copiar.",
+  "errors": 4,
+  "accepted": true
+ }
 ]

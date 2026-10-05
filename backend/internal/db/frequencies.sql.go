@@ -130,9 +130,9 @@ type GetLemmaSensesRow struct {
 // source so the caller can keep them in a separate list. Without them, a
 // lemma the dictionary doesn't cover pays a fresh LLM call in every text
 // forever, even though a previous text already generated and stored senses
-// for it. They cannot collide with dictionary senses within a lexeme --
-// lexeme_senses is UNIQUE (lexeme_id, sense_rank), so provisional rows only
-// ever exist for lexemes with no dictionary entry at all.
+// for it. A dictionary refresh retires provisional rows to "rejected" and
+// moves their ranks out of the active range, retaining historical IDs while
+// keeping the active lists disjoint.
 func (q *Queries) GetLemmaSenses(ctx context.Context, arg GetLemmaSensesParams) ([]*GetLemmaSensesRow, error) {
 	rows, err := q.db.Query(ctx, getLemmaSenses, arg.Language, arg.TargetLanguage, arg.Lemmas)
 	if err != nil {
