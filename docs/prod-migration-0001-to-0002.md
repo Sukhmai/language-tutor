@@ -75,19 +75,13 @@ is also serving traffic leans on swap.
    SHA=<40-character sha>
    ```
 
-2. **Is the deploy automation installed on the droplet?** It was added on
-   2026-09-17, after the first deploy, so it may never have been set up:
-
-   ```bash
-   ssh root@<droplet-ip>
-   id amari-deploy && ls -l /var/lib/amari-deploy /usr/local/sbin/amari-deploy-entrypoint
-   ```
-
-   - Present → use **Path A** in step 2.9 (the script starts the release and
-     records state).
-   - Missing → use **Path B**; finish
-     [`automated-deploy-setup.md`](automated-deploy-setup.md) *after* this
-     release so later deploys are routine.
+2. **Deploy path: Path B (decided 2026-10-05).** The deploy automation
+   (added 2026-09-17, after the first deploy) was never set up on the droplet:
+   no `amari-deploy` user, no `/var/lib/amari-deploy`. This release is run by
+   hand as root, and the script's rollback capture and state recording do not
+   exist. The `:pre-0002` image tags (1.2) and the 2.2 backup are therefore the
+   only rollback. Finish [`automated-deploy-setup.md`](automated-deploy-setup.md)
+   *after* this release so later deploys are routine.
 
 3. **Dev-machine tooling:** Go, `psql`, `python3.12`, `ssh` access to the
    droplet, and the English artifacts in `backend/tmp/reference/` (all five are
@@ -123,8 +117,13 @@ cat /var/lib/amari-deploy/current-release 2>/dev/null || git rev-parse HEAD
 grep -c '^YTDLP_PROXY_URL=.' .env.production   # expect 1
 ```
 
-Record the running release as `OLD_SHA` (the file above, or `git rev-parse HEAD`
-if the file does not exist) and snapshot row counts to compare after:
+Record the running release as `OLD_SHA`. With Path B there is no
+`current-release` file, and the droplet checkout may already be ahead of the
+running containers (on 2026-10-05 the checkout was at the dev HEAD while the
+containers were 3 weeks old). Treat `git rev-parse HEAD` as unreliable; if you
+cannot establish the running commit, set `OLD_SHA=unknown` — it only labels
+`AMARI_RELEASE_SHA` during a rollback, the `:pre-0002` images are what matter.
+Snapshot row counts to compare after:
 
 ```bash
 OLD_SHA=<value from above>
@@ -157,6 +156,10 @@ docker images --filter 'reference=amari/*:pre-0002'     # four images
 cp docker-compose.production.yml /root/docker-compose.pre-0002.yml
 ```
 
+If the checkout is already at the release commit, that compose copy is the new
+file, not the old one; rollback does not need it (it uses `AMARI_IMAGE_TAG=pre-0002`
+with the new compose file).
+
 ### 1.3 (Recommended) rehearse against a copy of production
 
 On the dev machine, restore last night's backup (taken at 05:00 by cron, or take
@@ -182,8 +185,7 @@ touched by a build.
 
 ```bash
 cd /opt/amari
-# as the deploy user if it exists (Path A), else root with the github.com-amari alias
-sudo -u amari-deploy -H git fetch --prune origin main      # Path B: git fetch --prune origin main
+git fetch --prune origin main      # as root, using the github.com-amari alias
 git cat-file -e "$SHA^{commit}"
 git status --porcelain --untracked-files=no                # must be empty
 git checkout --detach "$SHA"
@@ -398,23 +400,7 @@ investigate if it persists.
 
 ### 2.9 Start the new release
 
-**Path A — deploy automation installed.** On the droplet:
-
-```bash
-cd /opt/amari
-sudo -u amari-deploy -H ./scripts/deploy-production.sh "$SHA"
-```
-
-With the writers stopped the script cannot capture rollback images, so it
-prints `cannot capture rollback image: … has no running container` and sets
-`rollback_ready=false`. **That is intended here**: on a failed health check it
-will leave the new release running for diagnosis instead of restarting old
-images against the new schema. The migration step finds nothing pending and
-takes no second backup. On success it records `current-release` and
-`current-compose.yml` for future routine deploys and prints
-`release <sha> is healthy`.
-
-**Path B — no automation.**
+Path B (no deploy automation). On the droplet:
 
 ```bash
 cd /opt/amari
@@ -503,11 +489,7 @@ curl -I https://amari.study
 ```
 
 The old images have no `/healthz`, so compose will show them `unhealthy` under
-the new compose file; judge them by `curl -I`, a sign-in, and the logs. If you
-used Path A, point the state back at the old release
-(`echo "$OLD_SHA" > /var/lib/amari-deploy/current-release`; restore
-`/root/docker-compose.pre-0002.yml` over `current-compose.yml`) so the next
-deploy script run captures the right rollback target. The `welcome_lessons` and
+the new compose file; judge them by `curl -I`, a sign-in, and the logs. The `welcome_lessons` and
 English reference loads are in the restored database's past, so they disappear
 with the restore and are redone on the next attempt.
 
@@ -517,8 +499,8 @@ with the restore and are redone on the next attempt.
 
 - Delete `welcome-*.tsv` and the SSH tunnel; keep `$BACKUP` until you are
   confident (it is not in the 14-day deploy-backup pruning path).
-- Finish [`automated-deploy-setup.md`](automated-deploy-setup.md) if you used
-  Path B. From the next release on, the routine workflow applies — provided
+- Finish [`automated-deploy-setup.md`](automated-deploy-setup.md). From the
+  next release on, the routine workflow applies — provided
   each new migration stays compatible with the previous application release,
   per the rule in `DEPLOY.md`.
 - `DEPLOY.md` still says to load English reference data "before deploying the
