@@ -20,12 +20,15 @@ if ! git cat-file -e "$BASE_SHA:$SQUASHED_MIGRATION" 2>/dev/null &&
 	squashing=true
 fi
 
+tab=$'\t'
+squashed_delete_re="^D${tab}"'backend/db/migrations/000(0[3-9]|1[0-3])_[a-z0-9_]+\.sql$'
+
 while IFS= read -r change; do
 	[[ -n "$change" ]] || continue
 	status="${change%%$'\t'*}"
 	if [[ "$status" != "A" ]]; then
 		if [[ "$squashing" == true && "$status" == "D" &&
-		      "$change" =~ ^D$'\t'backend/db/migrations/000(0[3-9]|1[0-3])_[a-z0-9_]+\.sql$ ]]; then
+		      "$change" =~ $squashed_delete_re ]]; then
 			continue
 		fi
 		echo "applied migration history is immutable; only new files are allowed: $change" >&2
