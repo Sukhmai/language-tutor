@@ -62,6 +62,22 @@ func (q *Queries) CloneWelcomeAudio(ctx context.Context, arg CloneWelcomeAudioPa
 	return err
 }
 
+const cloneWelcomeExcerpts = `-- name: CloneWelcomeExcerpts :exec
+INSERT INTO video_excerpts (text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score)
+SELECT $1, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
+FROM jsonb_populate_recordset(NULL::video_excerpts, COALESCE($2::jsonb->'excerpts', '[]'::jsonb))
+`
+
+type CloneWelcomeExcerptsParams struct {
+	TextID  pgtype.UUID
+	Payload []byte
+}
+
+func (q *Queries) CloneWelcomeExcerpts(ctx context.Context, arg CloneWelcomeExcerptsParams) error {
+	_, err := q.db.Exec(ctx, cloneWelcomeExcerpts, arg.TextID, arg.Payload)
+	return err
+}
+
 const cloneWelcomeSentences = `-- name: CloneWelcomeSentences :exec
 INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation)
 SELECT $1, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation
@@ -81,10 +97,13 @@ func (q *Queries) CloneWelcomeSentences(ctx context.Context, arg CloneWelcomeSen
 const cloneWelcomeText = `-- name: CloneWelcomeText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url,
  analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at,
- transcript_source, audio_downloaded_at, transcribed_at)
+ transcript_source, audio_downloaded_at, transcribed_at, excerpts_planned_at)
 SELECT $1, $2, t.content, t.language, t.target_language, 'youtube', t.url,
  t.analyzed_at, t.translated_at, t.transcript_downloaded_at, t.transcript_formatted_at,
- t.transcript_source, t.audio_downloaded_at, t.transcribed_at
+ t.transcript_source, t.audio_downloaded_at, t.transcribed_at,
+ -- Only payloads that snapshotted a plan (v3+) are planned; older versions stay
+ -- unplanned rather than getting a false empty plan.
+ CASE WHEN $3::jsonb ? 'excerpts' THEN NOW() END
 FROM jsonb_populate_record(NULL::texts, $3::jsonb->'text') t RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
 `
 
@@ -309,7 +328,8 @@ SELECT jsonb_build_object(
     'sentences', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'id' - 'text_id' - 'created_at' ORDER BY position) FROM text_sentence_translations s WHERE text_id = t.id), '[]'::jsonb),
     'track', (SELECT to_jsonb(a) - 'id' - 'text_id' - 'created_at' FROM text_audio_tracks a WHERE text_id = t.id AND kind = 'original'),
     'timings', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', tok.position, 'start_millis', tm.start_millis, 'end_millis', tm.end_millis, 'confidence', tm.confidence) ORDER BY tok.position)
-      FROM text_token_audio_timings tm JOIN text_tokens tok ON tok.id = tm.text_token_id WHERE tok.text_id = t.id), '[]'::jsonb)
+      FROM text_token_audio_timings tm JOIN text_tokens tok ON tok.id = tm.text_token_id WHERE tok.text_id = t.id), '[]'::jsonb),
+    'excerpts', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'text_id' - 'created_at' ORDER BY token_start) FROM video_excerpts e WHERE e.text_id = t.id), '[]'::jsonb)
 )::jsonb AS payload FROM texts t WHERE t.id = $1
 `
 

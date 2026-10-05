@@ -7,10 +7,16 @@ the existing `/` route redirects to that thread without waiting for a worker.
 Guest upgrades and returning users do not get another copy. There is no
 backfill of existing accounts. Deleting a welcome text does not recreate it.
 
-The current version is `welcome-es-en-v2`: Spanish with English translations
+The current version is `welcome-es-en-v4`: Spanish with English translations
 and the welcome recording at https://www.youtube.com/watch?v=ntTsSyefIvc.
 It includes stored audio and real word timings for playback, paragraph seeking
 and Shadow. The previous transcript-only v1 remains unchanged for existing users.
+v4 also snapshots the video's frozen excerpt plan (`video_excerpts`), which
+signup clones with `excerpts_planned_at` so the practice hub shows excerpts
+immediately. Preparation mode skips the queued `text:plan_excerpts` stage, so
+`prepare_welcome` plans the draft itself before snapshotting, and `Validate`
+requires a non-empty plan for video lessons. v2/v3 payloads carry no plan and their
+copies stay unplanned; repair existing copies with `go run ./db/seed/plan_excerpts`.
 No special frontend mode is used.
 
 The first practice worker to prepare a given excerpt of a welcome lesson
@@ -44,6 +50,7 @@ immutable database snapshot. Running the same active version again is a no-op.
 Validation rejects a video draft without waveform peaks. An already published
 version remains immutable, so this preparation fix applies to new versions;
 running the command again with `welcome-es-en-v2` does not add peaks to v2.
+The same holds for excerpts: publish `welcome-es-en-v4` to get them for new users.
 Failed preparation leaves its draft for inspection and never replaces the
 active lesson. No provider calls or background jobs occur during provisioning.
 
@@ -57,12 +64,31 @@ between “llamo” and “y” to the reviewed name using its actual timing, wi
 modifying the raw transcription. No timings are estimated. Validation refuses
 activation if any lexical token lacks timing.
 
+## English-source lesson (`en→es`)
+
+`welcome-en-es-v1` is the welcome lesson for English-source learners: English
+content with Spanish translations, recording https://youtu.be/KLUftsvmVxw, script
+in `backend/internal/welcome/transcript.en.txt`. Signup and the course switcher
+select the lesson by language pair, so no code change activates it. Prepare it per
+database with:
+
+```sh
+go run ./cmd/prepare_welcome --version welcome-en-es-v1 \
+  --language en --target-language es \
+  --video-url https://youtu.be/KLUftsvmVxw \
+  --transcript internal/welcome/transcript.en.txt
+```
+
+ASR hears “Sukhmai” as “Sukhme”; `nameCorrections` in `cmd/prepare_welcome`
+reuses the provider word's real timing, anchored between “is” and “and”. Add an
+entry there (keyed by YouTube video ID) when a new recording has the same issue.
+
 ## Replace the recording later
 
 Prepare a new recording directly with the reviewed script:
 
 ```sh
-go run ./cmd/prepare_welcome --version welcome-es-en-v3 --video-url NEW_YOUTUBE_URL
+go run ./cmd/prepare_welcome --version welcome-es-en-v5 --video-url NEW_YOUTUBE_URL
 ```
 
 Alternatively, import the video normally, finish its analysis, translations,
@@ -71,7 +97,7 @@ UTF-8 transcript (including punctuation and paragraph breaks). Then publish a
 new version using that source text's UUID:
 
 ```sh
-go run ./cmd/prepare_welcome --version welcome-es-en-v3 --video-url NEW_YOUTUBE_URL --source-text SOURCE_TEXT_UUID
+go run ./cmd/prepare_welcome --version welcome-es-en-v5 --video-url NEW_YOUTUBE_URL --source-text SOURCE_TEXT_UUID
 ```
 
 Use `--transcript PATH` if the final reviewed script changes. The command refuses

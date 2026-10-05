@@ -34,16 +34,20 @@ SELECT jsonb_build_object(
     'sentences', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'id' - 'text_id' - 'created_at' ORDER BY position) FROM text_sentence_translations s WHERE text_id = t.id), '[]'::jsonb),
     'track', (SELECT to_jsonb(a) - 'id' - 'text_id' - 'created_at' FROM text_audio_tracks a WHERE text_id = t.id AND kind = 'original'),
     'timings', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', tok.position, 'start_millis', tm.start_millis, 'end_millis', tm.end_millis, 'confidence', tm.confidence) ORDER BY tok.position)
-      FROM text_token_audio_timings tm JOIN text_tokens tok ON tok.id = tm.text_token_id WHERE tok.text_id = t.id), '[]'::jsonb)
+      FROM text_token_audio_timings tm JOIN text_tokens tok ON tok.id = tm.text_token_id WHERE tok.text_id = t.id), '[]'::jsonb),
+    'excerpts', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'text_id' - 'created_at' ORDER BY token_start) FROM video_excerpts e WHERE e.text_id = t.id), '[]'::jsonb)
 )::jsonb AS payload FROM texts t WHERE t.id = $1;
 
 -- name: CloneWelcomeText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url,
  analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at,
- transcript_source, audio_downloaded_at, transcribed_at)
+ transcript_source, audio_downloaded_at, transcribed_at, excerpts_planned_at)
 SELECT sqlc.arg(user_id), sqlc.arg(thread_id), t.content, t.language, t.target_language, 'youtube', t.url,
  t.analyzed_at, t.translated_at, t.transcript_downloaded_at, t.transcript_formatted_at,
- t.transcript_source, t.audio_downloaded_at, t.transcribed_at
+ t.transcript_source, t.audio_downloaded_at, t.transcribed_at,
+ -- Only payloads that snapshotted a plan (v3+) are planned; older versions stay
+ -- unplanned rather than getting a false empty plan.
+ CASE WHEN sqlc.arg(payload)::jsonb ? 'excerpts' THEN NOW() END
 FROM jsonb_populate_record(NULL::texts, sqlc.arg(payload)::jsonb->'text') t RETURNING *;
 
 -- name: CloneWelcomeTokens :exec
@@ -70,3 +74,8 @@ SELECT a.id, t.id, tm.start_millis, tm.end_millis, tm.confidence
 FROM jsonb_to_recordset(sqlc.arg(payload)::jsonb->'timings') tm(position int, start_millis int, end_millis int, confidence double precision)
 JOIN text_tokens t ON t.position = tm.position AND t.text_id = sqlc.arg(text_id)
 JOIN text_audio_tracks a ON a.text_id = t.text_id AND a.kind = 'original';
+
+-- name: CloneWelcomeExcerpts :exec
+INSERT INTO video_excerpts (text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score)
+SELECT sqlc.arg(text_id), token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
+FROM jsonb_populate_recordset(NULL::video_excerpts, COALESCE(sqlc.arg(payload)::jsonb->'excerpts', '[]'::jsonb));

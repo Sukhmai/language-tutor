@@ -512,10 +512,6 @@
 		color: var(--sub-color);
 	}
 
-	.rlabel.you {
-		color: var(--tier-learning);
-	}
-
 	.native-player {
 		display: flex;
 		flex-direction: column;
@@ -706,7 +702,6 @@
 		cursor: pointer;
 	}
 
-	.exit:focus-visible,
 	.recbtn:focus-visible,
 	.yoursbtn:focus-visible,
 	.retry:focus-visible {

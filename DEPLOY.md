@@ -665,7 +665,7 @@ Rerunning is always safe — goose tracks applied versions in
 `goose_db_version`.
 
 For the first language-pair migration on an existing production database,
-follow [`docs/migration-00002-rollout.md`](docs/migration-00002-rollout.md).
+follow [`docs/prod-migration-0001-to-0002.md`](docs/prod-migration-0001-to-0002.md).
 Its compatibility boundary requires a coordinated deployment; the routine
 deploy script cannot safely roll back the old application after that migration.
 A fresh, empty database can apply all migrations during initial setup.

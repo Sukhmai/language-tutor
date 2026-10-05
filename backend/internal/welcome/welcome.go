@@ -20,7 +20,7 @@ import (
 //go:embed transcript.es.txt
 var Transcript string
 
-const Version = "welcome-es-en-v2"
+const Version = "welcome-es-en-v4"
 const VideoURL = "https://www.youtube.com/watch?v=ntTsSyefIvc"
 const Title = "Welcome to Amari"
 const Language = "es"
@@ -72,6 +72,9 @@ func Provision(ctx context.Context, q *db.Queries, userID pgtype.UUID, language,
 	if err = q.CloneWelcomeTimings(ctx, db.CloneWelcomeTimingsParams{TextID: row.ID, Payload: lesson.Payload}); err != nil {
 		return nil, err
 	}
+	if err = q.CloneWelcomeExcerpts(ctx, db.CloneWelcomeExcerptsParams{TextID: row.ID, Payload: lesson.Payload}); err != nil {
+		return nil, err
+	}
 	if err = q.CompleteWelcomeProvision(ctx, db.CompleteWelcomeProvisionParams{
 		UserID: userID, Language: language, TargetLanguage: target, TextID: row.ID,
 	}); err != nil {
@@ -116,6 +119,10 @@ func Validate(payload []byte) error {
 			Position int
 			Start    int `json:"start_millis"`
 			End      int `json:"end_millis"`
+		}
+		Excerpts []struct {
+			Start int `json:"token_start"`
+			End   int `json:"token_end"`
 		}
 	}
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -183,6 +190,14 @@ func Validate(payload []byte) error {
 		for _, t := range p.Tokens {
 			if t.POS != "PUNCT" && !aligned[t.Position] {
 				return fmt.Errorf("missing audio timing for token %d", t.Position)
+			}
+		}
+		if len(p.Excerpts) == 0 {
+			return errors.New("video lesson needs a planned excerpt set")
+		}
+		for _, e := range p.Excerpts {
+			if e.Start < 0 || e.End < e.Start || e.End >= len(p.Tokens) {
+				return errors.New("invalid excerpt range")
 			}
 		}
 	}

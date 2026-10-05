@@ -165,11 +165,6 @@
 		}
 	}
 
-	.intro {
-		padding-bottom: 2rem;
-		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 38%, transparent);
-	}
-
 	.eyebrow {
 		margin: 0;
 		font-family: var(--font-mono);
@@ -180,44 +175,9 @@
 		color: var(--sub-color);
 	}
 
-	.title-row {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-top: 0.5rem;
-	}
-
-	h1,
 	h2,
 	p {
 		margin-top: 0;
-	}
-
-	h1 {
-		margin-bottom: 0;
-		font-family: var(--font-display);
-		font-size: clamp(2rem, 4vw, 3.25rem);
-		font-weight: 400;
-		letter-spacing: -0.045em;
-		line-height: 1;
-		color: var(--text-color);
-	}
-
-	.language-mark {
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.12em;
-		color: var(--main-color);
-		white-space: nowrap;
-	}
-
-	.lede {
-		max-width: 38rem;
-		margin: 1rem 0 0;
-		font-size: 1rem;
-		line-height: 1.65;
-		color: color-mix(in srgb, var(--text-color) 76%, var(--bg-color));
 	}
 
 	.level-card {
@@ -309,7 +269,6 @@
 		color: var(--main-color);
 	}
 
-	.level-readout p,
 	.effective-count span {
 		margin: 0;
 		font-family: var(--font-mono);
@@ -474,14 +433,9 @@
 	}
 
 	@media (max-width: 560px) {
-		.title-row,
 		.level-heading-row {
 			align-items: flex-start;
 			flex-direction: column;
-		}
-
-		.language-mark {
-			order: -1;
 		}
 
 		.effective-count {

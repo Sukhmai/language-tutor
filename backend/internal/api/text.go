@@ -661,8 +661,9 @@ func usesAudioPipeline(row *db.Text) bool {
 
 // processingSteps is the checklist the reading view renders and polls until
 // every step is complete. Translation and alignment run in parallel after
-// analysis; excerpts aren't a job but are derived from both (sentence
-// translations + token timings), so they're ready once both are.
+// analysis; the excerpt plan is written by a queued task once both are done,
+// so that step completes on excerpts_planned_at, not on translate/align:
+// completing earlier makes the page fetch excerpts before the plan exists.
 func processingSteps(row *db.Text, legacyAligned bool) []*textv1.ProcessingStep {
 	if usesAudioPipeline(row) {
 		audioDownloadedAt := row.AudioDownloadedAt
@@ -682,7 +683,7 @@ func processingSteps(row *db.Text, legacyAligned bool) []*textv1.ProcessingStep 
 		}
 		steps := buildProcessingSteps(
 			[]string{"download_audio", "transcribe", "format", "analyze", "translate", "align", "excerpts"},
-			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt, alignedAt, latestOf(row.TranslatedAt, alignedAt)},
+			[]pgtype.Timestamptz{audioDownloadedAt, transcribedAt, row.TranscriptFormattedAt, row.AnalyzedAt, row.TranslatedAt, alignedAt, row.ExcerptsPlannedAt},
 		)
 		// buildProcessingSteps marks only the first pending step as in
 		// progress, but alignment runs alongside translation.
@@ -698,25 +699,14 @@ func processingSteps(row *db.Text, legacyAligned bool) []*textv1.ProcessingStep 
 		row.AnalyzedAt,
 		row.TranslatedAt,
 	}
-	// Caption-fallback videos have no audio, so their excerpts are text-only
-	// and ready once the sentence translations are.
+	// Caption-fallback videos have no audio, so their excerpts are text-only,
+	// but are still planned by the same queued task after translation.
 	if row.Source == "youtube" {
 		keys = append(keys, "excerpts")
-		completed = append(completed, row.TranslatedAt)
+		completed = append(completed, row.ExcerptsPlannedAt)
 	}
 
 	return buildProcessingSteps(keys, completed)
-}
-
-// latestOf is the later of two completion times, valid only once both are.
-func latestOf(a, b pgtype.Timestamptz) pgtype.Timestamptz {
-	if !a.Valid || !b.Valid {
-		return pgtype.Timestamptz{}
-	}
-	if b.Time.After(a.Time) {
-		return b
-	}
-	return a
 }
 
 func buildProcessingSteps(keys []string, completed []pgtype.Timestamptz) []*textv1.ProcessingStep {

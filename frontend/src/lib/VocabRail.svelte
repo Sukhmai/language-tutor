@@ -772,10 +772,6 @@
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
-	.result-line .muted {
-		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
-	}
-
 	.result-line .summary {
 		overflow: hidden;
 		text-overflow: ellipsis;

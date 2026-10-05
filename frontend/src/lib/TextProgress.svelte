@@ -638,7 +638,9 @@
 					class:hovered={excerptPanel.hovered === block.range.tokenStart}
 					data-excerpt-start={block.range.tokenStart}
 				>
-					<span class="excerpt-bracket" aria-hidden="true"></span>
+					{#if !takeoverOpen}
+						<span class="excerpt-bracket" aria-hidden="true"></span>
+					{/if}
 					{#if excerptHeader}
 						<div class="excerpt-head" data-selection-ui>{@render excerptHeader(block.range)}</div>
 					{/if}

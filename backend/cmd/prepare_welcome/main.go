@@ -20,6 +20,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/postgres"
 	"github.com/sukhmai/language-tutor/internal/text"
+	"github.com/sukhmai/language-tutor/internal/videopractice"
 	"github.com/sukhmai/language-tutor/internal/welcome"
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
@@ -179,6 +180,13 @@ func run(version, source, script, language, target, videoURL string) error {
 	if err := correctWelcomeNameTiming(ctx, q, id); err != nil {
 		return err
 	}
+	// Preparation mode skips the queued plan stage, so freeze the excerpt plan
+	// here (idempotent; no-ops once planned) for the snapshot to carry.
+	if videoURL != "" {
+		if _, err := videopractice.PlanExcerpts(ctx, pool, id); err != nil {
+			return fmt.Errorf("plan excerpts for draft %s: %w", id.String(), err)
+		}
+	}
 	payload, err := q.SnapshotWelcomeText(ctx, id)
 	if err != nil {
 		return err
@@ -232,12 +240,34 @@ func run(version, source, script, language, target, videoURL string) error {
 // "Sufman". Use the provider word between "llamo" and "y" only when the
 // reviewed script has "Sukhmai" in that exact position. Preserve the raw ASR
 // word and its acoustic boundaries. Do not apply this to other recordings.
+// nameAnchors locates the reviewed name in a recording: its token position, the
+// ASR word position that mis-recognized it, and the neighbouring words that must
+// match on both sides before the provider word's timing is reused.
+type nameAnchors struct {
+	token, word    int
+	before, after  string
+	tokenAfterSurf string // reviewed token following the name; "" skips the check
+}
+
+var nameCorrections = map[string]nameAnchors{
+	"ntTsSyefIvc": {token: 9, word: 8, before: "llamo", after: "y", tokenAfterSurf: "y"},
+	"KLUftsvmVxw": {token: 7, word: 6, before: "is", after: "and"},
+}
+
 func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
 	row, err := q.GetTextByID(ctx, id)
 	if err != nil {
 		return err
 	}
-	if row.Url.String != welcome.VideoURL {
+	if !row.Url.Valid {
+		return nil
+	}
+	videoID, err := youtube.ExtractVideoID(row.Url.String)
+	if err != nil {
+		return nil
+	}
+	a, ok := nameCorrections[videoID]
+	if !ok {
 		return nil
 	}
 	track, err := q.GetTextAudioTrack(ctx, id)
@@ -252,14 +282,16 @@ func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID
 	if err != nil {
 		return err
 	}
-	if len(tokens) <= 10 || len(words) <= 9 ||
-		!strings.EqualFold(tokens[8].Surface, "llamo") || tokens[9].Surface != "Sukhmai" || !strings.EqualFold(tokens[10].Surface, "y") ||
-		!strings.EqualFold(words[7].Surface, "llamo") || !strings.EqualFold(words[9].Surface, "y") ||
-		words[7].Position != 7 || words[8].Position != 8 || words[9].Position != 9 ||
-		words[8].StartMillis < words[7].EndMillis || words[8].EndMillis > words[9].StartMillis || words[8].EndMillis <= words[8].StartMillis {
+	t, w := a.token, a.word
+	if len(tokens) <= t+2 || len(words) <= w+1 ||
+		!strings.EqualFold(tokens[t-1].Surface, a.before) || tokens[t].Surface != "Sukhmai" ||
+		(a.tokenAfterSurf != "" && !strings.EqualFold(tokens[t+1].Surface, a.tokenAfterSurf)) ||
+		!strings.EqualFold(words[w-1].Surface, a.before) || !strings.EqualFold(words[w+1].Surface, a.after) ||
+		words[w-1].Position != int32(w-1) || words[w].Position != int32(w) || words[w+1].Position != int32(w+1) ||
+		words[w].StartMillis < words[w-1].EndMillis || words[w].EndMillis > words[w+1].StartMillis || words[w].EndMillis <= words[w].StartMillis {
 		return nil
 	}
-	existing, err := q.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{TextID: id, Position: 9, Position_2: 9})
+	existing, err := q.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{TextID: id, Position: int32(t), Position_2: int32(t)})
 	if err != nil {
 		return err
 	}
@@ -267,7 +299,7 @@ func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID
 		return nil
 	}
 	return q.InsertTextTokenAudioTiming(ctx, db.InsertTextTokenAudioTimingParams{
-		TrackID: track.ID, TextTokenID: tokens[9].ID, StartMillis: words[8].StartMillis,
-		EndMillis: words[8].EndMillis, Confidence: words[8].Confidence,
+		TrackID: track.ID, TextTokenID: tokens[t].ID, StartMillis: words[w].StartMillis,
+		EndMillis: words[w].EndMillis, Confidence: words[w].Confidence,
 	})
 }

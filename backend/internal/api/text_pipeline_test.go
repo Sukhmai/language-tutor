@@ -90,14 +90,21 @@ func TestProcessingStepsAlignRunsAlongsideTranslate(t *testing.T) {
 	both.AudioAlignedAt = done
 	both.TranslatedAt = later
 	steps = processingSteps(&both, false)
-	if steps[6].Key != "excerpts" || steps[6].Status != complete || steps[6].CompletedAt != later.Time.Format(time.RFC3339) {
-		t.Errorf("excerpts step = %#v, want complete at the later of translate/align", steps[6])
+	if steps[6].Key != "excerpts" || steps[6].Status != inProgress {
+		t.Errorf("translated and aligned, plan not yet written: excerpts = %#v, want in progress", steps[6])
+	}
+
+	planned := both
+	planned.ExcerptsPlannedAt = pgtype.Timestamptz{Time: later.Time.Add(time.Second), Valid: true}
+	steps = processingSteps(&planned, false)
+	if steps[6].Status != complete || steps[6].CompletedAt != planned.ExcerptsPlannedAt.Time.Format(time.RFC3339) {
+		t.Errorf("excerpts step = %#v, want complete at excerpts_planned_at", steps[6])
 	}
 
 	legacy := base
 	legacy.TranslatedAt = done
 	steps = processingSteps(&legacy, true)
-	if steps[5].Status != complete || steps[6].Status != complete {
-		t.Errorf("legacy aligned row: align=%v excerpts=%v, want complete", steps[5].Status, steps[6].Status)
+	if steps[5].Status != complete || steps[6].Status != inProgress {
+		t.Errorf("legacy aligned row, unplanned: align=%v excerpts=%v, want complete / in progress", steps[5].Status, steps[6].Status)
 	}
 }
