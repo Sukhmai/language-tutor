@@ -8,6 +8,11 @@ Thumbs.db
 .env.*
 !.env.example
 
+# Local production deployment credentials and host-key capture
+/amari_actions
+/amari_actions.pub
+/amari_known_hosts
+
 backend/tmp
 analyzer/.venv
 analyzer/__pycache__
