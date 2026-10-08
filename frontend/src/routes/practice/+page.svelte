@@ -219,7 +219,7 @@
 
 	.initial {
 		font-family: var(--font-mono);
-		font-size: 0.59375rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -234,7 +234,7 @@
 	.week-line {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -261,9 +261,9 @@
 	.videos-head h2 {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.65625rem;
+		font-size: var(--text-label-sm);
 		font-weight: 400;
-		letter-spacing: 0.1em;
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 	}
@@ -277,11 +277,11 @@
 	.chip {
 		padding: 4px 10px;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: transparent;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		cursor: pointer;
 		transition: background 150ms ease;
 	}
@@ -312,7 +312,7 @@
 	.skeleton {
 		overflow: hidden;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 	}
 
 	.skeleton-thumb {
@@ -343,7 +343,7 @@
 
 	.skeleton-body b {
 		height: 12px;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		background: color-mix(in srgb, var(--sub-color) 18%, var(--bg-color));
 	}
 
@@ -355,7 +355,7 @@
 		margin: 0;
 		font-family: var(--font-body);
 		font-style: italic;
-		font-size: 1rem;
+		font-size: var(--text-body);
 		color: var(--sub-color);
 	}
 
@@ -363,8 +363,8 @@
 		margin-left: 0.4em;
 		font-style: normal;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 	}

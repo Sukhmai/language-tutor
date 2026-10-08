@@ -7,9 +7,9 @@ export type SaveWordTarget = {
 	tokenPosition: number;
 };
 
-// Sized to the largest add-pool preset (Deep 22) plus headroom, so one
-// commit is one request. The handler fans out to SaveWord concurrently and
-// reports partial failure, so a larger batch costs breadth, not depth.
+// Sized to a video practice set's staged words plus headroom, so one Begin is
+// one request. The handler fans out to SaveWord concurrently and reports
+// partial failure, so a larger batch costs breadth, not depth.
 const maxBulkSaveTargets = 25;
 
 export function parseSaveWordTargets(value: FormDataEntryValue | null): SaveWordTarget[] | null {
@@ -81,24 +81,6 @@ export async function saveWordTargets(userId: string, targets: SaveWordTarget[])
 	return results.filter((target): target is SaveWordTarget => target !== null);
 }
 
-/**
- * Saves a deliberately short report section in one BFF request. Each target
- * still goes through SaveWord, so a bulk add produces precisely the same
- * word, source context, and `new` review card as tapping individual tokens.
- * Partial success is returned explicitly so the report can update only the
- * chips that were actually saved.
- */
-export async function saveWords({ request, locals }: RequestEvent) {
-	const form = await request.formData();
-	const targets = parseSaveWordTargets(form.get('targets'));
-	if (!targets) return fail(400, { message: m.saveWordErrorGeneric() });
-
-	const saved = await saveWordTargets(locals.userId, targets);
-	if (saved.length === 0) return fail(502, { message: m.saveWordErrorGeneric() });
-
-	return { saved, failedCount: targets.length - saved.length };
-}
-
 export async function unsaveWord({ request, locals }: RequestEvent) {
 	const form = await request.formData();
 	const textId = (form.get('textId') ?? '').toString();
@@ -116,4 +98,23 @@ export async function unsaveWord({ request, locals }: RequestEvent) {
 	}
 
 	return { saved: false };
+}
+
+/** Keeps the word saved but resets its learning to a freshly saved word. */
+export async function resetWord({ request, locals }: RequestEvent) {
+	const form = await request.formData();
+	const textId = (form.get('textId') ?? '').toString();
+	const tokenPosition = Number(form.get('tokenPosition'));
+
+	if (textId === '' || !Number.isInteger(tokenPosition)) {
+		return fail(400, { message: m.saveWordErrorGeneric() });
+	}
+
+	try {
+		await getVocabClient(locals.userId).resetWord({ textId, tokenPosition });
+	} catch {
+		return fail(502, { message: m.saveWordErrorGeneric() });
+	}
+
+	return { reset: true };
 }

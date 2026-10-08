@@ -61,3 +61,32 @@ func TestStrongGlossOverlap(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchesGloss(t *testing.T) {
+	cases := []struct {
+		answer, gloss string
+		want          bool
+	}{
+		{"normally", "normally; usually; most of the time; customarily", true},
+		{"most of the time", "normally; usually; most of the time; customarily", true},
+		{"companies", "companies, firms, corporations", true},
+		{"compare", "to compare", true},
+		{"to compare", "to compare", true},
+		{"to run", "to run (a business)", true},
+		{"to run (a business)", "to run (a business)", true},
+		{"run", "to run (a business)", true},
+		{"normally; usually", "normally; usually; most of the time", true},
+		{"slowly", "normally; usually", false},
+		{"we compare", "to compare", true},
+		{"companies", "company, firm, corporation", true},
+		{"company", "companies, firms, corporations", true},
+		{"comparing", "to compare", true},
+		{"they compared", "to compare", true},
+		{"", "city", false},
+	}
+	for _, c := range cases {
+		if got := MatchesGloss(c.answer, c.gloss); got != c.want {
+			t.Errorf("MatchesGloss(%q, %q) = %v, want %v", c.answer, c.gloss, got, c.want)
+		}
+	}
+}

@@ -186,7 +186,7 @@
 
 	.sep {
 		font-family: var(--font-display);
-		font-size: 1.125rem;
+		font-size: var(--text-title-sm);
 		line-height: 1;
 		color: var(--sub-color);
 		transform: translateY(-0.1em);
@@ -196,7 +196,7 @@
 		font-family: var(--font-display);
 		font-style: italic;
 		font-weight: 500;
-		font-size: 1.0625rem;
+		font-size: var(--text-title-sm);
 		line-height: 1;
 		color: var(--text-color);
 		white-space: nowrap;
@@ -221,7 +221,7 @@
 		margin: -4px 0 -4px -3px;
 		padding: 4px 6px 4px 3px;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--bg-color) 60%, transparent);
 		color: var(--text-color);
 		cursor: pointer;
@@ -233,15 +233,15 @@
 	}
 
 	.trigger:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.chevron {
 		flex: none;
 		font-family: var(--font-mono);
 		font-style: normal;
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -256,8 +256,8 @@
 		list-style: none;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 	}
 
 	.option {
@@ -267,7 +267,7 @@
 		width: 100%;
 		padding: 7px 9px;
 		border: none;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		background: none;
 		color: var(--text-color);
 		text-align: left;
@@ -280,8 +280,8 @@
 	}
 
 	.option:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: -2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.option:disabled {
@@ -298,14 +298,14 @@
 
 	.option-name {
 		font-family: var(--font-body);
-		font-size: 14px;
+		font-size: var(--text-body-md);
 		color: var(--text-color);
 	}
 
 	.direction {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -325,8 +325,7 @@
 	.error {
 		padding: 6px 9px 4px;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: var(--error-color);
 	}
 </style>

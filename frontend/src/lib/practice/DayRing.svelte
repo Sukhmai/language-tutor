@@ -26,7 +26,7 @@
 	} = $props();
 
 	const fillFraction = $derived(usual > 0 ? Math.min(setCount / usual, 1) : 0);
-	const fillColor = $derived(closed ? 'var(--label-number)' : 'var(--main-color)');
+	const fillColor = $derived(closed ? 'var(--success-color)' : 'var(--main-color)');
 	const ghostFraction = $derived(ghost && !closed && usual > 0 ? Math.min(1 / usual, 1 - fillFraction) : 0);
 
 	const gradient = $derived.by(() => {
@@ -61,8 +61,8 @@
 		place-items: center;
 		border-radius: 50%;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 </style>

@@ -18,7 +18,7 @@
 	}
 
 	.up {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.down {

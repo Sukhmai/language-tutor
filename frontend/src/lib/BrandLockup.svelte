@@ -44,7 +44,6 @@
 	.wordmark {
 		font-family: var(--font-display);
 		font-weight: 400;
-		letter-spacing: 0.01em;
 		line-height: 1;
 		/* Optical centring: "amari" is pure x-height mass -- no caps, ascenders or
 		   descenders -- so font-metric centring (align-items: center) lands it low

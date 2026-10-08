@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { ensureSession } from '$lib/ensureSession';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import ExitControl from '$lib/ExitControl.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { selection, selectedText } from '$lib/selection.svelte';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	let {
 		textId,
@@ -88,6 +91,17 @@
 		sending = true;
 		partial = '';
 
+		// Asking is a first-time visitor's first real action: give them their
+		// user (and their copy of this text) before talking to the tutor. The
+		// textId prop follows the reader onto that copy.
+		try {
+			await ensureSession();
+		} catch {
+			selection.setLastTutor(m.askError());
+			sending = false;
+			return;
+		}
+
 		const first = conversationToken === null;
 		const range = selection.range;
 		let path = `/api/text/${encodeURIComponent(textId)}/ask`;
@@ -135,13 +149,14 @@
 	});
 
 	// The reading column can be far taller than the viewport, so pin the
-	// takeover to the viewport and align it to <main>'s horizontal box.
+	// takeover to the viewport and align it to the horizontal box between the rails (the layout's
+	// center slot, not the narrower <main> reading column).
 	let box = $state({ left: 0, width: 0 });
 	$effect(() => {
-		const main = document.querySelector('main');
-		if (!main) return;
+		const column = document.querySelector('.center-slot') ?? document.querySelector('main');
+		if (!column) return;
 		const update = () => {
-			const r = main.getBoundingClientRect();
+			const r = column.getBoundingClientRect();
 			box = { left: r.left, width: r.width };
 		};
 		update();
@@ -164,7 +179,7 @@
 >
 	<div class="header">
 		<div class="hrow">
-			<p class="eyebrow">{m.askEyebrow({ title: threadTitle })}</p>
+			<Eyebrow>{m.askEyebrow({ title: threadTitle })}</Eyebrow>
 			<ExitControl label={m.exitLabel()} onclick={() => selection.closeAsk()} />
 		</div>
 		<p class="pinned">{phrase}</p>
@@ -191,14 +206,9 @@
 				bind:value={draft}
 				onkeydown={onKeydown}
 			/>
-			<button
-				type="button"
-				class="send"
-				onclick={() => send()}
-				disabled={sending || draft.trim() === ''}
-			>
+			<Button onclick={() => send()} disabled={sending || draft.trim() === ''}>
 				{m.askSend()}
-			</button>
+			</Button>
 		</div>
 	</div>
 </div>
@@ -231,21 +241,12 @@
 		gap: 12px;
 	}
 
-	.eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.pinned {
 		margin: 14px auto 0;
 		max-width: 920px;
 		text-align: center;
 		font-family: var(--font-display);
-		font-size: 29px;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1.35;
 		color: var(--text-color);
@@ -262,10 +263,11 @@
 	}
 
 	.empty {
-		margin: 0;
+		margin: 0 auto;
 		max-width: 520px;
+		text-align: center;
 		font-family: var(--font-display);
-		font-size: 24px;
+		font-size: var(--text-title-md);
 		line-height: 1.4;
 		color: var(--sub-color);
 	}
@@ -277,8 +279,8 @@
 	.role {
 		margin: 0 0 6px;
 		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -286,7 +288,7 @@
 	.question {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 21px;
+		font-size: var(--text-title-md);
 		font-weight: 500;
 		line-height: 1.35;
 		color: var(--text-color);
@@ -295,7 +297,7 @@
 	.answer {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 16px;
+		font-size: var(--text-body);
 		line-height: 1.7;
 		color: color-mix(in srgb, var(--text-color) 80%, var(--bg-color));
 	}
@@ -311,41 +313,23 @@
 		display: flex;
 		gap: 8px;
 		max-width: 660px;
+		margin: 0 auto;
 	}
 
 	.field {
 		flex: 1;
 		padding: 11px 13px;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		color: var(--text-color);
 		font-family: var(--font-body);
-		font-size: 15px;
+		font-size: var(--text-body);
 	}
 
-	.send {
-		padding: 0 18px;
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		background: var(--main-color);
-		color: var(--bg-color);
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		cursor: pointer;
-	}
-
-	.send:disabled {
-		opacity: 0.55;
-		cursor: default;
-	}
-
-	.field:focus-visible,
-	.send:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+	.field:focus {
+		outline: none;
+		border-color: var(--main-color);
 	}
 
 	@keyframes sel-take-in {
@@ -375,7 +359,7 @@
 
 		.pinned {
 			margin-top: 10px;
-			font-size: 20px;
+			font-size: var(--text-title-md);
 			line-height: 1.3;
 		}
 

@@ -240,6 +240,192 @@ func (x *UpsertOAuthUserResponse) GetCreated() bool {
 	return false
 }
 
+// Opaque JSON fields are WebAuthn PublicKeyCredential options/responses.
+// The BFF alone calls these RPCs; the browser talks to the BFF.
+type BeginPasskeyLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyLoginRequest) Reset() {
+	*x = BeginPasskeyLoginRequest{}
+	mi := &file_user_v1_user_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyLoginRequest) ProtoMessage() {}
+
+func (x *BeginPasskeyLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyLoginRequest.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyLoginRequest) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{4}
+}
+
+type BeginPasskeyLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OptionsJson   string                 `protobuf:"bytes,1,opt,name=options_json,json=optionsJson,proto3" json:"options_json,omitempty"`
+	SessionToken  string                 `protobuf:"bytes,2,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyLoginResponse) Reset() {
+	*x = BeginPasskeyLoginResponse{}
+	mi := &file_user_v1_user_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyLoginResponse) ProtoMessage() {}
+
+func (x *BeginPasskeyLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyLoginResponse.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyLoginResponse) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *BeginPasskeyLoginResponse) GetOptionsJson() string {
+	if x != nil {
+		return x.OptionsJson
+	}
+	return ""
+}
+
+func (x *BeginPasskeyLoginResponse) GetSessionToken() string {
+	if x != nil {
+		return x.SessionToken
+	}
+	return ""
+}
+
+type FinishPasskeyLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AssertionJson string                 `protobuf:"bytes,1,opt,name=assertion_json,json=assertionJson,proto3" json:"assertion_json,omitempty"`
+	SessionToken  string                 `protobuf:"bytes,2,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyLoginRequest) Reset() {
+	*x = FinishPasskeyLoginRequest{}
+	mi := &file_user_v1_user_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyLoginRequest) ProtoMessage() {}
+
+func (x *FinishPasskeyLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyLoginRequest.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyLoginRequest) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *FinishPasskeyLoginRequest) GetAssertionJson() string {
+	if x != nil {
+		return x.AssertionJson
+	}
+	return ""
+}
+
+func (x *FinishPasskeyLoginRequest) GetSessionToken() string {
+	if x != nil {
+		return x.SessionToken
+	}
+	return ""
+}
+
+type FinishPasskeyLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyLoginResponse) Reset() {
+	*x = FinishPasskeyLoginResponse{}
+	mi := &file_user_v1_user_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyLoginResponse) ProtoMessage() {}
+
+func (x *FinishPasskeyLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyLoginResponse.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyLoginResponse) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *FinishPasskeyLoginResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 var File_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_user_v1_user_proto_rawDesc = "" +
@@ -256,11 +442,22 @@ const file_user_v1_user_proto_rawDesc = "" +
 	"\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId\"L\n" +
 	"\x17UpsertOAuthUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated2\xae\x01\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated\"\x1a\n" +
+	"\x18BeginPasskeyLoginRequest\"c\n" +
+	"\x19BeginPasskeyLoginResponse\x12!\n" +
+	"\foptions_json\x18\x01 \x01(\tR\voptionsJson\x12#\n" +
+	"\rsession_token\x18\x02 \x01(\tR\fsessionToken\"g\n" +
+	"\x19FinishPasskeyLoginRequest\x12%\n" +
+	"\x0eassertion_json\x18\x01 \x01(\tR\rassertionJson\x12#\n" +
+	"\rsession_token\x18\x02 \x01(\tR\fsessionToken\"5\n" +
+	"\x1aFinishPasskeyLoginResponse\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId2\xed\x02\n" +
 	"\vUserService\x12G\n" +
 	"\n" +
 	"CreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse\"\x00\x12V\n" +
-	"\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3"
+	"\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse\"\x00\x12\\\n" +
+	"\x11BeginPasskeyLogin\x12!.user.v1.BeginPasskeyLoginRequest\x1a\".user.v1.BeginPasskeyLoginResponse\"\x00\x12_\n" +
+	"\x12FinishPasskeyLogin\x12\".user.v1.FinishPasskeyLoginRequest\x1a#.user.v1.FinishPasskeyLoginResponse\"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3"
 
 var (
 	file_user_v1_user_proto_rawDescOnce sync.Once
@@ -274,22 +471,30 @@ func file_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_user_v1_user_proto_rawDescData
 }
 
-var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_user_v1_user_proto_goTypes = []any{
-	(*CreateUserRequest)(nil),       // 0: user.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),      // 1: user.v1.CreateUserResponse
-	(*UpsertOAuthUserRequest)(nil),  // 2: user.v1.UpsertOAuthUserRequest
-	(*UpsertOAuthUserResponse)(nil), // 3: user.v1.UpsertOAuthUserResponse
-	(*v1.Course)(nil),               // 4: course.v1.Course
+	(*CreateUserRequest)(nil),          // 0: user.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),         // 1: user.v1.CreateUserResponse
+	(*UpsertOAuthUserRequest)(nil),     // 2: user.v1.UpsertOAuthUserRequest
+	(*UpsertOAuthUserResponse)(nil),    // 3: user.v1.UpsertOAuthUserResponse
+	(*BeginPasskeyLoginRequest)(nil),   // 4: user.v1.BeginPasskeyLoginRequest
+	(*BeginPasskeyLoginResponse)(nil),  // 5: user.v1.BeginPasskeyLoginResponse
+	(*FinishPasskeyLoginRequest)(nil),  // 6: user.v1.FinishPasskeyLoginRequest
+	(*FinishPasskeyLoginResponse)(nil), // 7: user.v1.FinishPasskeyLoginResponse
+	(*v1.Course)(nil),                  // 8: course.v1.Course
 }
 var file_user_v1_user_proto_depIdxs = []int32{
-	4, // 0: user.v1.CreateUserRequest.preferred_course:type_name -> course.v1.Course
+	8, // 0: user.v1.CreateUserRequest.preferred_course:type_name -> course.v1.Course
 	0, // 1: user.v1.UserService.CreateUser:input_type -> user.v1.CreateUserRequest
 	2, // 2: user.v1.UserService.UpsertOAuthUser:input_type -> user.v1.UpsertOAuthUserRequest
-	1, // 3: user.v1.UserService.CreateUser:output_type -> user.v1.CreateUserResponse
-	3, // 4: user.v1.UserService.UpsertOAuthUser:output_type -> user.v1.UpsertOAuthUserResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
+	4, // 3: user.v1.UserService.BeginPasskeyLogin:input_type -> user.v1.BeginPasskeyLoginRequest
+	6, // 4: user.v1.UserService.FinishPasskeyLogin:input_type -> user.v1.FinishPasskeyLoginRequest
+	1, // 5: user.v1.UserService.CreateUser:output_type -> user.v1.CreateUserResponse
+	3, // 6: user.v1.UserService.UpsertOAuthUser:output_type -> user.v1.UpsertOAuthUserResponse
+	5, // 7: user.v1.UserService.BeginPasskeyLogin:output_type -> user.v1.BeginPasskeyLoginResponse
+	7, // 8: user.v1.UserService.FinishPasskeyLogin:output_type -> user.v1.FinishPasskeyLoginResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -306,7 +511,7 @@ func file_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_v1_user_proto_rawDesc), len(file_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

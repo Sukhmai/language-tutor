@@ -36,8 +36,7 @@ export type StageControl = {
 	toggle: (token: Token) => void;
 };
 
-// Order matters: index is used for "one detent up / down" stepping and for the
-// pool-non-empty clamp (never below `peek`).
+// Order matters: index is used for "one detent up / down" stepping.
 export const DETENT_ORDER: SheetDetent[] = ['retracted', 'peek', 'half', 'full'];
 
 class ReaderUiState {

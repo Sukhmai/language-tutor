@@ -45,6 +45,17 @@ func Compare(typed, correct string) CheckResult {
 	return Incorrect
 }
 
+// AccentSlip reports whether typed differs from correct only by missing
+// accents/diaeresis (letter case aside). It is the one Close case that is not
+// a typo: the learner knew the word, so callers accept it at reduced credit
+// and show the accent instead of forcing a retry.
+func AccentSlip(typed, correct string) bool {
+	return strings.ToLower(typed) != strings.ToLower(correct) && normalize(typed) == normalize(correct)
+}
+
+// AccentSlipWeight is the share of full credit an accent slip earns.
+const AccentSlipWeight = 0.8
+
 // MatchesTranslation reports whether selected (an MCQ option picked
 // verbatim from ReviewCard.options) matches the correct translation or any
 // alt translation, case/whitespace-insensitive. Recognition mode has no
@@ -139,4 +150,152 @@ func isAdjacentTransposition(a, b string) bool {
 		return false
 	}
 	return string(ra[first+2:]) == string(rb[first+2:])
+}
+
+// GlossAnswers lists the answers a learner may give for a dictionary gloss.
+// Wiktionary writes one sense as a synonym list ("normally; usually; most of
+// the time"), so each ,/; separated item is accepted on its own, as is the
+// whole gloss. Parenthetical qualifiers are never required, and the leading
+// "to" of a verb is optional. Items are lowercased and whitespace-collapsed.
+func GlossAnswers(gloss string) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	add := func(s string) {
+		s = strings.ToLower(strings.Join(strings.Fields(s), " "))
+		if s == "" {
+			return
+		}
+		for _, v := range []string{s, strings.TrimPrefix(s, "to ")} {
+			if _, ok := seen[v]; !ok && v != "" {
+				seen[v] = struct{}{}
+				out = append(out, v)
+			}
+		}
+	}
+
+	var item, bare strings.Builder
+	depth := 0
+	flush := func() {
+		add(item.String())
+		item.Reset()
+	}
+	for _, r := range gloss {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth > 0:
+		case r == ',' || r == ';':
+			flush()
+			bare.WriteRune(r)
+		default:
+			item.WriteRune(r)
+			bare.WriteRune(r)
+		}
+	}
+	flush()
+	// The whole gloss, with qualifiers stripped, covers answers that keep a
+	// separator ("normally; usually") and are not one of its items.
+	add(bare.String())
+	return out
+}
+
+// MatchesGloss reports whether answer is accepted for gloss, ignoring case,
+// punctuation, extra whitespace and parenthetical qualifiers. An answer that
+// lists several senses is accepted when every one of them is.
+func MatchesGloss(answer, gloss string) bool {
+	accepted := make(map[string]struct{})
+	for _, a := range GlossAnswers(gloss) {
+		accepted[a] = struct{}{}
+	}
+	for a := range accepted {
+		for _, b := range englishBases(a) {
+			accepted[b] = struct{}{}
+		}
+	}
+	items := typedItems(answer)
+	if len(items) == 0 {
+		return false
+	}
+	for _, item := range items {
+		ok := false
+		for _, b := range englishBases(item) {
+			if _, hit := accepted[b]; hit {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+var subjectPronouns = []string{"i ", "you ", "he ", "she ", "it ", "we ", "they ", "to "}
+
+// englishBases lists the dictionary-form candidates of an English answer, so
+// that a conjugated or plural rendering of the prompt ("we compare",
+// "companies") matches a base-form gloss ("to compare", "company"). It is a
+// rule-based guess: over-generating only widens what is accepted.
+func englishBases(s string) []string {
+	forms := []string{s}
+	for _, p := range subjectPronouns {
+		if rest, ok := strings.CutPrefix(s, p); ok && rest != "" {
+			forms = append(forms, rest)
+		}
+	}
+	out := append([]string(nil), forms...)
+	for _, f := range forms {
+		switch {
+		case strings.HasSuffix(f, "ies") && len(f) > 4:
+			out = append(out, strings.TrimSuffix(f, "ies")+"y")
+		case strings.HasSuffix(f, "es") && len(f) > 3:
+			out = append(out, strings.TrimSuffix(f, "es"), strings.TrimSuffix(f, "s"))
+		case strings.HasSuffix(f, "s") && !strings.HasSuffix(f, "ss") && len(f) > 3:
+			out = append(out, strings.TrimSuffix(f, "s"))
+		}
+		if strings.HasSuffix(f, "ing") && len(f) > 5 {
+			stem := strings.TrimSuffix(f, "ing")
+			out = append(out, stem, stem+"e")
+		}
+		if strings.HasSuffix(f, "ed") && len(f) > 4 {
+			stem := strings.TrimSuffix(f, "ed")
+			out = append(out, stem, stem+"e")
+		}
+	}
+	return out
+}
+
+func typedItems(answer string) []string {
+	var items []string
+	var item strings.Builder
+	depth := 0
+	flush := func() {
+		s := strings.ToLower(strings.Join(strings.Fields(strings.Trim(item.String(), ".,!?¡¿:")), " "))
+		if s != "" {
+			items = append(items, s)
+		}
+		item.Reset()
+	}
+	for _, r := range answer {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth > 0:
+		case r == ',' || r == ';':
+			flush()
+		default:
+			item.WriteRune(r)
+		}
+	}
+	flush()
+	return items
 }

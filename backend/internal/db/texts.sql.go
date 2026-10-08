@@ -1183,6 +1183,20 @@ func (q *Queries) ReplaceTextSentenceTranslations(ctx context.Context, arg Repla
 	return err
 }
 
+const setTextAudioTrackLanguage = `-- name: SetTextAudioTrackLanguage :exec
+UPDATE text_audio_tracks SET language = $2 WHERE id = $1
+`
+
+type SetTextAudioTrackLanguageParams struct {
+	ID       pgtype.UUID
+	Language string
+}
+
+func (q *Queries) SetTextAudioTrackLanguage(ctx context.Context, arg SetTextAudioTrackLanguageParams) error {
+	_, err := q.db.Exec(ctx, setTextAudioTrackLanguage, arg.ID, arg.Language)
+	return err
+}
+
 const setTextAudioTrackWaveform = `-- name: SetTextAudioTrackWaveform :exec
 UPDATE text_audio_tracks
 SET waveform_peaks = $2, waveform_peak_hz = $3
@@ -1197,6 +1211,21 @@ type SetTextAudioTrackWaveformParams struct {
 
 func (q *Queries) SetTextAudioTrackWaveform(ctx context.Context, arg SetTextAudioTrackWaveformParams) error {
 	_, err := q.db.Exec(ctx, setTextAudioTrackWaveform, arg.ID, arg.WaveformPeaks, arg.WaveformPeakHz)
+	return err
+}
+
+const setTextCourse = `-- name: SetTextCourse :exec
+UPDATE texts SET language = $2, target_language = $3 WHERE id = $1
+`
+
+type SetTextCourseParams struct {
+	ID             pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+func (q *Queries) SetTextCourse(ctx context.Context, arg SetTextCourseParams) error {
+	_, err := q.db.Exec(ctx, setTextCourse, arg.ID, arg.Language, arg.TargetLanguage)
 	return err
 }
 

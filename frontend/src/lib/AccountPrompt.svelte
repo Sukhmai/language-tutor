@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The "sign in with Google to save your progress" nudge.
+	// The "save your progress" nudge (opens the passkey / Google chooser).
 	//
 	// Mounted once in the root layout; the layout (and the practice / probe
 	// recap screens) decide *when* it appears via acctPrompt.maybeShow(). This
@@ -11,18 +11,25 @@
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
 	import BrandMark from '$lib/BrandMark.svelte';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 	import { acctPrompt } from '$lib/acctPrompt.svelte';
-	import { googleSignInHref } from '$lib/googleSignInHref';
+	import { passkeyChooser } from '$lib/passkeyChooser.svelte';
 	import { captureAnalytics } from '$lib/analytics';
-
-	const signInHref = $derived(googleSignInHref(page.url));
+	import { sheetPresence } from '$lib/sheetPresence.svelte';
 
 	const isReturning = $derived(acctPrompt.reason === 'returning');
 	const title = $derived(isReturning ? m.acctPromptTitleReturning() : m.acctPromptTitle());
-	const body = $derived(isReturning ? m.acctPromptBodyReturning() : m.acctPromptBody());
+	const body = $derived(m.acctPromptBody());
+
+	// Both surfaces share the strip above the nav with the bottom sheets, so
+	// they step aside while one is open (the card returns when it closes).
+	const showCard = $derived(acctPrompt.visible && !sheetPresence.occupied);
 
 	const showPill = $derived(
 		!acctPrompt.visible &&
+			!sheetPresence.occupied &&
+			acctPrompt.pillTick >= 0 &&
 			acctPrompt.passiveVisible({
 				hasAccount: page.data.hasAccount,
 				pathname: page.url.pathname
@@ -38,10 +45,10 @@
 		if (!acctPrompt.visible) loggedReason = undefined;
 	});
 
-	function accept(surface: 'card' | 'pill') {
+	function accept(surface: 'card' | 'pill', trigger: HTMLElement) {
 		captureAnalytics('account prompt accepted', { reason: acctPrompt.reason, surface });
 		acctPrompt.accept();
-		// The <a> navigation proceeds on its own.
+		void passkeyChooser.show(`prompt_${surface}`, trigger);
 	}
 
 	function dismiss() {
@@ -49,27 +56,44 @@
 		acctPrompt.dismiss();
 	}
 
+	function dismissPill() {
+		captureAnalytics('account prompt dismissed', { reason: acctPrompt.reason, surface: 'pill' });
+		acctPrompt.dismissPill();
+	}
+
 	function onWindowKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && acctPrompt.visible) dismiss();
+		if (event.key === 'Escape' && showCard) dismiss();
 	}
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-{#if acctPrompt.visible}
+{#if showCard}
 	<div class="card" role="dialog" aria-modal="false" aria-labelledby="acct-prompt-title">
-		<p id="acct-prompt-title" class="title">
+		<Eyebrow id="acct-prompt-title" size="md" tone="main">
 			<BrandMark size={16} glyph="var(--sub-alt-color)" />
 			<span>{title}</span>
-		</p>
+		</Eyebrow>
 		<p class="body">{body}</p>
 		<div class="actions">
-			<a class="cta" href={signInHref} onclick={() => accept('card')}>{m.signInWithGoogle()}</a>
-			<button type="button" class="ghost" onclick={dismiss}>{m.acctPromptDismiss()}</button>
+			<Button onclick={(e: MouseEvent) => accept('card', e.currentTarget as HTMLElement)}>
+				{m.acctPromptCta()}
+			</Button>
+			<Button variant="ghost" onclick={dismiss}>{m.acctPromptDismiss()}</Button>
 		</div>
 	</div>
 {:else if showPill}
-	<a class="pill" href={signInHref} onclick={() => accept('pill')}>{m.acctPromptSavePill()}</a>
+	<div class="pill">
+		<button type="button" class="pill-link" onclick={(e) => accept('pill', e.currentTarget)}>
+			{m.acctPromptSavePill()}
+		</button>
+		<button
+			type="button"
+			class="pill-close"
+			aria-label={m.acctPromptPillDismiss()}
+			onclick={dismissPill}>×</button
+		>
+	</div>
 {/if}
 
 <style>
@@ -83,29 +107,17 @@
 		gap: 0.6rem;
 		width: min(21rem, calc(100vw - 2.5rem));
 		padding: 1.1rem 1.15rem 1rem;
-		border: 1px solid var(--main-color);
-		border-radius: 0.5rem;
+		border: 1px solid var(--sub-color);
+		border-radius: var(--radius-sm);
 		background: var(--sub-alt-color);
-		box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18);
-		animation: acct-prompt-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
-	}
-
-	.title {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--main-color);
+		box-shadow: var(--elev-popover);
+		animation: acct-prompt-in 200ms var(--ease-sheet);
 	}
 
 	.body {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 0.85rem;
+		font-size: var(--text-body-md);
 		line-height: 1.5;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -118,63 +130,52 @@
 		margin-top: 0.15rem;
 	}
 
-	.cta {
-		flex: 0 0 auto;
-		padding: 0.45rem 1rem;
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		background: var(--main-color);
-		color: var(--bg-color);
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.03em;
-		text-decoration: none;
-	}
-
-	.ghost {
-		flex: 0 0 auto;
-		padding: 0.45rem 0.5rem;
-		border: none;
-		background: none;
-		color: var(--sub-color);
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		cursor: pointer;
-	}
-
-	.cta:hover {
-		background: color-mix(in srgb, var(--main-color) 85%, var(--bg-color));
-	}
-
-	.ghost:hover {
-		color: var(--text-color);
-	}
-
-	.cta:focus-visible,
-	.ghost:focus-visible,
-	.pill:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+	.pill-link:focus-visible,
+	.pill-close:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.pill {
+		display: flex;
+		align-items: center;
 		position: fixed;
 		right: 1.25rem;
 		bottom: 1.25rem;
 		z-index: 45;
-		padding: 0.4rem 0.85rem;
+		padding: 0.4rem 0.4rem 0.4rem 0.85rem;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 60%, transparent);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--sub-alt-color);
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
-		text-decoration: none;
-		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+		font-size: var(--text-label-sm);
+		box-shadow: var(--elev-popover);
 	}
 
-	.pill:hover {
+	.pill-link {
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+
+	.pill-close {
+		margin-left: 0.35rem;
+		padding: 0 0.4rem;
+		border: none;
+		background: none;
+		color: inherit;
+		font-size: 1.4em;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.pill:hover,
+	.pill:focus-within {
 		color: var(--main-color);
 		border-color: var(--main-color);
 	}

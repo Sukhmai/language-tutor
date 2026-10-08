@@ -30,6 +30,7 @@
 	import { captureAnalytics } from '$lib/analytics';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { ProcessingStepStatus, type Text } from '$lib/gen/text/v1/text_pb';
+	import type { Course } from '$lib/course';
 
 	type TokenTiming = { startMillis: number; endMillis: number };
 
@@ -56,6 +57,10 @@
 		// complete, for data the embedding page loads outside this component
 		// (e.g. token timings, excerpts).
 		onStepComplete?: (key: string) => void;
+		// Called with the text's course on every poll. The worker can re-home a
+		// video to the course matching its spoken language while it processes,
+		// so the embedding page checks it against the learner's active course.
+		onCourse?: (course: Course) => void;
 	};
 
 	let {
@@ -69,7 +74,8 @@
 		scrollObstruction,
 		excerpts = [],
 		excerptHeader,
-		onStepComplete
+		onStepComplete,
+		onCourse
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -317,6 +323,7 @@
 			text = next.text;
 			savedSenses = next.savedSenses;
 			previousContent = next.text.content;
+			onCourse?.({ language: next.text.language, targetLanguage: next.text.targetLanguage });
 
 			if (contentChanged || (!wasComplete && pipelineComplete)) {
 				void invalidate('app:threads');
@@ -687,7 +694,7 @@
 	.passage {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		line-height: 1.85;
 		color: var(--text-color);
 	}
@@ -709,7 +716,7 @@
 		position: relative;
 		margin: 0 -14px 1.1em;
 		padding: 10px 14px 2px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		transition: background 160ms ease, box-shadow 160ms ease;
 	}
 
@@ -727,7 +734,7 @@
 	}
 
 	.excerpt-group.done {
-		--excerpt-ink: var(--label-number);
+		--excerpt-ink: var(--success-color);
 	}
 
 	.excerpt-group.hovered {
@@ -769,7 +776,7 @@
 	   HoverToken, so it composes rather than fighting them. */
 	.paragraph.active-paragraph {
 		background: color-mix(in srgb, var(--main-color) 6%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 	}
 
 	/* Sits in the margin the reading column already has to spare. Kept faint
@@ -784,7 +791,7 @@
 		height: 1.4rem;
 		display: grid;
 		place-items: center;
-		font-size: 0.6rem;
+		font-size: var(--text-label-sm);
 		line-height: 1;
 		color: var(--sub-color);
 		background: transparent;
@@ -838,7 +845,7 @@
 	   tint use the full column width. */
 	@media (max-width: 700px) {
 		.passage {
-			font-size: 17px;
+			font-size: var(--text-title-sm);
 			line-height: 1.8;
 		}
 
@@ -851,7 +858,7 @@
 			top: 0.15em;
 			width: 1.9rem;
 			height: 1.9rem;
-			font-size: 0.7rem;
+			font-size: var(--text-label-md);
 			text-indent: 0;
 		}
 	}

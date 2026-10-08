@@ -559,8 +559,8 @@
 		align-items: center;
 		gap: 0.5rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -569,7 +569,7 @@
 		width: 8px;
 		height: 8px;
 		flex: none;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 	}
 
 	.eyebrow-title {
@@ -589,15 +589,15 @@
 
 	.score {
 		font-family: var(--font-display);
-		font-size: 2.5rem;
+		font-size: var(--text-hero);
 		line-height: 1;
 	}
 
 	.moved {
 		font-family: var(--font-mono);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.chain {
@@ -624,7 +624,7 @@
 		align-items: center;
 		gap: 0.375rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -632,7 +632,7 @@
 		width: 7px;
 		height: 7px;
 		flex: none;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 	}
 
 	.chain-next {
@@ -648,9 +648,9 @@
 		margin-left: auto;
 		padding: 1px 5px;
 		border: 1px solid var(--sub-color);
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		font-family: var(--font-mono);
-		font-size: 0.59375rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
 	}
 
@@ -666,15 +666,15 @@
 	.chain-arrow {
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 
 	.chain-done {
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.ledger {
@@ -692,8 +692,8 @@
 
 	.open-count {
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
 	}
@@ -709,8 +709,8 @@
 		border: 0;
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 		cursor: pointer;
@@ -727,13 +727,13 @@
 	}
 
 	.control-btn:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 4px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.sep {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
 	}
 
@@ -744,11 +744,11 @@
 		width: 18px;
 		flex: 0 0 auto;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
 	}
 	.c-mark.up {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 	.c-mark.wrong {
 		color: var(--error-color);
@@ -814,20 +814,20 @@
 	}
 
 	.row-toggle:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 4px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.c-word .cont {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
 	.ex-type {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -839,8 +839,8 @@
 
 	.next {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -851,7 +851,7 @@
 
 	.caret {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 		transition: transform 150ms ease;
 	}
@@ -872,8 +872,8 @@
 
 	.label {
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 		padding-top: 0.2rem;
@@ -886,7 +886,7 @@
 	.prompt {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 1.0625rem;
+		font-size: var(--text-title-sm);
 		line-height: 1.65;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -898,12 +898,11 @@
 
 	.blank {
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.blank:not(.filled) {
 		color: var(--sub-color);
-		letter-spacing: 0.05em;
 	}
 
 	.answers {
@@ -912,12 +911,12 @@
 		align-items: baseline;
 		gap: 0.375rem 0.875rem;
 		font-family: var(--font-body);
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 	}
 
 	.ans-you {
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.ans-you.wrong {
@@ -947,7 +946,7 @@
 		margin: 0;
 		max-width: 38rem;
 		font-family: var(--font-body);
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		line-height: 1.6;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -963,9 +962,9 @@
 	.pill {
 		padding: 0.1875rem 0.5rem;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, var(--bg-color));
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -974,15 +973,16 @@
 		padding: 0.125rem 0;
 		border: 0;
 		border-bottom: 1px solid currentColor;
-		font: 0.6875rem var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-md);
 		color: var(--main-color);
 		background: transparent;
 		cursor: pointer;
 	}
 
 	.prod-check:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 4px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.prod-check:disabled {
@@ -993,7 +993,7 @@
 	.correction {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		line-height: 1.6;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -1003,7 +1003,7 @@
 		margin: 0;
 		max-width: 38rem;
 		font-family: var(--font-body);
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		font-style: italic;
 		line-height: 1.6;
 		color: color-mix(in srgb, var(--sub-color) 30%, var(--text-color));
@@ -1014,9 +1014,8 @@
 		display: block;
 		margin-top: 0.25rem;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		font-style: normal;
-		letter-spacing: 0.04em;
 		color: var(--sub-color);
 	}
 
@@ -1030,8 +1029,7 @@
 
 	.latency {
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-md);
 		color: var(--main-color);
 		font-variant-numeric: tabular-nums;
 	}
@@ -1039,8 +1037,8 @@
 	.footnote {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
 	}

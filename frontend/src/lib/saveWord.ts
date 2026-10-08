@@ -10,6 +10,7 @@
 
 import { deserialize } from '$app/forms';
 import { invalidate } from '$app/navigation';
+import { ensureSession } from '$lib/ensureSession';
 import type { Token } from '$lib/gen/text/v1/text_pb';
 import { studyReport } from '$lib/studyReport.svelte';
 import { vocabularyKey } from '$lib/textReport';
@@ -33,6 +34,16 @@ export async function toggleSavedWord({
 	wasSaved,
 	onOptimistic
 }: ToggleSavedWordArgs): Promise<boolean> {
+	// A first-time visitor has no user yet; saving is their first real action.
+	// Their account holds a copy of this text under a new id (same token
+	// positions), so replay the save against that.
+	try {
+		const session = await ensureSession();
+		if (session) textId = session.textId;
+	} catch {
+		return false;
+	}
+
 	const key = vocabularyKey(token);
 	const previousStatus = savedSenses[key];
 

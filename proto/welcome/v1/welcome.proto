@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package welcome.v1;
+
+import "practice/v1/practice.proto";
+import "text/v1/text.proto";
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/welcome/v1;welcomev1";
+
+// WelcomeService serves the active prepared welcome lesson to visitors who
+// have no user yet (a cookieless first visit renders it at `/`). Everything
+// here is read-only and unauthenticated: it exposes only the immutable,
+// public lesson snapshot, never a user's own copy.
+message GetWelcomeLessonRequest {
+  // The visitor's course. Falls back to the launched default course when no
+  // lesson is active for the pair.
+  string language        = 1;
+  string target_language = 2;
+}
+
+message GetWelcomeLessonResponse {
+  // Same shape a signed-in reader gets from TextService.GetText. Its `id` is
+  // the welcome lesson's id, not a text row's: pass it to the other RPCs here.
+  text.v1.Text text = 1;
+  practice.v1.SuggestExcerptsResponse excerpts = 2;
+  string version = 3;
+  // The lesson's title, shown as the reader heading (a user's copy gets it as
+  // its thread title).
+  string title = 4;
+}
+
+message GetWelcomeAudioPlaybackRequest {
+  string lesson_id   = 1;
+  int32  token_start = 2;
+  int32  token_end   = 3;
+}
+
+message GetWelcomeTimingRequest {
+  string lesson_id = 1;
+}
+
+message GetWelcomeTimingResponse {
+  repeated text.v1.TranscriptTiming timings = 1;
+}
+
+service WelcomeService {
+  rpc GetWelcomeLesson(GetWelcomeLessonRequest) returns (GetWelcomeLessonResponse) {}
+  rpc GetWelcomeAudioPlayback(GetWelcomeAudioPlaybackRequest) returns (text.v1.GetAudioPlaybackResponse) {}
+  rpc GetWelcomeTiming(GetWelcomeTimingRequest) returns (GetWelcomeTimingResponse) {}
+}

@@ -109,6 +109,7 @@ Create **Activation and content**.
 | Transcription latency | Trends → `video transcription completed` → property value `time_to_transcript_ready_ms`; show median and p90, with separate property-value tiles for the download, R2 store, AssemblyAI, and transcript-persist stages |
 | Failure rate | Trends with `Content failed` and `video submitted`; formula `failed / submitted * 100` |
 | Failures by stage | Trends → `video processing failed` → total count; breakdown by `stage` |
+| Wrong-course submissions | Trends → `video language detected` → total count; breakdown by `via` (`audio` or `captions`) and `from_language`. The worker emits it when a video is re-homed to the course matching its spoken language; the reader then emits `course switched` with `source = detected` |
 | First-value choice | Trends → `First value reached` → total count; breakdown by event name |
 
 Review recordings for users who submitted but did not reach `video submitted`,
@@ -188,6 +189,9 @@ interacted in the previous minute; it is the better measure of learning time.
 | `learning time recorded` | Browser | `active_seconds`, `route` |
 | `guest created` | Go API | `has_account`, `language`, `target_language`, `course_source` (`inferred` from browser language \| `inferred_unsupported` guess not offered, fell back \| `default` no guess) |
 | `user signed up`, `user signed in` | Go API | `provider`, `has_account`, `language`, `target_language` |
+| `passkey registered`, `passkey removed` | Go API | `provider=passkey`, `language`, `target_language`; emitted only after the credential transaction commits |
+| `passkey registration failed` | Go API | `provider=passkey`, `language`, `target_language`, fixed `stage` (`validation` \| `challenge` \| `verification` \| `persist`); no credential payload or error string |
+| `credential linked` | Go API | `provider`, `has_account`, `language`, `target_language`; another OAuth credential was attached to an existing account |
 | `supported courses viewed` | Go API | active `language` + `target_language`, `supported_course_count` |
 | `course selected` | Go API | `language`, `target_language` |
 | `course selection failed` | Go API | `language`, `target_language`, fixed `stage`; no error strings |

@@ -311,16 +311,17 @@ func (h *VideoPracticeHandler) SubmitAnswer(ctx context.Context, req *connect.Re
 		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("item already answered"))
 	}
 	correct := false
+	accentSlip := false
 	feedback := ""
 	attemptStatus := "graded"
 	var answer map[string]string
 	_ = json.Unmarshal([]byte(answerJSON), &answer)
 	switch kind {
 	case "meaning":
-		correct = normalizeAnswer(req.Msg.Answer) == normalizeAnswer(answer["translation"])
+		correct = review.MatchesGloss(req.Msg.Answer, answer["translation"])
 		if !correct {
 			for _, alt := range strings.Split(answer["alternatives"], "|") {
-				if alt != "" && normalizeAnswer(req.Msg.Answer) == normalizeAnswer(alt) {
+				if alt != "" && review.MatchesGloss(req.Msg.Answer, alt) {
 					correct = true
 					break
 				}
@@ -334,6 +335,10 @@ func (h *VideoPracticeHandler) SubmitAnswer(ctx context.Context, req *connect.Re
 		// Accent or one-character slips count, as in the review runner's
 		// recall card; the client shows the exact spelling alongside.
 		correct = review.Compare(req.Msg.Answer, answer["text"]) != review.Incorrect
+		if correct && review.AccentSlip(req.Msg.Answer, answer["text"]) {
+			accentSlip = true
+			feedback = "Check the accent: " + answer["text"]
+		}
 	case "shadow":
 		shadowID, e := parsePracticeID(req.Msg.ShadowAttemptId)
 		if e != nil {
@@ -358,7 +363,7 @@ func (h *VideoPracticeHandler) SubmitAnswer(ctx context.Context, req *connect.Re
 		return nil, practiceErr(err)
 	}
 	if skill := videoEvidenceSkill(kind); skill != "" && userWord.Valid {
-		if err = applyVideoEvidence(ctx, tx, user, userWord, attemptID, correct, skill, kind, videopractice.RetryWeight(again)); err != nil {
+		if err = applyVideoEvidence(ctx, tx, user, userWord, attemptID, correct, skill, kind, evidenceWeight(again, accentSlip)); err != nil {
 			return nil, practiceErr(err)
 		}
 	}
@@ -411,9 +416,6 @@ func nullableCorrect(status string, correct bool) any {
 		return nil
 	}
 	return correct
-}
-func normalizeAnswer(s string) string {
-	return strings.Join(strings.Fields(strings.ToLower(strings.Trim(strings.TrimSpace(s), ".,!?¡¿;:"))), " ")
 }
 func (h *VideoPracticeHandler) AbandonSet(ctx context.Context, req *connect.Request[practicev1.AbandonSetRequest]) (*connect.Response[practicev1.AbandonSetResponse], error) {
 	user, err := auth.RequiredUserID(ctx)
@@ -589,4 +591,14 @@ func applyVideoEvidence(ctx context.Context, tx pgx.Tx, user, word, attemptID pg
 	}
 	_, err = q.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{ID: word, UserID: user, MasteryScore: score, Status: review.StatusFor(score, false)})
 	return err
+}
+
+// evidenceWeight is the weight of one answer: a retry counts less, and an
+// accent slip earns review.AccentSlipWeight of full credit.
+func evidenceWeight(again, accentSlip bool) float64 {
+	w := videopractice.RetryWeight(again)
+	if accentSlip {
+		w *= review.AccentSlipWeight
+	}
+	return w
 }

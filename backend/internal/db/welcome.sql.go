@@ -283,6 +283,46 @@ func (q *Queries) GetWelcomeLesson(ctx context.Context, version string) (*Welcom
 	return &i, err
 }
 
+const getWelcomeLessonAudio = `-- name: GetWelcomeLessonAudio :one
+SELECT aa.storage_key, aa.content_type
+FROM welcome_lessons w JOIN audio_assets aa ON aa.id = w.audio_asset_id
+WHERE w.id = $1
+`
+
+type GetWelcomeLessonAudioRow struct {
+	StorageKey  string
+	ContentType string
+}
+
+// The stored audio object behind a welcome lesson, for anonymous playback.
+func (q *Queries) GetWelcomeLessonAudio(ctx context.Context, id pgtype.UUID) (*GetWelcomeLessonAudioRow, error) {
+	row := q.db.QueryRow(ctx, getWelcomeLessonAudio, id)
+	var i GetWelcomeLessonAudioRow
+	err := row.Scan(&i.StorageKey, &i.ContentType)
+	return &i, err
+}
+
+const getWelcomeLessonByID = `-- name: GetWelcomeLessonByID :one
+SELECT id, version, language, target_language, title, payload, audio_asset_id, active, created_at FROM welcome_lessons WHERE id = $1
+`
+
+func (q *Queries) GetWelcomeLessonByID(ctx context.Context, id pgtype.UUID) (*WelcomeLesson, error) {
+	row := q.db.QueryRow(ctx, getWelcomeLessonByID, id)
+	var i WelcomeLesson
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Language,
+		&i.TargetLanguage,
+		&i.Title,
+		&i.Payload,
+		&i.AudioAssetID,
+		&i.Active,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const insertWelcomeLesson = `-- name: InsertWelcomeLesson :one
 INSERT INTO welcome_lessons (version, language, target_language, title, payload, audio_asset_id)
 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, version, language, target_language, title, payload, audio_asset_id, active, created_at

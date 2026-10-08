@@ -285,6 +285,71 @@ func (h *VocabHandler) RemoveWord(ctx context.Context, req *connect.Request[voca
 	return connect.NewResponse(&vocabv1.RemoveWordResponse{}), nil
 }
 
+// ResetWord returns a saved word to "new" without unsaving it. Evidence events
+// are deleted along with the derived mastery rows: recompute_mastery replays
+// that log, so keeping it would resurrect the progress on the next recompute.
+func (h *VocabHandler) ResetWord(ctx context.Context, req *connect.Request[vocabv1.ResetWordRequest]) (*connect.Response[vocabv1.ResetWordResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.TextId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text_id is required"))
+	}
+	textID, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+	text, err := h.db.GetText(ctx, db.GetTextParams{ID: textID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	token, err := h.db.GetTextToken(ctx, db.GetTextTokenParams{TextID: textID, Position: req.Msg.TokenPosition})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("token not found for text_id/token_position"))
+	}
+	words, err := h.db.GetUserWordsByLexemeIDs(ctx, db.GetUserWordsByLexemeIDsParams{UserID: userID, LexemeIds: []pgtype.UUID{token.LexemeID}})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	var word *db.UserWord
+	for _, w := range words {
+		if w.TargetLanguage == text.TargetLanguage {
+			word = w
+			break
+		}
+	}
+	if word == nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("word is not saved"))
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := h.db.WithTx(tx)
+	if err := qtx.DeleteEvidenceEventsForWord(ctx, word.ID); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err := qtx.DeleteWordMasteryForWord(ctx, word.ID); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err := qtx.ResetReviewCardsForWord(ctx, word.ID); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if _, err := qtx.ResetUserWordProgress(ctx, db.ResetUserWordProgressParams{ID: word.ID, UserID: userID}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	h.analytics.Capture(userID.String(), "word reset", map[string]any{
+		"text_id": textID.String(), "language": text.Language, "target_language": text.TargetLanguage,
+	})
+	return connect.NewResponse(&vocabv1.ResetWordResponse{}), nil
+}
+
 func (h *VocabHandler) GetSavedLexemes(ctx context.Context, req *connect.Request[vocabv1.GetSavedLexemesRequest]) (*connect.Response[vocabv1.GetSavedLexemesResponse], error) {
 	userID, err := auth.RequiredUserID(ctx)
 	if err != nil {
@@ -391,6 +456,12 @@ func (h *VocabHandler) ListUserWords(ctx context.Context, req *connect.Request[v
 		rows, err = h.db.ListUserWordsByNextReview(ctx, db.ListUserWordsByNextReviewParams{
 			UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
 			HasCursor: hasCursor, CursorNextReview: cursorNextReview, CursorID: cursorID, PageSize: fetchLimit,
+		})
+
+	case vocabv1.WordSort_WORD_SORT_RECENTLY_UPDATED:
+		rows, err = h.db.ListUserWordsByLastEvidence(ctx, db.ListUserWordsByLastEvidenceParams{
+			UserID: userID, Language: req.Msg.Language, Search: search, Statuses: statuses,
+			HasCursor: hasCursor, CursorID: cursorID, PageSize: fetchLimit,
 		})
 
 	default: // WORD_SORT_UNSPECIFIED: recency
@@ -1432,6 +1503,7 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		grade         review.Grade
 		correctAnswer string
 		answerMatch   string
+		accentSlip    bool
 	)
 
 	switch req.Msg.Mode {
@@ -1493,15 +1565,19 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 		// Typed recognition gets the same one-attempt retry as sentence recall:
 		// accent, case, and adjacent-transposition differences are close rather
 		// than silently accepted, while the first close attempt is non-terminal.
-		if result == review.Close && !req.Msg.IsRetry {
+		accentSlip = result == review.Close && review.AccentSlip(req.Msg.Answer, correctAnswer)
+		if result == review.Close && !req.Msg.IsRetry && !accentSlip {
 			return connect.NewResponse(&vocabv1.SubmitAnswerResponse{
 				Result: checkResultToProto(result),
 			}), nil
 		}
 
 		grade = review.GradeAgain
-		if result == review.Exact {
+		switch {
+		case result == review.Exact:
 			grade = review.GradeGood
+		case accentSlip:
+			grade = review.GradeHard
 		}
 
 	default: // REVIEW_MODE_RECALL
@@ -1518,15 +1594,19 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 		// CLOSE on a first attempt is the one non-terminal case: no grade
 		// committed, nothing revealed, client resubmits with is_retry=true.
-		if result == review.Close && !req.Msg.IsRetry {
+		accentSlip = result == review.Close && review.AccentSlip(req.Msg.Answer, correctAnswer)
+		if result == review.Close && !req.Msg.IsRetry && !accentSlip {
 			return connect.NewResponse(&vocabv1.SubmitAnswerResponse{
 				Result: checkResultToProto(result),
 			}), nil
 		}
 
 		grade = review.GradeAgain
-		if result == review.Exact {
+		switch {
+		case result == review.Exact:
 			grade = review.GradeGood
+		case accentSlip:
+			grade = review.GradeHard
 		}
 	}
 
@@ -1545,8 +1625,11 @@ func (h *VocabHandler) SubmitAnswer(ctx context.Context, req *connect.Request[vo
 
 	skill := skillForReviewMode(req.Msg.Mode)
 	outcome := 0.0
-	if result == review.Exact {
+	switch {
+	case result == review.Exact:
 		outcome = 1.0
+	case accentSlip:
+		outcome = review.AccentSlipWeight
 	}
 	const evidenceSource = "scheduled_review"
 	weight := mastery.SourceWeight(evidenceSource)

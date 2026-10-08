@@ -147,8 +147,8 @@
 	.eyebrow {
 		margin: 0 0 0.75rem;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -163,7 +163,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 2.125rem;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1.1;
 		color: var(--text-color);
@@ -171,7 +171,7 @@
 
 	.rank {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
@@ -202,13 +202,13 @@
 		padding: 0.3125rem 0 0.3125rem 0.75rem;
 		border-left: 2px solid transparent;
 		font-family: var(--font-body);
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		line-height: 1.45;
 		color: color-mix(in srgb, var(--text-color) 65%, var(--bg-color));
 	}
 
 	.provisional {
-		font-size: 0.7rem;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 		font-style: italic;
 	}
@@ -225,8 +225,7 @@
 	.met-count {
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
 	}
 
@@ -252,7 +251,7 @@
 	.sentence {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		line-height: 1.85;
 		color: color-mix(in srgb, var(--text-color) 75%, var(--bg-color));
 	}
@@ -267,8 +266,8 @@
 		align-items: center;
 		gap: 0.5rem;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
 	}
@@ -302,8 +301,8 @@
 		background: none;
 		color: var(--main-color);
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}

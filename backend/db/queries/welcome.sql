@@ -79,3 +79,12 @@ JOIN text_audio_tracks a ON a.text_id = t.text_id AND a.kind = 'original';
 INSERT INTO video_excerpts (text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score)
 SELECT sqlc.arg(text_id), token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
 FROM jsonb_populate_recordset(NULL::video_excerpts, COALESCE(sqlc.arg(payload)::jsonb->'excerpts', '[]'::jsonb));
+
+-- name: GetWelcomeLessonByID :one
+SELECT * FROM welcome_lessons WHERE id = $1;
+
+-- name: GetWelcomeLessonAudio :one
+-- The stored audio object behind a welcome lesson, for anonymous playback.
+SELECT aa.storage_key, aa.content_type
+FROM welcome_lessons w JOIN audio_assets aa ON aa.id = w.audio_asset_id
+WHERE w.id = $1;

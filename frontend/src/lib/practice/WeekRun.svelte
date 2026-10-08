@@ -32,9 +32,9 @@
 
 	.count {
 		font-family: var(--font-display);
-		font-size: 3.25rem;
+		font-size: var(--text-hero);
 		line-height: 0.9;
-		letter-spacing: -0.03em;
+		letter-spacing: var(--tracking-display);
 	}
 
 	.strip {
@@ -45,8 +45,8 @@
 
 	.label {
 		font-family: var(--font-mono);
-		font-size: 0.6563rem;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 	}
@@ -59,7 +59,7 @@
 	.tiles i {
 		width: 10px;
 		height: 14px;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		border: 1px solid var(--main-color);
 		background: none;
 	}

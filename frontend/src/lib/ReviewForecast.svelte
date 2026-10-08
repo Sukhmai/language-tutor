@@ -190,8 +190,6 @@
 				{/each}
 			</svg>
 		</div>
-	{:else}
-		<p class="forecast-empty">{m.vocabForecastNoReviews()}</p>
 	{/if}
 </section>
 
@@ -202,7 +200,7 @@
 		padding: clamp(1.25rem, 3vw, 2rem);
 		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
 		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
-		box-shadow: 0 1.25rem 3rem color-mix(in srgb, var(--bg-color) 55%, transparent);
+		box-shadow: var(--elev-popover);
 		overflow: hidden;
 	}
 
@@ -230,8 +228,8 @@
 	.y-label,
 	.x-label {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -260,7 +258,7 @@
 	.today-summary strong,
 	.forecast-summary strong {
 		font-family: var(--font-display);
-		font-size: 2.25rem;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 0.9;
 		color: var(--main-color);
@@ -302,7 +300,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		font-size: 0.75rem;
+		font-size: var(--text-label-md);
 		color: color-mix(in srgb, var(--text-color) 78%, var(--bg-color));
 		white-space: nowrap;
 	}
@@ -322,7 +320,7 @@
 
 	.mode-item b {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		font-weight: 400;
 		color: var(--sub-color);
 	}
@@ -361,15 +359,14 @@
 	.today-label {
 		fill: var(--main-color);
 		font-family: var(--font-mono);
-		font-size: 8px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
 	.y-label,
 	.x-label {
-		font-size: 8px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 	}
 
 	.forecast-day rect {
@@ -382,15 +379,7 @@
 		opacity: 1;
 	}
 
-	.forecast-empty {
-		max-width: 30rem;
-		margin: 1.75rem 0 0;
-		font-size: 0.9rem;
-		line-height: 1.55;
-		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
-	}
-
-	@media (max-width: 620px) {
+	@media (max-width: 700px) {
 		.forecast-header {
 			flex-direction: column;
 		}

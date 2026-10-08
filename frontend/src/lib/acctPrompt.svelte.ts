@@ -25,6 +25,8 @@ const RETURN_VISIT_GAP_MS = 24 * 60 * 60 * 1000;
 // Stop showing the active nudge entirely after this many dismissals; the
 // passive "Save progress" affordance stays.
 const MAX_DISMISSALS = 3;
+// Closing the passive pill hides it for this long.
+const PILL_DISMISS_BACKOFF_MS = 72 * 60 * 60 * 1000;
 
 // Ambient triggers are hidden on these routes so the nudge never lands
 // mid-task. Explicit completion triggers (practice/probe finished) ignore
@@ -50,9 +52,11 @@ type Persisted = {
 	dismissedAt: number;
 	/** epoch ms of the last recorded visit; 0 = first ever. */
 	lastSeen: number;
+	/** epoch ms of the last "x" on the passive pill; 0 = never closed. */
+	pillDismissedAt: number;
 };
 
-const EMPTY: Persisted = { dismissCount: 0, dismissedAt: 0, lastSeen: 0 };
+const EMPTY: Persisted = { dismissCount: 0, dismissedAt: 0, lastSeen: 0, pillDismissedAt: 0 };
 
 function read(): Persisted {
 	if (!browser) return { ...EMPTY };
@@ -63,7 +67,8 @@ function read(): Persisted {
 		return {
 			dismissCount: Number(parsed.dismissCount) || 0,
 			dismissedAt: Number(parsed.dismissedAt) || 0,
-			lastSeen: Number(parsed.lastSeen) || 0
+			lastSeen: Number(parsed.lastSeen) || 0,
+			pillDismissedAt: Number(parsed.pillDismissedAt) || 0
 		};
 	} catch {
 		return { ...EMPTY };
@@ -87,6 +92,8 @@ class AcctPrompt {
 	/** Whether the active nudge (card / mobile sheet) is on screen. */
 	visible = $state(false);
 	reason = $state<PromptReason>('investment');
+	/** Bumped when the pill is closed so derived visibility re-reads storage. */
+	pillTick = $state(0);
 	/** At most one active nudge per tab load, regardless of navigation. */
 	#shownThisTab = false;
 
@@ -106,11 +113,14 @@ class AcctPrompt {
 	/**
 	 * Whether the quiet "Save progress" pill should render: a guest, off the
 	 * suppressed routes, who has already dismissed the active nudge at least
-	 * once (before that, the nudge itself is the affordance).
+	 * once (before that, the nudge itself is the affordance) and hasn't closed
+	 * the pill itself within the backoff window.
 	 */
 	passiveVisible(ctx: Pick<PromptContext, 'hasAccount' | 'pathname'>): boolean {
 		if (!browser || ctx.hasAccount || isSuppressedPath(ctx.pathname)) return false;
-		return read().dismissCount >= 1;
+		const state = read();
+		if (state.dismissCount < 1) return false;
+		return Date.now() - state.pillDismissedAt >= PILL_DISMISS_BACKOFF_MS;
 	}
 
 	/**
@@ -145,6 +155,12 @@ class AcctPrompt {
 		this.visible = false;
 		const state = read();
 		write({ ...state, dismissCount: state.dismissCount + 1, dismissedAt: Date.now() });
+	}
+
+	/** The pill's "x": hide it for the backoff window. */
+	dismissPill(): void {
+		write({ ...read(), pillDismissedAt: Date.now() });
+		this.pillTick += 1;
 	}
 
 	/** Hide without penalty (the user is on their way to sign in). */

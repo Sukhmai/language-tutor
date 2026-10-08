@@ -4,16 +4,28 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
+	import VocabWord from '$lib/VocabWord.svelte';
 	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
+	import TargetText from '$lib/TargetText.svelte';
+	import { learnerSlice } from '$lib/practice/learnerTokens';
+	import { provideTextContext } from '$lib/provideTextContext.svelte';
 	import { passageColorVar } from '$lib/passageColor';
 	import { statusColorVar } from '$lib/wordLabels';
 	import { formatClock, formatClockRange } from '$lib/formatClock';
 	import { VIDEO_SET_SHAPE, videoKindLabel } from '$lib/practice/videoSets';
 	import { parseJSON, passageSegments, tierDirection } from '$lib/practice/videoRecap';
 	import type { RecapItem } from '$lib/gen/practice/v1/practice_pb';
+	import type { TextSlice } from '$lib/textContext';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// The excerpt's text, loaded once by the server; the passage and the lines
+	// quoted in the rows each pick their token range from it.
+	provideTextContext(
+		() => data.textContext,
+		() => data.recap.summary?.textId ?? ''
+	);
 
 	type Prompt = {
 		instruction?: string;
@@ -22,9 +34,11 @@
 		options?: string[];
 		before?: string;
 		after?: string;
+		audio_start?: number;
+		audio_end?: number;
 	};
 	type Answer = { translation?: string; text?: string; correct?: string };
-	type Response = { answer?: string };
+	type Response = { answer?: string; correction?: string; tokens?: unknown };
 
 	const recap = $derived(data.recap);
 	const summary = $derived(recap.summary!);
@@ -57,12 +71,26 @@
 		return '';
 	}
 
-	type Detail = { label: string; text: string; italic?: boolean; wrong?: boolean; fix?: string; at?: number };
+	// `range` is the token range the text was cut from, so it renders hoverable;
+	// `blank` is a token in that range shown as ___ (a cloze's answer).
+	type Detail = {
+		label: string;
+		text: string;
+		italic?: boolean;
+		wrong?: boolean;
+		fix?: string;
+		at?: number;
+		range?: [number, number];
+		blank?: number;
+		/** The learner's own sentence, with the tokens the grader kept; hovers read-only. */
+		learner?: TextSlice;
+	};
 
 	function details(item: RecapItem): Detail[] {
 		const prompt = parseJSON<Prompt>(item.promptJson) ?? {};
 		const answer = parseJSON<Answer>(item.answerJson) ?? {};
-		const said = parseJSON<Response>(item.responseJson)?.answer ?? '';
+		const response = parseJSON<Response>(item.responseJson);
+		const said = response?.answer ?? '';
 		const wrong = missed(item);
 		const seenIn: Detail[] =
 			hasAudio && item.startMillis >= 0
@@ -71,13 +99,13 @@
 		const out: Detail[] = [];
 		switch (item.kind) {
 			case 'shadow':
-				out.push({ label: m.practiceVideoRecapLine(), text: prompt.text ?? '', italic: true });
+				out.push({ label: m.practiceVideoRecapLine(), text: prompt.text ?? '', italic: true, range: [item.tokenStart, item.tokenEnd] });
 				if (item.pronScore >= 0) {
 					out.push({ label: m.practiceVideoRecapPronunciation(), text: String(item.pronScore) });
 				}
 				return [...out, ...seenIn];
 			case 'dictation':
-				out.push({ label: m.practiceVideoRecapLine(), text: answer.text ?? '', italic: true });
+				out.push({ label: m.practiceVideoRecapLine(), text: answer.text ?? '', italic: true, range: [item.tokenStart, item.tokenEnd] });
 				out.push({
 					label: m.practiceRecapDetailWrote(),
 					text: said || m.practiceRecapNoAnswer(),
@@ -103,7 +131,12 @@
 				return item.kind === 'comprehension' ? [...out, ...seenIn] : out;
 			}
 			case 'meaning':
-				out.push({ label: m.practiceRecapDetailPrompt(), text: item.surface || prompt.word || '', italic: true });
+				out.push({
+					label: m.practiceRecapDetailPrompt(),
+					text: item.surface || prompt.word || '',
+					italic: true,
+					range: item.surface ? [item.tokenStart, item.tokenEnd] : undefined
+				});
 				out.push({
 					label: m.practiceRecapDetailWrote(),
 					text: said || m.practiceRecapNoAnswer(),
@@ -115,7 +148,12 @@
 				out.push({
 					label: m.practiceRecapDetailPrompt(),
 					text: `${prompt.before ?? ''}___${prompt.after ?? ''}`,
-					italic: true
+					italic: true,
+					range:
+						prompt.audio_start !== undefined && prompt.audio_end !== undefined
+							? [prompt.audio_start, prompt.audio_end]
+							: undefined,
+					blank: item.tokenStart
 				});
 				out.push({
 					label: m.practiceRecapDetailWrote(),
@@ -125,13 +163,20 @@
 				});
 				return [...out, ...seenIn];
 			case 'use': {
-				out.push({ label: m.practiceRecapDetailWrote(), text: said || m.practiceRecapNoAnswer() });
+				out.push({
+					label: m.practiceRecapDetailWrote(),
+					text: said || m.practiceRecapNoAnswer(),
+					learner: learnerSlice(said, response?.tokens) ?? undefined
+				});
 				const coach =
 					item.attemptStatus === 'pending'
 						? m.practiceProductionPending()
 						: item.attemptStatus === 'failed'
 							? m.practiceProductionFailed()
 							: item.feedback;
+				if (response?.correction) {
+					out.push({ label: m.practiceRecapDetailShouldBe(), text: response.correction, italic: true });
+				}
 				if (coach) out.push({ label: m.practiceRecapDetailCoach(), text: coach });
 				return out;
 			}
@@ -173,6 +218,19 @@
 	);
 
 	let showTranslation = $state(false);
+	// Each practiced word's tier, by token position, so the passage can underline
+	// it in place (and keep its hover card).
+	const tierByPosition = $derived(
+		new Map(
+			items.filter((item) => isWordItem(item) && item.surface !== '').map((item) => [item.tokenStart, item.strengthTo || 'new'])
+		)
+	);
+	const practicedStyle = (token: { position: number }) => {
+		const tier = tierByPosition.get(token.position);
+		return tier
+			? `text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(${statusColorVar(tier)})`
+			: undefined;
+	};
 	const passage = $derived(
 		passageSegments(
 			recap.excerpt,
@@ -183,6 +241,10 @@
 	);
 
 	const words = $derived(recap.words);
+	// RecapWord carries no id; its practice items do, so link through those.
+	const userWordIdByLemma = $derived(
+		new Map(items.filter((item) => isWordItem(item) && item.userWordId !== '').map((item) => [item.lemma, item.userWordId]))
+	);
 	// Adaptive sets: roster words that ran out of attempts or cards.
 	const unfinishedLemmas = $derived(
 		new Set(recap.roster.filter((w) => w.status === 'unfinished').map((w) => w.lemma))
@@ -227,6 +289,8 @@
 </script>
 
 <svelte:window onkeydown={onKeydown} />
+
+{#snippet blankMark()}___{/snippet}
 
 <main class="recap">
 	{#if summary.status === 'active'}
@@ -279,11 +343,17 @@
 						</button>
 					{/if}
 				</div>
-				<p class="passage">
-					{#each passage as segment, i (i)}{#if segment.tier}<span
+				{#snippet plainPassage()}{#each passage as segment, i (i)}{#if segment.tier}<span
 								class="practiced"
 								style={`text-decoration-color:var(${statusColorVar(segment.tier)})`}>{segment.text}</span
-							>{:else}{segment.text}{/if}{/each}
+							>{:else}{segment.text}{/if}{/each}{/snippet}
+				<p class="passage">
+					<TargetText
+						tokenStart={summary.tokenStart}
+						tokenEnd={summary.tokenEnd}
+						styleFor={practicedStyle}
+						fallback={plainPassage}
+					/>
 				</p>
 				{#if showTranslation}
 					<p class="translation">{recap.translation}</p>
@@ -369,7 +439,11 @@
 								{#if mark === 'up'}↑{:else if mark === 'wrong'}✕{/if}
 							</span>
 							<span class="c-word">
-								<span class="row-text" class:word class:missed={mark === 'wrong'}>{rowText(item)}</span>
+								{#if word}
+									<VocabWord lemma={item.lemma} userWordId={item.userWordId} tone={mark === 'wrong' ? 'missed' : 'default'} />
+								{:else}
+									<span class="row-text" class:missed={mark === 'wrong'}>{rowText(item)}</span>
+								{/if}
 								{#if hasAudio && item.startMillis >= 0}
 									<a class="ts" href={atHref(item.startMillis)}>▶ {formatClock(item.startMillis)}</a>
 								{/if}
@@ -410,7 +484,14 @@
 												{m.practiceVideoRecapHearAgain({ time: formatClock(d.at) })}
 											</a>
 										{:else}
-											<span class:italic={d.italic} class:ans-wrong={d.wrong}>{d.text}</span>
+											<span class:italic={d.italic} class:ans-wrong={d.wrong}
+												>{#if d.learner}<TargetText source={d.learner} />{:else if d.range}<TargetText
+														tokenStart={d.range[0]}
+														tokenEnd={d.range[1]}
+														slots={d.blank === undefined ? {} : { [d.blank]: blankMark }}
+														fallback={d.text}
+													/>{:else}{d.text}{/if}</span
+											>
 											{#if d.fix}
 												<span class="ans-correct">{d.fix}</span>
 											{/if}
@@ -435,12 +516,12 @@
 				{#each words as w (w.lemma)}
 					<div class="word-row">
 						<span class="word-main">
-							<i style={`background:var(${passageColorVar(summary.textId)})`}></i>
-							<span
-								class="word-lemma"
-								style={`text-decoration-color:var(${statusColorVar(w.strengthTo || 'new')})`}>{w.lemma}</span
-							>
-							<span class="word-gloss">{w.gloss}</span>
+							<VocabWord
+								lemma={w.lemma}
+								gloss={w.gloss}
+								userWordId={userWordIdByLemma.get(w.lemma) ?? ''}
+								textId={summary.textId}
+							/>
 							{#if unfinishedLemmas.has(w.lemma)}
 								<span class="keep-practicing">{m.practiceVideoRosterKeepPracticing()}</span>
 							{/if}
@@ -499,8 +580,8 @@
 		gap: 0.5rem;
 		min-width: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -528,8 +609,8 @@
 	.open-at {
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 		text-underline-offset: 3px;
@@ -544,15 +625,15 @@
 
 	.score {
 		font-family: var(--font-display);
-		font-size: 2.5rem;
+		font-size: var(--text-hero);
 		line-height: 1;
 	}
 
 	.moved {
 		font-family: var(--font-mono);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.pron {
@@ -561,15 +642,15 @@
 		align-items: center;
 		gap: 0.5rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
 
 	.pron b {
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.meter,
@@ -582,13 +663,13 @@
 	.meter {
 		width: 72px;
 		height: 5px;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 	}
 
 	.mini-meter {
 		width: 30px;
 		height: 4px;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 	}
 
 	.meter span,
@@ -596,7 +677,7 @@
 		position: absolute;
 		inset: 0 auto 0 0;
 		border-radius: inherit;
-		background: var(--label-number);
+		background: var(--success-color);
 	}
 
 	.excerpt {
@@ -605,7 +686,7 @@
 		gap: 0.75rem;
 		padding: 1rem 1.125rem;
 		border: 1px solid var(--rule);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 	}
 
@@ -615,8 +696,8 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		font-family: var(--font-mono);
-		font-size: 0.59375rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 	}
@@ -639,7 +720,7 @@
 
 	.passage {
 		margin: 0;
-		font-size: 1.0625rem;
+		font-size: var(--text-title-sm);
 		line-height: 1.8;
 		text-wrap: pretty;
 	}
@@ -652,7 +733,7 @@
 
 	.translation {
 		margin: 0;
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		line-height: 1.6;
 		color: var(--sub-color);
 	}
@@ -685,7 +766,7 @@
 		align-items: center;
 		gap: 0.375rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -701,24 +782,24 @@
 		margin-left: auto;
 		padding: 1px 5px;
 		border: 1px solid var(--sub-color);
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		font-family: var(--font-mono);
-		font-size: 0.59375rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
 	}
 
 	.chain-arrow {
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 
 	.chain-done {
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.ledger {
@@ -736,8 +817,8 @@
 
 	.open-count {
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
 	}
@@ -754,8 +835,8 @@
 		border-bottom: 1px solid transparent;
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 		cursor: pointer;
@@ -772,7 +853,7 @@
 
 	.sep {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 55%, var(--bg-color));
 	}
 
@@ -800,12 +881,12 @@
 		width: 18px;
 		flex: 0 0 auto;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
 	}
 
 	.c-mark.up {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.c-mark.wrong {
@@ -822,15 +903,12 @@
 
 	.row-text {
 		overflow: hidden;
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		font-style: italic;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.row-text.word {
-		font-size: 1rem;
-	}
 
 	.row-text.missed {
 		color: var(--error-color);
@@ -839,7 +917,7 @@
 	.ts {
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 		text-decoration: none;
 	}
@@ -864,8 +942,8 @@
 
 	.row-toggle:focus-visible,
 	.control-btn:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 4px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.c-exercise {
@@ -875,8 +953,8 @@
 
 	.ex-type {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -895,14 +973,14 @@
 
 	.pron-score {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.points {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -913,7 +991,7 @@
 
 	.caret {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 		transition: transform 150ms ease;
 	}
@@ -934,8 +1012,8 @@
 	.label {
 		padding-top: 0.25rem;
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -945,7 +1023,7 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.375rem 0.875rem;
-		font-size: 0.9375rem;
+		font-size: var(--text-body);
 		line-height: 1.6;
 		text-wrap: pretty;
 	}
@@ -974,7 +1052,7 @@
 
 	.hear {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
@@ -993,17 +1071,16 @@
 		border-bottom: 1px solid var(--rule);
 		font-family: var(--font-mono);
 		text-transform: uppercase;
+		letter-spacing: var(--tracking-label);
 	}
 
 	.words-title {
-		font-size: 0.625rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 	}
 
 	.words-counts {
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -1022,28 +1099,8 @@
 		gap: 0.625rem;
 	}
 
-	.word-main i {
-		width: 7px;
-		height: 7px;
-		flex: none;
-		align-self: center;
-		border-radius: 2px;
-	}
 
-	.word-lemma {
-		font-size: 1rem;
-		font-style: italic;
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
 
-	.word-gloss {
-		overflow: hidden;
-		font-size: 0.875rem;
-		color: var(--sub-color);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
 
 	.word-chips {
 		flex: none;
@@ -1058,7 +1115,7 @@
 
 	.chip-arrow {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -1124,8 +1181,8 @@
 
 	.keep-practicing {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--error-color);
 	}

@@ -36,10 +36,25 @@ message UpsertOAuthUserResponse {
   bool   created = 2; // true when a new user row was just created
 }
 
+// Opaque JSON fields are WebAuthn PublicKeyCredential options/responses.
+// The BFF alone calls these RPCs; the browser talks to the BFF.
+message BeginPasskeyLoginRequest {}
+message BeginPasskeyLoginResponse {
+  string options_json = 1;
+  string session_token = 2;
+}
+message FinishPasskeyLoginRequest {
+  string assertion_json = 1;
+  string session_token = 2;
+}
+message FinishPasskeyLoginResponse { string user_id = 1; }
+
 // UserService is account bootstrap: it runs before a session/JWT exists,
 // so it has no auth interceptor. Anything acting on an authenticated user
 // belongs in another service (see course.v1.CourseService).
 service UserService {
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse) {}
   rpc UpsertOAuthUser(UpsertOAuthUserRequest) returns (UpsertOAuthUserResponse) {}
+  rpc BeginPasskeyLogin(BeginPasskeyLoginRequest) returns (BeginPasskeyLoginResponse) {}
+  rpc FinishPasskeyLogin(FinishPasskeyLoginRequest) returns (FinishPasskeyLoginResponse) {}
 }

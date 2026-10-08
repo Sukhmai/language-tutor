@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
 	import type { ShadowWordScore } from '$lib/shadowScoring';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	// The shadowing card's "native vs you" row, drawn like the reader's
 	// ShadowFocus comparison, that doubles as the learner's playback control:
@@ -124,7 +125,7 @@
 
 <div class="take">
 	<div class="heading">
-		<p class="label">{m.shadowNativeVsYou()}</p>
+		<Eyebrow>{m.shadowNativeVsYou()}</Eyebrow>
 		<span class="legend"><i class="native-swatch"></i>{m.shadowNativeLabel()}</span>
 		<span class="legend"><i class="you-swatch"></i>{m.shadowYouLabel()}</span>
 		{#if ticks.length > 0}
@@ -188,22 +189,12 @@
 		gap: 8px 14px;
 	}
 
-	.label {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.legend {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -230,12 +221,12 @@
 		justify-content: center;
 		width: 32px;
 		height: 32px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--tier-learning);
 		background: color-mix(in srgb, var(--tier-learning) 12%, transparent);
 		color: var(--tier-learning);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		cursor: pointer;
 	}
 
@@ -250,8 +241,8 @@
 	}
 
 	.play:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.comparison {
@@ -280,7 +271,7 @@
 
 	.bar {
 		flex: 1 1 0;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 	}
 
 	.bar.native { background: var(--main-color); opacity: 0.52; }

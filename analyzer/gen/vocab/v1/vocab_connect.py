@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import vocab_pb
-from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, ResetWordRequest, ResetWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -32,6 +32,9 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def remove_word(self, request: RemoveWordRequest, ctx: RequestContext[RemoveWordRequest, RemoveWordResponse], /) -> RemoveWordResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def reset_word(self, request: ResetWordRequest, ctx: RequestContext[ResetWordRequest, ResetWordResponse], /) -> ResetWordResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse], /) -> ListUserWordsResponse:
@@ -152,6 +155,16 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.remove_word,
+                ),
+                "/vocab.v1.VocabService/ResetWord": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ResetWord",
+                        service_name="vocab.v1.VocabService",
+                        input=ResetWordRequest,
+                        output=ResetWordResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.reset_word,
                 ),
                 "/vocab.v1.VocabService/ListUserWords": Endpoint.unary(
                     method=MethodInfo(
@@ -471,6 +484,26 @@ class VocabServiceClient(ConnectClient):
                 service_name="vocab.v1.VocabService",
                 input=RemoveWordRequest,
                 output=RemoveWordResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def reset_word(
+        self,
+        request: ResetWordRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ResetWordResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ResetWord",
+                service_name="vocab.v1.VocabService",
+                input=ResetWordRequest,
+                output=ResetWordResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -1024,6 +1057,9 @@ class VocabServiceSync(Protocol):
     def remove_word(self, request: RemoveWordRequest, ctx: RequestContext[RemoveWordRequest, RemoveWordResponse], /) -> RemoveWordResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def reset_word(self, request: ResetWordRequest, ctx: RequestContext[ResetWordRequest, ResetWordResponse], /) -> ResetWordResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def list_user_words(self, request: ListUserWordsRequest, ctx: RequestContext[ListUserWordsRequest, ListUserWordsResponse], /) -> ListUserWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1140,6 +1176,16 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.remove_word,
+                ),
+                "/vocab.v1.VocabService/ResetWord": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ResetWord",
+                        service_name="vocab.v1.VocabService",
+                        input=ResetWordRequest,
+                        output=ResetWordResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.reset_word,
                 ),
                 "/vocab.v1.VocabService/ListUserWords": EndpointSync.unary(
                     method=MethodInfo(
@@ -1458,6 +1504,25 @@ class VocabServiceClientSync(ConnectClientSync):
                 service_name="vocab.v1.VocabService",
                 input=RemoveWordRequest,
                 output=RemoveWordResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def reset_word(
+        self,
+        request: ResetWordRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ResetWordResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ResetWord",
+                service_name="vocab.v1.VocabService",
+                input=ResetWordRequest,
+                output=ResetWordResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

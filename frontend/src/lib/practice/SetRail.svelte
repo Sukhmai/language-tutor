@@ -160,7 +160,7 @@
 	});
 
 	function tierColorVar(movesUp: number, movesDown: number): string {
-		return movesUp >= movesDown ? 'var(--label-number)' : 'var(--label-tense)';
+		return movesUp >= movesDown ? 'var(--success-color)' : 'var(--label-tense)';
 	}
 
 	// Earlier days collapse to one summary line; clicking it expands that
@@ -455,7 +455,7 @@
 
 	.lockup {
 		flex: 0 0 auto;
-		padding: 1.375rem 1rem 0.25rem 1.5rem;
+		padding: 1.375rem 1rem 0.25rem 1rem;
 	}
 
 	.head {
@@ -464,13 +464,13 @@
 		flex: 0 0 auto;
 		gap: 0.75rem;
 		padding: 1.125rem 1rem 0.875rem;
-		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
 	}
 
 	.today-label {
 		font-family: var(--font-mono);
-		font-size: 0.6563rem;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--text-color);
 	}
@@ -478,16 +478,16 @@
 	.up-today {
 		margin-left: auto;
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.sort {
 		position: relative;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -497,7 +497,7 @@
 		justify-content: center;
 		padding: 0.3125rem;
 		border: 1px solid transparent;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 		cursor: pointer;
@@ -530,9 +530,9 @@
 		margin: 0;
 		padding: 0.25rem;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--sub-alt-color);
-		box-shadow: 0 8px 24px color-mix(in srgb, var(--bg-color) 70%, transparent);
+		box-shadow: var(--elev-popover);
 		list-style: none;
 	}
 
@@ -541,7 +541,7 @@
 		width: 100%;
 		padding: 0.4rem 0.5rem;
 		border: none;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		background: none;
 		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
 		font: inherit;
@@ -566,7 +566,7 @@
 		gap: 2px;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 0.5rem 0.75rem;
+		padding: 0.5rem 0.5rem;
 	}
 
 	.row-passage {
@@ -580,7 +580,7 @@
 		overflow: hidden;
 		font-family: var(--font-body);
 		font-style: italic;
-		font-size: 0.78125rem;
+		font-size: var(--text-body-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--bg-color));
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -588,18 +588,18 @@
 
 	.day-collapsed {
 		display: flex;
-		width: 100%;
+		align-self: stretch;
 		justify-content: space-between;
-		margin: 0.5rem 0.625rem 0.25rem;
+		margin: 0.5rem 0.5rem 0.25rem;
 		padding: 0.5rem 0 0.25rem;
 		border: 0;
-		border-top: 1px solid color-mix(in srgb, var(--sub-color) 30%, transparent);
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
-		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
+		color: color-mix(in srgb, var(--sub-color) 90%, var(--text-color));
 		cursor: pointer;
 	}
 
@@ -616,8 +616,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 0.5rem 0.625rem;
-		border-radius: 4px;
+		padding: 0.5rem 0.5rem;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--tier-color) 6%, transparent);
 		text-decoration: none;
 	}
@@ -656,20 +656,19 @@
 		align-items: baseline;
 		gap: 0.4375rem;
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--text-color);
 	}
 
 	.row-of {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--text-color));
 	}
 
 	.row-start {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 80%, var(--text-color));
 	}
 
@@ -685,9 +684,9 @@
 
 	.row-up {
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.accent {
@@ -695,7 +694,7 @@
 		width: 6px;
 		min-height: 2rem;
 		flex: 0 0 auto;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: var(--tier-color);
 	}
 
@@ -703,7 +702,7 @@
 		margin: 1rem 0.625rem 0.5rem;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 

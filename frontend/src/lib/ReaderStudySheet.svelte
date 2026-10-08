@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The reader's configuration of the shared BottomSheet: the study panel as a
-	// mobile sheet. Owns the reader-specific detent nudges (pool pin, phrase
+	// mobile sheet. Owns the reader-specific detent nudges (phrase
 	// selection opens it, scroll retracts it) and wires the detent/height back
 	// to the `readerUi` singleton so TextProgress / HoverToken can read them.
 	// The drag/snap engine and sheet chrome live in BottomSheet.
@@ -18,7 +18,6 @@
 	import { statusColorVar } from '$lib/wordLabels';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import GlossInspector from '$lib/GlossInspector.svelte';
-	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import TextReport from '$lib/TextReport.svelte';
 	import ExcerptCard from '$lib/ExcerptCard.svelte';
 	import { excerptPanel } from '$lib/excerptState.svelte';
@@ -27,15 +26,9 @@
 	const coverage = $derived(buildCoverage(buildLexemeIndex(slots), mergeSavedSenses(slots)));
 	const knownPercent = $derived(Math.round(coverage.knownShare * 100));
 	const hasData = $derived(coverage.total > 0);
-	const poolCount = $derived(studyReport.poolKeys.length);
 
 	const detent = $derived(readerUi.sheetDetent);
 	const showInspector = $derived(readerUi.inspectedToken !== null || selection.range !== null);
-
-	// --- pool-non-empty pins the sheet at >= peek ------------------------
-	$effect(() => {
-		if (poolCount > 0 && detent === 'retracted') readerUi.setDetent('peek');
-	});
 
 	// A resolved phrase selection opens the sheet so its actions are reachable;
 	// so does opening a card action (listen / translate) afterwards, in case the
@@ -58,7 +51,6 @@
 		const y = window.scrollY;
 		const dy = y - lastScrollY;
 		lastScrollY = y;
-		if (poolCount > 0) return; // pinned
 		if (detent === 'half' || detent === 'full') return; // user opened it deliberately
 
 		if (dy > 0) {
@@ -70,7 +62,7 @@
 		}
 		clearTimeout(idleTimer);
 		idleTimer = setTimeout(() => {
-			if (detent === 'retracted' && poolCount === 0) readerUi.setDetent('peek');
+			if (detent === 'retracted') readerUi.setDetent('peek');
 		}, 400);
 	}
 
@@ -88,7 +80,6 @@
 	detent={readerUi.sheetDetent}
 	onDetent={(d) => readerUi.setDetent(d)}
 	onHeight={(px) => readerUi.setSheetHeight(px)}
-	locked={studyReport.draggingKey !== null}
 >
 	{#snippet hairline()}
 		{#each MASTERY_TIERS as tier (tier)}
@@ -129,10 +120,6 @@
 	<div class="report-slot">
 		<TextReport inSheet expanded={detent === 'full'} />
 	</div>
-
-	{#snippet footer()}
-		<StudyPoolCommit inSheet />
-	{/snippet}
 </BottomSheet>
 
 <style>
@@ -167,15 +154,15 @@
 
 	.peek-pct {
 		font-family: var(--font-display);
-		font-size: 22px;
+		font-size: var(--text-title-md);
 		line-height: 1;
 		color: var(--text-color);
 	}
 
 	.peek-caption {
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -183,7 +170,7 @@
 	.peek-bar {
 		display: flex;
 		height: 6px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		overflow: hidden;
 	}

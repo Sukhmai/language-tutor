@@ -117,3 +117,43 @@ func TestRosterSkipsNumbersAndProperNouns(t *testing.T) {
 		t.Fatalf("roster positions = %v", got)
 	}
 }
+
+func TestDictationSplitsLongSentenceAtClauses(t *testing.T) {
+	body := "En otro de mis vídeos ya habíamos hablado del input, que prácticamente es escuchar, recibir, como ser el receptor de toda la información, de toda esta lengua, de todos estos modismos, frases, como estructuras para que tú puedas formar tus propias ideas, tus propias opiniones, tus propias frases con la estructura que estás recibiendo."
+	var tokens []PlanToken
+	var runeOffset int32
+	position := int32(0)
+	for _, field := range strings.Fields(body) {
+		word := strings.TrimRight(field, ",.")
+		start := runeOffset
+		tokens = append(tokens, PlanToken{Position: position, Start: start, End: start + int32(len([]rune(word))), Surface: word, POS: "NOUN"})
+		position++
+		end := start + int32(len([]rune(word)))
+		if punct := strings.TrimPrefix(field, word); punct != "" {
+			tokens = append(tokens, PlanToken{Position: position, Start: end, End: end + 1, Surface: punct[:1], POS: "PUNCT"})
+			position++
+		}
+		runeOffset += int32(len([]rune(field))) + 1
+	}
+	last := position - 1
+	in := PlanInput{
+		Body:      body,
+		Excerpt:   Candidate{TokenStart: 0, TokenEnd: last, Text: body, HasAudio: true},
+		Sentences: []Sentence{{Start: 0, End: int32(len([]rune(body))), TokenStart: 0, TokenEnd: last, Text: body}},
+		Tokens:    tokens,
+	}
+	dictation, shadow := pickLines(in)
+	if n := len([]rune(dictation.Text)); n > dictationMaxRunes || n < dictationMinRunes {
+		t.Fatalf("dictation is %d runes: %q", n, dictation.Text)
+	}
+	if dictation.TokenStart == 0 && dictation.TokenEnd == last {
+		t.Fatal("dictation still spans the whole sentence")
+	}
+	if shadow != nil && shadow.TokenStart == dictation.TokenStart {
+		t.Fatal("shadow repeated the dictation line")
+	}
+	in.Tokens = nil
+	if whole, _ := pickLines(in); whole.Text != body {
+		t.Fatal("without tokens the sentence must stay whole")
+	}
+}

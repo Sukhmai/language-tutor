@@ -4,6 +4,8 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { BeginNextSet } from '$lib/practice/beginNextSet.svelte';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 	import type {
 		GetActivePracticeSessionResponse,
 		PreviewPracticeSessionResponse
@@ -66,7 +68,7 @@
 	{#if isResume}
 		<div class="header">
 			<div class="lede">
-				<p class="eyebrow">{m.practiceSetInProgressEyebrow({ n: setNumber })}</p>
+				<Eyebrow tone="main">{m.practiceSetInProgressEyebrow({ n: setNumber })}</Eyebrow>
 				<h2 class="passage">{anchorLabel}</h2>
 			</div>
 		</div>
@@ -81,15 +83,15 @@
 		</div>
 
 		<div class="actions">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
+			<Button waiting={inFlight} onclick={beginNextSet.begin}>
 				{m.practiceResumeSet({
 					answered: active?.answeredCount ?? 0,
 					total: active?.totalItems ?? 0
 				})}
-			</button>
-			<button type="button" class="ghost" aria-busy={inFlight} onclick={abandon}>
+			</Button>
+			<Button variant="secondary" disabled={inFlight} onclick={abandon}>
 				{m.practiceAbandonSet()}
-			</button>
+			</Button>
 		</div>
 	{:else if preview}
 		<div class="top">
@@ -115,15 +117,11 @@
 		</div>
 
 		<div class="actions centered">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
-				{m.practiceBeginSetPlain()}
-			</button>
+			<Button waiting={inFlight} onclick={beginNextSet.begin}>{m.practiceBeginSetPlain()}</Button>
 		</div>
 	{:else}
 		<div class="actions centered">
-			<button type="button" class="primary" aria-busy={inFlight} onclick={beginNextSet.begin}>
-				{m.practiceBeginSetPlain()}
-			</button>
+			<Button waiting={inFlight} onclick={beginNextSet.begin}>{m.practiceBeginSetPlain()}</Button>
 		</div>
 	{/if}
 </section>
@@ -158,10 +156,10 @@
 		margin: 0;
 		min-width: 0;
 		font-family: var(--font-display);
-		font-size: clamp(1.375rem, 2.5vw, 1.75rem);
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1.15;
-		letter-spacing: -0.025em;
+		letter-spacing: var(--tracking-display);
 		color: var(--text-color);
 	}
 
@@ -169,15 +167,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.3rem;
-	}
-
-	.eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--main-color);
 	}
 
 	.stats {
@@ -195,15 +184,15 @@
 
 	.stat .value {
 		font-family: var(--font-display);
-		font-size: 1.75rem;
+		font-size: var(--text-title-lg);
 		line-height: 1;
 		color: var(--text-color);
 	}
 
 	.stat .label {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -222,53 +211,13 @@
 		justify-content: center;
 	}
 
-	.primary,
-	.ghost {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.primary {
-		padding: 0.625rem 1.5rem;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-	}
-
-	.primary:hover {
-		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
-	}
-
-	.ghost {
-		padding: 0.625rem 1.125rem;
-		color: var(--sub-color);
-		background: none;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-	}
-
-	.ghost:hover {
-		border-color: var(--sub-color);
-	}
-
-	[aria-busy='true'] {
-		opacity: 0.7;
-		pointer-events: none;
-	}
-
 	@media (max-width: 700px) {
 		.next-set {
 			padding: 1.125rem;
 		}
 
 		.passage {
-			font-size: 1.375rem;
+			font-size: var(--text-title-md);
 		}
 
 		/* Restack rather than hide: after the other hub widgets drop below the
@@ -289,10 +238,9 @@
 			align-items: stretch;
 		}
 
-		.primary,
-		.ghost {
+		.actions :global(.btn) {
 			width: 100%;
-			min-height: 44px;
+			min-height: var(--control-h-touch);
 		}
 	}
 </style>

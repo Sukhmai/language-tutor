@@ -4,6 +4,7 @@
 	import MovementSummary from '$lib/practice/MovementSummary.svelte';
 	import { statusColorVar } from '$lib/wordLabels';
 	import type { GetPracticeTierFlowResponse } from '$lib/gen/vocab/v1/vocab_pb';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	// Where words moved between mastery tiers over the last 7 days. The bar
 	// fills with the *destination* tier's colour -- a demotion reads as where
@@ -37,7 +38,7 @@
 {#if rows.length > 0}
 	<section class="tier-flow">
 		<div class="section-head">
-			<p class="section-eyebrow">{m.practiceTierFlowTitle({ days })}</p>
+			<Eyebrow>{m.practiceTierFlowTitle({ days })}</Eyebrow>
 			<span class="summary"><MovementSummary up={upCount} down={slippedCount} /></span>
 		</div>
 		<div class="rows">
@@ -75,19 +76,10 @@
 		gap: 1rem;
 	}
 
-	.section-eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.summary {
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -115,7 +107,7 @@
 
 	.arrow {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -138,7 +130,7 @@
 		width: 2rem;
 		text-align: right;
 		font-family: var(--font-display);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		line-height: 1;
 		color: var(--text-color);
 	}

@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { CreateUserRequest, CreateUserResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
+import { BeginPasskeyLoginRequest, BeginPasskeyLoginResponse, CreateUserRequest, CreateUserResponse, FinishPasskeyLoginRequest, FinishPasskeyLoginResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse } from "./user_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -32,6 +32,24 @@ export const UserService = {
       name: "UpsertOAuthUser",
       I: UpsertOAuthUserRequest,
       O: UpsertOAuthUserResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc user.v1.UserService.BeginPasskeyLogin
+     */
+    beginPasskeyLogin: {
+      name: "BeginPasskeyLogin",
+      I: BeginPasskeyLoginRequest,
+      O: BeginPasskeyLoginResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc user.v1.UserService.FinishPasskeyLogin
+     */
+    finishPasskeyLogin: {
+      name: "FinishPasskeyLogin",
+      I: FinishPasskeyLoginRequest,
+      O: FinishPasskeyLoginResponse,
       kind: MethodKind.Unary,
     },
   }

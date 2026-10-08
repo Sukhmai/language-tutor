@@ -234,6 +234,23 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]*Th
 	return items, nil
 }
 
+const setThreadCourse = `-- name: SetThreadCourse :exec
+UPDATE threads SET language = $2, target_language = $3 WHERE id = $1
+`
+
+type SetThreadCourseParams struct {
+	ID             pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+// Re-homes a thread to another course once the worker has detected that its
+// video is in a different language than the one it was submitted under.
+func (q *Queries) SetThreadCourse(ctx context.Context, arg SetThreadCourseParams) error {
+	_, err := q.db.Exec(ctx, setThreadCourse, arg.ID, arg.Language, arg.TargetLanguage)
+	return err
+}
+
 const setThreadTitle = `-- name: SetThreadTitle :exec
 UPDATE threads SET title = $2 WHERE id = $1
 `

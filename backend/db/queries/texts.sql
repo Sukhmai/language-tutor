@@ -283,3 +283,9 @@ SELECT * FROM video_excerpts WHERE text_id = $1 ORDER BY token_start;
 
 -- name: ListVideoExcerptsForTexts :many
 SELECT * FROM video_excerpts WHERE text_id = ANY(@text_ids::uuid[]) ORDER BY text_id, token_start;
+
+-- name: SetTextCourse :exec
+UPDATE texts SET language = $2, target_language = $3 WHERE id = $1;
+
+-- name: SetTextAudioTrackLanguage :exec
+UPDATE text_audio_tracks SET language = $2 WHERE id = $1;

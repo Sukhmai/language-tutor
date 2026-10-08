@@ -336,8 +336,8 @@
 			text-overflow: ellipsis;
 			white-space: nowrap;
 			font-family: var(--font-mono);
-			font-size: 10px;
-			letter-spacing: 0.12em;
+			font-size: var(--text-label-sm);
+			letter-spacing: var(--tracking-label);
 			text-transform: uppercase;
 			color: var(--sub-color);
 		}
@@ -346,7 +346,7 @@
 		.course-sep {
 			margin: 0 -4px;
 			font-family: var(--font-display);
-			font-size: 1rem;
+			font-size: var(--text-body);
 			line-height: 1;
 			color: var(--sub-color);
 			transform: translateY(-0.1em);
@@ -362,7 +362,7 @@
 			margin: -4px 0 -4px -3px;
 			padding: 4px 5px 4px 3px;
 			border: none;
-			border-radius: 4px;
+			border-radius: var(--radius-sm);
 			background: color-mix(in srgb, var(--sub-alt-color) 70%, transparent);
 			color: var(--text-color);
 			cursor: pointer;
@@ -375,8 +375,8 @@
 		}
 
 		.course-trigger:focus-visible {
-			outline: 2px solid var(--main-color);
-			outline-offset: 2px;
+			outline: var(--focus-ring);
+			outline-offset: var(--focus-offset);
 		}
 
 		.course-name {
@@ -392,7 +392,7 @@
 			font-family: var(--font-display);
 			font-style: italic;
 			font-weight: 500;
-			font-size: 0.9375rem;
+			font-size: var(--text-body);
 			line-height: 1;
 			transform: translateY(-0.08em);
 		}
@@ -400,7 +400,7 @@
 		.course-chevron {
 			flex: none;
 			font-family: var(--font-mono);
-			font-size: 9px;
+			font-size: var(--text-label-sm);
 			color: var(--main-color);
 		}
 
@@ -416,7 +416,7 @@
 			border-radius: 50%;
 			background: var(--sub-alt-color);
 			color: var(--sub-color);
-			font-size: 12px;
+			font-size: var(--text-label-md);
 			line-height: 1;
 			cursor: pointer;
 		}
@@ -433,8 +433,8 @@
 		}
 
 		.settings-trigger:focus-visible {
-			outline: 2px solid var(--main-color);
-			outline-offset: 2px;
+			outline: var(--focus-ring);
+			outline-offset: var(--focus-offset);
 		}
 
 		.edge-catch {
@@ -479,7 +479,7 @@
 			border-right: 1px solid var(--sub-color);
 			overflow-y: auto;
 			transform: translateX(-100%);
-			transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+			transition: transform 280ms var(--ease-sheet);
 		}
 
 		.left-slot.open {

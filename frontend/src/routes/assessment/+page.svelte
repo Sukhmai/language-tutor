@@ -5,9 +5,12 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
 	import BrandLockup from '$lib/BrandLockup.svelte';
+	import ExitControl from '$lib/ExitControl.svelte';
+	import Button from '$lib/ui/Button.svelte';
 	import { acctPrompt } from '$lib/acctPrompt.svelte';
 	import type { ProbeItem, VocabAbility } from '$lib/gen/vocab/v1/vocab_pb';
 	import type { PageData } from './$types';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -131,7 +134,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="stage">
-	<a href={returnHref} class="exit">{m.exitLabel()}</a>
+	<div class="exit-slot"><ExitControl href={returnHref} label={m.exitLabel()} /></div>
 	{#if currentItem && !sessionDone && index === 0}
 		<!-- The one full-size lockup in the product: the check is the one screen
 		     a first-time learner reliably meets before any of their own material
@@ -169,14 +172,12 @@
 				<p class="recap-note">{m.assessmentRecapNote()}</p>
 			{/if}
 			<div class="actions">
-				<a href={returnHref} class="action-button">{m.assessmentRecapDoneButton()}</a>
-				<button type="button" class="action-button secondary" onclick={playAgain}>
-					{m.assessmentRecapAgainButton()}
-				</button>
+				<Button href={returnHref}>{m.assessmentRecapDoneButton()}</Button>
+				<Button variant="secondary" onclick={playAgain}>{m.assessmentRecapAgainButton()}</Button>
 			</div>
 		</div>
 	{:else if currentItem}
-		<p class="item-count">{m.assessmentItemCount({ current: index + 1, total: items.length })}</p>
+		<Eyebrow size="md">{m.assessmentItemCount({ current: index + 1, total: items.length })}</Eyebrow>
 
 		<div class="session-card">
 			<p class="prompt-form">{currentItem.form}</p>
@@ -229,15 +230,6 @@
 		justify-content: center;
 	}
 
-	.item-count {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.session-card {
 		width: 100%;
 		max-width: 39rem;
@@ -246,7 +238,7 @@
 		gap: 1.25rem;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 0.75rem;
+		border-radius: var(--radius-sm);
 		padding: 2.25rem 2rem;
 	}
 
@@ -254,7 +246,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 2rem;
+		font-size: var(--text-title-lg);
 		text-align: center;
 		color: var(--text-color);
 	}
@@ -263,8 +255,7 @@
 		margin: 0;
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.02em;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -280,8 +271,8 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		font-family: var(--font-body);
-		font-size: 1rem;
-		border-radius: 0.5rem;
+		font-size: var(--text-body);
+		border-radius: var(--radius-sm);
 		padding: 0.9rem 1rem;
 		cursor: pointer;
 		text-align: center;
@@ -292,11 +283,11 @@
 
 	.tap-button kbd {
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: var(--text-label-md);
 		line-height: 1;
 		color: var(--sub-color);
 		border: 1px solid currentColor;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		padding: 0.15rem 0.3rem;
 	}
 
@@ -319,7 +310,7 @@
 		margin: 0;
 		text-align: center;
 		font-family: var(--font-body);
-		font-size: 0.85rem;
+		font-size: var(--text-body-md);
 		color: var(--error-color);
 	}
 
@@ -330,26 +321,6 @@
 		gap: 0.75rem;
 	}
 
-	.action-button {
-		align-self: center;
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		padding: 0.55rem 1.5rem;
-		cursor: pointer;
-		text-decoration: none;
-	}
-
-	.action-button.secondary {
-		color: var(--main-color);
-		background: transparent;
-	}
-
 	.recap-card {
 		text-align: center;
 		align-items: center;
@@ -358,21 +329,21 @@
 	.recap-title {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.4rem;
+		font-size: var(--text-title-md);
 		color: var(--text-color);
 	}
 
 	.recap-note {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 0.85rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 
 	.recap-range {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -390,37 +361,23 @@
 
 	.stat-value {
 		font-family: var(--font-display);
-		font-size: 1.5rem;
+		font-size: var(--text-title-md);
 		color: var(--main-color);
 	}
 
 	.stat-label {
 		font-family: var(--font-mono);
-		font-size: 0.6rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
 	/* Exit returns to wherever the study panel was when this session was
 	   launched, not a hardcoded '/'. */
-	.exit {
+	.exit-slot {
 		position: absolute;
 		top: 1.25rem;
 		right: 1.25rem;
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		padding: 4px 9px;
-		text-decoration: none;
-	}
-
-	.exit:hover {
-		color: var(--error-color);
-		border-color: var(--error-color);
 	}
 </style>

@@ -199,16 +199,7 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 
 	// The stored envelope spans the whole track; hand back only the slice that
 	// covers this playback window so the response stays small.
-	var peaks []byte
-	var peakHz int32
-	if playback.WaveformPeakHz.Valid && playback.WaveformPeakHz.Int32 > 0 && len(playback.WaveformPeaks) > 0 {
-		peakHz = playback.WaveformPeakHz.Int32
-		lo := int(start) * int(peakHz) / 1000
-		hi := int(end)*int(peakHz)/1000 + 1
-		lo = min(max(lo, 0), len(playback.WaveformPeaks))
-		hi = min(max(hi, lo), len(playback.WaveformPeaks))
-		peaks = playback.WaveformPeaks[lo:hi]
-	}
+	peaks, peakHz := waveformWindow(playback.WaveformPeaks, playback.WaveformPeakHz.Int32, start, end)
 
 	// Native per-word boundaries for the same window, rebased to the padded
 	// origin (the same shift applied to the peak slice) so the client can draw
@@ -238,6 +229,20 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 		WaveformPeakHz: peakHz,
 		Words:          words,
 	}), nil
+}
+
+// waveformWindow slices a whole-track amplitude envelope down to the
+// [start, end] millisecond window. It returns the zero value when the track
+// has no envelope.
+func waveformWindow(all []byte, hz, start, end int32) ([]byte, int32) {
+	if hz <= 0 || len(all) == 0 {
+		return nil, 0
+	}
+	lo := int(start) * int(hz) / 1000
+	hi := int(end)*int(hz)/1000 + 1
+	lo = min(max(lo, 0), len(all))
+	hi = min(max(hi, lo), len(all))
+	return all[lo:hi], hz
 }
 
 // GetTranscriptTiming returns absolute-track-time per-token alignment for an

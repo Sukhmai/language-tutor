@@ -206,7 +206,7 @@
 		margin: 4px 12px 10px;
 		padding: 11px 12px;
 		border: 1px solid var(--sub-color);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 	}
 
@@ -224,14 +224,14 @@
 	.eyebrow {
 		margin: 0 0 2px;
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
 	.inspector :global(.lemma) {
-		font-size: 19px;
+		font-size: var(--text-title-sm);
 		line-height: 1.15;
 	}
 
@@ -244,9 +244,9 @@
 
 	.freq-chip {
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		padding: 2px 7px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		color: var(--sub-color);
 		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
 	}
@@ -258,7 +258,7 @@
 		height: 44px;
 		flex: 0 0 auto;
 		border: 1px solid var(--sub-color);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: none;
 		cursor: pointer;
 	}
@@ -323,12 +323,12 @@
 		justify-content: center;
 		padding: 4px 2px;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-color);
 		font-family: var(--font-mono);
-		font-size: 8.5px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}
@@ -343,12 +343,12 @@
 		min-height: 44px;
 		padding: 0 10px;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}

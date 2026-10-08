@@ -80,8 +80,8 @@ export function reducedMotion(): boolean {
 }
 
 const BACK_OUT = 'cubic-bezier(.3,1.5,.5,1)';
-const RING_FROM = '0 0 0 0 color-mix(in srgb, var(--label-number) 45%, transparent)';
-const RING_TO = '0 0 0 12px color-mix(in srgb, var(--label-number) 0%, transparent)';
+const RING_FROM = '0 0 0 0 color-mix(in srgb, var(--success-color) 45%, transparent)';
+const RING_TO = '0 0 0 12px color-mix(in srgb, var(--success-color) 0%, transparent)';
 
 function animate(el: Element | null | undefined, frames: Keyframe[], options: KeyframeAnimationOptions) {
 	if (!el || typeof (el as HTMLElement).animate !== 'function') return;
@@ -124,8 +124,8 @@ export function fxPill(el: Element | null | undefined, correct: boolean) {
 
 // The header arc's answered segment swells with a green glow.
 export function fxArcSegment(el: Element | null | undefined) {
-	const glow = 'color-mix(in srgb, var(--label-number) 90%, transparent)';
-	const none = 'color-mix(in srgb, var(--label-number) 0%, transparent)';
+	const glow = 'color-mix(in srgb, var(--success-color) 90%, transparent)';
+	const none = 'color-mix(in srgb, var(--success-color) 0%, transparent)';
 	const frames: Keyframe[] = reducedMotion()
 		? [{ boxShadow: `0 0 0 ${none}` }, { boxShadow: `0 0 10px ${glow}` }, { boxShadow: `0 0 0 ${none}` }]
 		: [
@@ -143,10 +143,10 @@ export function fxStreak(count: Element | null | undefined, newestBar: Element |
 		count,
 		motion
 			? [
-					{ transform: 'scale(1.5)', color: 'var(--label-number)' },
+					{ transform: 'scale(1.5)', color: 'var(--success-color)' },
 					{ transform: 'scale(1)', color: 'var(--main-color)' }
 				]
-			: [{ color: 'var(--label-number)' }, { color: 'var(--main-color)' }],
+			: [{ color: 'var(--success-color)' }, { color: 'var(--main-color)' }],
 		{ duration: 420, easing: BACK_OUT }
 	);
 	if (motion) {

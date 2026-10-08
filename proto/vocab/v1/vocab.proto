@@ -60,6 +60,7 @@ enum WordSort {
   WORD_SORT_MASTERY_ASC  = 1; // weakest first
   WORD_SORT_MASTERY_DESC = 2; // strongest first
   WORD_SORT_NEXT_REVIEW  = 3; // soonest due first; never-scheduled words last
+  WORD_SORT_RECENTLY_UPDATED = 4; // newest mastery evidence first; never-practised last (cursor_id only)
 }
 
 message ListUserWordsRequest {
@@ -160,6 +161,16 @@ message RemoveWordRequest {
 }
 
 message RemoveWordResponse {}
+
+// ResetWord keeps the word saved but wipes its learning: mastery, evidence
+// history and review schedule go back to a freshly saved word. Addressed like
+// RemoveWord, by the token the learner tapped.
+message ResetWordRequest {
+  string text_id        = 1;
+  int32  token_position = 2;
+}
+
+message ResetWordResponse {}
 
 message GetSavedLexemesRequest {
   // Lexeme IDs from text.v1.Token.lexeme_id. POS is part of a lexeme, so a
@@ -946,6 +957,7 @@ message ExportAnkiPackageResponse {
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
+  rpc ResetWord(ResetWordRequest) returns (ResetWordResponse) {}
   rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
   rpc GetSavedLexemes(GetSavedLexemesRequest) returns (GetSavedLexemesResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}

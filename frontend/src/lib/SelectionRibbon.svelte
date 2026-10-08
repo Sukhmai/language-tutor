@@ -97,8 +97,8 @@
 		padding: 4px;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 5px;
-		box-shadow: 0 10px 28px color-mix(in srgb, var(--text-color) 22%, transparent);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 	}
 
 	.act {
@@ -108,7 +108,7 @@
 		gap: 3px;
 		padding: 6px 9px;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-color);
 		cursor: pointer;
@@ -125,14 +125,14 @@
 	}
 
 	.act:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.label {
 		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -153,14 +153,14 @@
 		background: none;
 		color: var(--sub-color);
 		font-family: var(--font-body);
-		font-size: 17px;
+		font-size: var(--text-title-sm);
 		line-height: 1;
 		cursor: pointer;
 	}
 
 	.dismiss:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	@keyframes sel-ribbon-in {

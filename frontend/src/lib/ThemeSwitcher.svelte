@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { themeStore } from '$lib/theme.svelte';
-	import { themes, type ThemeName } from '$lib/themes';
+	import { themeNames, type ThemeName } from '$lib/themes';
 
 	// Where this is rendered. 'panel' is the study panel's settings footer,
 	// which sits at the bottom of the viewport and wants quieter chrome: the
@@ -43,12 +43,12 @@
 		aria-expanded={open}
 		onclick={toggle}
 	>
-		<span class="swatch" style={`background: ${themes[themeStore.current].main}`}></span>
+		<span class="swatch" data-theme={themeStore.current}></span>
 		{themeStore.current}
 	</button>
 	{#if open}
 		<ul class="menu" role="listbox">
-			{#each Object.entries(themes) as [name, theme] (name)}
+			{#each themeNames as name (name)}
 				<li>
 					<button
 						type="button"
@@ -56,9 +56,9 @@
 						class:active={name === themeStore.current}
 						role="option"
 						aria-selected={name === themeStore.current}
-						onclick={() => select(name as ThemeName)}
+						onclick={() => select(name)}
 					>
-						<span class="swatch" style={`background: ${theme.main}`}></span>
+						<span class="swatch" data-theme={name}></span>
 						{name}
 					</button>
 				</li>
@@ -71,8 +71,8 @@
 	.theme-switcher {
 		position: relative;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -83,7 +83,7 @@
 		color: var(--text-color);
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 0.35rem 0.6rem;
 		cursor: pointer;
 	}
@@ -94,6 +94,7 @@
 		height: 0.65rem;
 		border-radius: 50%;
 		flex-shrink: 0;
+		background: var(--main-color);
 	}
 
 	.menu {
@@ -106,8 +107,8 @@
 		min-width: 100%;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 	}
 
 	.option {
@@ -117,14 +118,14 @@
 		width: 100%;
 		background: none;
 		border: none;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		padding: 0.35rem 0.5rem;
 		color: var(--text-color);
 		text-align: left;
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		letter-spacing: var(--tracking-label);
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: var(--text-label-md);
 		cursor: pointer;
 		white-space: nowrap;
 	}
@@ -136,7 +137,7 @@
 	}
 
 	.panel {
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 	}
 
 	.panel .trigger {

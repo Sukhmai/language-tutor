@@ -79,8 +79,8 @@
 		padding: 14px;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 5px;
-		box-shadow: 0 12px 32px color-mix(in srgb, var(--text-color) 22%, transparent);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 		animation: sel-card-in 140ms ease;
 	}
 
@@ -89,15 +89,15 @@
 		margin-top: 0;
 		padding: 11px 12px;
 		background: var(--bg-color);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		box-shadow: none;
 	}
 
 	.eyebrow {
 		margin: 0 0 10px;
 		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -115,7 +115,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 17px;
+		font-size: var(--text-title-sm);
 		line-height: 1.4;
 		color: var(--text-color);
 	}
@@ -127,8 +127,7 @@
 	.sub {
 		margin: 10px 0 0;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 

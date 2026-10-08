@@ -168,8 +168,8 @@
 	.eyebrow {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		line-height: 1.4;
 		text-transform: uppercase;
 		color: var(--sub-color);
@@ -183,7 +183,7 @@
 	.level-card {
 		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
 		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
-		box-shadow: 0 1.25rem 3rem color-mix(in srgb, var(--bg-color) 55%, transparent);
+		box-shadow: var(--elev-popover);
 	}
 
 	.level-card {
@@ -225,7 +225,7 @@
 		gap: 0.18rem;
 		padding: 0.55rem 0.7rem;
 		border: 1px solid color-mix(in srgb, var(--main-color) 58%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		color: var(--text-color);
 		text-align: right;
 		text-decoration: none;
@@ -238,18 +238,20 @@
 	}
 
 	.assessment-action:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.assessment-action > span {
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 	}
 
 	.assessment-action small {
 		color: var(--sub-color);
-		font: 0.5625rem/1.4 var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-sm);
+		line-height: 1.4;
 	}
 
 	.level-readout {
@@ -262,9 +264,9 @@
 	.level-readout h2 {
 		margin-bottom: 0;
 		font-family: var(--font-display);
-		font-size: clamp(3.25rem, 8vw, 5.75rem);
+		font-size: var(--text-hero);
 		font-weight: 400;
-		letter-spacing: -0.08em;
+		letter-spacing: var(--tracking-display);
 		line-height: 0.9;
 		color: var(--main-color);
 	}
@@ -272,8 +274,8 @@
 	.effective-count span {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.05em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		line-height: 1.45;
 		text-transform: uppercase;
 		color: var(--sub-color);
@@ -290,7 +292,9 @@
 
 	.effective-count small {
 		color: var(--sub-color);
-		font: 0.5625rem/1.4 var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-sm);
+		line-height: 1.4;
 	}
 
 	.count-row {
@@ -301,7 +305,7 @@
 
 	.effective-count strong {
 		font-family: var(--font-display);
-		font-size: 1.75rem;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1;
 		color: var(--text-color);
@@ -366,9 +370,8 @@
 	.marker-level {
 		margin-top: 0.7rem;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
-		letter-spacing: 0.08em;
 		color: color-mix(in srgb, var(--text-color) 62%, var(--bg-color));
 	}
 
@@ -379,7 +382,7 @@
 	.marker-count {
 		margin-top: 0.2rem;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 78%, var(--bg-color));
 	}
 
@@ -389,8 +392,8 @@
 		justify-content: space-between;
 		gap: 1rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -414,7 +417,7 @@
 
 	.progress-note {
 		margin: 0.65rem 0 0;
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
 	}
 
@@ -422,7 +425,7 @@
 		margin: 1.25rem 0 0;
 		padding-top: 0.9rem;
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 24%, transparent);
-		font-size: 0.75rem;
+		font-size: var(--text-body-sm);
 		line-height: 1.5;
 		color: var(--sub-color);
 	}
@@ -432,7 +435,7 @@
 		color: var(--main-color);
 	}
 
-	@media (max-width: 560px) {
+	@media (max-width: 700px) {
 		.level-heading-row {
 			align-items: flex-start;
 			flex-direction: column;

@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { themes, defaultThemeName, type ThemeName } from './themes';
+import { isThemeName, defaultThemeName, type ThemeName } from './themes';
 
 const STORAGE_KEY = 'theme';
 
@@ -17,7 +17,7 @@ function applyTheme(name: ThemeName) {
 
 function loadStoredThemeName(): ThemeName {
 	const stored = localStorage.getItem(STORAGE_KEY);
-	return stored !== null && stored in themes ? (stored as ThemeName) : defaultThemeName;
+	return stored !== null && isThemeName(stored) ? stored : defaultThemeName;
 }
 
 class ThemeStore {

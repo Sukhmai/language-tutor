@@ -47,9 +47,10 @@
 		flex-direction: column;
 		border: 1px solid var(--main-color);
 		border-top: none;
+		border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 		background: var(--bg-color);
-		box-shadow: 0 18px 36px -18px rgba(0, 0, 0, 0.45);
-		animation: strip-in 420ms cubic-bezier(0.32, 0.72, 0, 1);
+		box-shadow: var(--elev-popover);
+		animation: strip-in 420ms var(--ease-sheet);
 	}
 
 	.strip-row {
@@ -69,14 +70,13 @@
 		background: var(--main-color);
 		color: var(--bg-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 	}
 
 	.time {
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-md);
 		color: var(--main-color);
 	}
 
@@ -97,11 +97,11 @@
 		width: 30px;
 		height: 30px;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.8125rem;
+		font-size: var(--text-label-md);
 		cursor: pointer;
 	}
 

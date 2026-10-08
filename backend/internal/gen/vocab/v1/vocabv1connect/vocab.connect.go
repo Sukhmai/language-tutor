@@ -37,6 +37,8 @@ const (
 	VocabServiceSaveWordProcedure = "/vocab.v1.VocabService/SaveWord"
 	// VocabServiceRemoveWordProcedure is the fully-qualified name of the VocabService's RemoveWord RPC.
 	VocabServiceRemoveWordProcedure = "/vocab.v1.VocabService/RemoveWord"
+	// VocabServiceResetWordProcedure is the fully-qualified name of the VocabService's ResetWord RPC.
+	VocabServiceResetWordProcedure = "/vocab.v1.VocabService/ResetWord"
 	// VocabServiceListUserWordsProcedure is the fully-qualified name of the VocabService's
 	// ListUserWords RPC.
 	VocabServiceListUserWordsProcedure = "/vocab.v1.VocabService/ListUserWords"
@@ -124,6 +126,7 @@ const (
 type VocabServiceClient interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
+	ResetWord(context.Context, *connect.Request[v1.ResetWordRequest]) (*connect.Response[v1.ResetWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
 	GetSavedLexemes(context.Context, *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
@@ -174,6 +177,12 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+VocabServiceRemoveWordProcedure,
 			connect.WithSchema(vocabServiceMethods.ByName("RemoveWord")),
+			connect.WithClientOptions(opts...),
+		),
+		resetWord: connect.NewClient[v1.ResetWordRequest, v1.ResetWordResponse](
+			httpClient,
+			baseURL+VocabServiceResetWordProcedure,
+			connect.WithSchema(vocabServiceMethods.ByName("ResetWord")),
 			connect.WithClientOptions(opts...),
 		),
 		listUserWords: connect.NewClient[v1.ListUserWordsRequest, v1.ListUserWordsResponse](
@@ -345,6 +354,7 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type vocabServiceClient struct {
 	saveWord                 *connect.Client[v1.SaveWordRequest, v1.SaveWordResponse]
 	removeWord               *connect.Client[v1.RemoveWordRequest, v1.RemoveWordResponse]
+	resetWord                *connect.Client[v1.ResetWordRequest, v1.ResetWordResponse]
 	listUserWords            *connect.Client[v1.ListUserWordsRequest, v1.ListUserWordsResponse]
 	getSavedLexemes          *connect.Client[v1.GetSavedLexemesRequest, v1.GetSavedLexemesResponse]
 	listDueWords             *connect.Client[v1.ListDueWordsRequest, v1.ListDueWordsResponse]
@@ -382,6 +392,11 @@ func (c *vocabServiceClient) SaveWord(ctx context.Context, req *connect.Request[
 // RemoveWord calls vocab.v1.VocabService.RemoveWord.
 func (c *vocabServiceClient) RemoveWord(ctx context.Context, req *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error) {
 	return c.removeWord.CallUnary(ctx, req)
+}
+
+// ResetWord calls vocab.v1.VocabService.ResetWord.
+func (c *vocabServiceClient) ResetWord(ctx context.Context, req *connect.Request[v1.ResetWordRequest]) (*connect.Response[v1.ResetWordResponse], error) {
+	return c.resetWord.CallUnary(ctx, req)
 }
 
 // ListUserWords calls vocab.v1.VocabService.ListUserWords.
@@ -523,6 +538,7 @@ func (c *vocabServiceClient) ExportAnkiPackage(ctx context.Context, req *connect
 type VocabServiceHandler interface {
 	SaveWord(context.Context, *connect.Request[v1.SaveWordRequest]) (*connect.Response[v1.SaveWordResponse], error)
 	RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error)
+	ResetWord(context.Context, *connect.Request[v1.ResetWordRequest]) (*connect.Response[v1.ResetWordResponse], error)
 	ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error)
 	GetSavedLexemes(context.Context, *connect.Request[v1.GetSavedLexemesRequest]) (*connect.Response[v1.GetSavedLexemesResponse], error)
 	ListDueWords(context.Context, *connect.Request[v1.ListDueWordsRequest]) (*connect.Response[v1.ListDueWordsResponse], error)
@@ -569,6 +585,12 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		VocabServiceRemoveWordProcedure,
 		svc.RemoveWord,
 		connect.WithSchema(vocabServiceMethods.ByName("RemoveWord")),
+		connect.WithHandlerOptions(opts...),
+	)
+	vocabServiceResetWordHandler := connect.NewUnaryHandler(
+		VocabServiceResetWordProcedure,
+		svc.ResetWord,
+		connect.WithSchema(vocabServiceMethods.ByName("ResetWord")),
 		connect.WithHandlerOptions(opts...),
 	)
 	vocabServiceListUserWordsHandler := connect.NewUnaryHandler(
@@ -739,6 +761,8 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceSaveWordHandler.ServeHTTP(w, r)
 		case VocabServiceRemoveWordProcedure:
 			vocabServiceRemoveWordHandler.ServeHTTP(w, r)
+		case VocabServiceResetWordProcedure:
+			vocabServiceResetWordHandler.ServeHTTP(w, r)
 		case VocabServiceListUserWordsProcedure:
 			vocabServiceListUserWordsHandler.ServeHTTP(w, r)
 		case VocabServiceGetSavedLexemesProcedure:
@@ -808,6 +832,10 @@ func (UnimplementedVocabServiceHandler) SaveWord(context.Context, *connect.Reque
 
 func (UnimplementedVocabServiceHandler) RemoveWord(context.Context, *connect.Request[v1.RemoveWordRequest]) (*connect.Response[v1.RemoveWordResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.RemoveWord is not implemented"))
+}
+
+func (UnimplementedVocabServiceHandler) ResetWord(context.Context, *connect.Request[v1.ResetWordRequest]) (*connect.Response[v1.ResetWordResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.ResetWord is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) ListUserWords(context.Context, *connect.Request[v1.ListUserWordsRequest]) (*connect.Response[v1.ListUserWordsResponse], error) {

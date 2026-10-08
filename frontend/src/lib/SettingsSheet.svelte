@@ -10,12 +10,13 @@
 	import { captureAnalytics } from '$lib/analytics';
 	import FeedbackForm from '$lib/FeedbackForm.svelte';
 	import { activeCourse } from '$lib/course';
-	import { googleSignInHref } from '$lib/googleSignInHref';
+	import { passkeyChooser } from '$lib/passkeyChooser.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
 	import { themeStore } from '$lib/theme.svelte';
-	import { themes, type ThemeName } from '$lib/themes';
+	import { themeNames, type ThemeName } from '$lib/themes';
 	import SheetShell from '$lib/SheetShell.svelte';
+	import SignInMethods from '$lib/SignInMethods.svelte';
 	import { tick } from 'svelte';
 
 	let {
@@ -129,15 +130,15 @@
 		<div class="group">
 			<p class="group-label">{m.themeLabel()}</p>
 			<div class="theme-grid">
-				{#each Object.entries(themes) as [name, theme] (name)}
+				{#each themeNames as name (name)}
 					<button
 						type="button"
 						class="theme-option"
 						class:active={name === themeStore.current}
 						aria-pressed={name === themeStore.current}
-						onclick={() => selectTheme(name as ThemeName)}
+						onclick={() => selectTheme(name)}
 					>
-						<span class="swatch" style={`background: ${theme.main}`}></span>
+						<span class="swatch" data-theme={name}></span>
 						{name}
 					</button>
 				{/each}
@@ -161,6 +162,10 @@
 			</div>
 		</div>
 
+		{#if open && hasAccount}
+			<SignInMethods variant="sheet" />
+		{/if}
+
 		{#if open}
 			<div class="group feedback-group">
 				<p class="group-label">{m.feedbackLabel()}</p>
@@ -176,7 +181,14 @@
 				<button type="submit" class="sign-out">{m.signOut()}</button>
 			</form>
 		{:else}
-			<a href={googleSignInHref(page.url)} class="sign-in">{m.signInWithGoogle()}</a>
+			<button
+				type="button"
+				class="sign-in"
+				onclick={() => {
+					onClose();
+					void passkeyChooser.show('settings_sheet');
+				}}>{m.acctPromptCta()}</button
+			>
 		{/if}
 	</footer>
 </SheetShell>
@@ -193,13 +205,10 @@
 	.group-label {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
+		font-size: var(--text-label-sm);
 		text-transform: uppercase;
+		letter-spacing: var(--tracking-label);
 		color: var(--sub-color);
-	}
-
-	.title-row p {
-		letter-spacing: 0.12em;
 	}
 
 	.close {
@@ -213,7 +222,7 @@
 		border: none;
 		background: none;
 		color: var(--sub-color);
-		font-size: 16px;
+		font-size: var(--text-body);
 		line-height: 1;
 		cursor: pointer;
 	}
@@ -240,10 +249,6 @@
 		gap: 0.5rem;
 	}
 
-	.group-label {
-		letter-spacing: 0.04em;
-	}
-
 	.feedback-group {
 		padding-top: 1rem;
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
@@ -262,11 +267,12 @@
 		min-height: 44px;
 		padding: 0 0.7rem;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		color: var(--text-color);
-		font: 0.7rem var(--font-mono);
-		letter-spacing: 0.04em;
+		font-family: var(--font-mono);
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}
@@ -276,6 +282,7 @@
 		width: 0.75rem;
 		height: 0.75rem;
 		border-radius: 50%;
+		background: var(--main-color);
 	}
 
 	.chip-row {
@@ -288,11 +295,11 @@
 		min-height: 44px;
 		padding: 0 1.1rem;
 		border: 1px solid var(--sub-color);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--bg-color);
 		color: var(--text-color);
 		font-family: var(--font-body);
-		font-size: 15px;
+		font-size: var(--text-body);
 		cursor: pointer;
 	}
 
@@ -313,8 +320,8 @@
 	.chip:focus-visible,
 	.sign-out:focus-visible,
 	.sign-in:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	footer {
@@ -338,8 +345,7 @@
 		background: none;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		text-decoration: none;
 		cursor: pointer;
 		transition: color 150ms ease;

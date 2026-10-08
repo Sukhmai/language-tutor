@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { saveWord, saveWords, unsaveWord } from '$lib/server/wordActions';
+import { saveWord, unsaveWord, resetWord } from '$lib/server/wordActions';
 import { loadActiveCourse } from '$lib/server/course';
 import { m } from '$lib/paraglide/messages.js';
 import { ReviewMode, type ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
@@ -89,6 +89,6 @@ export const actions: Actions = {
 	},
 
 	saveWord,
-	saveWords,
-	unsaveWord
+	unsaveWord,
+	resetWord
 };

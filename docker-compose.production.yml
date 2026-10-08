@@ -90,6 +90,9 @@ services:
     env_file: .env.production
     environment:
       RELEASE_SHA: ${AMARI_RELEASE_SHA:-development}
+      APP_ENV: production
+      WEBAUTHN_RPID: amari.study
+      WEBAUTHN_ORIGIN: https://amari.study
     depends_on:
       - db
       - redis

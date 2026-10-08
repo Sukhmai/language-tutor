@@ -189,6 +189,15 @@ type LexemeSense struct {
 	TargetLanguage string
 }
 
+type PasskeyCredential struct {
+	CredentialID   []byte
+	UserID         pgtype.UUID
+	CredentialData []byte
+	Name           string
+	CreatedAt      pgtype.Timestamptz
+	LastUsedAt     pgtype.Timestamptz
+}
+
 type PracticeSession struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID

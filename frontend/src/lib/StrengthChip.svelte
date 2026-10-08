@@ -11,11 +11,11 @@
 	.strength {
 		padding: 0.18rem 0.38rem;
 		border: 1px solid var(--chip-color);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		color: var(--chip-color);
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		white-space: nowrap;
 	}

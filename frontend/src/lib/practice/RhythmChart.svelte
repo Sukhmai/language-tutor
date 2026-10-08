@@ -2,6 +2,7 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { GetPracticeRhythmResponse } from '$lib/gen/vocab/v1/vocab_pb';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	// One block per set, one column per calendar day. Gaps render as gaps --
 	// no streak count, no "best run", no colour penalty for an empty day.
@@ -38,7 +39,7 @@
 
 <section class="rhythm">
 	<div class="section-head">
-		<p class="section-eyebrow">{m.practiceRhythmTitle({ days })}</p>
+		<Eyebrow>{m.practiceRhythmTitle({ days })}</Eyebrow>
 		<span class="note">{m.practiceRhythmLegend()}</span>
 	</div>
 	<div class="frame">
@@ -72,19 +73,10 @@
 		gap: 1rem;
 	}
 
-	.section-eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.note {
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -133,8 +125,8 @@
 		padding-top: 0.5rem;
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 25%, transparent);
 		font-family: var(--font-mono);
-		font-size: 0.5rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}

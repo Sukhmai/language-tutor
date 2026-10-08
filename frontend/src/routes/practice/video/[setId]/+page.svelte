@@ -1,20 +1,27 @@
 <script lang="ts">
+	import Button from '$lib/ui/Button.svelte';
 	import { videoKindLabel } from '$lib/practice/videoSets';
+	import { isAccentSlip } from '$lib/practice/grading';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { deserialize } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
 	import ExitControl from '$lib/ExitControl.svelte';
-	import HoverToken from '$lib/HoverToken.svelte';
-	import { buildSegments } from '$lib/segments';
+	import TargetText from '$lib/TargetText.svelte';
+	import { learnerSlice } from '$lib/practice/learnerTokens';
+	import { provideTextContext } from '$lib/provideTextContext.svelte';
 	import { vocabularyKey } from '$lib/textReport';
 	import type { StageControl } from '$lib/readerUi.svelte';
 	import { isStageable, MAX_STAGED_WORDS, type StageWord } from '$lib/practice/excerptWords';
 	import RosterStrip from '$lib/practice/RosterStrip.svelte';
-	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
+	import AudioContextPlayer, { type PlayerLoaded } from '$lib/AudioContextPlayer.svelte';
+	import DictationFeedback from '$lib/practice/DictationFeedback.svelte';
+	import { activeWord, alignTimings, matchSurfaces, type WordTiming } from '$lib/practice/dictationLogic';
+	import { wordRange, type PlayRange } from '$lib/audio/playerLogic';
 	import SessionArc, { type ArcItem } from '$lib/SessionArc.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import { createShadowRecorder } from '$lib/shadowRecorder.svelte';
+	import RecordButton from '$lib/RecordButton.svelte';
 	import ShadowLine from '$lib/ShadowLine.svelte';
 	import ShadowReport from '$lib/ShadowReport.svelte';
 	import TakeWaveform from '$lib/practice/TakeWaveform.svelte';
@@ -59,6 +66,7 @@
 	type Prompt = {
 		instruction?: string;
 		word?: string;
+		lemma?: string;
 		sentence?: string;
 		text?: string;
 		meaning?: string;
@@ -78,6 +86,8 @@
 	type SubmitResult = { status: string; correct: boolean; feedback: string };
 
 	const STREAK_METER_MAX_BARS = 6;
+	// Emphasizes the word a meaning card asks about, inside its sentence.
+	const TARGET_WORD_STYLE = 'font-weight: 600; color: var(--main-color)';
 
 	function parse<T>(json: string): T | null {
 		if (!json) return null;
@@ -90,6 +100,10 @@
 
 	const set = $derived(data.practiceSet);
 	const threadHref = $derived(`/thread/${set.threadId}`);
+	// Resume the video where the practiced passage ends (thread page seeks on ?t=).
+	const resumeHref = $derived(
+		set.excerpt ? `${threadHref}?t=${Math.floor(Number(set.excerpt.endMillis) / 1000)}` : threadHref
+	);
 	const items = $derived(set.items.filter((item) => item.status !== 'omitted'));
 	const nextItem = $derived(items.find((item) => !item.completed && item.status === 'ready') ?? null);
 	const waiting = $derived(
@@ -141,13 +155,17 @@
 	// --- Listen first: staging the excerpt's new words ------------------------
 	// The server stages the excerpt's rarest unsaved words; the learner can drop
 	// any of them or tap in others. Nothing is saved until Begin.
-	const listenFirst = $derived(data.listenFirst);
-	const introSegments = $derived(
-		listenFirst ? buildSegments(listenFirst.content, listenFirst.tokens) : []
+	// The set's text, loaded once by the server and shared by every surface below
+	// (TargetText picks its token range from it). savedSenses is the one live map
+	// all of them mutate, so a word saved on one screen is underlined on the rest.
+	const textCtx = provideTextContext(
+		() => data.textContext,
+		() => data.practiceSet.textId
 	);
+	const savedSenses = textCtx.savedSenses;
 	// Seeded once: a reload (Begin's own, or a poll) must not undo the
 	// learner's toggles.
-	const initialCandidates = untrack(() => data.listenFirst?.candidates ?? []);
+	const initialCandidates = untrack(() => data.candidates);
 	const staged = new SvelteSet<string>(initialCandidates.map((word) => word.key));
 	let addedWords = $state<StageWord[]>([]);
 	// Chips stay in place once shown, staged or dropped, so a drop can be undone.
@@ -183,7 +201,7 @@
 	const stageControl: StageControl = {
 		isStaged: (key) => staged.has(key),
 		toggle: (token: Token) => {
-			if (!listenFirst || !isStageable(token, listenFirst.savedSenses)) return;
+			if (!data.textContext || !isStageable(token, savedSenses)) return;
 			const key = vocabularyKey(token);
 			const known = chipWords.find((word) => word.key === key);
 			if (known) {
@@ -263,6 +281,9 @@
 
 	let answer = $state('');
 	let attempt = $state('');
+	// The cloze hint (a gloss) stays hidden until asked for; keyed by item so
+	// it resets on the next card.
+	let hintShownFor = $state('');
 	let chosenOption = $state<number | null>(null);
 	let verdict = $state<'correct' | 'wrong' | null>(null);
 	let submitting = $state(false);
@@ -391,14 +412,48 @@
 			: Number.NaN
 	);
 
-	// The word inside the excerpt, for the meaning card's highlight.
-	const meaningParts = $derived.by(() => {
-		const sentence = prompt.sentence ?? '';
-		const word = prompt.word ?? '';
-		const at = word ? sentence.indexOf(word) : -1;
-		if (at < 0) return null;
-		return [sentence.slice(0, at), word, sentence.slice(at + word.length)] as const;
+	// --- Dictation feedback ----------------------------------------------------
+	// The answered line is aligned against what was typed; each transcript word
+	// is tied to its audio timing (for markers and word replay) and its token
+	// (for the hover card).
+	let dictPlayer: AudioContextPlayer | undefined = $state();
+	let dictRange = $state<PlayRange | null>(null);
+	let dictTime = $state(-1);
+	let dictLoaded = $state<PlayerLoaded | null>(null);
+	const dictDiff = $derived(card?.kind === 'dictation' && done && revealed ? alignLine(attempt, revealed) : null);
+	const dictWords = $derived(
+		dictDiff ? dictDiff.correct.segments.filter((s) => s.word !== null).map((s) => s.text) : []
+	);
+	const dictSpans = $derived(dictLoaded ? alignTimings(dictWords, dictLoaded.words as WordTiming[]) : dictWords.map(() => null));
+	const dictTokens = $derived.by(() => {
+		const known = card ? textCtx.slice(card.tokenStart, card.tokenEnd)?.tokens.filter((t) => t.pos !== 'PUNCT') : undefined;
+		if (!known) return { tokens: dictWords.map(() => null) };
+		const matched = matchSurfaces(dictWords, known.map((t) => t.surface));
+		return { tokens: matched.map((at) => (at === null ? null : known[at])) };
 	});
+	const dictMarkers = $derived(
+		dictDiff
+			? dictDiff.words.flatMap((w, i) => {
+					const span = dictSpans[i];
+					if (w.status === 'hit' || !span) return [];
+					return [{ start: span.start, end: span.end, color: w.status === 'near' ? 'var(--label-tense)' : 'var(--error-color)' }];
+				})
+			: []
+	);
+	const dictActive = $derived(activeWord(dictSpans, dictTime));
+
+	function replayWord(index: number) {
+		const span = dictSpans[index];
+		if (!span || !dictPlayer || !dictLoaded) return;
+		const next = wordRange(span.start, span.end, dictLoaded.startSec, dictLoaded.endSec);
+		// The same word again toggles its loop instead of restarting it.
+		if (dictRange && Math.abs(dictRange.start - next.start) < 0.001) {
+			dictPlayer.toggleLoop();
+			if (!dictPlayer.isPlaying()) void dictPlayer.playRange(next);
+			return;
+		}
+		void dictPlayer.playRange(next);
+	}
 
 	// --- Shadowing -----------------------------------------------------------
 	// Record -> play it back -> check or redo. The take is scored as soon as
@@ -499,6 +554,9 @@
 		learnedWord = '';
 		clearShadowTake();
 		recordPhase = 'idle';
+		dictPlayer?.reset();
+		dictTime = -1;
+		dictLoaded = null;
 		submissionId = crypto.randomUUID();
 	}
 
@@ -627,6 +685,7 @@
 			return;
 		}
 		if (submitting || !card || showIntro) return;
+		if (card.kind === 'dictation' && dictPlayer?.handleShortcut(event)) return;
 
 		const isModEnter = event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey;
 		if (isModEnter && card.kind === 'use' && !prompt.needs_save) {
@@ -700,6 +759,10 @@
 				id: item.id,
 				lemma: item.lemma,
 				text: parse<{ answer?: string }>(item.responseJson)?.answer ?? '',
+				slice: learnerSlice(
+					parse<{ answer?: string }>(item.responseJson)?.answer ?? '',
+					parse<{ tokens?: unknown }>(item.responseJson)?.tokens
+				),
 				points: item.productionPoints,
 				coach:
 					item.attemptStatus === 'pending'
@@ -764,9 +827,12 @@
 		{/if}
 		<div class="header-controls">
 			{#if set.status === 'active'}
-				<button type="button" class="link-button abandon" onclick={abandon}>{m.practiceAbandonSet()}</button>
+				<button type="button" class="abandon" onclick={abandon}>
+						<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4M4 4h13l-2 4 2 4H4" /></svg>
+						{m.practiceAbandonSet()}
+					</button>
 			{/if}
-			<ExitControl href={threadHref} label={m.exitLabel()} />
+			<ExitControl href={resumeHref} label={m.exitLabel()} />
 		</div>
 	</header>
 
@@ -783,18 +849,14 @@
 						</span>
 					{/if}
 				</div>
-				{#if listenFirst}
-					<p class="passage">
-						{#each introSegments as segment, i (i)}{#if segment.type === 'token'}<HoverToken
-									token={segment.token}
-									textId={set.textId}
-									savedSenses={listenFirst.savedSenses}
-									stage={stageControl}
-								/>{:else}{segment.text}{/if}{/each}
-					</p>
-				{:else}
-					<p class="passage">{set.excerpt?.text}</p>
-				{/if}
+				<p class="passage">
+					{#if set.excerpt}<TargetText
+							tokenStart={set.excerpt.tokenStart}
+							tokenEnd={set.excerpt.tokenEnd}
+							stage={stageControl}
+							fallback={set.excerpt.text}
+						/>{/if}
+				</p>
 				{#if chipWords.length > 0 || reviewCandidates.length > 0}
 					<div class="stage-chips">
 						{#each chipWords as word (word.key)}
@@ -852,11 +914,11 @@
 					<p class="hint error">{errorMessage}</p>
 				{/if}
 				<div class="actions">
-					<button type="button" class="button primary" disabled={beginning} onclick={begin}>
+					<Button disabled={beginning} onclick={begin}>
 						{stagedWords.length > 0
 							? m.practiceVideoBeginAdd({ count: stagedWords.length })
 							: m.practiceVideoBegin()}
-					</button>
+					</Button>
 				</div>
 			</div>
 		{:else if interstitial}
@@ -869,9 +931,9 @@
 					{/each}
 				</div>
 				<div class="inter-timer" style={`--inter-ms:${INTERSTITIAL_MS}ms`} aria-hidden="true"><span></span></div>
-				<button type="button" class="button primary" onclick={continueFromInterstitial}>
+				<Button onclick={continueFromInterstitial}>
 					{stageLabel(interstitial.next)} <kbd>↵</kbd>
-				</button>
+				</Button>
 			</div>
 		{:else if card && (pinnedId !== null || !finished)}
 			<form
@@ -954,9 +1016,19 @@
 				{:else if card.kind === 'meaning'}
 					<p class="prompt-label">{m.practiceVideoMeaningPrompt()}</p>
 					<p class="prompt-lemma">{prompt.word}</p>
+					{#if prompt.lemma && prompt.word && prompt.lemma.toLowerCase() !== prompt.word.toLowerCase()}
+						<p class="prompt-label">{m.practiceVideoMeaningFromLemma({ lemma: prompt.lemma })}</p>
+					{/if}
+					<!-- The sentence stays plain until answered: hovering would hand over the
+					     meaning being asked for. -->
 					<p class="passage">
-						{#if meaningParts}{meaningParts[0]}<span class="target-word">{meaningParts[1]}</span
-							>{meaningParts[2]}{:else}{prompt.sentence}{/if}
+						{#if set.excerpt}<TargetText
+								tokenStart={set.excerpt.tokenStart}
+								tokenEnd={set.excerpt.tokenEnd}
+								hoverable={done}
+								styleFor={(token) => (token.position === card?.tokenStart ? TARGET_WORD_STYLE : undefined)}
+								fallback={prompt.sentence ?? ''}
+							/>{:else}{prompt.sentence}{/if}
 					</p>
 					<p class="passage centered" class:answered={done}>
 						<span class="blank" class:filled={done} class:wrong={verdict === 'wrong'}>
@@ -974,8 +1046,7 @@
 					</p>
 				{:else if card.kind === 'cloze'}
 					<p class="prompt-label">{m.practiceVideoClozePrompt()}</p>
-					<p class="passage" class:answered={done}>
-						{prompt.before}
+					{#snippet blank()}
 						<span class="blank" class:filled={done} class:wrong={verdict === 'wrong'}
 							>{#if done}{revealed || attempt}{:else}<input
 									bind:this={inputEl}
@@ -988,10 +1059,26 @@
 									disabled={submitting}
 								/>{/if}</span
 						>
-						{prompt.after}
+					{/snippet}
+					{#snippet plainCloze()}{prompt.before}
+						{@render blank()}
+						{prompt.after}{/snippet}
+					<p class="passage" class:answered={done}>
+						{#if prompt.audio_start !== undefined && prompt.audio_end !== undefined}<TargetText
+								tokenStart={prompt.audio_start}
+								tokenEnd={prompt.audio_end}
+								slots={{ [card.tokenStart]: blank }}
+								fallback={plainCloze}
+							/>{:else}{@render plainCloze()}{/if}
 					</p>
 					{#if prompt.hint}
-						<p class="production-translation">{prompt.hint}</p>
+						{#if done || hintShownFor === card.id}
+							<p class="production-translation">{prompt.hint}</p>
+						{:else}
+							<Button variant="secondary" class="hint-toggle" onclick={() => (hintShownFor = card?.id ?? '')}>
+								{m.practiceShowHint()}
+							</Button>
+						{/if}
 					{/if}
 					{#if done && prompt.has_audio && prompt.audio_start !== undefined && prompt.audio_end !== undefined}
 						<div class="audio-context">
@@ -1004,23 +1091,30 @@
 					</p>
 					{#if prompt.has_audio}
 						<div class="audio-context">
-							<AudioContextPlayer textId={set.textId} tokenStart={card.tokenStart} tokenEnd={card.tokenEnd} />
+							<AudioContextPlayer
+								bind:this={dictPlayer}
+								bind:range={dictRange}
+								textId={set.textId}
+								tokenStart={card.tokenStart}
+								tokenEnd={card.tokenEnd}
+								layout="full"
+								markers={dictMarkers}
+								ontime={(t) => (dictTime = t)}
+								onloaded={(info) => (dictLoaded = info)}
+							/>
 						</div>
 					{/if}
-						{#if done && revealed}
-							{@const diff = alignLine(attempt, revealed)}
-							<p class="passage centered answered">
-							{#each diff.correct.segments as segment, i (i)}{#if segment.word === null}{segment.text}{:else}<span
-										class={diff.correct.ok[segment.word] ? 'line-hit' : 'line-miss'}>{segment.text}</span
-										>{/if}{/each}
-							</p>
-							{#if attempt !== ''}
-							<p class="typed-line" aria-label={m.practiceVideoDictationAnswerLabel()}>
-								{#each diff.typed.segments as segment, i (i)}{#if segment.word === null}{segment.text}{:else}<span
-											class={diff.typed.ok[segment.word] ? 'typed-hit' : 'typed-miss'}>{segment.text}</span
-										>{/if}{/each}
-							</p>
-						{/if}
+					{#if done && revealed && dictDiff}
+						<DictationFeedback
+							diff={dictDiff}
+							passed={verdict === 'correct'}
+							textId={set.textId}
+							tokens={dictTokens.tokens}
+							{savedSenses}
+							playable={dictSpans.map((s) => s !== null)}
+							activeIndex={dictActive}
+							onword={replayWord}
+						/>
 					{:else if done}
 						<p class="passage centered answered">{attempt}</p>
 					{:else}
@@ -1041,9 +1135,14 @@
 					<p class="prompt-label">{m.practiceVideoShadowPrompt()}</p>
 					<p class="passage centered">
 						{#if done && shadowResult}
-							<ShadowLine text={prompt.text ?? ''} words={shadowResult.words} />
+							<ShadowLine
+								tokenStart={card.tokenStart}
+								tokenEnd={card.tokenEnd}
+								text={prompt.text ?? ''}
+								words={shadowResult.words}
+							/>
 						{:else}
-							{prompt.text}
+							<TargetText tokenStart={card.tokenStart} tokenEnd={card.tokenEnd} fallback={prompt.text ?? ''} />
 						{/if}
 					</p>
 					<div class="audio-context">
@@ -1073,40 +1172,48 @@
 
 				{#if done}
 					<div class="outcome">
-						<span class="outcome-pill" class:missed={verdict === 'wrong'}>
-							{#if verdict === 'wrong'}
-								{m.practiceMissedPill()}
-							{:else if combo > 1}
-								✓ {m.practiceCorrectPill({ count: combo })}
-							{:else}
-								✓ {m.practiceCorrectPillFirst()}
-							{/if}
-						</span>
+						{#if card.kind === 'dictation' && dictDiff}
+							<span class="dictation-hint">{m.dictationHoverHint()}</span>
+						{:else}
+							<span class="outcome-pill" class:missed={verdict === 'wrong'}>
+								{#if verdict === 'wrong'}
+									{m.practiceMissedPill()}
+								{:else if combo > 1}
+									✓ {m.practiceCorrectPill({ count: combo })}
+								{:else}
+									✓ {m.practiceCorrectPillFirst()}
+								{/if}
+							</span>
+						{/if}
 						{#if verdict === 'wrong' && attempt !== '' && attempt !== revealed && card.kind !== 'dictation'}
 							<span class="attempt">{attempt}</span>
 						{/if}
 						{#if verdict === 'correct' && card.kind === 'cloze' && revealed && attempt !== revealed}
-						<span class="outcome-note">{m.practiceVideoClozeSpelling({ answer: revealed })}</span>
-					{/if}
+							<span class="outcome-note">
+								{isAccentSlip(attempt, revealed)
+									? m.practiceVideoClozeAccent({ answer: revealed })
+									: m.practiceVideoClozeSpelling({ answer: revealed })}
+							</span>
+						{/if}
 						{#if learnedWord}
 							<span class="outcome-note learned">✓ {m.practiceVideoWordLearned({ word: learnedWord })}</span>
 						{/if}
-						<button type="submit" class="button primary next">{m.practiceNextButton()}</button>
+						<Button class="next" type="submit">{m.practiceNextButton()}</Button>
 					</div>
 				{:else if card.kind === 'use'}
 					<div class="actions production-actions">
 						{#if prompt.needs_save}
-							<button type="button" class="button primary" disabled={submitting} onclick={() => chooseWord(true)}>
+							<Button disabled={submitting} onclick={() => chooseWord(true)}>
 								{m.practiceVideoSaveAndWrite()}
-							</button>
+							</Button>
 						{:else}
-							<button type="submit" class="button primary" disabled={submitting || answer.trim() === ''}>
+							<Button type="submit" disabled={submitting || answer.trim() === ''}>
 								{submitting ? m.practiceProductionSubmitting() : m.practiceProductionSubmit()}
-							</button>
+							</Button>
 						{/if}
-						<button type="button" class="button ghost" disabled={submitting} onclick={() => chooseWord(false)}>
+						<Button variant="secondary" disabled={submitting} onclick={() => chooseWord(false)}>
 							{m.practiceProductionSkip()}
-						</button>
+						</Button>
 						{#if !prompt.needs_save}
 							<span class="key-hint">{m.practiceProductionKeyHint()}</span>
 						{/if}
@@ -1115,49 +1222,46 @@
 					<div class="actions">
 						{#if takeUrl && recordPhase !== 'recording'}
 							{#if shadowAttemptId !== ''}
-								<button type="submit" class="button primary" disabled={submitting}>
+								<Button type="submit" disabled={submitting}>
 									{m.practiceCheckButton()}
-								</button>
+								</Button>
 							{:else if recordPhase === 'scoring'}
-								<button type="button" class="button primary" disabled>
+								<Button disabled>
 									{m.practiceVideoScoring()}
-								</button>
+								</Button>
 							{/if}
-							<button
-								type="button"
-								class="button ghost"
-								disabled={submitting || recordPhase === 'scoring'}
-								onclick={toggleRecording}
-							>
+							<Button variant="secondary" disabled={submitting || recordPhase === 'scoring'} onclick={toggleRecording}>
 								{m.practiceVideoRecordAgain()}
-							</button>
+							</Button>
 						{:else}
-							<button
-								type="button"
-								class="button primary"
-								class:recording={recordPhase === 'recording'}
+							<RecordButton
+								recording={recordPhase === 'recording'}
 								disabled={recordPhase === 'scoring'}
+								label={recordPhase === 'recording'
+									? m.practiceVideoRecordStop()
+									: m.practiceVideoRecord()}
 								onclick={toggleRecording}
-							>
+							/>
+							<span class="rec-hint">
 								{recordPhase === 'recording'
 									? m.practiceVideoRecordStop()
 									: recordPhase === 'scoring'
 										? m.practiceVideoScoring()
 										: m.practiceVideoRecord()}
-							</button>
+							</span>
 						{/if}
 					</div>
 				{:else}
 					<div class="actions">
 						{#if !isChoice(card.kind)}
-							<button type="submit" class="button primary" disabled={submitting || answer.trim() === ''}>
+							<Button type="submit" disabled={submitting || answer.trim() === ''}>
 								{m.practiceCheckButton()}
-							</button>
+							</Button>
 						{/if}
-						<button type="button" class="button ghost" disabled={submitting} onclick={() => submit(true)}>
+						<Button variant="secondary" disabled={submitting} onclick={() => submit(true)}>
 							{m.practiceGiveUpButton()}
-						</button>
-						<span class="key-hint">{m.practiceVideoKeyHint()}</span>
+						</Button>
+						<span class="key-hint">{card.kind === 'dictation' ? m.dictationKeyHint() : m.practiceVideoKeyHint()}</span>
 					</div>
 				{/if}
 			</form>
@@ -1165,9 +1269,9 @@
 			<div class="column waiting">
 				<p class="quiet">{m.practiceVideoPreparing()}</p>
 				<div class="actions">
-					<button type="button" class="button ghost" onclick={() => invalidateAll()}>
+					<Button variant="secondary" onclick={() => invalidateAll()}>
 						{m.practiceProductionCheckAgain()}
-					</button>
+					</Button>
 				</div>
 			</div>
 		{:else}
@@ -1232,7 +1336,9 @@
 										<span class="sentence-points">{sentence.points} / 5</span>
 									{/if}
 								</div>
-								<p class="sentence-text">{sentence.text}</p>
+								<p class="sentence-text">
+									{#if sentence.slice}<TargetText source={sentence.slice} />{:else}{sentence.text}{/if}
+								</p>
 								{#if sentence.coach}
 									<p class="sentence-coach" class:pending={sentence.pending}>{sentence.coach}</p>
 								{/if}
@@ -1267,7 +1373,13 @@
 
 				<div class="complete-passage" data-reveal>
 					<p class="prompt-label">{m.practiceVideoHearAgain()}</p>
-					<p class="passage">{set.excerpt?.text}</p>
+					<p class="passage">
+						{#if set.excerpt}<TargetText
+								tokenStart={set.excerpt.tokenStart}
+								tokenEnd={set.excerpt.tokenEnd}
+								fallback={set.excerpt.text}
+							/>{/if}
+					</p>
 					{#if set.excerpt?.hasAudio}
 						<div class="audio-context">
 							<AudioContextPlayer
@@ -1282,8 +1394,8 @@
 				</div>
 
 				<div class="actions" data-reveal>
-					<a class="button primary" href={recapHref}>{m.practiceVideoSeeRecap()}</a>
-					<a class="button ghost" href={threadHref}>{m.practiceVideoBackToVideo()}</a>
+					<Button href={recapHref}>{m.practiceVideoSeeRecap()}</Button>
+					<Button variant="secondary" href={resumeHref}>{m.practiceVideoBackToVideo()}</Button>
 				</div>
 			</div>
 		{/if}
@@ -1335,8 +1447,8 @@
 
 	.eyebrow {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
-		letter-spacing: 0.14em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 		white-space: nowrap;
@@ -1349,21 +1461,38 @@
 
 	.counter {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
 	.header-controls {
 		display: flex;
 		align-items: center;
-		gap: 16px;
+		gap: 6px;
 	}
 
 	.abandon {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 30px;
+		padding: 0 10px;
 		font-family: var(--font-mono);
-		font-size: 10.5px;
-		color: var(--sub-color);
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
+		text-transform: uppercase;
+		color: var(--main-color);
+		background: transparent;
+		border: 1px solid transparent;
+		border-radius: var(--radius-sm);
 		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.abandon:hover {
+		color: var(--error-color);
+		border-color: color-mix(in srgb, var(--error-color) 45%, transparent);
+		background: color-mix(in srgb, var(--error-color) 8%, transparent);
 	}
 
 	.stage {
@@ -1396,8 +1525,8 @@
 		padding-bottom: 10px;
 		border-bottom: 1px solid var(--rule);
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -1442,11 +1571,11 @@
 		gap: 0.4rem;
 		padding: 0.3rem 0.5rem 0.3rem 0.75rem;
 		border: 1px solid var(--tier-learning);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: color-mix(in srgb, var(--tier-learning) 12%, transparent);
 		color: var(--tier-learning);
 		font-family: var(--font-body);
-		font-size: 13px;
+		font-size: var(--text-body-sm);
 		font-style: italic;
 		cursor: pointer;
 	}
@@ -1472,7 +1601,7 @@
 
 	.stage-mark {
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		font-style: normal;
 		opacity: 0.8;
 	}
@@ -1487,7 +1616,7 @@
 	.passage {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 24px;
+		font-size: var(--text-title-md);
 		line-height: 2.05;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -1497,15 +1626,10 @@
 		text-align: center;
 	}
 
-	.target-word {
-		font-weight: 600;
-		color: var(--main-color);
-	}
-
 	.translation {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 17px;
+		font-size: var(--text-title-sm);
 		line-height: 1.6;
 		color: var(--sub-color);
 	}
@@ -1544,38 +1668,15 @@
 		outline: none;
 	}
 
-	/* Dictation diff: the transcript with each word marked heard or missed,
-	   then the learner's line with wrong or extra words struck. Green is
-	   --label-number, as on the correct pill. */
-	.line-hit {
-		color: var(--label-number);
-	}
-
-	.line-miss {
-		color: var(--error-color);
-		text-decoration: underline;
-		text-decoration-color: color-mix(in srgb, var(--error-color) 60%, transparent);
-		text-underline-offset: 4px;
-	}
-
-	.typed-line {
-		margin: 0;
-		text-align: center;
+	.dictation-hint {
 		font-family: var(--font-mono);
-		font-size: 13px;
-		line-height: 1.7;
-		color: var(--sub-color);
-	}
-
-	.typed-miss {
-		color: var(--error-color);
-		text-decoration: line-through;
-		text-decoration-color: color-mix(in srgb, var(--error-color) 60%, transparent);
+		font-size: var(--text-label-sm);
+		color: var(--dim);
 	}
 
 	.attempt {
 		font-family: var(--font-mono);
-		font-size: 12px;
+		font-size: var(--text-label-md);
 		color: var(--error-color);
 		text-decoration: line-through;
 		text-decoration-color: color-mix(in srgb, var(--error-color) 60%, transparent);
@@ -1585,8 +1686,8 @@
 		margin: 0;
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -1595,7 +1696,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 26px;
+		font-size: var(--text-title-lg);
 		text-align: center;
 		color: var(--text-color);
 	}
@@ -1624,7 +1725,7 @@
 
 	.production-stretch {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -1634,8 +1735,10 @@
 		box-sizing: border-box;
 		padding: 14px 16px;
 		border: 1px solid var(--rule);
-		border-radius: 4px;
-		font: 18px/1.5 var(--font-body);
+		border-radius: var(--radius-sm);
+		font-family: var(--font-body);
+		font-size: var(--text-title-sm);
+		line-height: 1.5;
 		color: var(--text-color);
 		background: color-mix(in srgb, var(--sub-alt-color) 35%, var(--bg-color));
 		caret-color: var(--main-color);
@@ -1662,11 +1765,11 @@
 		position: relative;
 		display: block;
 		font-family: var(--font-body);
-		font-size: 16px;
+		font-size: var(--text-body);
 		color: var(--text-color);
 		background: none;
 		border: 1px solid var(--rule);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 11px 40px;
 		cursor: pointer;
 		text-align: center;
@@ -1681,9 +1784,9 @@
 	}
 
 	.option.correct-option {
-		border-color: var(--label-number);
-		color: var(--label-number);
-		background: color-mix(in srgb, var(--label-number) 9%, transparent);
+		border-color: var(--success-color);
+		color: var(--success-color);
+		background: color-mix(in srgb, var(--success-color) 9%, transparent);
 	}
 
 	.option.wrong-option {
@@ -1704,9 +1807,9 @@
 		height: 18px;
 		box-sizing: border-box;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -1718,75 +1821,32 @@
 		flex-wrap: wrap;
 	}
 
-	.button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+	.rec-hint {
 		font-family: var(--font-mono);
-		font-size: 12px;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		text-decoration: none;
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.button.primary {
-		gap: 8px;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-		padding: 9px 26px;
-	}
-
-	.button.primary:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
-	}
-
-	.button.primary:disabled {
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
-		background: none;
-		border-color: var(--sub-color);
-		cursor: not-allowed;
 	}
 
-	.button.primary.recording {
-		background: var(--error-color);
-		border-color: var(--error-color);
-	}
-
-	.button.ghost {
-		color: var(--sub-color);
-		background: none;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		padding: 9px 20px;
-	}
-
-	.button.ghost:hover:not(:disabled) {
-		border-color: var(--sub-color);
-	}
-
-
-	.button.next {
+	.actions :global(.btn.next) {
 		margin-left: auto;
 	}
 
 	.key-hint {
 		margin-left: auto;
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
 	.outcome-pill {
 		font-family: var(--font-mono);
-		font-size: 11px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
-		color: var(--label-number);
-		background: color-mix(in srgb, var(--label-number) 14%, transparent);
-		border: 1px solid color-mix(in srgb, var(--label-number) 45%, transparent);
-		border-radius: 999px;
+		color: var(--success-color);
+		background: color-mix(in srgb, var(--success-color) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--success-color) 45%, transparent);
+		border-radius: var(--radius-pill);
 		padding: 4px 10px;
 	}
 
@@ -1803,20 +1863,20 @@
 	}
 
 	.outcome-pill.small {
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		padding: 2px 8px;
 	}
 
 	.outcome-note {
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
 	.hint {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -1837,7 +1897,7 @@
 		display: flex;
 		align-items: stretch;
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -1859,7 +1919,7 @@
 
 	.practice-settings {
 		flex: 0 0 19.75rem;
-		font-size: 1rem;
+		font-size: var(--text-body);
 		background: var(--sub-alt-color);
 		border-left: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
 	}
@@ -1869,14 +1929,14 @@
 	}
 
 	.stat-label {
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
 	.streak-count {
 		font-family: var(--font-display);
-		font-size: 18px;
+		font-size: var(--text-title-sm);
 		line-height: 1;
 		color: var(--main-color);
 	}
@@ -1903,7 +1963,7 @@
 		border: 0;
 		background: none;
 		font: inherit;
-		letter-spacing: 0.06em;
+		letter-spacing: var(--tracking-control);
 		color: var(--sub-color);
 		cursor: pointer;
 	}
@@ -1913,8 +1973,8 @@
 	}
 
 	.sound-toggle:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 3px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.header-arc {
@@ -1933,16 +1993,16 @@
 	.inter-eyebrow {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.inter-score {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 56px;
+		font-size: var(--text-hero);
 		line-height: 1;
 		color: var(--text-color);
 	}
@@ -1956,13 +2016,13 @@
 	.inter-seg {
 		flex: 1;
 		height: 6px;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		background: var(--rule);
 		transform-origin: left;
 	}
 
 	.inter-seg.correct {
-		background: var(--label-number);
+		background: var(--success-color);
 	}
 
 	.inter-seg.wrong {
@@ -1995,7 +2055,7 @@
 	.interstitial kbd {
 		margin-left: 6px;
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		opacity: 0.7;
 	}
 
@@ -2006,13 +2066,13 @@
 		justify-content: space-between;
 		gap: 12px;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
 	.complete-eyebrow {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.complete-range {
@@ -2028,14 +2088,14 @@
 
 	.complete-num {
 		font-family: var(--font-display);
-		font-size: 72px;
+		font-size: var(--text-hero);
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.complete-of {
 		font-family: var(--font-display);
-		font-size: 72px;
+		font-size: var(--text-hero);
 		line-height: 1;
 		color: var(--sub-color);
 	}
@@ -2043,9 +2103,9 @@
 	.complete-up {
 		margin-left: 14px;
 		font-family: var(--font-mono);
-		font-size: 16px;
+		font-size: var(--text-body);
 		font-weight: 600;
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.complete-arc {
@@ -2060,7 +2120,7 @@
 		border-top: 1px solid var(--rule);
 		border-bottom: 1px solid var(--rule);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--dim);
 	}
 
@@ -2077,7 +2137,7 @@
 
 	.complete-stat .moved-word {
 		font-family: var(--font-body);
-		font-size: 14px;
+		font-size: var(--text-body-md);
 		font-style: italic;
 		font-weight: 400;
 	}
@@ -2087,7 +2147,7 @@
 	}
 
 	.delta.up {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.delta.down {
@@ -2114,8 +2174,8 @@
 	.roster-label {
 		min-width: 9em;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -2123,15 +2183,15 @@
 	.roster-chip {
 		padding: 0.2rem 0.65rem;
 		border: 1px solid var(--rule);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		font-family: var(--font-body);
-		font-size: 14px;
+		font-size: var(--text-body-md);
 		font-style: italic;
 	}
 
 	.roster-chip.learned {
-		border-color: color-mix(in srgb, var(--label-number) 55%, transparent);
-		color: var(--label-number);
+		border-color: color-mix(in srgb, var(--success-color) 55%, transparent);
+		color: var(--success-color);
 	}
 
 	.roster-chip.unfinished {
@@ -2140,7 +2200,7 @@
 	}
 
 	.outcome-note.learned {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.complete-sentences {
@@ -2169,14 +2229,14 @@
 
 	.sentence-points {
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
 	.sentence-text {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 17px;
+		font-size: var(--text-title-sm);
 		font-style: italic;
 		color: var(--text-color);
 	}
@@ -2184,7 +2244,7 @@
 	.sentence-coach {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 14px;
+		font-size: var(--text-body-md);
 		line-height: 1.5;
 		color: var(--sub-color);
 	}
@@ -2201,7 +2261,7 @@
 	}
 
 	.complete-passage .passage {
-		font-size: 20px;
+		font-size: var(--text-title-md);
 	}
 
 	/* Rewards keep their colour changes under reduced motion; rewardFx skips
@@ -2240,7 +2300,7 @@
 		}
 
 		.passage {
-			font-size: 20px;
+			font-size: var(--text-title-md);
 			line-height: 1.6;
 		}
 
@@ -2271,12 +2331,12 @@
 			gap: 10px;
 		}
 
-		.button {
+		.column :global(.btn) {
 			width: 100%;
-			min-height: 44px;
+			min-height: var(--control-h-touch);
 		}
 
-		.button.next {
+		.actions :global(.btn.next) {
 			margin-left: 0;
 		}
 
@@ -2291,7 +2351,7 @@
 
 		.complete-num,
 		.complete-of {
-			font-size: 56px;
+			font-size: var(--text-hero);
 		}
 
 		.practice-settings {

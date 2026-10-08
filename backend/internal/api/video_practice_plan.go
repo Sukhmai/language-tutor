@@ -37,6 +37,23 @@ func loadPlanInput(ctx context.Context, q db.DBTX, user, textID, setID pgtype.UU
 		return in, nil, err
 	}
 
+	rows, err = q.Query(ctx, `SELECT position,start_offset,end_offset,surface,pos FROM text_tokens WHERE text_id=$1 AND position BETWEEN $2 AND $3 ORDER BY position`, textID, chosen.TokenStart, chosen.TokenEnd)
+	if err != nil {
+		return in, nil, err
+	}
+	for rows.Next() {
+		var t videopractice.PlanToken
+		if err = rows.Scan(&t.Position, &t.Start, &t.End, &t.Surface, &t.POS); err != nil {
+			rows.Close()
+			return in, nil, err
+		}
+		in.Tokens = append(in.Tokens, t)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return in, nil, err
+	}
+
 	userWords := map[int32]pgtype.UUID{}
 	rows, err = q.Query(ctx, `SELECT t.position,t.start_offset,t.end_offset,t.surface,t.lemma,t.pos,COALESCE(NULLIF(t.translation,''),ls.translation,''),COALESCE(lxf.rank,lf.rank,0)::int,COALESCE(t.lexeme_id::text,''),t.alt_translations,uw.id,COALESCE(uw.status,''),COALESCE(uw.mastery_score,0),
   COALESCE((SELECT m.mastery_probability FROM word_mastery m WHERE m.user_word_id=uw.id AND m.skill=$5 AND m.target_form=''),0),

@@ -21,10 +21,10 @@
 <style>
 	.chip {
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.02em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-control);
 		padding: 0.1rem 0.4rem;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: color-mix(in srgb, var(--chip-color) 18%, transparent);
 		color: var(--chip-color);
 		border: 1px solid color-mix(in srgb, var(--chip-color) 45%, transparent);

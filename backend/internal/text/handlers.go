@@ -17,6 +17,7 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/languages"
 	"github.com/sukhmai/language-tutor/internal/media"
 	"github.com/sukhmai/language-tutor/internal/videopractice"
 	"github.com/sukhmai/language-tutor/internal/vocab"
@@ -137,9 +138,13 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 		}
 	}
 
-	transcript, err := h.youtube.FetchTranscript(ctx, videoID, row.Language)
+	transcript, err := h.fetchCaptions(ctx, videoID, row.Language)
 	if err != nil {
 		return fmt.Errorf("fetch transcript for %q: %w", id, err)
+	}
+	detectedLanguage := ""
+	if !h.preparing {
+		detectedLanguage, _ = languages.DetectText(captionSample(transcript))
 	}
 
 	tx, err := h.pool.Begin(ctx)
@@ -149,6 +154,10 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 	defer tx.Rollback(ctx)
 
 	qtx := h.queries.WithTx(tx)
+	rehomedFrom, err := h.rehomeToDetectedLanguage(ctx, qtx, row, nil, detectedLanguage)
+	if err != nil {
+		return err
+	}
 	if err := qtx.UpdateTextContent(ctx, db.UpdateTextContentParams{
 		Content: transcript,
 		ID:      id,
@@ -163,11 +172,94 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 	}
 
 	slog.Info("text worker: transcript downloaded", "text_id", row.ID.String(), "video_id", videoID)
+	h.captureRehome(row, rehomedFrom, "captions")
 
 	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
 		return fmt.Errorf("enqueue format transcript for %q: %w", id, err)
 	}
 	return nil
+}
+
+// minAudioLanguageConfidence is the AssemblyAI language_confidence a detected
+// language needs before a video is re-homed to its course. Below it the course
+// the learner submitted under stands.
+const minAudioLanguageConfidence = 0.8
+
+// captionSampleRunes bounds how much caption text language detection reads.
+const captionSampleRunes = 1500
+
+func captionSample(transcript string) string {
+	if runes := []rune(transcript); len(runes) > captionSampleRunes {
+		return string(runes[:captionSampleRunes])
+	}
+	return transcript
+}
+
+// fetchCaptions tries the course's own language first, then the other
+// supported ones: a video with no caption track in the submitted language may
+// simply be in the other one, which language detection then re-homes.
+func (h *Handlers) fetchCaptions(ctx context.Context, videoID, preferred string) (string, error) {
+	candidates := []string{preferred}
+	if !h.preparing {
+		for _, code := range languages.Codes() {
+			if code != preferred {
+				candidates = append(candidates, code)
+			}
+		}
+	}
+	var lastErr error
+	for _, language := range candidates {
+		transcript, err := h.youtube.FetchTranscript(ctx, videoID, language)
+		if err == nil {
+			return transcript, nil
+		}
+		lastErr = err
+	}
+	return "", lastErr
+}
+
+// rehomeToDetectedLanguage moves a video's thread, text and audio track to the
+// course that teaches the language actually spoken in it, when that differs
+// from the course it was submitted under. It runs inside the caller's
+// transaction so the move commits with the transcript, and updates row to
+// match. It returns the language the video was submitted under, or "" when
+// nothing moved. The frontend notices the thread's course no longer matches
+// the learner's active one and switches them (see the thread page).
+func (h *Handlers) rehomeToDetectedLanguage(ctx context.Context, qtx *db.Queries, row *db.Text, audioTrackID *pgtype.UUID, detected string) (string, error) {
+	if h.preparing || detected == "" || detected == row.Language {
+		return "", nil
+	}
+	pair, ok := languages.PairFor(detected, row.TargetLanguage)
+	if !ok {
+		slog.Warn("text worker: detected language has no course; keeping submitted course", "text_id", row.ID.String(), "detected", detected)
+		return "", nil
+	}
+	if err := qtx.SetThreadCourse(ctx, db.SetThreadCourseParams{ID: row.ThreadID, Language: pair.Language, TargetLanguage: pair.TargetLanguage}); err != nil {
+		return "", fmt.Errorf("re-home thread %q: %w", row.ThreadID, err)
+	}
+	if err := qtx.SetTextCourse(ctx, db.SetTextCourseParams{ID: row.ID, Language: pair.Language, TargetLanguage: pair.TargetLanguage}); err != nil {
+		return "", fmt.Errorf("re-home text %q: %w", row.ID, err)
+	}
+	if audioTrackID != nil {
+		if err := qtx.SetTextAudioTrackLanguage(ctx, db.SetTextAudioTrackLanguageParams{ID: *audioTrackID, Language: pair.Language}); err != nil {
+			return "", fmt.Errorf("re-home audio track %q: %w", *audioTrackID, err)
+		}
+	}
+	from := row.Language
+	row.Language, row.TargetLanguage = pair.Language, pair.TargetLanguage
+	return from, nil
+}
+
+// captureRehome records a committed re-home. via is the evidence used.
+func (h *Handlers) captureRehome(row *db.Text, from, via string) {
+	if from == "" {
+		return
+	}
+	slog.Info("text worker: video re-homed to detected language", "text_id", row.ID.String(), "from", from, "to", row.Language, "via", via)
+	h.analytics.Capture(row.UserID.String(), "video language detected", map[string]any{
+		"text_id": row.ID.String(), "thread_id": row.ThreadID.String(),
+		"from_language": from, "language": row.Language, "target_language": row.TargetLanguage, "via": via,
+	})
 }
 
 func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, row *db.Text, videoID string) error {
@@ -216,11 +308,20 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	presignDurationMS := logStage("r2_audio_presign", presignStartedAt)
 
 	transcribeStartedAt := time.Now()
-	transcript, err := h.transcriber.Transcribe(ctx, audioURL, row.Language)
+	opts := TranscribeOptions{Language: row.Language}
+	if !h.preparing {
+		// Operator preparation forces the language it was told to prepare.
+		opts.DetectAmong = languages.Codes()
+	}
+	transcript, err := h.transcriber.Transcribe(ctx, audioURL, opts)
 	if err != nil {
 		return err
 	}
 	transcribeDurationMS := logStage("assemblyai_transcription", transcribeStartedAt)
+	detectedLanguage := ""
+	if transcript.LanguageConfidence >= minAudioLanguageConfidence {
+		detectedLanguage = transcript.Language
+	}
 
 	// Keep the raw turns in content until the dedicated deterministic format
 	// stage runs. Speaker labels live only in text_transcript_turns so they
@@ -240,6 +341,10 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 	}
 	defer tx.Rollback(ctx)
 	qtx := h.queries.WithTx(tx)
+	rehomedFrom, err := h.rehomeToDetectedLanguage(ctx, qtx, row, &track.ID, detectedLanguage)
+	if err != nil {
+		return err
+	}
 	if err := qtx.StoreDiarizedTranscript(ctx, db.StoreDiarizedTranscriptParams{
 		Content:            content.String(),
 		TranscriptProvider: pgtype.Text{String: transcript.Provider, Valid: true},
@@ -274,6 +379,7 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		return fmt.Errorf("commit diarized transcript: %w", err)
 	}
 	transcriptPersistDurationMS := logStage("transcript_persist", transcriptPersistStartedAt)
+	h.captureRehome(row, rehomedFrom, "audio")
 
 	slog.Info("text worker: diarized audio transcription complete", "text_id", row.ID.String(), "video_id", videoID, "provider", transcript.Provider, "turns", len(transcript.Turns))
 	storeWaveform := func() error {

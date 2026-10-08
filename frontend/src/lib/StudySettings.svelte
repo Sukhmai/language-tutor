@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import FeedbackMenu from '$lib/FeedbackMenu.svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { googleSignInHref } from '$lib/googleSignInHref';
+	import { passkeyChooser } from '$lib/passkeyChooser.svelte';
 	import SettingsMenu from '$lib/SettingsMenu.svelte';
 	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte';
 
@@ -20,7 +19,12 @@
 			<button type="submit" class="sign-out">{m.signOut()}</button>
 		</form>
 	{:else}
-		<a href={googleSignInHref(page.url)} class="sign-in">{m.signInWithGoogle()}</a>
+		<button
+			type="button"
+			class="sign-in"
+			onclick={(event) => passkeyChooser.show('study_panel', event.currentTarget)}
+			>{m.acctPromptCta()}</button
+		>
 	{/if}
 </div>
 
@@ -47,8 +51,7 @@
 		background: none;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		text-decoration: none;
 		cursor: pointer;
 		transition: color 150ms ease;

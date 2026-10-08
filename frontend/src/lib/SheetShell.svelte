@@ -13,6 +13,7 @@
 	//                     the caller owns focus trap / inert / scroll lock.
 
 	import type { Snippet } from 'svelte';
+	import { sheetPresence } from '$lib/sheetPresence.svelte';
 	// (shell: presentational only)
 
 	let {
@@ -93,6 +94,14 @@
 		sheetEl?: HTMLElement;
 		peekWrapEl?: HTMLElement;
 	} = $props();
+
+	// Tell floating UI (the account nudge) whether this sheet is covering the
+	// bottom strip: a modal sheet while open, a detent sheet unless retracted.
+	const occupying = $derived(motion === 'modal' ? open : !flat);
+	$effect(() => {
+		if (!occupying) return;
+		return sheetPresence.acquire();
+	});
 </script>
 
 <div
@@ -171,15 +180,15 @@
 		flex-direction: column;
 		background: var(--sub-alt-color);
 		border-top: 1px solid var(--sub-color);
-		border-radius: 16px 16px 0 0;
-		box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.16);
+		border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+		box-shadow: var(--elev-sheet);
 		padding-bottom: 0;
 	}
 
 	/* motion="detent": the drag engine sets `height`/`transform` inline; this
 	   just carries the ease and freezes it mid-drag. */
 	.sheet.motion-detent {
-		transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+		transition: transform 280ms var(--ease-sheet);
 		touch-action: none;
 	}
 
@@ -194,7 +203,7 @@
 		transform: translateY(100%);
 		visibility: hidden;
 		transition:
-			transform 280ms cubic-bezier(0.32, 0.72, 0, 1),
+			transform 280ms var(--ease-sheet),
 			visibility 0s linear 280ms;
 	}
 
@@ -202,7 +211,7 @@
 		transform: translateY(0);
 		visibility: visible;
 		transition:
-			transform 280ms cubic-bezier(0.32, 0.72, 0, 1),
+			transform 280ms var(--ease-sheet),
 			visibility 0s;
 	}
 
@@ -231,7 +240,7 @@
 	.grip-bar {
 		width: 38px;
 		height: 4px;
-		border-radius: 99px;
+		border-radius: var(--radius-pill);
 		background: color-mix(in srgb, var(--sub-color) 70%, transparent);
 	}
 
