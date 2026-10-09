@@ -1,10 +1,10 @@
 import { sequence } from '@sveltejs/kit/hooks';
 import type { Handle } from '@sveltejs/kit';
 import { paraglideMiddleware } from '$lib/paraglide/server';
-import { getSession, createSession, SESSION_COOKIE } from '$lib/server/session';
-import { getUserClient } from '$lib/server/userClient';
+import { getSession, SESSION_COOKIE } from '$lib/server/session';
+import { createGuestSession } from '$lib/server/guest';
+import { classifyCookieless } from '$lib/server/visitor';
 import { extractLocaleFromRequest } from '$lib/paraglide/runtime';
-import { inferCourseForLocale } from '$lib/course';
 
 const handleAuth: Handle = async ({ event, resolve }) => {
 	const sessionId = event.cookies.get(SESSION_COOKIE.name);
@@ -13,22 +13,28 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	if (session) {
 		event.locals.userId = session.userId;
 		event.locals.hasAccount = session.hasAccount;
-	} else {
-		// First visit (or an expired/invalid cookie): give this browser a real
-		// (guest) user immediately so it can use the product before signing up.
-		// Its starting course is guessed from the same locale resolution the
-		// interface uses (cookie, then Accept-Language), so the two agree on
-		// first visit.
-		const locale = extractLocaleFromRequest(event.request);
-		const { userId } = await getUserClient().createUser({
-			preferredCourse: inferCourseForLocale(locale)
-		});
-		const newSessionId = await createSession(userId, false);
-		event.cookies.set(SESSION_COOKIE.name, newSessionId, SESSION_COOKIE);
-		event.locals.userId = userId;
-		event.locals.hasAccount = false;
+		event.locals.anonymous = false;
+		return resolve(event);
 	}
 
+	// No session (first visit, or an expired/invalid cookie). A user is only
+	// created once the visitor acts: crawlers and previews read the welcome
+	// lesson at `/` and leave nothing behind.
+	const action = classifyCookieless(event);
+	if (action === 'redirect') {
+		if (event.url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+		return new Response(null, { status: 302, headers: { location: '/' } });
+	}
+	if (action === 'anonymous') {
+		event.locals.userId = '';
+		event.locals.hasAccount = false;
+		event.locals.anonymous = true;
+		return resolve(event);
+	}
+
+	event.locals.userId = await createGuestSession(event.cookies, extractLocaleFromRequest(event.request));
+	event.locals.hasAccount = false;
+	event.locals.anonymous = false;
 	return resolve(event);
 };
 

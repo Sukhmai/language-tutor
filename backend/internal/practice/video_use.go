@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sukhmai/language-tutor/internal/db"
+	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
 	"github.com/sukhmai/language-tutor/internal/mastery"
 	"github.com/sukhmai/language-tutor/internal/review"
@@ -52,6 +53,8 @@ func (h *Handlers) HandleGradeVideoUse(ctx context.Context, task *asynq.Task) er
 		return h.videoUseRetryOrFail(ctx, id, user, language, err)
 	}
 	outcome, points := productionScores(grade)
+	// Best effort: the sentence is still graded without hover glosses.
+	tokensJSON := h.learnerTokensJSON(ctx, language, targetLanguage, analysis.Tokens)
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -101,7 +104,7 @@ func (h *Handlers) HandleGradeVideoUse(ctx context.Context, task *asynq.Task) er
 	if _, err = q.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{ID: word, UserID: user, MasteryScore: score, Status: review.StatusFor(score, false)}); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE video_practice_attempts SET status='graded',correct=$2,feedback=$3 WHERE id=$1`, id, outcome >= 0.5, grade.Feedback)
+	_, err = tx.Exec(ctx, `UPDATE video_practice_attempts SET status='graded',correct=$2,feedback=$3,response=response || jsonb_build_object('correction',$4::text,'tokens',$5::jsonb) WHERE id=$1`, id, outcome >= 0.5, grade.Feedback, grade.Correction, tokensJSON)
 	if err != nil {
 		return err
 	}
@@ -120,4 +123,62 @@ func (h *Handlers) videoUseRetryOrFail(ctx context.Context, id, user pgtype.UUID
 	_, _ = h.pool.Exec(ctx, `UPDATE video_practice_attempts SET status='failed',feedback='Feedback is unavailable' WHERE id=$1 AND status='pending'`, id)
 	h.analytics.CaptureOnce(user.String(), "practice use failed", id.String(), map[string]any{"language": language, "stage": "grading"})
 	return nil
+}
+
+// learnerToken is one analyzed word of a learner-written sentence, shaped like
+// the frontend's Token so it renders through the same hover card. The sentence
+// is not a stored text, so there is no position or lexeme: the card is
+// read-only (gloss and morphology, no save).
+type learnerToken struct {
+	Surface     string `json:"surface"`
+	Lemma       string `json:"lemma"`
+	Pos         string `json:"pos"`
+	Tense       string `json:"tense"`
+	Mood        string `json:"mood"`
+	Person      string `json:"person"`
+	Number      string `json:"number"`
+	Start       int32  `json:"start"`
+	End         int32  `json:"end"`
+	Translation string `json:"translation"`
+}
+
+// learnerTokensJSON is the analyzer's tokens for a written sentence plus each
+// lemma's first dictionary gloss, as JSON for the attempt's response. Never
+// nil: a failed gloss lookup just leaves the translations blank.
+func (h *Handlers) learnerTokensJSON(ctx context.Context, language, targetLanguage string, tokens []*analyzerv1.AnalyzerToken) []byte {
+	lemmaSet := make(map[string]struct{}, len(tokens))
+	for _, t := range tokens {
+		if t.Lemma != "" {
+			lemmaSet[strings.ToLower(t.Lemma)] = struct{}{}
+		}
+	}
+	lemmas := make([]string, 0, len(lemmaSet))
+	for lemma := range lemmaSet {
+		lemmas = append(lemmas, lemma)
+	}
+	type key struct{ lemma, pos string }
+	gloss := map[key]string{}
+	if len(lemmas) > 0 {
+		// Rows arrive ordered dictionary-first, then by sense rank, so the first
+		// row per (lemma, pos) is the default gloss.
+		if rows, err := h.queries.GetLemmaSenses(ctx, db.GetLemmaSensesParams{Language: language, TargetLanguage: targetLanguage, Lemmas: lemmas}); err == nil {
+			for _, r := range rows {
+				if _, seen := gloss[key{r.Lemma, r.Pos}]; !seen {
+					gloss[key{r.Lemma, r.Pos}] = r.Translation
+				}
+			}
+		}
+	}
+	out := make([]learnerToken, 0, len(tokens))
+	for _, t := range tokens {
+		out = append(out, learnerToken{
+			Surface: t.Surface, Lemma: t.Lemma, Pos: t.Pos, Tense: t.Tense, Mood: t.Mood, Person: t.Person, Number: t.Number,
+			Start: t.Start, End: t.End, Translation: gloss[key{strings.ToLower(t.Lemma), t.Pos}],
+		})
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return []byte("[]")
+	}
+	return encoded
 }

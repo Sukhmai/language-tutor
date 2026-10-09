@@ -53,6 +53,9 @@ const (
 	// PracticeServiceChooseUseWordProcedure is the fully-qualified name of the PracticeService's
 	// ChooseUseWord RPC.
 	PracticeServiceChooseUseWordProcedure = "/practice.v1.PracticeService/ChooseUseWord"
+	// PracticeServiceSkipItemProcedure is the fully-qualified name of the PracticeService's SkipItem
+	// RPC.
+	PracticeServiceSkipItemProcedure = "/practice.v1.PracticeService/SkipItem"
 	// PracticeServiceLinkSavedWordsProcedure is the fully-qualified name of the PracticeService's
 	// LinkSavedWords RPC.
 	PracticeServiceLinkSavedWordsProcedure = "/practice.v1.PracticeService/LinkSavedWords"
@@ -79,6 +82,7 @@ type PracticeServiceClient interface {
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	AbandonSet(context.Context, *connect.Request[v1.AbandonSetRequest]) (*connect.Response[v1.AbandonSetResponse], error)
 	ChooseUseWord(context.Context, *connect.Request[v1.ChooseUseWordRequest]) (*connect.Response[v1.ChooseUseWordResponse], error)
+	SkipItem(context.Context, *connect.Request[v1.SkipItemRequest]) (*connect.Response[v1.SkipItemResponse], error)
 	LinkSavedWords(context.Context, *connect.Request[v1.LinkSavedWordsRequest]) (*connect.Response[v1.LinkSavedWordsResponse], error)
 	BeginSet(context.Context, *connect.Request[v1.BeginSetRequest]) (*connect.Response[v1.BeginSetResponse], error)
 	ListSets(context.Context, *connect.Request[v1.ListSetsRequest]) (*connect.Response[v1.ListSetsResponse], error)
@@ -139,6 +143,12 @@ func NewPracticeServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(practiceServiceMethods.ByName("ChooseUseWord")),
 			connect.WithClientOptions(opts...),
 		),
+		skipItem: connect.NewClient[v1.SkipItemRequest, v1.SkipItemResponse](
+			httpClient,
+			baseURL+PracticeServiceSkipItemProcedure,
+			connect.WithSchema(practiceServiceMethods.ByName("SkipItem")),
+			connect.WithClientOptions(opts...),
+		),
 		linkSavedWords: connect.NewClient[v1.LinkSavedWordsRequest, v1.LinkSavedWordsResponse](
 			httpClient,
 			baseURL+PracticeServiceLinkSavedWordsProcedure,
@@ -181,6 +191,7 @@ type practiceServiceClient struct {
 	submitAnswer    *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
 	abandonSet      *connect.Client[v1.AbandonSetRequest, v1.AbandonSetResponse]
 	chooseUseWord   *connect.Client[v1.ChooseUseWordRequest, v1.ChooseUseWordResponse]
+	skipItem        *connect.Client[v1.SkipItemRequest, v1.SkipItemResponse]
 	linkSavedWords  *connect.Client[v1.LinkSavedWordsRequest, v1.LinkSavedWordsResponse]
 	beginSet        *connect.Client[v1.BeginSetRequest, v1.BeginSetResponse]
 	listSets        *connect.Client[v1.ListSetsRequest, v1.ListSetsResponse]
@@ -223,6 +234,11 @@ func (c *practiceServiceClient) ChooseUseWord(ctx context.Context, req *connect.
 	return c.chooseUseWord.CallUnary(ctx, req)
 }
 
+// SkipItem calls practice.v1.PracticeService.SkipItem.
+func (c *practiceServiceClient) SkipItem(ctx context.Context, req *connect.Request[v1.SkipItemRequest]) (*connect.Response[v1.SkipItemResponse], error) {
+	return c.skipItem.CallUnary(ctx, req)
+}
+
 // LinkSavedWords calls practice.v1.PracticeService.LinkSavedWords.
 func (c *practiceServiceClient) LinkSavedWords(ctx context.Context, req *connect.Request[v1.LinkSavedWordsRequest]) (*connect.Response[v1.LinkSavedWordsResponse], error) {
 	return c.linkSavedWords.CallUnary(ctx, req)
@@ -257,6 +273,7 @@ type PracticeServiceHandler interface {
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	AbandonSet(context.Context, *connect.Request[v1.AbandonSetRequest]) (*connect.Response[v1.AbandonSetResponse], error)
 	ChooseUseWord(context.Context, *connect.Request[v1.ChooseUseWordRequest]) (*connect.Response[v1.ChooseUseWordResponse], error)
+	SkipItem(context.Context, *connect.Request[v1.SkipItemRequest]) (*connect.Response[v1.SkipItemResponse], error)
 	LinkSavedWords(context.Context, *connect.Request[v1.LinkSavedWordsRequest]) (*connect.Response[v1.LinkSavedWordsResponse], error)
 	BeginSet(context.Context, *connect.Request[v1.BeginSetRequest]) (*connect.Response[v1.BeginSetResponse], error)
 	ListSets(context.Context, *connect.Request[v1.ListSetsRequest]) (*connect.Response[v1.ListSetsResponse], error)
@@ -313,6 +330,12 @@ func NewPracticeServiceHandler(svc PracticeServiceHandler, opts ...connect.Handl
 		connect.WithSchema(practiceServiceMethods.ByName("ChooseUseWord")),
 		connect.WithHandlerOptions(opts...),
 	)
+	practiceServiceSkipItemHandler := connect.NewUnaryHandler(
+		PracticeServiceSkipItemProcedure,
+		svc.SkipItem,
+		connect.WithSchema(practiceServiceMethods.ByName("SkipItem")),
+		connect.WithHandlerOptions(opts...),
+	)
 	practiceServiceLinkSavedWordsHandler := connect.NewUnaryHandler(
 		PracticeServiceLinkSavedWordsProcedure,
 		svc.LinkSavedWords,
@@ -359,6 +382,8 @@ func NewPracticeServiceHandler(svc PracticeServiceHandler, opts ...connect.Handl
 			practiceServiceAbandonSetHandler.ServeHTTP(w, r)
 		case PracticeServiceChooseUseWordProcedure:
 			practiceServiceChooseUseWordHandler.ServeHTTP(w, r)
+		case PracticeServiceSkipItemProcedure:
+			practiceServiceSkipItemHandler.ServeHTTP(w, r)
 		case PracticeServiceLinkSavedWordsProcedure:
 			practiceServiceLinkSavedWordsHandler.ServeHTTP(w, r)
 		case PracticeServiceBeginSetProcedure:
@@ -404,6 +429,10 @@ func (UnimplementedPracticeServiceHandler) AbandonSet(context.Context, *connect.
 
 func (UnimplementedPracticeServiceHandler) ChooseUseWord(context.Context, *connect.Request[v1.ChooseUseWordRequest]) (*connect.Response[v1.ChooseUseWordResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.ChooseUseWord is not implemented"))
+}
+
+func (UnimplementedPracticeServiceHandler) SkipItem(context.Context, *connect.Request[v1.SkipItemRequest]) (*connect.Response[v1.SkipItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.SkipItem is not implemented"))
 }
 
 func (UnimplementedPracticeServiceHandler) LinkSavedWords(context.Context, *connect.Request[v1.LinkSavedWordsRequest]) (*connect.Response[v1.LinkSavedWordsResponse], error) {

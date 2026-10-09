@@ -108,6 +108,20 @@ const (
 	// a false positive here adds a vocabulary row, never a practice prompt.
 	MinSeedPosShare = 0.05
 
+	// ProbeColdStartSE is the standard error of the default ability prior for a
+	// learner with no earlier probe, N(ln(1100), 1.5): mildly informative rather
+	// than a near-flat N(ln(1000), 3.0). The tighter SE pulls a noisy cold-start
+	// fit toward the population center so a single lucky/unlucky session can't
+	// swing the seeded count as far; genuine outliers still move off it within a
+	// session or two.
+	ProbeColdStartSE = 1.5
+
+	// ProbeMinPseudowordsForFalseAlarm is how many pseudoword answers an
+	// in-progress estimate needs before AdjustForFalseAlarmRate is applied to
+	// it. One claimed fake out of one answered is a 100% rate, which would
+	// hard-reject the fit and snap the live meter back to the prior.
+	ProbeMinPseudowordsForFalseAlarm = 3
+
 	// FalseAlarmBaselineRate is the false-alarm rate treated as ordinary
 	// guessing noise, below which a session's fit is trusted as-is.
 	FalseAlarmBaselineRate = 0.10
@@ -151,6 +165,13 @@ const (
 	ProbeItemWord       = "word"
 	ProbeItemPseudoword = "pseudoword"
 )
+
+// ProbePrecision turns an ability standard error into the 0-1 "estimate
+// precision" shown to learners: the share of a cold-start learner's
+// uncertainty (ProbeColdStartSE) that the evidence has removed.
+func ProbePrecision(thetaSE float64) float64 {
+	return math.Max(0, math.Min(1, 1-thetaSE/ProbeColdStartSE))
+}
 
 // ProbeBand is one log-spaced rank/difficulty band to sample real words
 // and pseudowords from. MaxRank is exclusive. Mirrors the band edges

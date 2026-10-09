@@ -15,18 +15,12 @@ export async function switchCourse(
 	source: 'lockup' | 'mobile_bar'
 ): Promise<boolean> {
 	if (sameCourse(from, to)) return true;
-
-	const response = await fetch('/api/course', {
-		method: 'PUT',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ language: to.language, targetLanguage: to.targetLanguage })
-	}).catch(() => null);
-	if (!response?.ok) return false;
+	if (!(await putActiveCourse(to))) return false;
 
 	captureAnalytics('course switched', { from: courseKey(from), to: courseKey(to), source });
 
 	// A thread belongs to exactly one course, so the open one can't stay on
-	// screen. The index redirects to the new course's latest thread, or to
+	// screen. The index shows the new course's latest thread, or redirects to
 	// /submit when it has none.
 	if (page.url.pathname.startsWith('/thread/')) {
 		await goto('/', { invalidateAll: true });
@@ -34,4 +28,30 @@ export async function switchCourse(
 		await invalidateAll();
 	}
 	return true;
+}
+
+/**
+ * Follow a video to the course the worker detected it belongs to. Unlike
+ * switchCourse the learner stays on the thread -- it already lives in the
+ * target course -- so this only re-scopes the workspace around it.
+ */
+export async function adoptCourse(from: Course, to: Course): Promise<boolean> {
+	if (sameCourse(from, to)) return true;
+	if (!(await putActiveCourse(to))) return false;
+	captureAnalytics('course switched', {
+		from: courseKey(from),
+		to: courseKey(to),
+		source: 'detected'
+	});
+	await invalidateAll();
+	return true;
+}
+
+async function putActiveCourse(course: Course): Promise<boolean> {
+	const response = await fetch('/api/course', {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ language: course.language, targetLanguage: course.targetLanguage })
+	}).catch(() => null);
+	return !!response?.ok;
 }

@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package user.v1;
+
+option go_package = "github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1";
+
+message BeginPasskeyRegistrationRequest {}
+message BeginPasskeyRegistrationResponse {
+  string options_json = 1;
+  string session_token = 2;
+}
+message FinishPasskeyRegistrationRequest {
+  string attestation_json = 1;
+  string session_token = 2;
+}
+message FinishPasskeyRegistrationResponse {
+  string credential_id = 1; // base64url
+  bool became_account = 2;
+}
+message PasskeyInfo {
+  string credential_id = 1; // base64url
+  string name = 2;
+  string created_at = 3; // RFC 3339
+  string last_used_at = 4; // RFC 3339, empty if never used
+}
+message ListPasskeysRequest {}
+message ListPasskeysResponse { repeated PasskeyInfo passkeys = 1; }
+message RenamePasskeyRequest {
+  string credential_id = 1;
+  string name = 2;
+}
+message RenamePasskeyResponse { PasskeyInfo passkey = 1; }
+message DeletePasskeyRequest { string credential_id = 1; }
+message DeletePasskeyResponse {}
+
+message ListSignInMethodsRequest {}
+message ListSignInMethodsResponse {
+  repeated PasskeyInfo passkeys = 1;
+  bool google_linked = 2;
+}
+message UnlinkGoogleRequest {}
+message UnlinkGoogleResponse {}
+
+// Every RPC requires a BFF-minted user JWT, including registration for guests.
+service PasskeyAccountService {
+  rpc ListSignInMethods(ListSignInMethodsRequest) returns (ListSignInMethodsResponse) {}
+  rpc UnlinkGoogle(UnlinkGoogleRequest) returns (UnlinkGoogleResponse) {}
+  rpc BeginPasskeyRegistration(BeginPasskeyRegistrationRequest) returns (BeginPasskeyRegistrationResponse) {}
+  rpc FinishPasskeyRegistration(FinishPasskeyRegistrationRequest) returns (FinishPasskeyRegistrationResponse) {}
+  rpc ListPasskeys(ListPasskeysRequest) returns (ListPasskeysResponse) {}
+  rpc RenamePasskey(RenamePasskeyRequest) returns (RenamePasskeyResponse) {}
+  rpc DeletePasskey(DeletePasskeyRequest) returns (DeletePasskeyResponse) {}
+}

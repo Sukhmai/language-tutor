@@ -90,7 +90,7 @@
 		min-width: 0;
 		overflow: hidden;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		transition: border-color 150ms ease;
 	}
@@ -127,11 +127,11 @@
 		right: 10px;
 		bottom: 16px;
 		padding: 2px 6px;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		background: var(--text-color);
 		color: var(--bg-color);
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 	}
 
 	.body {
@@ -148,7 +148,7 @@
 		gap: 9px;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 0.96875rem;
+		font-size: var(--text-body);
 		font-weight: 400;
 		line-height: 1.25;
 		text-wrap: pretty;
@@ -156,20 +156,20 @@
 	}
 
 	.title.complete {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.title i {
 		flex: none;
 		width: 9px;
 		height: 9px;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 	}
 
 	.meta {
 		margin: -6px 0 0 18px;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -181,7 +181,7 @@
 		margin: 0;
 		font-family: var(--font-body);
 		font-style: italic;
-		font-size: 0.84375rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 
@@ -202,19 +202,19 @@
 		display: none;
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		color: var(--label-number);
+		font-size: var(--text-label-sm);
+		color: var(--success-color);
 	}
 
 	.stat {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
 	.stat.complete {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.foot :global(.cta) {
@@ -223,8 +223,8 @@
 		border: 0;
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		text-decoration: none;
 		color: var(--main-color);
@@ -232,7 +232,7 @@
 	}
 
 	.foot :global(.cta.complete) {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.foot :global(.cta:hover),
@@ -244,7 +244,7 @@
 	/* Mobile: title 16px; the footer is cells plus ↑words. */
 	@media (max-width: 1023px) {
 		.title {
-			font-size: 1rem;
+			font-size: var(--text-body);
 		}
 
 		.mobile-words {

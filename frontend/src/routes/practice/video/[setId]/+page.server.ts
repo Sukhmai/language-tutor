@@ -1,8 +1,8 @@
 import { error, fail } from '@sveltejs/kit';
 import { getPracticeClient } from '$lib/server/practiceClient';
-import { getTextClient } from '$lib/server/textClient';
-import { loadSavedLexemes } from '$lib/server/textProgress';
-import { parseSaveWordTargets, saveWord, saveWordTargets, unsaveWord } from '$lib/server/wordActions';
+import { loadTextContext } from '$lib/server/textProgress';
+import { sliceTokens } from '$lib/textContext';
+import { parseSaveWordTargets, saveWord, saveWordTargets, unsaveWord, resetWord } from '$lib/server/wordActions';
 import { stageCandidates } from '$lib/practice/excerptWords';
 import { m } from '$lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -16,32 +16,29 @@ export const load: PageServerLoad = async ({params,locals}) => {
  const recap = practiceSet.status === 'completed'
   ? await client.getSetRecap({setId:params.setId}).catch(() => null)
   : null;
- // Only a fresh set opens on listen-first, the one screen that needs the
- // excerpt's tokens and the learner's saved words. An adaptive set is fresh
- // until Begin fixes its roster.
+ // The set's text, loaded once: every surface (listen-first, cloze and meaning
+ // sentences, dictation and shadow lines, the closing passage) selects its
+ // token range from this via TargetText instead of fetching its own.
+ const textContext = await loadTextContext(locals.userId, practiceSet.textId, textWindow(practiceSet));
+ // Only a fresh set opens on listen-first, the one screen that stages the
+ // excerpt's new words. An adaptive set is fresh until Begin fixes its roster.
  const fresh = practiceSet.status === 'active' &&
   (practiceSet.adaptive ? !practiceSet.begun : practiceSet.items.every((item) => !item.completed));
- const listenFirst = fresh ? await loadListenFirst(locals.userId, practiceSet.textId, practiceSet.excerpt) : null;
- return { practiceSet, recap, listenFirst };
+ const excerptSlice = fresh && textContext && practiceSet.excerpt
+  ? sliceTokens(textContext.content, textContext.tokens, practiceSet.excerpt.tokenStart, practiceSet.excerpt.tokenEnd)
+  : null;
+ const candidates = excerptSlice ? stageCandidates(excerptSlice.tokens, textContext?.savedSenses ?? {}) : [];
+ return { practiceSet, recap, textContext, candidates };
 };
 
-// The excerpt as its own passage (offsets rebased onto its text), the saved
-// state of its words, and the new words staged for saving on Begin. Null when
-// the text can't be loaded: the intro then falls back to the plain excerpt.
-async function loadListenFirst(userId: string, textId: string, excerpt?: {tokenStart: number; tokenEnd: number}) {
- if (!excerpt) return null;
- try {
-  const {text} = await getTextClient(userId).getText({textId});
-  const inRange = (text?.tokens ?? []).filter((t) => t.position >= excerpt.tokenStart && t.position <= excerpt.tokenEnd);
-  if (!text || inRange.length === 0) return null;
-  const start = inRange[0].start;
-  const end = inRange[inRange.length - 1].end;
-  const tokens = inRange.map((t) => ({...t, start: t.start - start, end: t.end - start}));
-  const savedSenses = await loadSavedLexemes(userId, tokens);
-  return {content: text.content.slice(start, end), tokens, savedSenses, candidates: stageCandidates(tokens, savedSenses)};
- } catch {
-  return null;
- }
+// The token window the page works in: the excerpt every item was planned from,
+// or the items' own span for a set without one.
+function textWindow(set: {excerpt?: {tokenStart: number; tokenEnd: number}; items: {tokenStart: number; tokenEnd: number}[]}) {
+ if (set.excerpt) return {tokenStart: set.excerpt.tokenStart, tokenEnd: set.excerpt.tokenEnd};
+ return {
+  tokenStart: Math.min(...set.items.map((item) => item.tokenStart)),
+  tokenEnd: Math.max(...set.items.map((item) => item.tokenEnd))
+ };
 }
 
 // Token positions posted as a JSON array; anything malformed is dropped.
@@ -61,6 +58,11 @@ export const actions: Actions = {
 		try {return {choice:await getPracticeClient(locals.userId).chooseUseWord({setId:params.setId,itemId:String(form.get('itemId')??''),save:form.get('save')==='true'})};}
 		catch {return fail(400,{message:'Could not update this word.'});}
 	},
+ skip: async ({params,locals,request}) => {
+  const form=await request.formData();
+  try {await getPracticeClient(locals.userId).skipItem({setId:params.setId,itemId:String(form.get('itemId')??'')});return {skipped:true};}
+  catch {return fail(400,{message:'Could not skip this line.'});}
+ },
  submit: async ({params,locals,request}) => {
   const form=await request.formData();
   try {return {result:await getPracticeClient(locals.userId).submitAnswer({setId:params.setId,itemId:String(form.get('itemId')??''),submissionId:String(form.get('submissionId')??''),answer:String(form.get('answer')??''),shadowAttemptId:String(form.get('shadowAttemptId')??'')})};}
@@ -97,5 +99,6 @@ export const actions: Actions = {
  abandon: async ({params,locals}) => {await getPracticeClient(locals.userId).abandonSet({setId:params.setId});return {abandoned:true};},
  // HoverToken's shared persistence path posts here on any route that renders it.
  saveWord,
- unsaveWord
+ unsaveWord,
+ resetWord
 };

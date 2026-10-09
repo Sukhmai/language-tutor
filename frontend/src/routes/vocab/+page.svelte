@@ -3,6 +3,8 @@
 	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import type { VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -56,6 +58,29 @@
 		return hours.toLocaleString(locale, { maximumFractionDigits: hours < 10 ? 1 : 0 });
 	}
 
+	// The vocabulary check card. The status block only exists once a check has
+	// finished: before that there is no estimate to describe the precision of.
+	const ability = $derived(stats?.hasAbility ? stats.ability : undefined);
+	const probeCount = $derived(stats?.probeCount ?? 0);
+	const hasChecked = $derived(probeCount > 0 && !!ability);
+	const precision = $derived(Math.min(Math.max(ability?.precision ?? 0, 0), 1));
+	const precisionSegments = $derived(
+		Array.from({ length: 4 }, (_, i) => Math.min(Math.max(precision * 4 - i, 0), 1))
+	);
+	const lastCheckLabel = $derived.by(() => {
+		if (!stats?.lastProbeAt) return '';
+		const days = Math.max(0, Math.floor((Date.now() - Date.parse(stats.lastProbeAt)) / 86_400_000));
+		return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
+	});
+	const checkSummary = $derived(
+		[
+			probeCount === 1 ? m.vocabCheckCountOne() : m.vocabCheckCount({ count: probeCount }),
+			lastCheckLabel && m.vocabCheckLast({ when: lastCheckLabel })
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+
 	const videoSeconds = $derived(stats?.videoSeconds ?? 0);
 	const practiceSeconds = $derived(stats?.practiceSeconds ?? 0);
 
@@ -102,10 +127,6 @@
 						<span>{m.vocabEffectiveWordsLabel()}</span>
 					</div>
 				</div>
-				<a href="/assessment" class="assessment-action">
-					<span>{stats?.hasAbility ? m.vocabAssessmentUpdate() : m.vocabAssessmentStart()}</span>
-					<small>{m.vocabAssessmentDuration()}</small>
-				</a>
 			</div>
 		</div>
 
@@ -146,6 +167,51 @@
 		<p class="method-note"><span aria-hidden="true">↳</span> {m.vocabLevelMethod()}</p>
 	</section>
 
+	<section class="check-card" aria-labelledby="check-heading">
+		<div class="check-copy">
+			<Eyebrow size="sm">
+				<span class="check-mode nowrap">{m.vocabCheckCardEyebrow()}</span>
+				<span class="nowrap">{m.vocabCheckCardEyebrowSuffix()}</span>
+			</Eyebrow>
+			<h2 id="check-heading">{m.vocabCheckCardTitle()}</h2>
+			<p class="check-body">{m.vocabCheckCardBody()}</p>
+
+			{#if hasChecked && ability}
+				<div class="check-status">
+					<div class="status-head">
+						<Eyebrow size="sm">{m.vocabCheckPrecision()}</Eyebrow>
+						<strong>{Math.round(precision * 100)}%</strong>
+					</div>
+					<div class="status-bar" aria-hidden="true">
+						{#each precisionSegments as fill, i (i)}
+							<span
+								class="segment"
+								style:background={fill >= 1
+									? 'var(--main-color)'
+									: fill <= 0
+										? undefined
+										: `linear-gradient(90deg, var(--main-color) ${fill * 100}%, var(--segment-empty) ${fill * 100}%)`}
+							></span>
+						{/each}
+					</div>
+					<div class="status-foot">
+						<span>
+							{m.vocabCheckRange({
+								low: formatCount(ability.estimatedRankLow),
+								high: formatCount(ability.estimatedRankHigh)
+							})}
+						</span>
+						<span>{checkSummary}</span>
+					</div>
+				</div>
+			{/if}
+		</div>
+
+		<Button href="/assessment" size="touch" class="check-cta">
+			{hasChecked ? m.vocabCheckCardCta() : m.vocabCheckCardCtaFirst()}
+		</Button>
+	</section>
+
 </main>
 
 <style>
@@ -168,8 +234,8 @@
 	.eyebrow {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		line-height: 1.4;
 		text-transform: uppercase;
 		color: var(--sub-color);
@@ -183,7 +249,7 @@
 	.level-card {
 		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
 		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
-		box-shadow: 0 1.25rem 3rem color-mix(in srgb, var(--bg-color) 55%, transparent);
+		box-shadow: var(--elev-popover);
 	}
 
 	.level-card {
@@ -218,40 +284,6 @@
 		gap: 0.9rem;
 	}
 
-	.assessment-action {
-		display: flex;
-		align-items: flex-end;
-		flex-direction: column;
-		gap: 0.18rem;
-		padding: 0.55rem 0.7rem;
-		border: 1px solid color-mix(in srgb, var(--main-color) 58%, transparent);
-		border-radius: 4px;
-		color: var(--text-color);
-		text-align: right;
-		text-decoration: none;
-	}
-
-	.assessment-action:hover,
-	.assessment-action:focus-visible {
-		border-color: var(--main-color);
-		background: color-mix(in srgb, var(--main-color) 8%, transparent);
-	}
-
-	.assessment-action:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
-	}
-
-	.assessment-action > span {
-		font-family: var(--font-body);
-		font-size: 0.875rem;
-	}
-
-	.assessment-action small {
-		color: var(--sub-color);
-		font: 0.5625rem/1.4 var(--font-mono);
-	}
-
 	.level-readout {
 		display: flex;
 		align-items: baseline;
@@ -262,9 +294,9 @@
 	.level-readout h2 {
 		margin-bottom: 0;
 		font-family: var(--font-display);
-		font-size: clamp(3.25rem, 8vw, 5.75rem);
+		font-size: var(--text-hero);
 		font-weight: 400;
-		letter-spacing: -0.08em;
+		letter-spacing: var(--tracking-display);
 		line-height: 0.9;
 		color: var(--main-color);
 	}
@@ -272,8 +304,8 @@
 	.effective-count span {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.05em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		line-height: 1.45;
 		text-transform: uppercase;
 		color: var(--sub-color);
@@ -290,7 +322,9 @@
 
 	.effective-count small {
 		color: var(--sub-color);
-		font: 0.5625rem/1.4 var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-sm);
+		line-height: 1.4;
 	}
 
 	.count-row {
@@ -301,7 +335,7 @@
 
 	.effective-count strong {
 		font-family: var(--font-display);
-		font-size: 1.75rem;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1;
 		color: var(--text-color);
@@ -366,9 +400,8 @@
 	.marker-level {
 		margin-top: 0.7rem;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
-		letter-spacing: 0.08em;
 		color: color-mix(in srgb, var(--text-color) 62%, var(--bg-color));
 	}
 
@@ -379,7 +412,7 @@
 	.marker-count {
 		margin-top: 0.2rem;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 78%, var(--bg-color));
 	}
 
@@ -389,8 +422,8 @@
 		justify-content: space-between;
 		gap: 1rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -414,7 +447,7 @@
 
 	.progress-note {
 		margin: 0.65rem 0 0;
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
 	}
 
@@ -422,7 +455,7 @@
 		margin: 1.25rem 0 0;
 		padding-top: 0.9rem;
 		border-top: 1px solid color-mix(in srgb, var(--sub-color) 24%, transparent);
-		font-size: 0.75rem;
+		font-size: var(--text-body-sm);
 		line-height: 1.5;
 		color: var(--sub-color);
 	}
@@ -432,7 +465,115 @@
 		color: var(--main-color);
 	}
 
-	@media (max-width: 560px) {
+
+	.check-card {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 1.5rem 2.5rem;
+		margin-top: 1.25rem;
+		padding: 1.5rem 2rem;
+		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
+		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
+		box-shadow: var(--elev-popover);
+	}
+
+	.check-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+
+	.check-copy :global(.eyebrow) {
+		flex-wrap: wrap;
+		column-gap: 0.4rem;
+	}
+
+	.nowrap {
+		white-space: nowrap;
+	}
+
+	.check-mode {
+		color: var(--main-color);
+	}
+
+	.check-copy h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-title-md);
+		font-weight: 400;
+		line-height: 1.15;
+		color: var(--text-color);
+	}
+
+	.check-body {
+		max-width: 30rem;
+		margin: 0;
+		font-size: var(--text-body-md);
+		line-height: 1.5;
+		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
+	}
+
+	.check-status {
+		--segment-empty: color-mix(in srgb, var(--sub-color) 22%, transparent);
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		max-width: 22rem;
+		margin-top: 0.5rem;
+	}
+
+	.status-head,
+	.status-foot {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.status-head strong {
+		font-family: var(--font-mono);
+		font-size: var(--text-label-md);
+		font-weight: 600;
+		color: var(--main-color);
+	}
+
+	.status-bar {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 3px;
+	}
+
+	.segment {
+		height: 0.375rem;
+		border-radius: var(--radius-xs);
+		background: var(--segment-empty);
+	}
+
+	.status-foot {
+		font-family: var(--font-mono);
+		font-size: var(--text-label-sm);
+		color: var(--sub-color);
+	}
+
+	.check-card :global(.check-cta) {
+		padding-inline: 1.25rem;
+	}
+
+	@media (max-width: 700px) {
+		.check-card {
+			grid-template-columns: minmax(0, 1fr);
+			padding: 1.25rem;
+		}
+
+		.status-foot {
+			flex-direction: column;
+			gap: 0.2rem;
+		}
+	}
+
+	@media (max-width: 700px) {
 		.level-heading-row {
 			align-items: flex-start;
 			flex-direction: column;
@@ -447,12 +588,6 @@
 			width: 100%;
 			max-width: none;
 			align-items: flex-start;
-		}
-
-		.assessment-action {
-			width: 100%;
-			align-items: flex-start;
-			text-align: left;
 		}
 
 		.level-readout {

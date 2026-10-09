@@ -136,7 +136,7 @@
 		gap: 10px;
 		padding: 13px;
 		border: 1px solid var(--main-color);
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--main-color) 5%, transparent);
 	}
 
@@ -162,16 +162,15 @@
 	.card-head p {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--main-color);
 	}
 
 	.card-head span {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -195,8 +194,8 @@
 		border: 0;
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 		cursor: pointer;
@@ -214,7 +213,7 @@
 		width: 100%;
 		padding: 8px 9px;
 		border: 1px solid transparent;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -232,8 +231,8 @@
 	}
 
 	.row:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 1px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.row-top {
@@ -242,8 +241,7 @@
 		justify-content: space-between;
 		gap: 8px;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 	}
 
 	.row-time {
@@ -256,7 +254,7 @@
 	}
 
 	.status.done {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.status.next {
@@ -266,7 +264,7 @@
 	.row-text {
 		display: -webkit-box;
 		overflow: hidden;
-		font-size: 0.78125rem;
+		font-size: var(--text-body-sm);
 		font-style: italic;
 		line-height: 1.4;
 		color: color-mix(in srgb, var(--sub-color) 30%, var(--text-color));
@@ -278,10 +276,10 @@
 	.recap-link {
 		align-self: flex-end;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
-		color: var(--label-number);
+		color: var(--success-color);
 		text-underline-offset: 3px;
 	}
 

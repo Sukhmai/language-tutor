@@ -32,8 +32,6 @@
 		emphasizeCurrent?: boolean;
 	} = $props();
 
-	const GLOW = '0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent)';
-
 	const SIZES: Record<Size, { h: string; gap: string; group: string }> = {
 		rail: { h: '3px', gap: '1.5px', group: '5px' },
 		nextSet: { h: '6px', gap: '4px', group: '1.5rem' },
@@ -55,14 +53,14 @@
 				: 'color-mix(in srgb, var(--sub-color) 55%, transparent)';
 		}
 		if (variant === 'live' && flat === current) return 'var(--main-color)';
-		// Correct == --label-number (green), wrong == --error-color (red),
+		// Correct == --success-color (green), wrong == --error-color (red),
 		// matching the recap manifest's lemma colours. Not --main-color for
 		// correct: in warm-accent themes it collides with --error-color, so
 		// correct and wrong segments become one smudge.
 		if (it.outcome === 'correct') {
 			return variant === 'historical'
-				? 'color-mix(in srgb, var(--label-number) 45%, transparent)'
-				: 'var(--label-number)';
+				? 'color-mix(in srgb, var(--success-color) 45%, transparent)'
+				: 'var(--success-color)';
 		}
 		if (it.outcome === 'wrong') {
 			return variant === 'historical'
@@ -140,9 +138,7 @@
 					class="seg"
 					data-seg={seg.index}
 					class:emph={seg.emph}
-					style={seg.emph
-						? `flex:2.4;background:var(--main-color);box-shadow:${GLOW}`
-						: `background:${seg.color}`}
+					style={seg.emph ? undefined : `background:${seg.color}`}
 				></span>
 			{/each}
 		</span>
@@ -168,7 +164,13 @@
 		flex: 1;
 		height: var(--seg-h);
 		min-width: 0;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		transition: flex 220ms ease;
+	}
+
+	.seg.emph {
+		flex: 2.4;
+		background: var(--main-color);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent);
 	}
 </style>

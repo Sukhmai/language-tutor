@@ -332,3 +332,19 @@ func TestProbeConfidenceAndVerificationInterval(t *testing.T) {
 		t.Fatalf("certain verification interval = %d, want 180 days", got)
 	}
 }
+
+func TestProbePrecision(t *testing.T) {
+	cases := []struct {
+		se, want float64
+	}{
+		{ProbeColdStartSE, 0},     // no evidence beyond the prior
+		{ProbeColdStartSE * 2, 0}, // inflated SE never goes negative
+		{ProbeColdStartSE / 2, 0.5},
+		{0, 1},
+	}
+	for _, c := range cases {
+		if got := ProbePrecision(c.se); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("ProbePrecision(%v) = %v, want %v", c.se, got, c.want)
+		}
+	}
+}

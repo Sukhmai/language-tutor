@@ -1,6 +1,7 @@
 import { getTextClient } from '$lib/server/textClient';
 import { getVocabClient } from '$lib/server/vocabClient';
 import type { Text, Token } from '$lib/gen/text/v1/text_pb';
+import { sliceTokens, type TextContextData } from '$lib/textContext';
 
 export type TextProgress = {
 	text: Text;
@@ -26,6 +27,29 @@ export async function loadSavedLexemes(
 	];
 	if (lexemeIDs.length === 0) return {};
 	return (await getVocabClient(userId).getSavedLexemes({ lexemeIds: lexemeIDs })).statuses;
+}
+
+/**
+ * Loads a text once for a page (see $lib/textContext): one getText, one
+ * getSavedLexemes. Offsets are rebased onto the window's slice of the text;
+ * `position` is untouched so saves and inspections still address the stored
+ * text. Null when the text can't be loaded or has no tokens in the window
+ * (callers then render plain text). The window is inclusive on both ends.
+ */
+export async function loadTextContext(
+	userId: string,
+	textId: string,
+	window: { tokenStart: number; tokenEnd: number }
+): Promise<TextContextData | null> {
+	try {
+		const { text } = await getTextClient(userId).getText({ textId });
+		const slice = text ? sliceTokens(text.content, text.tokens, window.tokenStart, window.tokenEnd) : null;
+		if (!slice) return null;
+		const savedSenses = await loadSavedLexemes(userId, slice.tokens);
+		return { textId, ...slice, savedSenses };
+	} catch {
+		return null;
+	}
 }
 
 /** Fetches one text and the saved-word state needed by its token hovers. */

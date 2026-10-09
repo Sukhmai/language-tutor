@@ -15,8 +15,8 @@
 		padding: 0.25rem 1.125rem 0.625rem;
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.14em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}

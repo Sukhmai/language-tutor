@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
+	import SignInMethods from '$lib/SignInMethods.svelte';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	// Language endonyms -- shown in their own language regardless of the
 	// current interface language, same convention as native OS language
@@ -60,7 +63,7 @@
 	{#if open}
 		<div class="menu" role="dialog" aria-label={m.settingsLabel()}>
 			<div class="group">
-				<p class="group-label">{m.interfaceLanguageLabel()}</p>
+				<Eyebrow>{m.interfaceLanguageLabel()}</Eyebrow>
 				<div class="chip-row">
 					{#each locales as locale (locale)}
 						<button
@@ -75,6 +78,9 @@
 					{/each}
 				</div>
 			</div>
+			{#if page.data.hasAccount}
+				<SignInMethods />
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -83,8 +89,8 @@
 	.settings-menu {
 		position: relative;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -95,13 +101,13 @@
 		color: var(--text-color);
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 0.35rem 0.6rem;
 		cursor: pointer;
 	}
 
 	.icon {
-		font-size: 0.85rem;
+		font-size: var(--text-body-md);
 		line-height: 1;
 	}
 
@@ -116,23 +122,14 @@
 		padding: 0.75rem;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 	}
 
 	.group {
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
-	}
-
-	.group-label {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--sub-color);
 	}
 
 	.chip-row {
@@ -143,13 +140,13 @@
 
 	.chip {
 		font-family: var(--font-body);
-		font-size: 0.75rem;
+		font-size: var(--text-body-sm);
 		letter-spacing: 0;
 		text-transform: none;
 		color: var(--text-color);
 		background: var(--bg-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		padding: 0.3rem 0.7rem;
 		cursor: pointer;
 	}
@@ -165,7 +162,7 @@
 	}
 
 	.panel {
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 	}
 
 	.panel .trigger {

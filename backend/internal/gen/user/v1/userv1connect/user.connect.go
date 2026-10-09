@@ -38,12 +38,20 @@ const (
 	// UserServiceUpsertOAuthUserProcedure is the fully-qualified name of the UserService's
 	// UpsertOAuthUser RPC.
 	UserServiceUpsertOAuthUserProcedure = "/user.v1.UserService/UpsertOAuthUser"
+	// UserServiceBeginPasskeyLoginProcedure is the fully-qualified name of the UserService's
+	// BeginPasskeyLogin RPC.
+	UserServiceBeginPasskeyLoginProcedure = "/user.v1.UserService/BeginPasskeyLogin"
+	// UserServiceFinishPasskeyLoginProcedure is the fully-qualified name of the UserService's
+	// FinishPasskeyLogin RPC.
+	UserServiceFinishPasskeyLoginProcedure = "/user.v1.UserService/FinishPasskeyLogin"
 )
 
 // UserServiceClient is a client for the user.v1.UserService service.
 type UserServiceClient interface {
 	CreateUser(context.Context, *connect.Request[v1.CreateUserRequest]) (*connect.Response[v1.CreateUserResponse], error)
 	UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error)
+	BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error)
+	FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the user.v1.UserService service. By default, it uses
@@ -69,13 +77,27 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("UpsertOAuthUser")),
 			connect.WithClientOptions(opts...),
 		),
+		beginPasskeyLogin: connect.NewClient[v1.BeginPasskeyLoginRequest, v1.BeginPasskeyLoginResponse](
+			httpClient,
+			baseURL+UserServiceBeginPasskeyLoginProcedure,
+			connect.WithSchema(userServiceMethods.ByName("BeginPasskeyLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		finishPasskeyLogin: connect.NewClient[v1.FinishPasskeyLoginRequest, v1.FinishPasskeyLoginResponse](
+			httpClient,
+			baseURL+UserServiceFinishPasskeyLoginProcedure,
+			connect.WithSchema(userServiceMethods.ByName("FinishPasskeyLogin")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	createUser      *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
-	upsertOAuthUser *connect.Client[v1.UpsertOAuthUserRequest, v1.UpsertOAuthUserResponse]
+	createUser         *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
+	upsertOAuthUser    *connect.Client[v1.UpsertOAuthUserRequest, v1.UpsertOAuthUserResponse]
+	beginPasskeyLogin  *connect.Client[v1.BeginPasskeyLoginRequest, v1.BeginPasskeyLoginResponse]
+	finishPasskeyLogin *connect.Client[v1.FinishPasskeyLoginRequest, v1.FinishPasskeyLoginResponse]
 }
 
 // CreateUser calls user.v1.UserService.CreateUser.
@@ -88,10 +110,22 @@ func (c *userServiceClient) UpsertOAuthUser(ctx context.Context, req *connect.Re
 	return c.upsertOAuthUser.CallUnary(ctx, req)
 }
 
+// BeginPasskeyLogin calls user.v1.UserService.BeginPasskeyLogin.
+func (c *userServiceClient) BeginPasskeyLogin(ctx context.Context, req *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error) {
+	return c.beginPasskeyLogin.CallUnary(ctx, req)
+}
+
+// FinishPasskeyLogin calls user.v1.UserService.FinishPasskeyLogin.
+func (c *userServiceClient) FinishPasskeyLogin(ctx context.Context, req *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error) {
+	return c.finishPasskeyLogin.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the user.v1.UserService service.
 type UserServiceHandler interface {
 	CreateUser(context.Context, *connect.Request[v1.CreateUserRequest]) (*connect.Response[v1.CreateUserResponse], error)
 	UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error)
+	BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error)
+	FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -113,12 +147,28 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("UpsertOAuthUser")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceBeginPasskeyLoginHandler := connect.NewUnaryHandler(
+		UserServiceBeginPasskeyLoginProcedure,
+		svc.BeginPasskeyLogin,
+		connect.WithSchema(userServiceMethods.ByName("BeginPasskeyLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceFinishPasskeyLoginHandler := connect.NewUnaryHandler(
+		UserServiceFinishPasskeyLoginProcedure,
+		svc.FinishPasskeyLogin,
+		connect.WithSchema(userServiceMethods.ByName("FinishPasskeyLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/user.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceCreateUserProcedure:
 			userServiceCreateUserHandler.ServeHTTP(w, r)
 		case UserServiceUpsertOAuthUserProcedure:
 			userServiceUpsertOAuthUserHandler.ServeHTTP(w, r)
+		case UserServiceBeginPasskeyLoginProcedure:
+			userServiceBeginPasskeyLoginHandler.ServeHTTP(w, r)
+		case UserServiceFinishPasskeyLoginProcedure:
+			userServiceFinishPasskeyLoginHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -134,4 +184,12 @@ func (UnimplementedUserServiceHandler) CreateUser(context.Context, *connect.Requ
 
 func (UnimplementedUserServiceHandler) UpsertOAuthUser(context.Context, *connect.Request[v1.UpsertOAuthUserRequest]) (*connect.Response[v1.UpsertOAuthUserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.UpsertOAuthUser is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.BeginPasskeyLogin is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("user.v1.UserService.FinishPasskeyLogin is not implemented"))
 }

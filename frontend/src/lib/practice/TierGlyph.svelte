@@ -18,7 +18,7 @@
 		missed = false
 	}: {
 		tier: string;
-		// The bar just crossed today renders in --label-number instead of --main-color.
+		// The bar just crossed today renders in --success-color instead of --main-color.
 		gainedToday?: boolean;
 		// A missed recap row: the top filled bar renders in --error-color.
 		missed?: boolean;
@@ -33,7 +33,7 @@
 	function barColor(index: number): string {
 		if (index >= filledCount) return 'var(--pending)';
 		if (missed && index === filledCount - 1) return 'var(--error-color)';
-		if (gainedToday && index === filledCount - 1) return 'var(--label-number)';
+		if (gainedToday && index === filledCount - 1) return 'var(--success-color)';
 		return 'var(--main-color)';
 	}
 </script>
@@ -59,6 +59,6 @@
 
 	.tier-glyph i {
 		width: 3px;
-		border-radius: 0.5px;
+		border-radius: var(--radius-xs);
 	}
 </style>

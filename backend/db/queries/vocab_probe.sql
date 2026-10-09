@@ -143,3 +143,38 @@ FOR UPDATE;
 -- name: InsertVocabProbeResponses :copyfrom
 INSERT INTO vocab_probe_responses (user_id, language, target_language, item_type, lemma_or_form, difficulty, known, session_id, probe_item_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: ListProbeItemGlosses :many
+-- POS + short gloss for each real-word probe lemma, revealed after the item is
+-- answered. Uses the lemma's primary lexeme (the same single target the probe
+-- seeds a verification card for) and its best canonical sense; a lemma with no
+-- sense yet gets an empty gloss and the caller shows the POS alone.
+SELECT l.lemma, l.pos, COALESCE(s.translation, '')::text AS translation
+FROM lexemes l
+LEFT JOIN LATERAL (
+    SELECT ls.translation FROM lexeme_senses ls
+    WHERE ls.lexeme_id = l.id AND ls.target_language = @target_language::text
+      AND ls.status = 'canonical'
+    ORDER BY ls.sense_rank
+    LIMIT 1
+) s ON TRUE
+WHERE l.language = $1 AND l.is_primary_lemma AND l.lemma = ANY(@lemmas::text[]);
+
+-- name: ListVocabProbeSessionItems :many
+-- Read-only (no row locks) view of a live session's manifest, for the meter's
+-- interim estimate. Scoped to the owner and to sessions still in progress.
+SELECT pi.id, pi.item_type, pi.difficulty, pi.round
+FROM vocab_probe_items pi
+JOIN vocab_probe_sessions ps ON ps.id = pi.session_id
+WHERE ps.id = $1 AND ps.user_id = $2 AND ps.language = $3 AND ps.target_language = $4
+  AND ps.completed_at IS NULL;
+
+-- name: GetVocabProbeSessionRound :one
+SELECT round FROM vocab_probe_sessions
+WHERE id = $1 AND user_id = $2 AND language = $3 AND target_language = $4 AND completed_at IS NULL;
+
+-- name: GetVocabProbeHistory :one
+-- Completed checks for one course, for the /vocab card's status block.
+SELECT COUNT(*)::int AS probe_count, MAX(completed_at)::timestamptz AS last_completed_at
+FROM vocab_probe_sessions
+WHERE user_id = $1 AND language = $2 AND target_language = $3 AND completed_at IS NOT NULL;

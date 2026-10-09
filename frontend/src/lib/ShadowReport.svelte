@@ -126,12 +126,12 @@
 		height: 54px;
 		padding: 0 10px;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 	}
 
 	.score-bubble b {
 		font-family: var(--font-display);
-		font-size: 17px;
+		font-size: var(--text-title-sm);
 		font-weight: 500;
 		line-height: 1;
 		color: var(--text-color);
@@ -140,8 +140,7 @@
 	.score-bubble small {
 		margin-top: 5px;
 		font-family: var(--font-mono);
-		font-size: 8px;
-		letter-spacing: .04em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -155,7 +154,7 @@
 		width: min(520px, 100%);
 		padding: 10px 14px;
 		border: 1px solid color-mix(in srgb, var(--error-color) 48%, transparent);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--error-color) 6%, transparent);
 	}
 
@@ -163,7 +162,7 @@
 		width: min(520px, 100%);
 		min-width: 0;
 		border: 1px solid color-mix(in srgb, var(--main-color) 62%, transparent);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--main-color) 10%, transparent);
 	}
 
@@ -185,20 +184,20 @@
 
 	.clabel {
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
 	.chip {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		padding: 5px 10px;
 	}
 
@@ -215,7 +214,7 @@
 		background: color-mix(in srgb, var(--bg-color) 88%, transparent);
 		cursor: pointer;
 		padding: 5px 8px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		font-family: var(--font-mono);
 	}
 
@@ -235,21 +234,20 @@
 		width: 14px;
 		height: 14px;
 		border: 1px solid currentColor;
-		border-radius: 999px;
-		font-size: 11px;
+		border-radius: var(--radius-pill);
+		font-size: var(--text-label-md);
 		line-height: 1;
 		color: var(--main-color);
 	}
 
 	.msurface {
 		font-family: var(--font-display);
-		font-size: 15px;
+		font-size: var(--text-body);
 		color: var(--text-color);
 	}
 
 	.mscore {
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 	}
 
 	.mscore.good {
@@ -263,8 +261,8 @@
 	}
 
 	.merr {
-		font-size: 9px;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -273,7 +271,7 @@
 		width: min(100%, 340px);
 		padding: 8px 10px 9px;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--bg-color) 82%, transparent);
 	}
 
@@ -282,8 +280,7 @@
 		justify-content: space-between;
 		margin-bottom: 7px;
 		font-family: var(--font-mono);
-		font-size: 8px;
-		letter-spacing: .06em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -311,7 +308,7 @@
 
 	.phfill {
 		width: 100%;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		background: var(--sub-color);
 	}
 
@@ -327,21 +324,20 @@
 
 	.phsym {
 		font-family: var(--font-mono);
-		font-size: 8px;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
 	.phvalue {
 		font-family: var(--font-mono);
-		font-size: 8px;
+		font-size: var(--text-label-sm);
 		color: var(--text-color);
 	}
 
 	.stats {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -350,7 +346,7 @@
 	}
 
 	.mrow:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 </style>

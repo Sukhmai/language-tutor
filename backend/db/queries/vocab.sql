@@ -135,6 +135,30 @@ ON CONFLICT (user_word_id, text_id, token_position) DO NOTHING;
 DELETE FROM user_words
 WHERE user_id = $1 AND lexeme_id = $2 AND target_language = $3;
 
+-- name: ResetUserWordProgress :one
+-- Back to a freshly saved word. The four statements that follow clear what
+-- the cached columns were derived from; callers run all of them in one
+-- transaction.
+UPDATE user_words
+SET status = 'new', mastery_score = 0, next_review_at = NULL, next_review_mode = 'recognition'
+WHERE id = $1 AND user_id = $2
+RETURNING *;
+
+-- name: DeleteWordMasteryForWord :exec
+DELETE FROM word_mastery WHERE user_word_id = $1;
+
+-- name: DeleteEvidenceEventsForWord :exec
+-- The log is append-only except here: recompute_mastery replays it, so a
+-- reset that kept the events would be undone by the next recompute.
+DELETE FROM evidence_events WHERE user_word_id = $1;
+
+-- name: ResetReviewCardsForWord :exec
+UPDATE review_cards
+SET phase = 'new', next_review_at = NULL, stability = 0, difficulty = 0, fsrs_state = 0,
+    reps = 0, lapses = 0, scheduled_days = 0, last_reviewed_at = NULL,
+    next_review_mode = 'recognition', updated_at = NOW()
+WHERE user_word_id = $1;
+
 -- name: GetUserWordsByLexemeIDs :many
 SELECT * FROM user_words
 WHERE user_id = $1 AND lexeme_id = ANY(@lexeme_ids::uuid[]);
@@ -280,6 +304,30 @@ WHERE
     )
   )
 ORDER BY next_review_at ASC NULLS LAST, id ASC
+LIMIT @page_size;
+
+-- name: ListUserWordsByLastEvidence :many
+-- Most-recently-practised first: ordered by the newest mastery evidence on
+-- any of the word's skills. Words never practised sort last. The cursor is
+-- just the previous page's last word id -- its timestamp is looked up here,
+-- so the client needs no extra field to page.
+SELECT uw.* FROM user_words uw
+LEFT JOIN LATERAL (
+  SELECT max(wm.last_evidence_at) AS ts FROM word_mastery wm WHERE wm.user_word_id = uw.id
+) le ON true
+WHERE
+  uw.user_id = @user_id
+  AND uw.language = @language
+  AND (@search::text = '' OR uw.lemma ILIKE '%' || @search::text || '%')
+  AND (cardinality(@statuses::text[]) = 0 OR uw.status = ANY(@statuses::text[]))
+  AND (
+    NOT @has_cursor::bool
+    OR (COALESCE(le.ts, '-infinity'::timestamptz), uw.id) < (
+      SELECT COALESCE(max(wm.last_evidence_at), '-infinity'::timestamptz), @cursor_id::uuid
+      FROM word_mastery wm WHERE wm.user_word_id = @cursor_id::uuid
+    )
+  )
+ORDER BY COALESCE(le.ts, '-infinity'::timestamptz) DESC, uw.id DESC
 LIMIT @page_size;
 
 -- name: CountUserWordsByStatus :many

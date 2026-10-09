@@ -23,7 +23,11 @@ export type AnalyticsEvent =
 	| 'practice excerpt replayed'
 	| 'practice excerpt played'
 	| 'practice excerpt offered'
-	| 'course switched';
+	| 'course switched'
+	| 'save progress chooser opened'
+	| 'save progress method chosen'
+	| 'passkey prompt failed'
+	| 'sign in methods changed';
 
 type Properties = Record<string, string | number | boolean | null | undefined>;
 
@@ -41,7 +45,7 @@ export function normalizeRoute(pathname: string): string {
 	return pathname;
 }
 
-export function initializeAnalytics(userId: string, hasAccount: boolean, interfaceLanguage: string) {
+export function initializeAnalytics(userId: string | null, hasAccount: boolean, interfaceLanguage: string) {
 	if (!browser || initialized || !env.PUBLIC_POSTHOG_PROJECT_TOKEN) return;
 	posthog.init(env.PUBLIC_POSTHOG_PROJECT_TOKEN, {
 		api_host: env.PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
@@ -59,13 +63,23 @@ export function initializeAnalytics(userId: string, hasAccount: boolean, interfa
 			}
 		}
 	});
-	posthog.identify(userId, {
-		has_account: hasAccount,
-		interface_language: interfaceLanguage
-	});
+	// An anonymous visitor (no user until they act) is tracked without a
+	// person profile; identifyAnalyticsUser attaches the id once one exists.
+	if (userId) {
+		posthog.identify(userId, {
+			has_account: hasAccount,
+			interface_language: interfaceLanguage
+		});
+	}
 	initialized = true;
 	activeRoute = normalizeRoute(window.location.pathname);
 	startActiveTime();
+}
+
+/** Attaches a user to the running session, e.g. once an anonymous visitor acts. */
+export function identifyAnalyticsUser(userId: string, hasAccount: boolean, interfaceLanguage: string) {
+	if (!initialized) return;
+	posthog.identify(userId, { has_account: hasAccount, interface_language: interfaceLanguage });
 }
 
 export function capturePageview(url: URL) {

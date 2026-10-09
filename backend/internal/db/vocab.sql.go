@@ -186,6 +186,17 @@ func (q *Queries) CountWordContexts(ctx context.Context, userWordID pgtype.UUID)
 	return count, err
 }
 
+const deleteEvidenceEventsForWord = `-- name: DeleteEvidenceEventsForWord :exec
+DELETE FROM evidence_events WHERE user_word_id = $1
+`
+
+// The log is append-only except here: recompute_mastery replays it, so a
+// reset that kept the events would be undone by the next recompute.
+func (q *Queries) DeleteEvidenceEventsForWord(ctx context.Context, userWordID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEvidenceEventsForWord, userWordID)
+	return err
+}
+
 const deleteUserWordByLexeme = `-- name: DeleteUserWordByLexeme :execrows
 DELETE FROM user_words
 WHERE user_id = $1 AND lexeme_id = $2 AND target_language = $3
@@ -203,6 +214,15 @@ func (q *Queries) DeleteUserWordByLexeme(ctx context.Context, arg DeleteUserWord
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteWordMasteryForWord = `-- name: DeleteWordMasteryForWord :exec
+DELETE FROM word_mastery WHERE user_word_id = $1
+`
+
+func (q *Queries) DeleteWordMasteryForWord(ctx context.Context, userWordID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWordMasteryForWord, userWordID)
+	return err
 }
 
 const findOtherLexemeOccurrencesBulk = `-- name: FindOtherLexemeOccurrencesBulk :many
@@ -1362,6 +1382,86 @@ func (q *Queries) ListReviewEventsForWord(ctx context.Context, arg ListReviewEve
 	return items, nil
 }
 
+const listUserWordsByLastEvidence = `-- name: ListUserWordsByLastEvidence :many
+SELECT uw.id, uw.user_id, uw.lexeme_id, uw.lexeme_sense_id, uw.language, uw.lemma, uw.pos, uw.translation, uw.translation_source, uw.status, uw.created_at, uw.next_review_at, uw.mastery_score, uw.next_review_mode, uw.embedding, uw.target_language FROM user_words uw
+LEFT JOIN LATERAL (
+  SELECT max(wm.last_evidence_at) AS ts FROM word_mastery wm WHERE wm.user_word_id = uw.id
+) le ON true
+WHERE
+  uw.user_id = $1
+  AND uw.language = $2
+  AND ($3::text = '' OR uw.lemma ILIKE '%' || $3::text || '%')
+  AND (cardinality($4::text[]) = 0 OR uw.status = ANY($4::text[]))
+  AND (
+    NOT $5::bool
+    OR (COALESCE(le.ts, '-infinity'::timestamptz), uw.id) < (
+      SELECT COALESCE(max(wm.last_evidence_at), '-infinity'::timestamptz), $6::uuid
+      FROM word_mastery wm WHERE wm.user_word_id = $6::uuid
+    )
+  )
+ORDER BY COALESCE(le.ts, '-infinity'::timestamptz) DESC, uw.id DESC
+LIMIT $7
+`
+
+type ListUserWordsByLastEvidenceParams struct {
+	UserID    pgtype.UUID
+	Language  string
+	Search    string
+	Statuses  []string
+	HasCursor bool
+	CursorID  pgtype.UUID
+	PageSize  int32
+}
+
+// Most-recently-practised first: ordered by the newest mastery evidence on
+// any of the word's skills. Words never practised sort last. The cursor is
+// just the previous page's last word id -- its timestamp is looked up here,
+// so the client needs no extra field to page.
+func (q *Queries) ListUserWordsByLastEvidence(ctx context.Context, arg ListUserWordsByLastEvidenceParams) ([]*UserWord, error) {
+	rows, err := q.db.Query(ctx, listUserWordsByLastEvidence,
+		arg.UserID,
+		arg.Language,
+		arg.Search,
+		arg.Statuses,
+		arg.HasCursor,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*UserWord
+	for rows.Next() {
+		var i UserWord
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LexemeID,
+			&i.LexemeSenseID,
+			&i.Language,
+			&i.Lemma,
+			&i.Pos,
+			&i.Translation,
+			&i.TranslationSource,
+			&i.Status,
+			&i.CreatedAt,
+			&i.NextReviewAt,
+			&i.MasteryScore,
+			&i.NextReviewMode,
+			&i.Embedding,
+			&i.TargetLanguage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserWordsByMasteryAsc = `-- name: ListUserWordsByMasteryAsc :many
 SELECT id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding, target_language FROM user_words
 WHERE
@@ -1723,6 +1823,58 @@ func (q *Queries) ListWordContextsForWord(ctx context.Context, arg ListWordConte
 		return nil, err
 	}
 	return items, nil
+}
+
+const resetReviewCardsForWord = `-- name: ResetReviewCardsForWord :exec
+UPDATE review_cards
+SET phase = 'new', next_review_at = NULL, stability = 0, difficulty = 0, fsrs_state = 0,
+    reps = 0, lapses = 0, scheduled_days = 0, last_reviewed_at = NULL,
+    next_review_mode = 'recognition', updated_at = NOW()
+WHERE user_word_id = $1
+`
+
+func (q *Queries) ResetReviewCardsForWord(ctx context.Context, userWordID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, resetReviewCardsForWord, userWordID)
+	return err
+}
+
+const resetUserWordProgress = `-- name: ResetUserWordProgress :one
+UPDATE user_words
+SET status = 'new', mastery_score = 0, next_review_at = NULL, next_review_mode = 'recognition'
+WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, lexeme_id, lexeme_sense_id, language, lemma, pos, translation, translation_source, status, created_at, next_review_at, mastery_score, next_review_mode, embedding, target_language
+`
+
+type ResetUserWordProgressParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// Back to a freshly saved word. The four statements that follow clear what
+// the cached columns were derived from; callers run all of them in one
+// transaction.
+func (q *Queries) ResetUserWordProgress(ctx context.Context, arg ResetUserWordProgressParams) (*UserWord, error) {
+	row := q.db.QueryRow(ctx, resetUserWordProgress, arg.ID, arg.UserID)
+	var i UserWord
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.LexemeID,
+		&i.LexemeSenseID,
+		&i.Language,
+		&i.Lemma,
+		&i.Pos,
+		&i.Translation,
+		&i.TranslationSource,
+		&i.Status,
+		&i.CreatedAt,
+		&i.NextReviewAt,
+		&i.MasteryScore,
+		&i.NextReviewMode,
+		&i.Embedding,
+		&i.TargetLanguage,
+	)
+	return &i, err
 }
 
 const sumUserPracticeSeconds = `-- name: SumUserPracticeSeconds :one

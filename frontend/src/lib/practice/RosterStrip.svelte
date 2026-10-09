@@ -10,8 +10,6 @@
 
 	let { roster, current = '' }: { roster: RosterWord[]; current?: string } = $props();
 
-	const GLOW = '0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent)';
-
 	const groups = $derived(
 		roster.map((word) => {
 			const steps = Math.max(1, word.ladder.length - word.startRung);
@@ -34,7 +32,7 @@
 		<span
 			class="group"
 			class:current={group.word.userWordId === current}
-			style={`flex: ${group.steps}; ${group.word.userWordId === current ? `--glow: ${GLOW}` : ''}`}
+			style={`flex: ${group.steps}`}
 			data-word={group.word.userWordId}
 			title={group.word.lemma}
 		>
@@ -65,7 +63,7 @@
 		flex: 1;
 		height: 3px;
 		min-width: 0;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		background: var(--rule);
 		transition: background 220ms ease;
 	}
@@ -76,17 +74,17 @@
 
 	.group.current .seg.todo {
 		background: color-mix(in srgb, var(--main-color) 45%, var(--rule));
-		box-shadow: var(--glow);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--main-color) 80%, transparent);
 	}
 
-	/* Correct == --label-number, as SessionArc: --main-color collides with
+	/* Correct == --success-color, as SessionArc: --main-color collides with
 	   --error-color in warm-accent themes. */
 	.seg.climbed {
-		background: color-mix(in srgb, var(--label-number) 55%, var(--rule));
+		background: color-mix(in srgb, var(--success-color) 55%, var(--rule));
 	}
 
 	.seg.learned {
-		background: var(--label-number);
+		background: var(--success-color);
 	}
 
 	.seg.unfinished {

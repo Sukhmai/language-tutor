@@ -3,3 +3,4 @@
 // are composed as `{localised section} · {APP_NAME}`.
 export const APP_NAME = 'Amari';
 export const APP_DOMAIN = 'amari.study';
+export const SITE_URL = `https://${APP_DOMAIN}`;

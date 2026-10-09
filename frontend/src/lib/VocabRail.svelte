@@ -40,6 +40,7 @@
 		if (sort === WordSort.MASTERY_ASC) return m.vocabSortMasteryAsc();
 		if (sort === WordSort.MASTERY_DESC) return m.vocabSortMasteryDesc();
 		if (sort === WordSort.NEXT_REVIEW) return m.vocabSortNextReview();
+		if (sort === WordSort.RECENTLY_UPDATED) return m.vocabSortRecentlyUpdated();
 		return m.vocabSortRecency();
 	}
 
@@ -154,6 +155,7 @@
 		if (sort === WordSort.MASTERY_ASC) return 1;
 		if (sort === WordSort.MASTERY_DESC) return 2;
 		if (sort === WordSort.NEXT_REVIEW) return 3;
+		if (sort === WordSort.RECENTLY_UPDATED) return 3;
 		return 0;
 	}
 
@@ -453,6 +455,19 @@
 								{m.vocabSortMasteryDesc()}
 							</button>
 						</li>
+						<li>
+							<button
+								type="button"
+								class="sort-option"
+								class:active={filters.sort === WordSort.RECENTLY_UPDATED}
+								role="option"
+								aria-selected={filters.sort === WordSort.RECENTLY_UPDATED}
+								onclick={() => selectSort(WordSort.RECENTLY_UPDATED)}
+								onkeydown={onSortOptionKeydown}
+							>
+								{m.vocabSortRecentlyUpdated()}
+							</button>
+						</li>
 					</ul>
 				{/if}
 			</div>
@@ -551,15 +566,15 @@
 
 	.eyebrow {
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
 	.total {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
@@ -569,7 +584,7 @@
 		gap: 0.5rem;
 		padding: 0.4375rem 0.625rem;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 35%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
@@ -586,7 +601,7 @@
 		background: none;
 		color: var(--text-color);
 		font-family: var(--font-body);
-		font-size: 0.8125rem;
+		font-size: var(--text-body-sm);
 	}
 
 	.search input:focus {
@@ -609,11 +624,11 @@
 		gap: 0.5625rem;
 		padding: 0.375rem 0.5rem;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		text-align: left;
 		cursor: pointer;
@@ -623,7 +638,7 @@
 		width: 3px;
 		height: 14px;
 		flex: 0 0 auto;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: var(--tier-color);
 		opacity: 0.55;
 	}
@@ -666,8 +681,8 @@
 		position: relative;
 		max-width: 100%;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -678,7 +693,7 @@
 		max-width: 100%;
 		padding: 0.25rem 0.375rem 0.25rem 0.5rem;
 		border: 1px solid transparent;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 		font: inherit;
@@ -713,8 +728,8 @@
 
 	.sort-trigger:focus-visible,
 	.sort-option:focus-visible {
-		outline: 2px solid color-mix(in srgb, var(--main-color) 75%, transparent);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.sort-menu {
@@ -726,9 +741,9 @@
 		margin: 0;
 		padding: 0.25rem;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--sub-alt-color);
-		box-shadow: 0 8px 24px color-mix(in srgb, var(--bg-color) 70%, transparent);
+		box-shadow: var(--elev-popover);
 		list-style: none;
 	}
 
@@ -737,7 +752,7 @@
 		width: 100%;
 		padding: 0.4rem 0.5rem;
 		border: none;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		background: none;
 		color: color-mix(in srgb, var(--sub-color) 75%, var(--bg-color));
 		font: inherit;
@@ -766,8 +781,8 @@
 		padding: 0.5625rem 1.125rem;
 		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 16%, transparent);
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
@@ -795,7 +810,7 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 0.5rem 0.625rem;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: color-mix(in srgb, var(--tier-color) 6%, transparent);
 		text-decoration: none;
 	}
@@ -810,7 +825,7 @@
 	.row .lemma {
 		overflow: hidden;
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--text-color);
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -818,8 +833,8 @@
 
 	.row .meta {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
@@ -829,7 +844,7 @@
 		width: 6px;
 		min-height: 2rem;
 		flex: 0 0 auto;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: var(--tier-color);
 		opacity: 1;
 	}
@@ -859,8 +874,8 @@
 	.pinned-label {
 		margin: 0.25rem 0.625rem 0.25rem;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 60%, var(--bg-color));
 	}
@@ -876,7 +891,7 @@
 		margin: 1rem 0.625rem 0.5rem;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 	}
 
@@ -888,8 +903,8 @@
 		background: none;
 		color: var(--main-color);
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}

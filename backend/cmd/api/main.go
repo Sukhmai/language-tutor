@@ -7,6 +7,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/api"
 	"github.com/sukhmai/language-tutor/internal/jobs"
@@ -44,6 +45,24 @@ func main() {
 	}
 	jobsClient := jobs.NewClient(redisConnOpt)
 	defer jobsClient.Close()
+	redisOptions, err := redis.ParseURL(redisURL)
+	if err != nil {
+		log.Fatalf("redis passkey client: %v", err)
+	}
+	redisClient := redis.NewClient(redisOptions)
+	defer redisClient.Close()
+	rpID, rpOrigin := os.Getenv("WEBAUTHN_RPID"), os.Getenv("WEBAUTHN_ORIGIN")
+	if rpID == "" || rpOrigin == "" {
+		if os.Getenv("APP_ENV") == "production" || os.Getenv("NODE_ENV") == "production" {
+			log.Fatal("WEBAUTHN_RPID and WEBAUTHN_ORIGIN are required in production")
+		}
+		if rpID == "" {
+			rpID = "localhost"
+		}
+		if rpOrigin == "" {
+			rpOrigin = "http://localhost:5173"
+		}
+	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
@@ -102,6 +121,9 @@ func main() {
 		askTokenSecret = []byte(s)
 	}
 
-	srv := api.NewServer(pool, jobsClient, mediaStore, pronunciation, analyzerClient, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret, os.Getenv("RELEASE_SHA"))
+	srv, err := api.NewServer(pool, jobsClient, redisClient, rpID, rpOrigin, mediaStore, pronunciation, analyzerClient, analyticsClient, []byte(jwtSecret), omnaraClient, askTokenSecret, os.Getenv("RELEASE_SHA"))
+	if err != nil {
+		log.Fatalf("webauthn: %v", err)
+	}
 	log.Fatal(srv.Start(":8080"))
 }

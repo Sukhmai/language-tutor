@@ -24,7 +24,8 @@
 	import type { Text, Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 	import { captureAnalytics } from '$lib/analytics';
-	import { gradeLocally } from '$lib/practice/grading';
+	import Button from '$lib/ui/Button.svelte';
+	import { gradeLocally, isAccentSlip } from '$lib/practice/grading';
 
 	let { data }: { data: PageData } = $props();
 
@@ -79,6 +80,9 @@
 	let isRetry = $state(false);
 	let feedback = $state<'close' | 'wrong' | null>(null);
 	let correctAnswer = $state('');
+	// The correctly accented spelling, set when an answer was accepted
+	// despite missing accents (counts slightly less on the server).
+	let accentNote = $state('');
 	let tierMove = $state<TierMove | null>(null);
 	let submitting = $state(false);
 	let errorMessage = $state('');
@@ -289,6 +293,7 @@
 		isRetry = false;
 		feedback = null;
 		correctAnswer = '';
+		accentNote = '';
 		tierMove = null;
 		errorMessage = '';
 		reviewText = null;
@@ -505,7 +510,7 @@
 		if (local !== null) {
 			// A first close attempt is non-terminal and the server records
 			// nothing for it, so it needs no round trip at all.
-			if (local === CheckResult.CLOSE && !isRetry && !giveUp) {
+			if (local === CheckResult.CLOSE && !isRetry && !giveUp && !isAccentSlip(submitted, reviewed.answer)) {
 				applyVerdict(local, '', giveUp, latencyMs);
 				return;
 			}
@@ -548,7 +553,8 @@
 
 	function applyVerdict(result: CheckResult, revealed: string, giveUp: boolean, latencyMs: number) {
 		if (!card) return;
-		if (result === CheckResult.CLOSE && !isRetry && !giveUp) {
+		const accentSlip = result === CheckResult.CLOSE && !giveUp && isAccentSlip(answer, revealed);
+		if (result === CheckResult.CLOSE && !isRetry && !giveUp && !accentSlip) {
 			feedback = 'close';
 			answer = '';
 			isRetry = true;
@@ -556,7 +562,14 @@
 			return;
 		}
 
-		if (result === CheckResult.EXACT && !giveUp) {
+		if (accentSlip) {
+			feedback = null;
+			correctAnswer = revealed;
+			accentNote = revealed;
+			outcomes[currentIndex] = 'correct';
+			combo += 1;
+			correctCount += 1;
+		} else if (result === CheckResult.EXACT && !giveUp) {
 			feedback = null;
 			correctAnswer = answer; // non-empty sentinel so `done` flips true
 			outcomes[currentIndex] = 'correct';
@@ -794,21 +807,16 @@
 
 				{#if card.mode === ReviewMode.PRODUCTION}
 					<div class="actions production-actions">
-						<button
-							type="submit"
-							class="button primary"
-							disabled={submitting || answer.trim() === ''}
-						>
+						<Button type="submit" disabled={submitting || answer.trim() === ''}>
 							{submitting ? m.practiceProductionSubmitting() : m.practiceProductionSubmit()}
-						</button>
-						<button
-							type="button"
-							class="button ghost"
+						</Button>
+						<Button
+							variant="secondary"
 							disabled={submitting}
 							onclick={() => submitProduction(true)}
 						>
 							{m.practiceProductionSkip()}
-						</button>
+						</Button>
 						<span class="key-hint">{m.practiceProductionKeyHint()}</span>
 					</div>
 				{:else if done}
@@ -824,6 +832,9 @@
 						</span>
 						{#if feedback === 'wrong' && attempt !== ''}
 							<span class="attempt">{attempt}</span>
+						{/if}
+						{#if accentNote !== ''}
+							<span class="outcome-note">{m.practiceAccentNote({ answer: accentNote })}</span>
 						{/if}
 						{#if card.mode === ReviewMode.TYPED_RECOGNITION &&
 							feedback !== 'wrong' &&
@@ -850,22 +861,18 @@
 								{/if}
 							</span>
 						{/if}
-						<button type="submit" class="button primary next">{m.practiceNextButton()}</button>
+						<Button type="submit" class="next">{m.practiceNextButton()}</Button>
 					</div>
 				{:else}
 					<div class="actions">
 						{#if card.mode !== ReviewMode.RECOGNITION}
-							<button
-								type="submit"
-								class="button primary"
-								disabled={submitting || answer.trim() === ''}
-							>
+							<Button type="submit" disabled={submitting || answer.trim() === ''}>
 								{m.practiceCheckButton()}
-							</button>
+							</Button>
 						{/if}
-						<button type="button" class="button ghost" disabled={submitting} onclick={() => submit(true)}>
+						<Button variant="secondary" disabled={submitting} onclick={() => submit(true)}>
 							{m.practiceGiveUpButton()}
-						</button>
+						</Button>
 						<span class="key-hint">{m.practiceKeyHint()}</span>
 					</div>
 				{/if}
@@ -933,8 +940,8 @@
 
 	.eyebrow {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
-		letter-spacing: 0.14em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -948,7 +955,7 @@
 
 	.counter {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -985,8 +992,8 @@
 		padding-bottom: 10px;
 		border-bottom: 1px solid var(--rule);
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -1018,8 +1025,8 @@
 
 	.source-label {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -1027,7 +1034,7 @@
 	.source-title {
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 15px;
+		font-size: var(--text-body);
 		color: var(--sub-color);
 		text-decoration: none;
 	}
@@ -1038,7 +1045,7 @@
 
 	.source-saved {
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -1047,7 +1054,7 @@
 	.passage {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 24px;
+		font-size: var(--text-title-md);
 		line-height: 2.05;
 		color: var(--text-color);
 		text-wrap: pretty;
@@ -1107,7 +1114,7 @@
 
 	.attempt {
 		font-family: var(--font-mono);
-		font-size: 12px;
+		font-size: var(--text-label-md);
 		color: var(--error-color);
 		text-decoration: line-through;
 		text-decoration-color: color-mix(in srgb, var(--error-color) 60%, transparent);
@@ -1127,8 +1134,8 @@
 		margin: 0;
 		text-align: center;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--dim);
 	}
@@ -1137,7 +1144,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 26px;
+		font-size: var(--text-title-lg);
 		text-align: center;
 		color: var(--text-color);
 	}
@@ -1166,7 +1173,7 @@
 
 	.production-stretch {
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -1177,8 +1184,10 @@
 		min-height: 112px;
 		padding: 14px 16px;
 		border: 1px solid var(--rule);
-		border-radius: 4px;
-		font: 18px/1.5 var(--font-body);
+		border-radius: var(--radius-sm);
+		font-family: var(--font-body);
+		font-size: var(--text-title-sm);
+		line-height: 1.5;
 		color: var(--text-color);
 		background: color-mix(in srgb, var(--sub-alt-color) 35%, var(--bg-color));
 		caret-color: var(--main-color);
@@ -1199,11 +1208,11 @@
 		position: relative;
 		display: block;
 		font-family: var(--font-body);
-		font-size: 16px;
+		font-size: var(--text-body);
 		color: var(--text-color);
 		background: none;
 		border: 1px solid var(--rule);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 11px 40px;
 		cursor: pointer;
 		text-align: center;
@@ -1239,9 +1248,9 @@
 		height: 18px;
 		box-sizing: border-box;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -1260,68 +1269,27 @@
 		flex-wrap: wrap;
 	}
 
-	.button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-family: var(--font-mono);
-		font-size: 12px;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.button.primary {
-		gap: 8px;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-		padding: 9px 26px;
-	}
-
-	.button.primary:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--main-color) 92%, var(--text-color));
-	}
-
-	.button.primary:disabled {
-		color: var(--sub-color);
-		background: none;
-		border-color: var(--sub-color);
-		cursor: not-allowed;
-	}
-
-	.button.ghost {
-		color: var(--sub-color);
-		background: none;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 45%, transparent);
-		padding: 9px 20px;
-	}
-
-	.button.ghost:hover:not(:disabled) {
-		border-color: var(--sub-color);
-	}
-
-	.button.next {
+	.actions :global(.btn.next),
+	.outcome :global(.btn.next) {
 		margin-left: auto;
 	}
 
 	.key-hint {
 		margin-left: auto;
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
 	.outcome-pill {
 		font-family: var(--font-mono);
-		font-size: 11px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
-		color: var(--label-number);
-		background: color-mix(in srgb, var(--label-number) 14%, transparent);
-		border: 1px solid color-mix(in srgb, var(--label-number) 45%, transparent);
-		border-radius: 999px;
+		color: var(--success-color);
+		background: color-mix(in srgb, var(--success-color) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--success-color) 45%, transparent);
+		border-radius: var(--radius-pill);
 		padding: 4px 10px;
 	}
 
@@ -1333,14 +1301,14 @@
 
 	.outcome-note {
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
 	.hint {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
@@ -1362,7 +1330,7 @@
 		display: flex;
 		align-items: stretch;
 		font-family: var(--font-mono);
-		font-size: 10.5px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 
@@ -1392,7 +1360,7 @@
 		/* Settings in the text panel inherit the document font size. Keeping
 		   that same inherited line box matters for the sign-out form's button
 		   baseline; the other two controls set their own font size. */
-		font-size: 1rem;
+		font-size: var(--text-body);
 		background: var(--sub-alt-color);
 		border-left: 1px solid color-mix(in srgb, var(--sub-color) 50%, transparent);
 	}
@@ -1402,14 +1370,14 @@
 	}
 
 	.stat-label {
-		font-size: 10px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
 	.streak-count {
 		font-family: var(--font-display);
-		font-size: 18px;
+		font-size: var(--text-title-sm);
 		line-height: 1;
 		color: var(--main-color);
 	}
@@ -1466,7 +1434,7 @@
 		}
 
 		.passage {
-			font-size: 20px;
+			font-size: var(--text-title-md);
 			line-height: 1.6;
 		}
 
@@ -1506,12 +1474,14 @@
 			gap: 10px;
 		}
 
-		.button {
+		.actions :global(.btn),
+		.outcome :global(.btn) {
 			width: 100%;
-			min-height: 44px;
+			min-height: var(--control-h-touch);
 		}
 
-		.button.next {
+		.actions :global(.btn.next),
+		.outcome :global(.btn.next) {
 			margin-left: 0;
 		}
 

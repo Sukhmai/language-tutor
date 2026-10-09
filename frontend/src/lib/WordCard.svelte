@@ -67,7 +67,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 1.05rem;
+		font-size: var(--text-title-sm);
 		color: var(--text-color);
 	}
 
@@ -77,7 +77,7 @@
 
 	.alt-senses {
 		margin: 0.15rem 0 0;
-		font-size: 0.75rem;
+		font-size: var(--text-body-sm);
 		color: var(--sub-color);
 	}
 
@@ -91,20 +91,20 @@
 	.freq-track {
 		flex: 1;
 		height: 4px;
-		background: rgba(237, 227, 208, 0.15);
-		border-radius: 2px;
+		background: color-mix(in srgb, var(--text-color) 15%, transparent);
+		border-radius: var(--radius-xs);
 		overflow: hidden;
 	}
 
 	.freq-fill {
 		display: block;
 		height: 100%;
-		background: var(--caret-color);
+		background: var(--main-color);
 	}
 
 	.freq-label {
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 		white-space: nowrap;
 	}

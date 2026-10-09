@@ -1,10 +1,15 @@
-:root {
-	--app-nav-mobile-height: calc(58px + env(safe-area-inset-bottom, 0));
-	/* Theme palette. eink is the default and lives directly on :root so
-	   it's what SSR paints before any JS runs. The other themes override
-	   via [data-theme], which app.html's blocking head-script sets from
-	   localStorage before first paint (see theme.svelte.ts) — this avoids
-	   a flash to e-ink on refresh for users on another theme. */
+/* ================================================================
+   Palette — one block per theme.
+   Selectors are [data-theme='x'] (not :root[data-theme]) so any element
+   can render a theme locally — ThemeSwitcher / SettingsSheet swatches use
+   <span data-theme={name} class="swatch"> + background: var(--main-color)
+   instead of reading hex values from themes.ts.
+   --colorful-error* removed: defined everywhere, referenced nowhere.
+   ================================================================ */
+
+/* Paper-and-ink default. Lives on :root so SSR paints it before any JS runs. */
+:root,
+[data-theme='eink'] {
 	--bg-color: #eeebe1;
 	--main-color: #3a3a38;
 	--caret-color: #000000;
@@ -13,28 +18,21 @@
 	--text-color: #1c1c1a;
 	--error-color: #9e2b2b;
 	--error-extra-color: #6e1f1f;
-	--colorful-error-color: #9e2b2b;
-	--colorful-error-extra-color: #6e1f1f;
-
-	/* One distinct color per grammatical-information category shown on hover. */
 	--label-pos: #2f5f75;
 	--label-tense: #8a6d1e;
 	--label-mood: #5f3f75;
 	--label-person: #7a3f52;
 	--label-number: #3f6b47;
-
-	/* Mastery-tier accents reuse existing theme vars where possible (see
-	   statusColorVar in wordLabels.ts). 'learning' gets its own accent so it
-	   remains distinct from saved 'new'; report-only 'unknown' uses the POS
-	   accent because it means no user-word record exists. */
 	--tier-learning: #a35d21;
-
-	--font-display: 'Fraunces', ui-serif, serif;
-	--font-body: 'Source Serif 4', ui-serif, serif;
-	--font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #3f6b47;
+	--live-color: #9e2b2b;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.14);
+	--shadow-color-2: rgba(0, 0, 0, 0.22);
 }
 
-:root[data-theme='codex'] {
+[data-theme='codex'] {
 	--bg-color: #1c2333;
 	--main-color: #c1502e;
 	--caret-color: #c9a227;
@@ -43,17 +41,21 @@
 	--text-color: #ede3d0;
 	--error-color: #8a3620;
 	--error-extra-color: #5c2415;
-	--colorful-error-color: #8a3620;
-	--colorful-error-extra-color: #5c2415;
 	--label-pos: #7fb2c9;
 	--label-tense: #c9a227;
 	--label-mood: #a97fc9;
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
 	--tier-learning: #d98a4a;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #7fc98f;
+	--live-color: #8a3620;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.35);
+	--shadow-color-2: rgba(0, 0, 0, 0.45);
 }
 
-:root[data-theme='horizon'] {
+[data-theme='horizon'] {
 	--bg-color: #1c1e26;
 	--main-color: #c4a88a;
 	--caret-color: #bbbbbb;
@@ -62,19 +64,22 @@
 	--text-color: #bbbbbb;
 	--error-color: #d55170;
 	--error-extra-color: #ff3d3d;
-	--colorful-error-color: #d55170;
-	--colorful-error-extra-color: #d55170;
 	--label-pos: #7fb2c9;
 	--label-tense: #c9a227;
 	--label-mood: #a97fc9;
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
 	--tier-learning: #d98a4a;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #7fc98f;
+	--live-color: #d55170;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.35);
+	--shadow-color-2: rgba(0, 0, 0, 0.45);
 }
 
-/* Blue-gray dusk: cool near-black ground, cold reading text, pale steel
-   accent. The high-contrast dark option next to horizon's warmth. */
-:root[data-theme='slate'] {
+/* Blue-gray dusk: cool near-black ground, pale steel accent. */
+[data-theme='slate'] {
 	--bg-color: #0f141a;
 	--main-color: #8fb8d8;
 	--caret-color: #dfe7ef;
@@ -83,18 +88,22 @@
 	--text-color: #dbe4ec;
 	--error-color: #d4707f;
 	--error-extra-color: #ff8f9c;
-	--colorful-error-color: #d4707f;
-	--colorful-error-extra-color: #ff8f9c;
 	--label-pos: #7fb2c9;
 	--label-tense: #c9a227;
 	--label-mood: #a97fc9;
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
 	--tier-learning: #d98a4a;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #7fc98f;
+	--live-color: #d4707f;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.35);
+	--shadow-color-2: rgba(0, 0, 0, 0.45);
 }
 
 /* Lamplight on a brown desk: warmer and dimmer than codex, copper accent. */
-:root[data-theme='ember'] {
+[data-theme='ember'] {
 	--bg-color: #17130f;
 	--main-color: #e08a4e;
 	--caret-color: #f0e6d8;
@@ -103,18 +112,22 @@
 	--text-color: #ece2d5;
 	--error-color: #cc6a52;
 	--error-extra-color: #f0906f;
-	--colorful-error-color: #cc6a52;
-	--colorful-error-extra-color: #f0906f;
 	--label-pos: #7fb2c9;
 	--label-tense: #c9a227;
 	--label-mood: #a97fc9;
 	--label-person: #c97f9e;
 	--label-number: #7fc98f;
 	--tier-learning: #b5734a;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #7fc98f;
+	--live-color: #cc6a52;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.35);
+	--shadow-color-2: rgba(0, 0, 0, 0.45);
 }
 
-/* Uncoated paper with terracotta ink: warmer than eink, one earthen accent. */
-:root[data-theme='linen'] {
+/* Uncoated paper with terracotta ink. */
+[data-theme='linen'] {
 	--bg-color: #f5f2ec;
 	--main-color: #8a4b34;
 	--caret-color: #262320;
@@ -123,19 +136,22 @@
 	--text-color: #22201c;
 	--error-color: #97403a;
 	--error-extra-color: #6f2a26;
-	--colorful-error-color: #97403a;
-	--colorful-error-extra-color: #6f2a26;
 	--label-pos: #2f5f75;
 	--label-tense: #8a6d1e;
 	--label-mood: #5f3f75;
 	--label-person: #7a3f52;
 	--label-number: #3f6b47;
 	--tier-learning: #a35d21;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #3f6b47;
+	--live-color: #97403a;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.14);
+	--shadow-color-2: rgba(0, 0, 0, 0.22);
 }
 
-/* Overcast morning: cool grey page for bright rooms, indigo accent. The
-   light counterpart to slate. */
-:root[data-theme='mist'] {
+/* Overcast morning: cool grey page, indigo accent. */
+[data-theme='mist'] {
 	--bg-color: #eef1f4;
 	--main-color: #34589c;
 	--caret-color: #1b2229;
@@ -144,14 +160,79 @@
 	--text-color: #1b2229;
 	--error-color: #96434c;
 	--error-extra-color: #6d2b32;
-	--colorful-error-color: #96434c;
-	--colorful-error-extra-color: #6d2b32;
 	--label-pos: #2f5f75;
 	--label-tense: #8a6d1e;
 	--label-mood: #5f3f75;
 	--label-person: #7a3f52;
 	--label-number: #3f6b47;
 	--tier-learning: #96601f;
+	/* Semantic (new). Success keeps today's "done" hue; live keeps today's "playing" hue. */
+	--success-color: #3f6b47;
+	--live-color: #96434c;
+	/* Elevation alpha (new): lighter on paper, stronger on dark grounds. */
+	--shadow-color-1: rgba(0, 0, 0, 0.14);
+	--shadow-color-2: rgba(0, 0, 0, 0.22);
+}
+
+/* ================================================================
+   Scale tokens — theme-independent. Components may ONLY use these for
+   type, tracking, radius, elevation and focus. Enforced by
+   src/lib/designTokens.test.ts.
+   ================================================================ */
+:root {
+	--app-nav-mobile-height: calc(58px + env(safe-area-inset-bottom, 0));
+
+	--font-display: 'Fraunces', ui-serif, serif;
+	--font-body: 'Source Serif 4', ui-serif, serif;
+	--font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+	/* Type — mono labels and controls (the only two mono sizes) */
+	--text-label-sm: 0.625rem;  /* section / stat labels, metadata */
+	--text-label-md: 0.7rem;    /* overlay titles, buttons, nav, chips */
+	/* Type — body (Source Serif 4) */
+	--text-body-sm: 0.8125rem;  /* hints, notes, captions */
+	--text-body-md: 0.875rem;   /* dialog + card body */
+	--text-body: 1rem;          /* reading UI, inputs (>=16px prevents iOS zoom) */
+	/* Type — display (Fraunces) */
+	--text-title-sm: 1.0625rem; /* card titles, lemma */
+	--text-title-md: 1.375rem;  /* dialog headings, set titles on mobile */
+	--text-title-lg: 1.75rem;   /* stat values, set titles */
+	--text-page: clamp(1.55rem, 3vw, 2.2rem); /* page h1 */
+	--text-hero: 3.25rem;       /* one hero numeral per screen */
+
+	--tracking-label: 0.1em;    /* every uppercase mono label */
+	--tracking-control: 0.03em; /* buttons + mono controls */
+	--tracking-display: -0.02em;/* large Fraunces numerals / titles */
+
+	--leading-tight: 1.15;
+	--leading-body: 1.5;
+
+	/* Radius */
+	--radius-xs: 2px;     /* bars, marks, kbd, token highlights */
+	--radius-sm: 4px;     /* controls, inputs, menus, dialogs, cards */
+	--radius-sheet: 16px; /* bottom-sheet top corners only */
+	--radius-pill: 999px; /* chips, pills, grip bars */
+	/* circles: use 50% directly */
+
+	/* Elevation (alpha comes from the theme block) */
+	--elev-popover: 0 8px 24px var(--shadow-color-1);
+	--elev-dialog: 0 18px 48px var(--shadow-color-2);
+	--elev-sheet: 0 -14px 34px var(--shadow-color-1);
+
+	/* Focus */
+	--focus-ring: 2px solid var(--main-color);
+	--focus-offset: 2px;
+
+	/* Controls */
+	--control-h-touch: 46px;
+	--main-hover: color-mix(in srgb, var(--main-color) 85%, var(--bg-color));
+
+	/* Motion */
+	--ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+	/* Breakpoints can't be custom properties inside @media. The only two
+	   allowed widths are:  compact  (max-width: 700px)
+	                        wide     (max-width: 1023px)            */
 }
 
 * {
@@ -171,14 +252,11 @@ body {
 }
 
 /* Marks the token a /vocab context deep-linked to (#token-<position>).
-   Global rather than component-scoped because TextProgress applies it
-   imperatively to a span HoverToken owns, so Svelte's scoped-CSS pass cannot
-   see the class and would tree-shake it. The reduced-motion block below
-   collapses the duration; the animationend listener still fires, so the class
-   is always cleaned up. */
+   Global because TextProgress applies it imperatively to a span HoverToken
+   owns, so Svelte's scoped-CSS pass would tree-shake it. */
 .token.deep-linked {
 	animation: deep-link-flash 1.4s ease-out;
-	border-radius: 2px;
+	border-radius: var(--radius-xs);
 }
 
 @keyframes deep-link-flash {
@@ -192,7 +270,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
 	*,
 	*::before,
 	*::after {

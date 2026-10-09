@@ -36,13 +36,27 @@ type DiarizedTranscript struct {
 	Model    string
 	Turns    []TranscriptTurn
 	Words    []TranscriptWord
+	// Language is the language the provider detected, empty when detection
+	// was not requested. LanguageConfidence is its 0-1 score.
+	Language           string
+	LanguageConfidence float64
+}
+
+// TranscribeOptions selects how the spoken language is determined.
+type TranscribeOptions struct {
+	// Language is forced as the spoken language, or -- when DetectAmong is
+	// set -- used as the fallback if detection finds nothing.
+	Language string
+	// DetectAmong asks the provider to pick the spoken language from these
+	// codes instead of trusting Language.
+	DetectAmong []string
 }
 
 // AudioTranscriber is intentionally provider-neutral so quality benchmarks
 // can compare vendors without changing the text pipeline. audioURL must be a
 // short-lived, provider-readable URL for the already-persisted source audio.
 type AudioTranscriber interface {
-	Transcribe(ctx context.Context, audioURL, language string) (*DiarizedTranscript, error)
+	Transcribe(ctx context.Context, audioURL string, opts TranscribeOptions) (*DiarizedTranscript, error)
 }
 
 type assemblyAITranscriber struct {
@@ -56,14 +70,25 @@ func NewAssemblyAITranscriber(apiKey string) AudioTranscriber {
 	return &assemblyAITranscriber{apiKey: apiKey, client: &http.Client{}}
 }
 
-func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioURL, language string) (*DiarizedTranscript, error) {
+func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioURL string, opts TranscribeOptions) (*DiarizedTranscript, error) {
 	startedAt := time.Now()
-	body, err := json.Marshal(map[string]any{
+	request := map[string]any{
 		"audio_url":      audioURL,
-		"language_code":  language,
 		"speaker_labels": true,
 		"speech_models":  []string{"universal-3-5-pro"},
-	})
+	}
+	if len(opts.DetectAmong) > 0 {
+		// No language_confidence_threshold: it fails the whole job, which would
+		// drop us to captions. The caller applies its own cutoff instead.
+		request["language_detection"] = true
+		request["language_detection_options"] = map[string]any{
+			"expected_languages": opts.DetectAmong,
+			"fallback_language":  opts.Language,
+		}
+	} else {
+		request["language_code"] = opts.Language
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, fmt.Errorf("encode AssemblyAI request: %w", err)
 	}
@@ -91,10 +116,10 @@ func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioURL, langua
 		return nil, fmt.Errorf("AssemblyAI response did not include a transcript ID")
 	}
 	slog.Info("AssemblyAI transcript submitted", "transcript_id", started.ID, "submit_duration_ms", time.Since(startedAt).Milliseconds())
-	return c.poll(ctx, started.ID, startedAt)
+	return c.poll(ctx, started.ID, startedAt, len(opts.DetectAmong) > 0)
 }
 
-func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt time.Time) (*DiarizedTranscript, error) {
+func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt time.Time, detecting bool) (*DiarizedTranscript, error) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	lastStatus := ""
@@ -115,9 +140,11 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt t
 			return nil, err
 		}
 		var result struct {
-			Status     string `json:"status"`
-			Error      string `json:"error"`
-			Utterances []struct {
+			Status             string  `json:"status"`
+			Error              string  `json:"error"`
+			LanguageCode       string  `json:"language_code"`
+			LanguageConfidence float64 `json:"language_confidence"`
+			Utterances         []struct {
 				Speaker    string  `json:"speaker"`
 				Start      int     `json:"start"`
 				End        int     `json:"end"`
@@ -177,7 +204,12 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt t
 				return nil, fmt.Errorf("AssemblyAI returned no word timestamps")
 			}
 			slog.Info("AssemblyAI transcript completed", "transcript_id", id, "total_duration_ms", time.Since(startedAt).Milliseconds(), "turns", len(turns), "words", len(words))
-			return &DiarizedTranscript{Provider: "assemblyai", Model: "universal-3-5-pro", Turns: turns, Words: words}, nil
+			transcript := &DiarizedTranscript{Provider: "assemblyai", Model: "universal-3-5-pro", Turns: turns, Words: words}
+			if detecting {
+				transcript.Language = result.LanguageCode
+				transcript.LanguageConfidence = result.LanguageConfidence
+			}
+			return transcript, nil
 		case "error":
 			return nil, fmt.Errorf("AssemblyAI transcription failed: %s", result.Error)
 		}

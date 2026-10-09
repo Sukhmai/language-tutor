@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { ensureSession, isAnonymous } from '$lib/ensureSession';
 	import { m } from '$lib/paraglide/messages.js';
 	import { EXCERPT_MINUTES, type ExcerptRange } from '$lib/practice/excerpts';
+	import Button from '$lib/ui/Button.svelte';
 
 	// Starts a video set on an excerpt (the thread page's startVideoPractice
 	// action), or resumes the unfinished one on it. Used by the transcript
@@ -24,6 +27,29 @@
 	} = $props();
 
 	let form: HTMLFormElement | undefined = $state();
+
+	// filled/strip are the primary action, outline the quieter secondary; wide is
+	// the full-width touch CTA.
+	const buttonVariant = $derived(variant === 'outline' ? 'secondary' : 'primary');
+	const buttonSize = $derived(variant === 'wide' ? 'touch' : 'compact');
+
+	// A first-time visitor has no user yet. Create theirs, let the reader move
+	// onto their copy (threadId/textId follow), then submit for real.
+	async function onsubmit(event: SubmitEvent) {
+		if (!isAnonymous()) {
+			onstart?.();
+			return;
+		}
+		event.preventDefault();
+		try {
+			await ensureSession();
+		} catch {
+			return;
+		}
+		await tick();
+		onstart?.();
+		form?.submit();
+	}
 	// Lets a keyboard shortcut (the card's ↵) start the same way a click does.
 	export function start() {
 		if (activeSetId) {
@@ -34,11 +60,31 @@
 	}
 </script>
 
-{#if activeSetId}
-	<a class="start {variant}" href={`/practice/video/${activeSetId}`} data-selection-ui onclick={onstart}>
+{#snippet inner(resume: boolean)}
+	{#if resume}
 		{label ?? m.excerptResume()}
 		{#if variant === 'wide'}<kbd>↵</kbd>{/if}
-	</a>
+	{:else}
+		{label ?? m.excerptPractice()}
+		{#if variant === 'wide'}
+			<kbd>↵</kbd>
+		{:else}
+			<span class="minutes">{m.excerptMinutes({ n: EXCERPT_MINUTES })}</span>
+		{/if}
+	{/if}
+{/snippet}
+
+{#if activeSetId}
+	<Button
+		variant={buttonVariant}
+		size={buttonSize}
+		full={variant === 'wide'}
+		href={`/practice/video/${activeSetId}`}
+		data-selection-ui
+		onclick={onstart}
+	>
+		{@render inner(true)}
+	</Button>
 {:else}
 	<form
 		bind:this={form}
@@ -46,19 +92,14 @@
 		action={`/thread/${threadId}?/startVideoPractice`}
 		class="start-form"
 		data-selection-ui
-		onsubmit={onstart}
+		{onsubmit}
 	>
 		<input type="hidden" name="textId" value={textId} />
 		<input type="hidden" name="tokenStart" value={excerpt.tokenStart} />
 		<input type="hidden" name="tokenEnd" value={excerpt.tokenEnd} />
-		<button type="submit" class="start {variant}">
-			{label ?? m.excerptPractice()}
-			{#if variant === 'wide'}
-				<kbd>↵</kbd>
-			{:else}
-				<span class="minutes">{m.excerptMinutes({ n: EXCERPT_MINUTES })}</span>
-			{/if}
-		</button>
+		<Button type="submit" variant={buttonVariant} size={buttonSize} full={variant === 'wide'}>
+			{@render inner(false)}
+		</Button>
 	</form>
 {/if}
 
@@ -67,75 +108,7 @@
 		display: contents;
 	}
 
-	.start {
-		display: inline-flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-		padding: 6px 12px;
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		background: var(--main-color);
-		color: var(--bg-color);
-		font-family: var(--font-mono);
-		font-size: 0.6875rem;
-		line-height: 1.3;
-		letter-spacing: 0.06em;
-		text-decoration: none;
-		text-transform: uppercase;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-
 	.minutes {
 		opacity: 0.7;
-	}
-
-	.start.outline {
-		padding: 5px 11px;
-		border-color: color-mix(in srgb, var(--sub-color) 55%, transparent);
-		background: none;
-		color: var(--main-color);
-	}
-
-	.start.outline .minutes {
-		opacity: 1;
-		color: var(--sub-color);
-	}
-
-	.start.strip {
-		padding: 8px 16px;
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-	}
-
-	.start.wide {
-		width: 100%;
-		gap: 0.625rem;
-		padding: 10px 12px;
-		letter-spacing: 0.08em;
-	}
-
-	.start.wide kbd {
-		padding: 0 5px;
-		border: 1px solid color-mix(in srgb, var(--bg-color) 50%, transparent);
-		border-radius: 3px;
-		font-family: var(--font-mono);
-		font-size: 0.59375rem;
-	}
-
-	.start:hover {
-		background: color-mix(in srgb, var(--main-color) 88%, var(--text-color));
-	}
-
-	.start.outline:hover {
-		border-color: var(--main-color);
-		background: color-mix(in srgb, var(--main-color) 6%, transparent);
-	}
-
-	.start:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
 	}
 </style>

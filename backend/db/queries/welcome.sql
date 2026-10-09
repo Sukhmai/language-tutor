@@ -58,8 +58,8 @@ SELECT sqlc.arg(text_id), position, surface, lemma, pos, tense, mood, person, nu
 FROM jsonb_populate_recordset(NULL::text_tokens, sqlc.arg(payload)::jsonb->'tokens');
 
 -- name: CloneWelcomeSentences :exec
-INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation)
-SELECT sqlc.arg(text_id), position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation
+INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, chunks)
+SELECT sqlc.arg(text_id), position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, COALESCE(chunks, '[]'::jsonb)
 FROM jsonb_populate_recordset(NULL::text_sentence_translations, sqlc.arg(payload)::jsonb->'sentences');
 
 -- name: CloneWelcomeAudio :exec
@@ -79,3 +79,12 @@ JOIN text_audio_tracks a ON a.text_id = t.text_id AND a.kind = 'original';
 INSERT INTO video_excerpts (text_id, token_start, token_end, start_millis, end_millis, has_audio, text, translation, score)
 SELECT sqlc.arg(text_id), token_start, token_end, start_millis, end_millis, has_audio, text, translation, score
 FROM jsonb_populate_recordset(NULL::video_excerpts, COALESCE(sqlc.arg(payload)::jsonb->'excerpts', '[]'::jsonb));
+
+-- name: GetWelcomeLessonByID :one
+SELECT * FROM welcome_lessons WHERE id = $1;
+
+-- name: GetWelcomeLessonAudio :one
+-- The stored audio object behind a welcome lesson, for anonymous playback.
+SELECT aa.storage_key, aa.content_type
+FROM welcome_lessons w JOIN audio_assets aa ON aa.id = w.audio_asset_id
+WHERE w.id = $1;

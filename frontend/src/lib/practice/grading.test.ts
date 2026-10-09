@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CheckResult, ReviewMode } from '../gen/vocab/v1/vocab_pb';
-import { alignLine, compare, gradeLocally } from './grading';
+import { alignLine, compare, gradeLocally, isAccentSlip } from './grading';
 
 // Shared with the Go implementation's TestCompare.
 const cases = JSON.parse(
@@ -92,5 +92,34 @@ describe('alignLine', () => {
 		expect(result.correct.segments.map((s) => s.text).join('')).toBe(
 			'El primer secreto: las porciones.'
 		);
+	});
+
+	it('labels accent slips and typos as near, case as a hit', () => {
+		const result = alignLine('el pais primero secreto las', 'El país primer secreto: las');
+		expect(result.words.map((w) => w.status)).toEqual(['hit', 'near', 'near', 'hit', 'hit']);
+		expect(result.words[1].typed).toBe('pais');
+	});
+
+	it('pairs a different word as wrong and an unheard one as miss', () => {
+		const wrong = alignLine('la casa verde', 'la mesa verde');
+		expect(wrong.words.map((w) => w.status)).toEqual(['hit', 'wrong', 'hit']);
+		expect(wrong.words[1].typed).toBe('casa');
+		const miss = alignLine('la verde', 'la mesa grande verde');
+		expect(miss.words.map((w) => w.status)).toEqual(['hit', 'miss', 'miss', 'hit']);
+	});
+
+	it('collects mid-line extras but not edge extras', () => {
+		expect(alignLine('el hola pais es', 'el país es').extras).toEqual(['hola']);
+		expect(alignLine('bueno la mesa', 'la mesa').extras).toEqual([]);
+	});
+});
+
+describe('isAccentSlip', () => {
+	it('flags a dropped accent but not a typo or a case-only difference', () => {
+		expect(isAccentSlip('cafe', 'café')).toBe(true);
+		expect(isAccentSlip('Cafe', 'café')).toBe(true);
+		expect(isAccentSlip('Café', 'café')).toBe(false);
+		expect(isAccentSlip('cfaé', 'café')).toBe(false);
+		expect(isAccentSlip('cafe', 'cafe')).toBe(false);
 	});
 });

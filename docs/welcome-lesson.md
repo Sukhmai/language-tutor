@@ -1,9 +1,17 @@
 # Welcome lesson
 
 New guests and direct OAuth signups receive a private copy of the active
-prepared lesson in the same transaction that creates their user. The first
-SSR request can therefore list the thread and render fully enriched tokens;
-the existing `/` route redirects to that thread without waiting for a worker.
+prepared lesson in the same transaction that creates their user. A visitor
+with no session is not given a user at all until they act: `/` renders the
+active lesson for their locale's course straight from
+`welcome_lessons.payload` through the unauthenticated `welcome.v1.WelcomeService`
+(lesson, timing and audio playback), so crawlers and link previews get a real
+200 page and create nothing. The first write (saving a word, asking, shadowing,
+starting practice) calls `POST /api/session/start`, which creates the guest and
+their copy; the client then replays the action against the copy's text id
+(token positions are identical) and the reader stays mounted. A returning
+learner's `/` renders their latest thread in place, with no redirect. See
+`frontend/src/lib/server/visitor.ts` for which cookieless requests create a user.
 Guest upgrades and returning users do not get another copy. There is no
 backfill of existing accounts. Deleting a welcome text does not recreate it.
 

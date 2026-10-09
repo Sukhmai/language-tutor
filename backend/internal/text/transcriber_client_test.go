@@ -57,7 +57,7 @@ func TestAssemblyAITranscriberUsesProvidedAudioURL(t *testing.T) {
 	})}
 
 	transcriber := &assemblyAITranscriber{apiKey: "test-key", client: client}
-	transcript, err := transcriber.Transcribe(context.Background(), audioURL, "es")
+	transcript, err := transcriber.Transcribe(context.Background(), audioURL, TranscribeOptions{Language: "es"})
 	if err != nil {
 		t.Fatalf("Transcribe: %v", err)
 	}
@@ -66,5 +66,55 @@ func TestAssemblyAITranscriberUsesProvidedAudioURL(t *testing.T) {
 	}
 	if len(transcript.Turns) != 1 || transcript.Turns[0].Text != "Hola" {
 		t.Fatalf("unexpected transcript: %+v", transcript)
+	}
+	if transcript.Language != "" {
+		t.Fatalf("forced-language transcript reported detected language %q", transcript.Language)
+	}
+}
+
+func TestAssemblyAITranscriberDetectsLanguage(t *testing.T) {
+	t.Parallel()
+
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		response := `{"id":"transcript-1"}`
+		if req.Method == http.MethodPost {
+			var body map[string]any
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				t.Fatalf("decode request: %v", err)
+			}
+			if _, forced := body["language_code"]; forced {
+				t.Errorf("detection request must not force language_code: %+v", body)
+			}
+			if _, gated := body["language_confidence_threshold"]; gated {
+				t.Errorf("detection request must not set a confidence threshold: %+v", body)
+			}
+			if body["language_detection"] != true {
+				t.Errorf("language_detection = %v, want true", body["language_detection"])
+			}
+			options, _ := body["language_detection_options"].(map[string]any)
+			expected, _ := options["expected_languages"].([]any)
+			if len(expected) != 2 || expected[0] != "es" || expected[1] != "en" || options["fallback_language"] != "es" {
+				t.Errorf("unexpected detection options: %+v", options)
+			}
+		} else {
+			response = `{"status":"completed","language_code":"en","language_confidence":0.97,"utterances":[{"speaker":"A","start":0,"end":400,"confidence":0.99,"text":"Hello"}],"words":[{"text":"Hello","start":0,"end":400,"confidence":0.99,"speaker":"A"}]}`
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(response)),
+			Request:    req,
+		}, nil
+	})}
+
+	transcriber := &assemblyAITranscriber{apiKey: "test-key", client: client}
+	transcript, err := transcriber.Transcribe(context.Background(), "https://r2.example.test/a.m4a", TranscribeOptions{
+		Language: "es", DetectAmong: []string{"es", "en"},
+	})
+	if err != nil {
+		t.Fatalf("Transcribe: %v", err)
+	}
+	if transcript.Language != "en" || transcript.LanguageConfidence != 0.97 {
+		t.Fatalf("detected = %q (%.2f), want en (0.97)", transcript.Language, transcript.LanguageConfidence)
 	}
 }

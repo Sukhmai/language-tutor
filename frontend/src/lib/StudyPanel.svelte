@@ -2,7 +2,6 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import AppNav from '$lib/AppNav.svelte';
 	import PanelSignature from '$lib/PanelSignature.svelte';
-	import StudyPoolCommit from '$lib/StudyPoolCommit.svelte';
 	import StudySettings from '$lib/StudySettings.svelte';
 	import TextReport from '$lib/TextReport.svelte';
 	import ExcerptCard from '$lib/ExcerptCard.svelte';
@@ -21,7 +20,6 @@
 		<div class="excerpts"><ExcerptCard shortcut={!mobile.active} /></div>
 	{/if}
 	<TextReport />
-	<StudyPoolCommit />
 	<PanelSignature />
 	<StudySettings {hasAccount} />
 </aside>

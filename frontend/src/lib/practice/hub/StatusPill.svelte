@@ -21,11 +21,11 @@
 		top: var(--pill-offset, 10px);
 		left: var(--pill-offset, 10px);
 		padding: 2px 7px;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		font-family: var(--font-mono);
-		font-size: 0.59375rem;
+		font-size: var(--text-label-sm);
 		font-weight: 600;
-		letter-spacing: 0.08em;
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -41,7 +41,7 @@
 	}
 
 	.done {
-		background: var(--label-number);
+		background: var(--success-color);
 		color: var(--bg-color);
 	}
 

@@ -123,7 +123,7 @@
 		border: 1px solid currentColor;
 		border-radius: 50%;
 		background: var(--sub-alt-color);
-		font-size: 0.68rem;
+		font-size: var(--text-label-md);
 		line-height: 1;
 	}
 
@@ -140,14 +140,14 @@
 
 	.step-name {
 		font-family: var(--font-body);
-		font-size: 0.82rem;
+		font-size: var(--text-body-sm);
 		letter-spacing: 0;
 		line-height: 1.2;
 	}
 
 	.step-status {
-		font-size: 0.58rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 </style>

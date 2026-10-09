@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
+import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -73,6 +73,15 @@ export declare const PracticeService: {
       readonly name: "ChooseUseWord",
       readonly I: typeof ChooseUseWordRequest,
       readonly O: typeof ChooseUseWordResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.SkipItem
+     */
+    readonly skipItem: {
+      readonly name: "SkipItem",
+      readonly I: typeof SkipItemRequest,
+      readonly O: typeof SkipItemResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

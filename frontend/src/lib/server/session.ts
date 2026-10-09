@@ -2,7 +2,7 @@ import Redis from 'ioredis';
 import { env } from '$env/dynamic/private';
 import type { CookieSerializeOptions } from 'cookie';
 
-const redis = new Redis(env.REDIS_URL ?? 'redis://localhost:6379');
+export const redis = new Redis(env.REDIS_URL ?? 'redis://localhost:6379');
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days, sliding
 const KEY_PREFIX = 'session:';
@@ -49,4 +49,14 @@ export async function getSession(sessionId: string): Promise<SessionData | null>
 /** Destroys a session (logout). */
 export async function destroySession(sessionId: string): Promise<void> {
 	await redis.del(key(sessionId));
+}
+
+/**
+ * Rewrites a live session in place, keeping its id and TTL window. Used when
+ * a guest's first credential turns the session into an account session.
+ */
+export async function updateSession(sessionId: string, patch: Partial<SessionData>): Promise<void> {
+	const current = await getSession(sessionId);
+	if (!current) return;
+	await redis.set(key(sessionId), JSON.stringify({ ...current, ...patch }), 'EX', SESSION_TTL_SECONDS);
 }

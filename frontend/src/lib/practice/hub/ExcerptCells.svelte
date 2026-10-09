@@ -55,7 +55,7 @@
 	.cell {
 		display: grid;
 		place-items: center;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 		font-family: var(--font-mono);
 		font-weight: 600;
 	}
@@ -63,18 +63,18 @@
 	.grid .cell {
 		width: 100%;
 		height: var(--cell-height, 26px);
-		font-size: 0.6875rem;
+		font-size: var(--text-label-md);
 	}
 
 	.row .cell {
 		width: 18px;
 		height: 18px;
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 	}
 
 	.cell.good {
-		background: color-mix(in srgb, var(--label-number) 22%, var(--bg-color));
-		color: var(--label-number);
+		background: color-mix(in srgb, var(--success-color) 22%, var(--bg-color));
+		color: var(--success-color);
 	}
 
 	.cell.weak {
@@ -101,7 +101,7 @@
 
 	.time {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 </style>

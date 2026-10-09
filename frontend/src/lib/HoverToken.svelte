@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { isAnonymous } from '$lib/ensureSession';
+	import { onDestroy, type Snippet } from 'svelte';
+	import { deserialize } from '$app/forms';
+	import { invalidate } from '$app/navigation';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import {
 		statusUnderlineOpacity
@@ -14,13 +17,21 @@
 	import WordCard from '$lib/WordCard.svelte';
 	import MorphologyChip, { type MorphologyCategory } from '$lib/MorphologyChip.svelte';
 	import StrengthChip from '$lib/StrengthChip.svelte';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	let {
 		token,
 		textId,
 		savedSenses,
 		anchorId = '',
-		stage
+		stage,
+		onactivate,
+		verdict,
+		footer = '',
+		markStyle = '',
+		plainMark = false,
+		readonly = false
 	}: {
 		token: Token;
 		textId: string;
@@ -29,6 +40,19 @@
 		/** Stage-instead-of-save mode: a click stages an unsaved word for the
 		    screen to save later, and does nothing on a saved one. */
 		stage?: StageControl;
+		/** Replaces save/stage/inspect on click, e.g. the dictation transcript plays the word. */
+		onactivate?: () => void;
+		/** Extra card section below a divider (dictation: what the learner wrote). */
+		verdict?: Snippet;
+		/** A closing line in the card. */
+		footer?: string;
+		/** Inline style that overrides the underline (colour/style/thickness). */
+		markStyle?: string;
+		/** Drops the saved-word underline. */
+		plainMark?: boolean;
+		/** Gloss card only: no save, stage, inspect or reset. For words that belong to no stored
+		    text, e.g. the learner's own sentence, where those actions would have nothing to address. */
+		readonly?: boolean;
 	} = $props();
 
 	const domId = $derived(anchorId || `token-${token.position}`);
@@ -40,11 +64,13 @@
 	let saving = $state(false);
 	let iconPop = $state(false);
 	let confirmOpen = $state(false);
-	let confirmButtonEl: HTMLButtonElement | undefined = $state();
 	let inspectionTimer: ReturnType<typeof setTimeout> | undefined;
 	let inspectionRecorded = false;
 	function recordInspection() {
-		if (inspectionRecorded || token.pos === 'PUNCT') return;
+		if (readonly || inspectionRecorded || token.pos === 'PUNCT') return;
+		// Looking at a word isn't an action worth a user: an anonymous visitor's
+		// hover just isn't recorded.
+		if (isAnonymous()) return;
 		inspectionRecorded = true;
 		void fetch(`/api/text/${encodeURIComponent(textId)}/inspect`, {
 			method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -65,15 +91,8 @@
 	// Fades toward 0 as mastery climbs rather than switching off at a
 	// single "known" cutoff -- see wordLabels.ts's STATUS_UNDERLINE_OPACITY.
 	const staged = $derived(stage?.isStaged(vocabularyKey(token)) ?? false);
-	// A staged word wears the pool tint instead of its mastery mark.
-	const underlineOpacity = $derived(staged ? 0 : statusUnderlineOpacity(status));
-
-	// Staged for the study panel's add pool but not committed yet. Transient
-	// decoration, unlike the underline above -- so it must compose with it,
-	// never replace it, and it uses background/box-shadow rather than
-	// text-decoration-color, which hover/active/focus already own outright.
-	const pooled = $derived(studyReport.isPooled(vocabularyKey(token)));
-	const underDrag = $derived(studyReport.draggingKey === vocabularyKey(token));
+	// A staged word wears the staged tint instead of its mastery mark.
+	const underlineOpacity = $derived(staged || plainMark ? 0 : statusUnderlineOpacity(status));
 
 	async function persistToggle(wasSaved: boolean) {
 		saving = true;
@@ -95,10 +114,15 @@
 		// tracks the word), so a click anywhere in the read-only card would
 		// otherwise bubble up as a click on the word itself.
 		if (event.target !== wrapperEl) return;
+		if (readonly) return;
 		// The mouseup that ends a multi-word drag also lands here as a click;
 		// the selection store flags it so it does not toggle a save.
 		if (selection.suppressNextClick) {
 			selection.suppressNextClick = false;
+			return;
+		}
+		if (onactivate) {
+			onactivate();
 			return;
 		}
 		if (token.pos === 'PUNCT' || saving) return;
@@ -138,16 +162,34 @@
 		await persistToggle(true);
 	}
 
+	// Keeps the word saved; wipes mastery and schedule back to "new".
+	async function confirmReset() {
+		if (!confirmOpen || saving) return;
+		confirmOpen = false;
+		wrapperEl?.focus();
+		saving = true;
+		const formData = new FormData();
+		formData.set('textId', textId);
+		formData.set('tokenPosition', String(token.position));
+		try {
+			const response = await fetch('?/resetWord', { method: 'POST', body: formData });
+			const result = deserialize(await response.text());
+			if (result.type === 'failure' || result.type === 'error') throw new Error('reset failed');
+			savedSenses[vocabularyKey(token)] = 'new';
+			studyReport.applySenseStatus(vocabularyKey(token), 'new');
+			await invalidate('app:dueCount');
+		} catch {
+			// The word is unchanged; nothing optimistic to roll back.
+		}
+		saving = false;
+	}
+
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (confirmOpen && event.key === 'Escape') {
 			event.preventDefault();
 			cancelUnsave();
 		}
 	}
-
-	$effect(() => {
-		if (confirmOpen) confirmButtonEl?.focus();
-	});
 
 	type GlossPart = { category: MorphologyCategory; code: string };
 
@@ -217,6 +259,20 @@
 		selection.textId === textId && selection.contains(token.position)
 	);
 
+	// Translate card hover link: a selected token lights up with its chunk's
+	// row, and hovering it lights the row. Desktop only; on mobile a tap on the
+	// row drives this, and passage taps keep their inspect behaviour.
+	const linked = $derived(inSelection && selection.isLinked(token.position));
+	function linkChunk() {
+		if (mobile.active || !inSelection) return;
+		const chunk = selection.chunkAt(token.position);
+		if (chunk !== null) selection.hoveredChunk = chunk;
+	}
+	function unlinkChunk() {
+		if (mobile.active || selection.hoveredChunk === null) return;
+		selection.hoveredChunk = null;
+	}
+
 	// Mobile: the tapped token wears the ring the desktop :hover state gives.
 	const inspected = $derived(
 		mobile.active &&
@@ -242,16 +298,18 @@
 	class="token"
 	class:active
 	class:inspected
-	class:pooled={pooled || staged}
-	class:fixed={!!stage && isSaved}
-	class:under-drag={underDrag}
+	class:staged
+	class:fixed={readonly || (!!stage && isSaved)}
 	class:in-selection={inSelection}
-	style={`--underline-opacity: ${underlineOpacity}`}
+	class:linked
+	style={`--underline-opacity: ${underlineOpacity}; ${markStyle}`}
 	tabindex="0"
 	role="button"
-	aria-pressed={token.pos !== 'PUNCT' && !mobile.active ? isSaved || staged : undefined}
-	aria-disabled={stage && isSaved && !mobile.active ? true : undefined}
-	aria-label={token.pos !== 'PUNCT'
+	aria-pressed={!readonly && !onactivate && token.pos !== 'PUNCT' && !mobile.active ? isSaved || staged : undefined}
+	aria-disabled={readonly || (stage && isSaved && !mobile.active) ? true : undefined}
+	aria-label={onactivate || readonly
+		? undefined
+		: token.pos !== 'PUNCT'
 		? mobile.active
 			? m.inspectWordLabel({ word: token.surface })
 			: stage && !isSaved
@@ -263,8 +321,14 @@
 					: m.saveWordLabel()
 		: undefined}
 	aria-describedby={active && !mobile.active ? `gloss-${token.start}` : undefined}
-	onmouseenter={show}
-	onmouseleave={hide}
+	onmouseenter={() => {
+		show();
+		linkChunk();
+	}}
+	onmouseleave={() => {
+		hide();
+		unlinkChunk();
+	}}
 	onfocus={show}
 	onblur={hide}
 	onclick={activateToken}
@@ -283,7 +347,7 @@
 			role="tooltip"
 			style={`--shift: ${shift}px`}
 		>
-			{#if token.pos !== 'PUNCT'}
+			{#if token.pos !== 'PUNCT' && !readonly}
 				<div class="card-badges">
 					{#if staged}
 						<StrengthChip status="learning" label={m.practiceVideoAdding()} />
@@ -323,6 +387,12 @@
 					</div>
 				{/if}
 			</WordCard>
+			{#if verdict}
+				<div class="card-verdict">{@render verdict()}</div>
+			{/if}
+			{#if footer}
+				<p class="card-footer">{footer}</p>
+			{/if}
 		</div>
 	{/if}
 </span>{#if confirmOpen}
@@ -336,25 +406,42 @@
 			<div class="confirm-heading">
 				<span class="confirm-mark" aria-hidden="true">!</span>
 				<div>
-					<p class="confirm-eyebrow">{m.unsaveWordLabel()}</p>
+					<Eyebrow>{m.unsaveWordLabel()}</Eyebrow>
 					<h2 id={`unsave-title-${token.position}`}>{m.unsaveWordConfirmation()}</h2>
 				</div>
 			</div>
 			<div class="confirm-actions">
-				<button type="button" class="confirm-cancel" onclick={cancelUnsave}>{m.cancelButton()}</button>
-				<button bind:this={confirmButtonEl} type="button" class="confirm-remove" onclick={confirmUnsave}>
+				<Button variant="secondary" onclick={cancelUnsave}>{m.cancelButton()}</Button>
+				<Button variant="secondary" onclick={confirmReset}>{m.resetLearningButton()}</Button>
+				<Button {@attach (node: HTMLElement) => node.focus()} onclick={confirmUnsave}>
 					{m.removeButton()}
-				</button>
+				</Button>
 			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
+	.card-verdict {
+		margin-top: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid color-mix(in srgb, var(--sub-color) 40%, transparent);
+		font-size: var(--text-body-sm);
+		line-height: 1.35;
+		color: var(--text-color);
+	}
+
+	.card-footer {
+		margin: 0.5rem 0 0;
+		font-family: var(--font-mono);
+		font-size: var(--text-label-sm);
+		color: var(--dim);
+	}
+
 	.token {
 		position: relative;
 		display: inline-block;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		cursor: pointer;
 		/* inline-block is a block container, so it re-applies the paragraph's
 		   inherited text-indent (the mobile first-line seek-button indent) to
@@ -377,10 +464,11 @@
 		transition: text-decoration-color 120ms ease;
 	}
 
-	/* Pool membership rides on a separate channel from the underline so both
-	   are legible at once: a saved word staged for re-study keeps its mastery
-	   underline and gains the pool tint. */
-	.token.pooled {
+	/* Staging rides on a separate channel from the underline so both are
+	   legible at once: a saved word staged for re-study keeps its mastery
+	   underline and gains the staged tint. Background/box-shadow rather than
+	   text-decoration-color, which hover/active/focus already own outright. */
+	.token.staged {
 		background: color-mix(in srgb, var(--tier-learning) 16%, transparent);
 		box-shadow: 0 1px 0 color-mix(in srgb, var(--tier-learning) 60%, transparent);
 	}
@@ -390,16 +478,18 @@
 		cursor: default;
 	}
 
-	/* The word being dragged gets a ring instead, so it reads as in motion. */
-	.token.pooled.under-drag,
-	.token.under-drag {
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--tier-learning) 75%, transparent);
-	}
-
 	/* Multi-word selection tint. Background-only so it composes with the
-	   mastery underline and the pool tint, the same discipline .pooled uses. */
+	   mastery underline and the staged tint, the same discipline .staged uses. */
 	.token.in-selection {
 		background: color-mix(in srgb, var(--main-color) 15%, transparent);
+		transition:
+			text-decoration-color 120ms ease,
+			background 100ms ease;
+	}
+
+	/* The token's Translate-card chunk is hovered (row, passage or sentence). */
+	.token.in-selection.linked {
+		background: color-mix(in srgb, var(--main-color) 32%, transparent);
 	}
 
 	.token:hover,
@@ -416,8 +506,8 @@
 	}
 
 	.token:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.card {
@@ -427,10 +517,10 @@
 		transform: translateX(-50%);
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 0.6rem 0.75rem;
 		width: 14rem;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		box-shadow: var(--elev-popover);
 		z-index: 10;
 		text-align: left;
 		white-space: normal;
@@ -500,8 +590,8 @@
 		padding: 1.25rem;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-dialog);
 	}
 
 	.confirm-heading {
@@ -520,23 +610,14 @@
 		border-radius: 50%;
 		color: var(--sub-color);
 		font-family: var(--font-mono);
-		font-size: 0.8rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
-	}
-
-	.confirm-eyebrow {
-		margin: 0 0 0.3rem;
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--sub-color);
 	}
 
 	.confirm-dialog h2 {
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: var(--text-title-md);
 		font-weight: 500;
 		line-height: 1.2;
 		color: var(--text-color);
@@ -548,35 +629,4 @@
 		gap: 0.5rem;
 		margin-top: 1.25rem;
 	}
-
-	.confirm-actions button {
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.04em;
-		border-radius: 4px;
-		padding: 0.45rem 0.7rem;
-		cursor: pointer;
-	}
-
-	.confirm-cancel {
-		color: var(--text-color);
-		background: var(--bg-color);
-		border: 1px solid var(--sub-color);
-	}
-
-	.confirm-remove {
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-	}
-
-	.confirm-actions button:hover {
-		border-color: var(--main-color);
-	}
-
-	.confirm-actions button:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
-	}
-
 </style>

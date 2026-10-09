@@ -60,6 +60,7 @@ enum WordSort {
   WORD_SORT_MASTERY_ASC  = 1; // weakest first
   WORD_SORT_MASTERY_DESC = 2; // strongest first
   WORD_SORT_NEXT_REVIEW  = 3; // soonest due first; never-scheduled words last
+  WORD_SORT_RECENTLY_UPDATED = 4; // newest mastery evidence first; never-practised last (cursor_id only)
 }
 
 message ListUserWordsRequest {
@@ -106,6 +107,10 @@ message VocabStats {
   double video_seconds = 7;
   // Estimated active seconds spent in practice sessions.
   double practice_seconds = 8;
+  // Completed vocabulary checks for this course, and when the latest finished
+  // (RFC3339; empty when there is none).
+  int32  probe_count        = 9;
+  string last_probe_at      = 10;
 }
 
 message EffectiveVocabPoint {
@@ -160,6 +165,16 @@ message RemoveWordRequest {
 }
 
 message RemoveWordResponse {}
+
+// ResetWord keeps the word saved but wipes its learning: mastery, evidence
+// history and review schedule go back to a freshly saved word. Addressed like
+// RemoveWord, by the token the learner tapped.
+message ResetWordRequest {
+  string text_id        = 1;
+  int32  token_position = 2;
+}
+
+message ResetWordResponse {}
 
 message GetSavedLexemesRequest {
   // Lexeme IDs from text.v1.Token.lexeme_id. POS is part of a lexeme, so a
@@ -382,6 +397,11 @@ message ProbeItem {
   string item_type = 1; // "word" | "pseudoword"
   string form       = 2; // the lemma or pseudoword surface form to show
   string item_id    = 3; // opaque, session-bound id required at submission
+  // Shown only once the item is answered (the assessment's "previous word"
+  // strip). Empty for pseudowords. They add no leak beyond item_type, which
+  // already tells a network-tab reader which items are real.
+  string pos        = 4; // canonical POS of the lemma's primary lexeme, e.g. "NOUN"
+  string definition = 5; // short gloss in the learner's target language; empty if none yet
 }
 
 message StartVocabProbeRequest {
@@ -392,6 +412,7 @@ message StartVocabProbeRequest {
 message StartVocabProbeResponse {
   string             session_id = 1;
   repeated ProbeItem items      = 2;
+  int32              total_rounds = 3; // vocab.ProbeTotalRounds, for the "round N of M" label
 }
 
 message ProbeResponseItem {
@@ -408,6 +429,10 @@ message VocabAbility {
   int32  estimated_rank      = 3;
   int32  estimated_rank_low  = 4;
   int32  estimated_rank_high = 5;
+  // 0-1 share of the prior's uncertainty that the evidence has removed:
+  // 1 - theta_se / vocab.ProbePrecisionBaselineSE, clamped. Rendered as a
+  // percentage on the dashboard card and the assessment recap.
+  double precision           = 6;
 }
 
 message SubmitVocabProbeRequest {
@@ -428,6 +453,22 @@ message SubmitVocabProbeResponse {
   // round's items, to answer and submit with the same session_id. Empty
   // once the session is finalized.
   repeated ProbeItem next_round_items = 3;
+}
+
+// EstimateVocabProbe returns a live, never-persisted ability estimate for the
+// answers given so far in the session's current round (plus any earlier
+// rounds already recorded). It exists for the assessment's fill meter and has
+// no effect on the session: SubmitVocabProbe stays the only write path.
+// responses may be empty, which returns the prior.
+message EstimateVocabProbeRequest {
+  string                      language   = 1;
+  string                      session_id = 2;
+  repeated ProbeResponseItem  responses  = 3; // current round only
+}
+
+message EstimateVocabProbeResponse {
+  VocabAbility ability     = 1;
+  int32        fake_claims = 2; // pseudowords marked known so far this session
 }
 
 message GetVocabAbilityRequest {
@@ -946,6 +987,7 @@ message ExportAnkiPackageResponse {
 service VocabService {
   rpc SaveWord(SaveWordRequest) returns (SaveWordResponse) {}
   rpc RemoveWord(RemoveWordRequest) returns (RemoveWordResponse) {}
+  rpc ResetWord(ResetWordRequest) returns (ResetWordResponse) {}
   rpc ListUserWords(ListUserWordsRequest) returns (ListUserWordsResponse) {}
   rpc GetSavedLexemes(GetSavedLexemesRequest) returns (GetSavedLexemesResponse) {}
   rpc ListDueWords(ListDueWordsRequest) returns (ListDueWordsResponse) {}
@@ -955,6 +997,7 @@ service VocabService {
   rpc GetProductionAttempt(GetProductionAttemptRequest) returns (GetProductionAttemptResponse) {}
   rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
+  rpc EstimateVocabProbe(EstimateVocabProbeRequest) returns (EstimateVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
   rpc GetReviewForecast(GetReviewForecastRequest) returns (GetReviewForecastResponse) {}

@@ -144,8 +144,8 @@
 	.title-row p {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -161,7 +161,7 @@
 		border: none;
 		background: none;
 		color: var(--sub-color);
-		font-size: 16px;
+		font-size: var(--text-body);
 		line-height: 1;
 		cursor: pointer;
 	}
@@ -190,7 +190,7 @@
 		min-height: 52px;
 		padding: 8px 10px;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text-color);
 		text-align: left;
@@ -207,8 +207,8 @@
 
 	.close:focus-visible,
 	.option:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.text {
@@ -221,13 +221,13 @@
 
 	.name {
 		font-family: var(--font-body);
-		font-size: 16px;
+		font-size: var(--text-body);
 	}
 
 	.direction {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -247,8 +247,7 @@
 	.error {
 		margin: 0 22px 1rem;
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: var(--error-color);
 	}
 </style>

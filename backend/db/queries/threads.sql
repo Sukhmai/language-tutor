@@ -50,3 +50,8 @@ SELECT DISTINCT ON (thread_id) *
 FROM texts
 WHERE thread_id = ANY(@thread_ids::uuid[]) AND source = 'youtube'
 ORDER BY thread_id, created_at DESC;
+
+-- name: SetThreadCourse :exec
+-- Re-homes a thread to another course once the worker has detected that its
+-- video is in a different language than the one it was submitted under.
+UPDATE threads SET language = $2, target_language = $3 WHERE id = $1;

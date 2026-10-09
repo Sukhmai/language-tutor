@@ -107,14 +107,14 @@
 	.square {
 		width: 10px;
 		height: 10px;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: var(--pc);
 	}
 
 	.title {
 		overflow: hidden;
 		font-family: var(--font-display);
-		font-size: 1.125rem;
+		font-size: var(--text-title-sm);
 		color: var(--text-color);
 		text-decoration: none;
 		text-overflow: ellipsis;
@@ -122,7 +122,7 @@
 	}
 
 	.row.retired .title {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.bar {
@@ -130,7 +130,7 @@
 		display: flex;
 		height: 7px;
 		overflow: hidden;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 		background: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
 	}
 
@@ -158,13 +158,13 @@
 	.count {
 		text-align: right;
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: var(--text-label-md);
 		font-weight: 600;
 		color: var(--text-color);
 	}
 
 	.row.retired .count {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.play-slot {
@@ -182,7 +182,7 @@
 		border-radius: 50%;
 		background: var(--main-color);
 		color: var(--bg-color);
-		font-size: 0.6875rem;
+		font-size: var(--text-label-md);
 		cursor: pointer;
 	}
 

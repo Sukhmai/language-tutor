@@ -2,6 +2,8 @@
 	import { captureAnalytics, normalizeRoute } from '$lib/analytics';
 	import { activeCourse } from '$lib/course';
 	import { m } from '$lib/paraglide/messages.js';
+	import Button from '$lib/ui/Button.svelte';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	type Category = 'bug' | 'idea' | 'confusing' | 'other';
 	type Source = 'desktop_menu' | 'mobile_sheet';
@@ -72,16 +74,16 @@
 </script>
 
 {#if !expanded}
-	<button type="button" class="open-feedback" onclick={openForm}>{m.feedbackOpen()}</button>
+	<Button variant="secondary" full onclick={openForm}>{m.feedbackOpen()}</Button>
 {:else if status === 'success'}
 	<div class="confirmation" role="status">
 		<p>{m.feedbackThanks()}</p>
-		<button type="button" onclick={openForm}>{m.feedbackSendAnother()}</button>
+		<Button variant="secondary" onclick={openForm}>{m.feedbackSendAnother()}</Button>
 	</div>
 {:else}
 	<form onsubmit={submit}>
 		<label>
-			<span>{m.feedbackCategoryLabel()}</span>
+			<Eyebrow as="span">{m.feedbackCategoryLabel()}</Eyebrow>
 			<select bind:value={category}>
 				<option value="bug">{m.feedbackCategoryBug()}</option>
 				<option value="idea">{m.feedbackCategoryIdea()}</option>
@@ -90,7 +92,7 @@
 			</select>
 		</label>
 		<label>
-			<span>{m.feedbackMessageLabel()}</span>
+			<Eyebrow as="span">{m.feedbackMessageLabel()}</Eyebrow>
 			<textarea
 				bind:value={message}
 				maxlength="4000"
@@ -101,37 +103,15 @@
 		</label>
 		{#if status === 'error'}<p class="error" role="alert">{m.feedbackError()}</p>{/if}
 		<div class="actions">
-			<button type="button" class="cancel" onclick={cancel}>{m.cancelButton()}</button>
-			<button type="submit" class="submit" disabled={!message.trim() || status === 'submitting'}>
+			<Button variant="ghost" onclick={cancel}>{m.cancelButton()}</Button>
+			<Button type="submit" disabled={!message.trim() || status === 'submitting'}>
 				{status === 'submitting' ? m.feedbackSubmitting() : m.feedbackSubmit()}
-			</button>
+			</Button>
 		</div>
 	</form>
 {/if}
 
 <style>
-	.open-feedback {
-		width: 100%;
-		min-height: 40px;
-		padding: 0.55rem 0.7rem;
-		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		background: var(--bg-color);
-		color: var(--text-color);
-		font: 0.75rem var(--font-body);
-		cursor: pointer;
-	}
-
-	.open-feedback:hover,
-	.open-feedback:focus-visible,
-	button:focus-visible,
-	select:focus-visible,
-	textarea:focus-visible {
-		border-color: var(--main-color);
-		outline: 2px solid color-mix(in srgb, var(--main-color) 35%, transparent);
-		outline-offset: 1px;
-	}
-
 	form,
 	label,
 	.confirmation {
@@ -146,10 +126,6 @@
 
 	label {
 		gap: 0.3rem;
-		color: var(--sub-color);
-		font: 0.65rem var(--font-mono);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
 	}
 
 	select,
@@ -157,12 +133,17 @@
 		width: 100%;
 		box-sizing: border-box;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 		color: var(--text-color);
-		font: 0.875rem var(--font-body);
-		letter-spacing: 0;
-		text-transform: none;
+		font-family: var(--font-body);
+		font-size: var(--text-body);
+	}
+
+	select:focus,
+	textarea:focus {
+		outline: none;
+		border-color: var(--main-color);
 	}
 
 	select {
@@ -182,43 +163,16 @@
 		gap: 0.45rem;
 	}
 
-	.actions button,
-	.confirmation button {
-		min-height: 36px;
-		padding: 0 0.7rem;
-		border: 1px solid var(--sub-color);
-		border-radius: 4px;
-		font: 0.68rem var(--font-mono);
-		cursor: pointer;
-	}
-
-	.cancel,
-	.confirmation button {
-		background: transparent;
-		color: var(--sub-color);
-	}
-
-	.submit {
-		border-color: var(--main-color) !important;
-		background: var(--main-color);
-		color: var(--bg-color);
-	}
-
-	.submit:disabled {
-		cursor: default;
-		opacity: 0.45;
-	}
-
 	.error,
 	.confirmation p {
 		margin: 0;
-		font: 0.75rem/1.4 var(--font-body);
-		letter-spacing: 0;
-		text-transform: none;
+		font-family: var(--font-body);
+		font-size: var(--text-body-sm);
+		line-height: 1.4;
 	}
 
 	.error {
-		color: var(--error-color, #e06c75);
+		color: var(--error-color);
 	}
 
 	.confirmation {

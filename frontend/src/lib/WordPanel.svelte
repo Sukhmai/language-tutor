@@ -114,7 +114,7 @@
 						{m.vocabAssessmentEstimateLabel()}
 					</span>
 				{:else if word.isImportEstimate}
-					<span class="assessment-estimate" title={m.vocabAnkiEstimateHint()}>
+					<span class="assessment-estimate">
 						{m.vocabAnkiEstimateLabel()}
 					</span>
 				{/if}
@@ -235,8 +235,8 @@
 
 	.eyebrow {
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -255,14 +255,14 @@
 
 	.score {
 		font-family: var(--font-display);
-		font-size: 1.875rem;
+		font-size: var(--text-title-lg);
 		line-height: 1;
 		color: var(--text-color);
 	}
 
 	.caption {
 		font-family: var(--font-body);
-		font-size: 0.8125rem;
+		font-size: var(--text-body-sm);
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
@@ -271,11 +271,11 @@
 		margin-top: -0.25rem;
 		padding: 0.2rem 0.38rem;
 		border: 1px solid color-mix(in srgb, var(--tier-color) 45%, transparent);
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		color: color-mix(in srgb, var(--tier-color) 80%, var(--sub-color));
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -283,7 +283,7 @@
 		display: flex;
 		height: 8px;
 		overflow: hidden;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 	}
 
@@ -300,7 +300,7 @@
 		height: 80px;
 		overflow: hidden;
 		border: 1px solid color-mix(in srgb, var(--sub-color) 18%, transparent);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: var(--bg-color);
 	}
 
@@ -334,8 +334,8 @@
 		top: 4px;
 		right: 8px;
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
@@ -356,14 +356,14 @@
 
 	.counts .n {
 		font-family: var(--font-display);
-		font-size: 1.0625rem;
+		font-size: var(--text-title-sm);
 		color: var(--text-color);
 	}
 
 	.counts .k {
 		font-family: var(--font-mono);
-		font-size: 0.5625rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
@@ -389,7 +389,7 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
@@ -403,8 +403,8 @@
 		width: 8px;
 		height: 8px;
 		flex: 0 0 auto;
-		border-radius: 2px;
-		background: var(--label-number);
+		border-radius: var(--radius-xs);
+		background: var(--success-color);
 	}
 
 	.log .dot.miss {
@@ -423,7 +423,7 @@
 		margin: 0;
 		font-family: var(--font-display);
 		font-style: italic;
-		font-size: 0.8125rem;
+		font-size: var(--text-body-sm);
 		color: var(--sub-color);
 	}
 

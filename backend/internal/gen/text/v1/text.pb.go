@@ -318,14 +318,18 @@ func (x *ProcessingStep) GetCompletedAt() string {
 // positions. Keeping both lets reading interactions use token ranges while
 // future side-by-side and exercise views preserve the exact source text.
 type SentenceTranslation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Position      int32                  `protobuf:"varint,1,opt,name=position,proto3" json:"position,omitempty"`
-	SourceStart   int32                  `protobuf:"varint,2,opt,name=source_start,json=sourceStart,proto3" json:"source_start,omitempty"`
-	SourceEnd     int32                  `protobuf:"varint,3,opt,name=source_end,json=sourceEnd,proto3" json:"source_end,omitempty"`
-	TokenStart    int32                  `protobuf:"varint,4,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
-	TokenEnd      int32                  `protobuf:"varint,5,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
-	SourceText    string                 `protobuf:"bytes,6,opt,name=source_text,json=sourceText,proto3" json:"source_text,omitempty"`
-	Translation   string                 `protobuf:"bytes,7,opt,name=translation,proto3" json:"translation,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Position    int32                  `protobuf:"varint,1,opt,name=position,proto3" json:"position,omitempty"`
+	SourceStart int32                  `protobuf:"varint,2,opt,name=source_start,json=sourceStart,proto3" json:"source_start,omitempty"`
+	SourceEnd   int32                  `protobuf:"varint,3,opt,name=source_end,json=sourceEnd,proto3" json:"source_end,omitempty"`
+	TokenStart  int32                  `protobuf:"varint,4,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
+	TokenEnd    int32                  `protobuf:"varint,5,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
+	SourceText  string                 `protobuf:"bytes,6,opt,name=source_text,json=sourceText,proto3" json:"source_text,omitempty"`
+	Translation string                 `protobuf:"bytes,7,opt,name=translation,proto3" json:"translation,omitempty"`
+	// Meaning-unit alignment between the source tokens and the translation;
+	// empty for texts translated before alignment existed or when the model's
+	// output failed validation (clients fall back to the whole translation).
+	Chunks        []*TranslationChunk `protobuf:"bytes,8,rep,name=chunks,proto3" json:"chunks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -409,6 +413,85 @@ func (x *SentenceTranslation) GetTranslation() string {
 	return ""
 }
 
+func (x *SentenceTranslation) GetChunks() []*TranslationChunk {
+	if x != nil {
+		return x.Chunks
+	}
+	return nil
+}
+
+// One aligned meaning unit. token_start/token_end are inclusive
+// token.position values; target_start/target_end are a half-open codepoint
+// range into SentenceTranslation.translation. Chunks are contiguous in the
+// source and non-overlapping; target spans may be reordered.
+type TranslationChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TokenStart    int32                  `protobuf:"varint,1,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
+	TokenEnd      int32                  `protobuf:"varint,2,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
+	TargetStart   int32                  `protobuf:"varint,3,opt,name=target_start,json=targetStart,proto3" json:"target_start,omitempty"`
+	TargetEnd     int32                  `protobuf:"varint,4,opt,name=target_end,json=targetEnd,proto3" json:"target_end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TranslationChunk) Reset() {
+	*x = TranslationChunk{}
+	mi := &file_text_v1_text_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TranslationChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TranslationChunk) ProtoMessage() {}
+
+func (x *TranslationChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_text_v1_text_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TranslationChunk.ProtoReflect.Descriptor instead.
+func (*TranslationChunk) Descriptor() ([]byte, []int) {
+	return file_text_v1_text_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *TranslationChunk) GetTokenStart() int32 {
+	if x != nil {
+		return x.TokenStart
+	}
+	return 0
+}
+
+func (x *TranslationChunk) GetTokenEnd() int32 {
+	if x != nil {
+		return x.TokenEnd
+	}
+	return 0
+}
+
+func (x *TranslationChunk) GetTargetStart() int32 {
+	if x != nil {
+		return x.TargetStart
+	}
+	return 0
+}
+
+func (x *TranslationChunk) GetTargetEnd() int32 {
+	if x != nil {
+		return x.TargetEnd
+	}
+	return 0
+}
+
 type Text struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	Id                   string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -429,7 +512,7 @@ type Text struct {
 
 func (x *Text) Reset() {
 	*x = Text{}
-	mi := &file_text_v1_text_proto_msgTypes[3]
+	mi := &file_text_v1_text_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -441,7 +524,7 @@ func (x *Text) String() string {
 func (*Text) ProtoMessage() {}
 
 func (x *Text) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[3]
+	mi := &file_text_v1_text_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -454,7 +537,7 @@ func (x *Text) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Text.ProtoReflect.Descriptor instead.
 func (*Text) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{3}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Text) GetId() string {
@@ -552,7 +635,7 @@ type SubmitURLRequest struct {
 
 func (x *SubmitURLRequest) Reset() {
 	*x = SubmitURLRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[4]
+	mi := &file_text_v1_text_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +647,7 @@ func (x *SubmitURLRequest) String() string {
 func (*SubmitURLRequest) ProtoMessage() {}
 
 func (x *SubmitURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[4]
+	mi := &file_text_v1_text_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +660,7 @@ func (x *SubmitURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitURLRequest.ProtoReflect.Descriptor instead.
 func (*SubmitURLRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{4}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SubmitURLRequest) GetUrl() string {
@@ -611,7 +694,7 @@ type SubmitURLResponse struct {
 
 func (x *SubmitURLResponse) Reset() {
 	*x = SubmitURLResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[5]
+	mi := &file_text_v1_text_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +706,7 @@ func (x *SubmitURLResponse) String() string {
 func (*SubmitURLResponse) ProtoMessage() {}
 
 func (x *SubmitURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[5]
+	mi := &file_text_v1_text_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +719,7 @@ func (x *SubmitURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitURLResponse.ProtoReflect.Descriptor instead.
 func (*SubmitURLResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{5}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SubmitURLResponse) GetText() *Text {
@@ -662,7 +745,7 @@ type GetTextRequest struct {
 
 func (x *GetTextRequest) Reset() {
 	*x = GetTextRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[6]
+	mi := &file_text_v1_text_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +757,7 @@ func (x *GetTextRequest) String() string {
 func (*GetTextRequest) ProtoMessage() {}
 
 func (x *GetTextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[6]
+	mi := &file_text_v1_text_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +770,7 @@ func (x *GetTextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTextRequest.ProtoReflect.Descriptor instead.
 func (*GetTextRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{6}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetTextRequest) GetTextId() string {
@@ -706,7 +789,7 @@ type GetTextResponse struct {
 
 func (x *GetTextResponse) Reset() {
 	*x = GetTextResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +801,7 @@ func (x *GetTextResponse) String() string {
 func (*GetTextResponse) ProtoMessage() {}
 
 func (x *GetTextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[7]
+	mi := &file_text_v1_text_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +814,7 @@ func (x *GetTextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTextResponse.ProtoReflect.Descriptor instead.
 func (*GetTextResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{7}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetTextResponse) GetText() *Text {
@@ -754,7 +837,7 @@ type GetAudioPlaybackRequest struct {
 
 func (x *GetAudioPlaybackRequest) Reset() {
 	*x = GetAudioPlaybackRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +849,7 @@ func (x *GetAudioPlaybackRequest) String() string {
 func (*GetAudioPlaybackRequest) ProtoMessage() {}
 
 func (x *GetAudioPlaybackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[8]
+	mi := &file_text_v1_text_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +862,7 @@ func (x *GetAudioPlaybackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAudioPlaybackRequest.ProtoReflect.Descriptor instead.
 func (*GetAudioPlaybackRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{8}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetAudioPlaybackRequest) GetTextId() string {
@@ -818,7 +901,7 @@ type AudioWord struct {
 
 func (x *AudioWord) Reset() {
 	*x = AudioWord{}
-	mi := &file_text_v1_text_proto_msgTypes[9]
+	mi := &file_text_v1_text_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -830,7 +913,7 @@ func (x *AudioWord) String() string {
 func (*AudioWord) ProtoMessage() {}
 
 func (x *AudioWord) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[9]
+	mi := &file_text_v1_text_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -843,7 +926,7 @@ func (x *AudioWord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioWord.ProtoReflect.Descriptor instead.
 func (*AudioWord) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{9}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AudioWord) GetSurface() string {
@@ -889,7 +972,7 @@ type GetAudioPlaybackResponse struct {
 
 func (x *GetAudioPlaybackResponse) Reset() {
 	*x = GetAudioPlaybackResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[10]
+	mi := &file_text_v1_text_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +984,7 @@ func (x *GetAudioPlaybackResponse) String() string {
 func (*GetAudioPlaybackResponse) ProtoMessage() {}
 
 func (x *GetAudioPlaybackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[10]
+	mi := &file_text_v1_text_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +997,7 @@ func (x *GetAudioPlaybackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAudioPlaybackResponse.ProtoReflect.Descriptor instead.
 func (*GetAudioPlaybackResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{10}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetAudioPlaybackResponse) GetUrl() string {
@@ -988,7 +1071,7 @@ type GetTranscriptTimingRequest struct {
 
 func (x *GetTranscriptTimingRequest) Reset() {
 	*x = GetTranscriptTimingRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[11]
+	mi := &file_text_v1_text_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1000,7 +1083,7 @@ func (x *GetTranscriptTimingRequest) String() string {
 func (*GetTranscriptTimingRequest) ProtoMessage() {}
 
 func (x *GetTranscriptTimingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[11]
+	mi := &file_text_v1_text_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1013,7 +1096,7 @@ func (x *GetTranscriptTimingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTranscriptTimingRequest.ProtoReflect.Descriptor instead.
 func (*GetTranscriptTimingRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{11}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetTranscriptTimingRequest) GetTextId() string {
@@ -1039,7 +1122,7 @@ type TranscriptTiming struct {
 
 func (x *TranscriptTiming) Reset() {
 	*x = TranscriptTiming{}
-	mi := &file_text_v1_text_proto_msgTypes[12]
+	mi := &file_text_v1_text_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1051,7 +1134,7 @@ func (x *TranscriptTiming) String() string {
 func (*TranscriptTiming) ProtoMessage() {}
 
 func (x *TranscriptTiming) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[12]
+	mi := &file_text_v1_text_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1064,7 +1147,7 @@ func (x *TranscriptTiming) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscriptTiming.ProtoReflect.Descriptor instead.
 func (*TranscriptTiming) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{12}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TranscriptTiming) GetPosition() int32 {
@@ -1097,7 +1180,7 @@ type GetTranscriptTimingResponse struct {
 
 func (x *GetTranscriptTimingResponse) Reset() {
 	*x = GetTranscriptTimingResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[13]
+	mi := &file_text_v1_text_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1109,7 +1192,7 @@ func (x *GetTranscriptTimingResponse) String() string {
 func (*GetTranscriptTimingResponse) ProtoMessage() {}
 
 func (x *GetTranscriptTimingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[13]
+	mi := &file_text_v1_text_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1122,7 +1205,7 @@ func (x *GetTranscriptTimingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTranscriptTimingResponse.ProtoReflect.Descriptor instead.
 func (*GetTranscriptTimingResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{13}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetTranscriptTimingResponse) GetTimings() []*TranscriptTiming {
@@ -1145,7 +1228,7 @@ type ListTextsRequest struct {
 
 func (x *ListTextsRequest) Reset() {
 	*x = ListTextsRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[14]
+	mi := &file_text_v1_text_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1157,7 +1240,7 @@ func (x *ListTextsRequest) String() string {
 func (*ListTextsRequest) ProtoMessage() {}
 
 func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[14]
+	mi := &file_text_v1_text_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1170,7 +1253,7 @@ func (x *ListTextsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsRequest.ProtoReflect.Descriptor instead.
 func (*ListTextsRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{14}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListTextsRequest) GetCursorTime() string {
@@ -1204,7 +1287,7 @@ type ListTextsResponse struct {
 
 func (x *ListTextsResponse) Reset() {
 	*x = ListTextsResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[15]
+	mi := &file_text_v1_text_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1216,7 +1299,7 @@ func (x *ListTextsResponse) String() string {
 func (*ListTextsResponse) ProtoMessage() {}
 
 func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[15]
+	mi := &file_text_v1_text_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1229,7 +1312,7 @@ func (x *ListTextsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTextsResponse.ProtoReflect.Descriptor instead.
 func (*ListTextsResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{15}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListTextsResponse) GetTexts() []*Text {
@@ -1264,7 +1347,7 @@ type AssessShadowingRequest struct {
 
 func (x *AssessShadowingRequest) Reset() {
 	*x = AssessShadowingRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[16]
+	mi := &file_text_v1_text_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1276,7 +1359,7 @@ func (x *AssessShadowingRequest) String() string {
 func (*AssessShadowingRequest) ProtoMessage() {}
 
 func (x *AssessShadowingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[16]
+	mi := &file_text_v1_text_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1289,7 +1372,7 @@ func (x *AssessShadowingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssessShadowingRequest.ProtoReflect.Descriptor instead.
 func (*AssessShadowingRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{16}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AssessShadowingRequest) GetTextId() string {
@@ -1339,7 +1422,7 @@ type ShadowPhonemeScore struct {
 
 func (x *ShadowPhonemeScore) Reset() {
 	*x = ShadowPhonemeScore{}
-	mi := &file_text_v1_text_proto_msgTypes[17]
+	mi := &file_text_v1_text_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1351,7 +1434,7 @@ func (x *ShadowPhonemeScore) String() string {
 func (*ShadowPhonemeScore) ProtoMessage() {}
 
 func (x *ShadowPhonemeScore) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[17]
+	mi := &file_text_v1_text_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1364,7 +1447,7 @@ func (x *ShadowPhonemeScore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShadowPhonemeScore.ProtoReflect.Descriptor instead.
 func (*ShadowPhonemeScore) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{17}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ShadowPhonemeScore) GetPhoneme() string {
@@ -1399,7 +1482,7 @@ type ShadowWordScore struct {
 
 func (x *ShadowWordScore) Reset() {
 	*x = ShadowWordScore{}
-	mi := &file_text_v1_text_proto_msgTypes[18]
+	mi := &file_text_v1_text_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1494,7 @@ func (x *ShadowWordScore) String() string {
 func (*ShadowWordScore) ProtoMessage() {}
 
 func (x *ShadowWordScore) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[18]
+	mi := &file_text_v1_text_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1424,7 +1507,7 @@ func (x *ShadowWordScore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShadowWordScore.ProtoReflect.Descriptor instead.
 func (*ShadowWordScore) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{18}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ShadowWordScore) GetSurface() string {
@@ -1490,7 +1573,7 @@ type ShadowProsody struct {
 
 func (x *ShadowProsody) Reset() {
 	*x = ShadowProsody{}
-	mi := &file_text_v1_text_proto_msgTypes[19]
+	mi := &file_text_v1_text_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1502,7 +1585,7 @@ func (x *ShadowProsody) String() string {
 func (*ShadowProsody) ProtoMessage() {}
 
 func (x *ShadowProsody) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[19]
+	mi := &file_text_v1_text_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1515,7 +1598,7 @@ func (x *ShadowProsody) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShadowProsody.ProtoReflect.Descriptor instead.
 func (*ShadowProsody) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{19}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ShadowProsody) GetPaceRatio() float64 {
@@ -1572,7 +1655,7 @@ type AssessShadowingResponse struct {
 
 func (x *AssessShadowingResponse) Reset() {
 	*x = AssessShadowingResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[20]
+	mi := &file_text_v1_text_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1584,7 +1667,7 @@ func (x *AssessShadowingResponse) String() string {
 func (*AssessShadowingResponse) ProtoMessage() {}
 
 func (x *AssessShadowingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[20]
+	mi := &file_text_v1_text_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1597,7 +1680,7 @@ func (x *AssessShadowingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssessShadowingResponse.ProtoReflect.Descriptor instead.
 func (*AssessShadowingResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{20}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AssessShadowingResponse) GetAttemptId() string {
@@ -1667,7 +1750,7 @@ type GetShadowingAttemptRequest struct {
 
 func (x *GetShadowingAttemptRequest) Reset() {
 	*x = GetShadowingAttemptRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[21]
+	mi := &file_text_v1_text_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1679,7 +1762,7 @@ func (x *GetShadowingAttemptRequest) String() string {
 func (*GetShadowingAttemptRequest) ProtoMessage() {}
 
 func (x *GetShadowingAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[21]
+	mi := &file_text_v1_text_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1692,7 +1775,7 @@ func (x *GetShadowingAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetShadowingAttemptRequest.ProtoReflect.Descriptor instead.
 func (*GetShadowingAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{21}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetShadowingAttemptRequest) GetAttemptId() string {
@@ -1712,7 +1795,7 @@ type GetShadowingAttemptResponse struct {
 
 func (x *GetShadowingAttemptResponse) Reset() {
 	*x = GetShadowingAttemptResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[22]
+	mi := &file_text_v1_text_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1807,7 @@ func (x *GetShadowingAttemptResponse) String() string {
 func (*GetShadowingAttemptResponse) ProtoMessage() {}
 
 func (x *GetShadowingAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[22]
+	mi := &file_text_v1_text_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1820,7 @@ func (x *GetShadowingAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetShadowingAttemptResponse.ProtoReflect.Descriptor instead.
 func (*GetShadowingAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{22}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetShadowingAttemptResponse) GetProsodyStatus() string {
@@ -1766,7 +1849,7 @@ type GetShadowingPlaybackRequest struct {
 
 func (x *GetShadowingPlaybackRequest) Reset() {
 	*x = GetShadowingPlaybackRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[23]
+	mi := &file_text_v1_text_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1778,7 +1861,7 @@ func (x *GetShadowingPlaybackRequest) String() string {
 func (*GetShadowingPlaybackRequest) ProtoMessage() {}
 
 func (x *GetShadowingPlaybackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[23]
+	mi := &file_text_v1_text_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1874,7 @@ func (x *GetShadowingPlaybackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetShadowingPlaybackRequest.ProtoReflect.Descriptor instead.
 func (*GetShadowingPlaybackRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{23}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetShadowingPlaybackRequest) GetAttemptId() string {
@@ -1812,7 +1895,7 @@ type GetShadowingPlaybackResponse struct {
 
 func (x *GetShadowingPlaybackResponse) Reset() {
 	*x = GetShadowingPlaybackResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[24]
+	mi := &file_text_v1_text_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1824,7 +1907,7 @@ func (x *GetShadowingPlaybackResponse) String() string {
 func (*GetShadowingPlaybackResponse) ProtoMessage() {}
 
 func (x *GetShadowingPlaybackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[24]
+	mi := &file_text_v1_text_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1837,7 +1920,7 @@ func (x *GetShadowingPlaybackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetShadowingPlaybackResponse.ProtoReflect.Descriptor instead.
 func (*GetShadowingPlaybackResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{24}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetShadowingPlaybackResponse) GetUrl() string {
@@ -1872,7 +1955,7 @@ type DeleteShadowingRecordingRequest struct {
 
 func (x *DeleteShadowingRecordingRequest) Reset() {
 	*x = DeleteShadowingRecordingRequest{}
-	mi := &file_text_v1_text_proto_msgTypes[25]
+	mi := &file_text_v1_text_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +1967,7 @@ func (x *DeleteShadowingRecordingRequest) String() string {
 func (*DeleteShadowingRecordingRequest) ProtoMessage() {}
 
 func (x *DeleteShadowingRecordingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[25]
+	mi := &file_text_v1_text_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +1980,7 @@ func (x *DeleteShadowingRecordingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteShadowingRecordingRequest.ProtoReflect.Descriptor instead.
 func (*DeleteShadowingRecordingRequest) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{25}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DeleteShadowingRecordingRequest) GetAttemptId() string {
@@ -1915,7 +1998,7 @@ type DeleteShadowingRecordingResponse struct {
 
 func (x *DeleteShadowingRecordingResponse) Reset() {
 	*x = DeleteShadowingRecordingResponse{}
-	mi := &file_text_v1_text_proto_msgTypes[26]
+	mi := &file_text_v1_text_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1927,7 +2010,7 @@ func (x *DeleteShadowingRecordingResponse) String() string {
 func (*DeleteShadowingRecordingResponse) ProtoMessage() {}
 
 func (x *DeleteShadowingRecordingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_text_v1_text_proto_msgTypes[26]
+	mi := &file_text_v1_text_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1940,7 +2023,7 @@ func (x *DeleteShadowingRecordingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteShadowingRecordingResponse.ProtoReflect.Descriptor instead.
 func (*DeleteShadowingRecordingResponse) Descriptor() ([]byte, []int) {
-	return file_text_v1_text_proto_rawDescGZIP(), []int{26}
+	return file_text_v1_text_proto_rawDescGZIP(), []int{27}
 }
 
 var File_text_v1_text_proto protoreflect.FileDescriptor
@@ -1969,7 +2052,7 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\x0eProcessingStep\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n" +
-	"\fcompleted_at\x18\x03 \x01(\tR\vcompletedAt\"\xf4\x01\n" +
+	"\fcompleted_at\x18\x03 \x01(\tR\vcompletedAt\"\xa7\x02\n" +
 	"\x13SentenceTranslation\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\x05R\bposition\x12!\n" +
 	"\fsource_start\x18\x02 \x01(\x05R\vsourceStart\x12\x1d\n" +
@@ -1980,7 +2063,15 @@ const file_text_v1_text_proto_rawDesc = "" +
 	"\ttoken_end\x18\x05 \x01(\x05R\btokenEnd\x12\x1f\n" +
 	"\vsource_text\x18\x06 \x01(\tR\n" +
 	"sourceText\x12 \n" +
-	"\vtranslation\x18\a \x01(\tR\vtranslation\"\xc3\x03\n" +
+	"\vtranslation\x18\a \x01(\tR\vtranslation\x121\n" +
+	"\x06chunks\x18\b \x03(\v2\x19.text.v1.TranslationChunkR\x06chunks\"\x92\x01\n" +
+	"\x10TranslationChunk\x12\x1f\n" +
+	"\vtoken_start\x18\x01 \x01(\x05R\n" +
+	"tokenStart\x12\x1b\n" +
+	"\ttoken_end\x18\x02 \x01(\x05R\btokenEnd\x12!\n" +
+	"\ftarget_start\x18\x03 \x01(\x05R\vtargetStart\x12\x1d\n" +
+	"\n" +
+	"target_end\x18\x04 \x01(\x05R\ttargetEnd\"\xc3\x03\n" +
 	"\x04Text\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x1a\n" +
@@ -2130,74 +2221,76 @@ func file_text_v1_text_proto_rawDescGZIP() []byte {
 }
 
 var file_text_v1_text_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_text_v1_text_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_text_v1_text_proto_goTypes = []any{
 	(ProcessingStepStatus)(0),                // 0: text.v1.ProcessingStepStatus
 	(*Token)(nil),                            // 1: text.v1.Token
 	(*ProcessingStep)(nil),                   // 2: text.v1.ProcessingStep
 	(*SentenceTranslation)(nil),              // 3: text.v1.SentenceTranslation
-	(*Text)(nil),                             // 4: text.v1.Text
-	(*SubmitURLRequest)(nil),                 // 5: text.v1.SubmitURLRequest
-	(*SubmitURLResponse)(nil),                // 6: text.v1.SubmitURLResponse
-	(*GetTextRequest)(nil),                   // 7: text.v1.GetTextRequest
-	(*GetTextResponse)(nil),                  // 8: text.v1.GetTextResponse
-	(*GetAudioPlaybackRequest)(nil),          // 9: text.v1.GetAudioPlaybackRequest
-	(*AudioWord)(nil),                        // 10: text.v1.AudioWord
-	(*GetAudioPlaybackResponse)(nil),         // 11: text.v1.GetAudioPlaybackResponse
-	(*GetTranscriptTimingRequest)(nil),       // 12: text.v1.GetTranscriptTimingRequest
-	(*TranscriptTiming)(nil),                 // 13: text.v1.TranscriptTiming
-	(*GetTranscriptTimingResponse)(nil),      // 14: text.v1.GetTranscriptTimingResponse
-	(*ListTextsRequest)(nil),                 // 15: text.v1.ListTextsRequest
-	(*ListTextsResponse)(nil),                // 16: text.v1.ListTextsResponse
-	(*AssessShadowingRequest)(nil),           // 17: text.v1.AssessShadowingRequest
-	(*ShadowPhonemeScore)(nil),               // 18: text.v1.ShadowPhonemeScore
-	(*ShadowWordScore)(nil),                  // 19: text.v1.ShadowWordScore
-	(*ShadowProsody)(nil),                    // 20: text.v1.ShadowProsody
-	(*AssessShadowingResponse)(nil),          // 21: text.v1.AssessShadowingResponse
-	(*GetShadowingAttemptRequest)(nil),       // 22: text.v1.GetShadowingAttemptRequest
-	(*GetShadowingAttemptResponse)(nil),      // 23: text.v1.GetShadowingAttemptResponse
-	(*GetShadowingPlaybackRequest)(nil),      // 24: text.v1.GetShadowingPlaybackRequest
-	(*GetShadowingPlaybackResponse)(nil),     // 25: text.v1.GetShadowingPlaybackResponse
-	(*DeleteShadowingRecordingRequest)(nil),  // 26: text.v1.DeleteShadowingRecordingRequest
-	(*DeleteShadowingRecordingResponse)(nil), // 27: text.v1.DeleteShadowingRecordingResponse
+	(*TranslationChunk)(nil),                 // 4: text.v1.TranslationChunk
+	(*Text)(nil),                             // 5: text.v1.Text
+	(*SubmitURLRequest)(nil),                 // 6: text.v1.SubmitURLRequest
+	(*SubmitURLResponse)(nil),                // 7: text.v1.SubmitURLResponse
+	(*GetTextRequest)(nil),                   // 8: text.v1.GetTextRequest
+	(*GetTextResponse)(nil),                  // 9: text.v1.GetTextResponse
+	(*GetAudioPlaybackRequest)(nil),          // 10: text.v1.GetAudioPlaybackRequest
+	(*AudioWord)(nil),                        // 11: text.v1.AudioWord
+	(*GetAudioPlaybackResponse)(nil),         // 12: text.v1.GetAudioPlaybackResponse
+	(*GetTranscriptTimingRequest)(nil),       // 13: text.v1.GetTranscriptTimingRequest
+	(*TranscriptTiming)(nil),                 // 14: text.v1.TranscriptTiming
+	(*GetTranscriptTimingResponse)(nil),      // 15: text.v1.GetTranscriptTimingResponse
+	(*ListTextsRequest)(nil),                 // 16: text.v1.ListTextsRequest
+	(*ListTextsResponse)(nil),                // 17: text.v1.ListTextsResponse
+	(*AssessShadowingRequest)(nil),           // 18: text.v1.AssessShadowingRequest
+	(*ShadowPhonemeScore)(nil),               // 19: text.v1.ShadowPhonemeScore
+	(*ShadowWordScore)(nil),                  // 20: text.v1.ShadowWordScore
+	(*ShadowProsody)(nil),                    // 21: text.v1.ShadowProsody
+	(*AssessShadowingResponse)(nil),          // 22: text.v1.AssessShadowingResponse
+	(*GetShadowingAttemptRequest)(nil),       // 23: text.v1.GetShadowingAttemptRequest
+	(*GetShadowingAttemptResponse)(nil),      // 24: text.v1.GetShadowingAttemptResponse
+	(*GetShadowingPlaybackRequest)(nil),      // 25: text.v1.GetShadowingPlaybackRequest
+	(*GetShadowingPlaybackResponse)(nil),     // 26: text.v1.GetShadowingPlaybackResponse
+	(*DeleteShadowingRecordingRequest)(nil),  // 27: text.v1.DeleteShadowingRecordingRequest
+	(*DeleteShadowingRecordingResponse)(nil), // 28: text.v1.DeleteShadowingRecordingResponse
 }
 var file_text_v1_text_proto_depIdxs = []int32{
 	0,  // 0: text.v1.ProcessingStep.status:type_name -> text.v1.ProcessingStepStatus
-	1,  // 1: text.v1.Text.tokens:type_name -> text.v1.Token
-	2,  // 2: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
-	3,  // 3: text.v1.Text.sentence_translations:type_name -> text.v1.SentenceTranslation
-	4,  // 4: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
-	4,  // 5: text.v1.GetTextResponse.text:type_name -> text.v1.Text
-	10, // 6: text.v1.GetAudioPlaybackResponse.words:type_name -> text.v1.AudioWord
-	13, // 7: text.v1.GetTranscriptTimingResponse.timings:type_name -> text.v1.TranscriptTiming
-	4,  // 8: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
-	18, // 9: text.v1.ShadowWordScore.phonemes:type_name -> text.v1.ShadowPhonemeScore
-	19, // 10: text.v1.AssessShadowingResponse.words:type_name -> text.v1.ShadowWordScore
-	20, // 11: text.v1.AssessShadowingResponse.prosody:type_name -> text.v1.ShadowProsody
-	20, // 12: text.v1.GetShadowingAttemptResponse.prosody:type_name -> text.v1.ShadowProsody
-	5,  // 13: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
-	7,  // 14: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
-	9,  // 15: text.v1.TextService.GetAudioPlayback:input_type -> text.v1.GetAudioPlaybackRequest
-	12, // 16: text.v1.TextService.GetTranscriptTiming:input_type -> text.v1.GetTranscriptTimingRequest
-	15, // 17: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
-	17, // 18: text.v1.TextService.AssessShadowing:input_type -> text.v1.AssessShadowingRequest
-	22, // 19: text.v1.TextService.GetShadowingAttempt:input_type -> text.v1.GetShadowingAttemptRequest
-	24, // 20: text.v1.TextService.GetShadowingPlayback:input_type -> text.v1.GetShadowingPlaybackRequest
-	26, // 21: text.v1.TextService.DeleteShadowingRecording:input_type -> text.v1.DeleteShadowingRecordingRequest
-	6,  // 22: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
-	8,  // 23: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
-	11, // 24: text.v1.TextService.GetAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
-	14, // 25: text.v1.TextService.GetTranscriptTiming:output_type -> text.v1.GetTranscriptTimingResponse
-	16, // 26: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
-	21, // 27: text.v1.TextService.AssessShadowing:output_type -> text.v1.AssessShadowingResponse
-	23, // 28: text.v1.TextService.GetShadowingAttempt:output_type -> text.v1.GetShadowingAttemptResponse
-	25, // 29: text.v1.TextService.GetShadowingPlayback:output_type -> text.v1.GetShadowingPlaybackResponse
-	27, // 30: text.v1.TextService.DeleteShadowingRecording:output_type -> text.v1.DeleteShadowingRecordingResponse
-	22, // [22:31] is the sub-list for method output_type
-	13, // [13:22] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	4,  // 1: text.v1.SentenceTranslation.chunks:type_name -> text.v1.TranslationChunk
+	1,  // 2: text.v1.Text.tokens:type_name -> text.v1.Token
+	2,  // 3: text.v1.Text.processing_steps:type_name -> text.v1.ProcessingStep
+	3,  // 4: text.v1.Text.sentence_translations:type_name -> text.v1.SentenceTranslation
+	5,  // 5: text.v1.SubmitURLResponse.text:type_name -> text.v1.Text
+	5,  // 6: text.v1.GetTextResponse.text:type_name -> text.v1.Text
+	11, // 7: text.v1.GetAudioPlaybackResponse.words:type_name -> text.v1.AudioWord
+	14, // 8: text.v1.GetTranscriptTimingResponse.timings:type_name -> text.v1.TranscriptTiming
+	5,  // 9: text.v1.ListTextsResponse.texts:type_name -> text.v1.Text
+	19, // 10: text.v1.ShadowWordScore.phonemes:type_name -> text.v1.ShadowPhonemeScore
+	20, // 11: text.v1.AssessShadowingResponse.words:type_name -> text.v1.ShadowWordScore
+	21, // 12: text.v1.AssessShadowingResponse.prosody:type_name -> text.v1.ShadowProsody
+	21, // 13: text.v1.GetShadowingAttemptResponse.prosody:type_name -> text.v1.ShadowProsody
+	6,  // 14: text.v1.TextService.SubmitURL:input_type -> text.v1.SubmitURLRequest
+	8,  // 15: text.v1.TextService.GetText:input_type -> text.v1.GetTextRequest
+	10, // 16: text.v1.TextService.GetAudioPlayback:input_type -> text.v1.GetAudioPlaybackRequest
+	13, // 17: text.v1.TextService.GetTranscriptTiming:input_type -> text.v1.GetTranscriptTimingRequest
+	16, // 18: text.v1.TextService.ListTexts:input_type -> text.v1.ListTextsRequest
+	18, // 19: text.v1.TextService.AssessShadowing:input_type -> text.v1.AssessShadowingRequest
+	23, // 20: text.v1.TextService.GetShadowingAttempt:input_type -> text.v1.GetShadowingAttemptRequest
+	25, // 21: text.v1.TextService.GetShadowingPlayback:input_type -> text.v1.GetShadowingPlaybackRequest
+	27, // 22: text.v1.TextService.DeleteShadowingRecording:input_type -> text.v1.DeleteShadowingRecordingRequest
+	7,  // 23: text.v1.TextService.SubmitURL:output_type -> text.v1.SubmitURLResponse
+	9,  // 24: text.v1.TextService.GetText:output_type -> text.v1.GetTextResponse
+	12, // 25: text.v1.TextService.GetAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
+	15, // 26: text.v1.TextService.GetTranscriptTiming:output_type -> text.v1.GetTranscriptTimingResponse
+	17, // 27: text.v1.TextService.ListTexts:output_type -> text.v1.ListTextsResponse
+	22, // 28: text.v1.TextService.AssessShadowing:output_type -> text.v1.AssessShadowingResponse
+	24, // 29: text.v1.TextService.GetShadowingAttempt:output_type -> text.v1.GetShadowingAttemptResponse
+	26, // 30: text.v1.TextService.GetShadowingPlayback:output_type -> text.v1.GetShadowingPlaybackResponse
+	28, // 31: text.v1.TextService.DeleteShadowingRecording:output_type -> text.v1.DeleteShadowingRecordingResponse
+	23, // [23:32] is the sub-list for method output_type
+	14, // [14:23] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_text_v1_text_proto_init() }
@@ -2211,7 +2304,7 @@ func file_text_v1_text_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_text_v1_text_proto_rawDesc), len(file_text_v1_text_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   27,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

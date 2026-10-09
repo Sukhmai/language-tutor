@@ -10,7 +10,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
-const productionPromptVersion = "production-grade-v1"
+const productionPromptVersion = "production-grade-v2"
 
 type GradeInput struct {
 	Language           string
@@ -61,7 +61,8 @@ Evaluate these dimensions independently:
 The analyzer signal is evidence, not an absolute verdict: it can miss unusual but valid forms. Compare against the source sentence only to detect copying; do not require the learner to reproduce it.
 
 Return exactly one JSON object with these keys:
-{"target_use":"correct|partial|incorrect","task_fulfilled":true,"detail_success":true,"ambition_success":false,"feedback":"one concise encouraging sentence","correction":"a minimally corrected target-language sentence, or empty if none","evidence":"one short reason grounded in the learner's words"}
+{"target_use":"correct|partial|incorrect","task_fulfilled":true,"detail_success":true,"ambition_success":false,"feedback":"one concise encouraging sentence","correction":"the learner's sentence rewritten correctly in the target language","evidence":"one short reason grounded in the learner's words"}
+The correction field must always show what the sentence SHOULD BE: whenever target_use is "partial" or "incorrect", or the sentence has any error in grammar, agreement, spelling, accents, word choice or naturalness, give the full corrected sentence, changing only what is wrong and keeping the learner's meaning. Leave it empty only when the sentence is already fully correct. Never describe the fix without also giving the corrected sentence, and never put the corrected sentence only in the feedback text.
 Do not include markdown or additional keys.`
 
 func (g *anthropicProductionGrader) Grade(ctx context.Context, input GradeInput) (ProductionGrade, error) {

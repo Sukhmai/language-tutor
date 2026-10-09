@@ -49,8 +49,8 @@
 	.feedback-menu {
 		position: relative;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -73,8 +73,8 @@
 	}
 
 	.trigger:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.menu {
@@ -84,9 +84,9 @@
 		width: min(18rem, calc(100vw - 2rem));
 		padding: 0.75rem;
 		border: 1px solid var(--sub-color);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--sub-alt-color);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		box-shadow: var(--elev-popover);
 		text-align: left;
 	}
 

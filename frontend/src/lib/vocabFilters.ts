@@ -16,7 +16,8 @@ export const pageSize = 40;
 const SORT_BY_SLUG: Record<string, WordSort> = {
 	recent: WordSort.UNSPECIFIED,
 	weakest: WordSort.MASTERY_ASC,
-	strongest: WordSort.MASTERY_DESC
+	strongest: WordSort.MASTERY_DESC,
+	updated: WordSort.RECENTLY_UPDATED
 };
 
 export const SLUG_BY_SORT: Record<number, string> = Object.fromEntries(

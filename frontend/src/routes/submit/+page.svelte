@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
+	import Button from '$lib/ui/Button.svelte';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { languageDisplayName } from '$lib/languages';
 	import type { ActionData } from './$types';
@@ -52,9 +53,11 @@
 			{#if form?.message}
 				<p class="error">{form.message}</p>
 			{/if}
-			<button type="submit" class="submit-button" disabled={submitting}>
-				{submitting ? m.submittingButton() : m.submitButton()}
-			</button>
+			<div class="submit-row">
+				<Button type="submit" disabled={submitting}>
+					{submitting ? m.submittingButton() : m.submitButton()}
+				</Button>
+			</div>
 		</form>
 	</div>
 </main>
@@ -83,7 +86,7 @@
 	h1 {
 		margin: 0 0 0.6rem;
 		font-family: var(--font-display);
-		font-size: 1.6rem;
+		font-size: var(--text-title-md);
 		font-weight: 600;
 		color: var(--text-color);
 	}
@@ -91,7 +94,7 @@
 	.lede {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 0.95rem;
+		font-size: var(--text-body);
 		line-height: 1.55;
 		color: var(--sub-color);
 	}
@@ -105,12 +108,12 @@
 	.content-input {
 		width: 100%;
 		font-family: var(--font-body);
-		font-size: 1rem;
+		font-size: var(--text-body);
 		line-height: 1.6;
 		color: var(--text-color);
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		padding: 0.75rem 0.9rem;
 		resize: none;
 		overflow-y: auto;
@@ -136,29 +139,13 @@
 	.error {
 		margin: 0;
 		font-family: var(--font-body);
-		font-size: 0.85rem;
+		font-size: var(--text-body-md);
 		color: var(--error-color);
 	}
 
-	.submit-button {
-		align-self: center;
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--bg-color);
-		background: var(--main-color);
-		border: 1px solid var(--main-color);
-		border-radius: 4px;
-		padding: 0.55rem 1.25rem;
-		cursor: pointer;
-	}
-
-	.submit-button:disabled {
-		background: none;
-		color: var(--sub-color);
-		border-color: var(--sub-color);
-		cursor: not-allowed;
+	.submit-row {
+		display: flex;
+		justify-content: center;
 	}
 
 	@media (max-width: 700px) {

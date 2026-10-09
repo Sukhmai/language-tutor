@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,13 +17,16 @@ import (
 	userv1 "github.com/sukhmai/language-tutor/internal/gen/user/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/user/v1/userv1connect"
 	"github.com/sukhmai/language-tutor/internal/languages"
+	"github.com/sukhmai/language-tutor/internal/passkey"
 	"github.com/sukhmai/language-tutor/internal/welcome"
 )
 
 type UserHandler struct {
-	pool      *pgxpool.Pool
-	db        *db.Queries
-	analytics *analytics.Client
+	pool       *pgxpool.Pool
+	db         *db.Queries
+	analytics  *analytics.Client
+	webauthn   *webauthn.WebAuthn
+	challenges *passkey.Challenges
 }
 
 var _ userv1connect.UserServiceHandler = (*UserHandler)(nil)
@@ -147,6 +151,20 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 	}
+	// Serialize first-credential accounting with passkey registration.
+	var locked pgtype.UUID
+	if err := tx.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", targetUserID).Scan(&locked); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	googleCount, err := qtx.CountGoogleCredentialsByUser(ctx, targetUserID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	passkeyCount, err := qtx.CountPasskeysByUser(ctx, targetUserID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	becameAccount := googleCount == 0 && passkeyCount == 0
 
 	_, err = qtx.CreateCredential(ctx, db.CreateCredentialParams{
 		UserID:         targetUserID,
@@ -176,7 +194,11 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		properties["language"] = course.Language
 		properties["target_language"] = course.TargetLanguage
 	}
-	h.analytics.Capture(targetUserID.String(), "user signed up", properties)
+	if becameAccount {
+		h.analytics.CaptureOnce(targetUserID.String(), "user signed up", targetUserID.String(), properties)
+	} else {
+		h.analytics.Capture(targetUserID.String(), "credential linked", properties)
+	}
 	captureWelcome(h.analytics, targetUserID, lesson)
 
 	return connect.NewResponse(&userv1.UpsertOAuthUserResponse{

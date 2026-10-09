@@ -42,7 +42,12 @@ The pipeline has three stages:
    queries), and writes `text_tokens` rows + sets `texts.analyzed_at` in one
    transaction; `HandleFetchTranscript` (for `source='youtube'`) downloads
    the video's transcript via `internal/youtube` and writes it as the text's
-   content before handing off to `text:analyze`. There's still no explicit
+   content before handing off to `text:analyze`. It also detects the
+   video's spoken language (AssemblyAI language detection restricted to the
+   supported languages, or `languages.DetectText` over captions) and, when it
+   differs from the submitted course, re-homes the thread/text/audio track to
+   the matching pair in the same transaction; the thread page then switches
+   the learner's active course to follow it. There's still no explicit
    job-status enum — "analyzed" is inferred from `analyzed_at IS NOT NULL` —
    but retries/backoff/DLQ are no longer absent: a handler returning an
    error is retried by Asynq with backoff up to that task type's `MaxRetry`,
@@ -111,6 +116,16 @@ You have access to the buf cli for generating protos, which should be done at th
   backfill → contract across separate deploys) before being written.
 - After adding a migration, regenerate sqlc (`sqlc generate` in `backend/`)
   and check the generated diff into the same commit.
+
+### Target-language text is hoverable
+- Any target-language text that comes from analyzed input (a stored text's
+  excerpt, a sentence cut from it, a line the learner wrote) renders through
+  `frontend/src/lib/TargetText.svelte`, never as a bare `{string}`. A page
+  loads its text once (`loadTextContext` server-side, `provideTextContext`
+  client-side) and each surface names a token range; do not fetch tokens or
+  build a `savedSenses` map per surface.
+- The only exception is text that is itself the question (meaning /
+  recognition prompts): pass `hoverable={done}` so it is plain until answered.
 
 ### Before writing any code
 - State what you're about to write and why this approach

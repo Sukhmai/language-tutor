@@ -1,3 +1,15 @@
-# allow crawling everything by default
+# `/` is the only public page. Everything else belongs to a signed-in
+# learner (a guest's own threads, practice, vocabulary) and is of no use to
+# search engines.
 User-agent: *
-Disallow:
+Allow: /$
+Disallow: /thread/
+Disallow: /submit
+Disallow: /practice
+Disallow: /vocab
+Disallow: /assessment
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+Sitemap: https://amari.study/sitemap.xml

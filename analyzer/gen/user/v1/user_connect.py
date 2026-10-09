@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import user_pb
-from .user_pb import CreateUserRequest, CreateUserResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse
+from .user_pb import BeginPasskeyLoginRequest, BeginPasskeyLoginResponse, CreateUserRequest, CreateUserResponse, FinishPasskeyLoginRequest, FinishPasskeyLoginResponse, UpsertOAuthUserRequest, UpsertOAuthUserResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -37,6 +37,12 @@ class UserService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def upsert_o_auth_user(self, request: UpsertOAuthUserRequest, ctx: RequestContext[UpsertOAuthUserRequest, UpsertOAuthUserResponse], /) -> UpsertOAuthUserResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def begin_passkey_login(self, request: BeginPasskeyLoginRequest, ctx: RequestContext[BeginPasskeyLoginRequest, BeginPasskeyLoginResponse], /) -> BeginPasskeyLoginResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def finish_passkey_login(self, request: FinishPasskeyLoginRequest, ctx: RequestContext[FinishPasskeyLoginRequest, FinishPasskeyLoginResponse], /) -> FinishPasskeyLoginResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -76,6 +82,26 @@ class UserServiceASGIApplication(ConnectASGIApplication[UserService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.upsert_o_auth_user,
+                ),
+                "/user.v1.UserService/BeginPasskeyLogin": Endpoint.unary(
+                    method=MethodInfo(
+                        name="BeginPasskeyLogin",
+                        service_name="user.v1.UserService",
+                        input=BeginPasskeyLoginRequest,
+                        output=BeginPasskeyLoginResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.begin_passkey_login,
+                ),
+                "/user.v1.UserService/FinishPasskeyLogin": Endpoint.unary(
+                    method=MethodInfo(
+                        name="FinishPasskeyLogin",
+                        service_name="user.v1.UserService",
+                        input=FinishPasskeyLoginRequest,
+                        output=FinishPasskeyLoginResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.finish_passkey_login,
                 ),
             },
             interceptors=interceptors,
@@ -136,6 +162,46 @@ class UserServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def begin_passkey_login(
+        self,
+        request: BeginPasskeyLoginRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> BeginPasskeyLoginResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="BeginPasskeyLogin",
+                service_name="user.v1.UserService",
+                input=BeginPasskeyLoginRequest,
+                output=BeginPasskeyLoginResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def finish_passkey_login(
+        self,
+        request: FinishPasskeyLoginRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> FinishPasskeyLoginResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="FinishPasskeyLogin",
+                service_name="user.v1.UserService",
+                input=FinishPasskeyLoginRequest,
+                output=FinishPasskeyLoginResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class UserServiceSync(Protocol):
     """
     UserService is account bootstrap: it runs before a session/JWT exists,
@@ -146,6 +212,12 @@ class UserServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def upsert_o_auth_user(self, request: UpsertOAuthUserRequest, ctx: RequestContext[UpsertOAuthUserRequest, UpsertOAuthUserResponse], /) -> UpsertOAuthUserResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def begin_passkey_login(self, request: BeginPasskeyLoginRequest, ctx: RequestContext[BeginPasskeyLoginRequest, BeginPasskeyLoginResponse], /) -> BeginPasskeyLoginResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def finish_passkey_login(self, request: FinishPasskeyLoginRequest, ctx: RequestContext[FinishPasskeyLoginRequest, FinishPasskeyLoginResponse], /) -> FinishPasskeyLoginResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -183,6 +255,26 @@ class UserServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.upsert_o_auth_user,
+                ),
+                "/user.v1.UserService/BeginPasskeyLogin": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="BeginPasskeyLogin",
+                        service_name="user.v1.UserService",
+                        input=BeginPasskeyLoginRequest,
+                        output=BeginPasskeyLoginResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.begin_passkey_login,
+                ),
+                "/user.v1.UserService/FinishPasskeyLogin": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="FinishPasskeyLogin",
+                        service_name="user.v1.UserService",
+                        input=FinishPasskeyLoginRequest,
+                        output=FinishPasskeyLoginResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.finish_passkey_login,
                 ),
             },
             interceptors=interceptors,
@@ -236,6 +328,44 @@ class UserServiceClientSync(ConnectClientSync):
                 service_name="user.v1.UserService",
                 input=UpsertOAuthUserRequest,
                 output=UpsertOAuthUserResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def begin_passkey_login(
+        self,
+        request: BeginPasskeyLoginRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> BeginPasskeyLoginResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="BeginPasskeyLogin",
+                service_name="user.v1.UserService",
+                input=BeginPasskeyLoginRequest,
+                output=BeginPasskeyLoginResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def finish_passkey_login(
+        self,
+        request: FinishPasskeyLoginRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> FinishPasskeyLoginResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="FinishPasskeyLogin",
+                service_name="user.v1.UserService",
+                input=FinishPasskeyLoginRequest,
+                output=FinishPasskeyLoginResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

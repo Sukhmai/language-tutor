@@ -33,6 +33,11 @@ export function compare(typed: string, correct: string): CheckResult {
 	return CheckResult.INCORRECT;
 }
 
+/** review.AccentSlip: only accents/diaeresis differ (case aside). Accepted at reduced credit. */
+export function isAccentSlip(typed: string, correct: string): boolean {
+	return typed.toLowerCase() !== correct.toLowerCase() && normalize(typed) === normalize(correct);
+}
+
 /** review.MatchesTranslation, without alts (SubmitAnswer passes none). */
 export function matchesTranslation(selected: string, correct: string): boolean {
 	return selected.trim().toLowerCase() === correct.trim().toLowerCase();
@@ -104,6 +109,14 @@ function lineWordMatches(typed: string, correct: string): boolean {
 }
 
 /**
+ * How one transcript word fared. hit: typed as is (capitalisation ignored).
+ * near: accepted, but with an accent slip or a one-letter typo. wrong: a
+ * different word was typed in its place. miss: nothing typed for it.
+ */
+export type LineWordStatus = 'hit' | 'near' | 'wrong' | 'miss';
+export type LineWordResult = { status: LineWordStatus; typed?: string };
+
+/**
  * review.CompareLine, plus the alignment behind it: which transcript words
  * were heard (ok) and which typed words were right. Extra typed words before
  * the first or after the last transcript word are free: the playback window
@@ -113,7 +126,7 @@ function lineWordMatches(typed: string, correct: string): boolean {
 export function alignLine(
 	typed: string,
 	correct: string
-): { errors: number; correct: LineSide; typed: LineSide } {
+): { errors: number; correct: LineSide; typed: LineSide; words: LineWordResult[]; extras: string[] } {
 	const t = splitLine(typed);
 	const c = splitLine(correct);
 	const matches = (i: number, j: number) => lineWordMatches(t.words[j], c.words[i]);
@@ -132,20 +145,35 @@ export function alignLine(
 
 	const correctOk = c.words.map(() => false);
 	const typedOk = t.words.map(() => false);
+	const words: LineWordResult[] = c.words.map(() => ({ status: 'miss' }));
+	const extras: string[] = [];
 	let i = c.words.length;
 	let j = t.words.length;
 	while (i > 0 || j > 0) {
 		if (i > 0 && j > 0 && dist[i][j] === dist[i - 1][j - 1] && matches(i - 1, j - 1)) {
 			correctOk[i - 1] = true;
 			typedOk[j - 1] = true;
+			const typedWord = t.words[j - 1];
+			words[i - 1] =
+				typedWord.toLowerCase() === c.words[i - 1].toLowerCase()
+					? { status: 'hit' }
+					: { status: 'near', typed: typedWord };
 			i--;
 			j--;
-		} else if (i > 0 && j > 0 && dist[i][j] === dist[i - 1][j - 1] + 1) {
-			i--;
+		} else if (j > 0 && dist[i][j] === dist[i][j - 1] + insertCost(i)) {
+			// Prefer a stray typed word over a miss or substitution on a cost tie, so the
+			// neighbouring words that did match keep their hit.
+			if (insertCost(i) > 0) extras.unshift(t.words[j - 1]);
 			j--;
 		} else if (i > 0 && dist[i][j] === dist[i - 1][j] + 1) {
 			i--;
+		} else if (i > 0 && j > 0 && dist[i][j] === dist[i - 1][j - 1] + 1) {
+			words[i - 1] = { status: 'wrong', typed: t.words[j - 1] };
+			i--;
+			j--;
 		} else {
+			// Extras before the first or after the last transcript word are free.
+			if (insertCost(i) > 0) extras.unshift(t.words[j - 1]);
 			j--;
 		}
 	}
@@ -153,6 +181,8 @@ export function alignLine(
 	return {
 		errors: dist[c.words.length][t.words.length],
 		correct: { segments: c.segments, ok: correctOk },
-		typed: { segments: t.segments, ok: typedOk }
+		typed: { segments: t.segments, ok: typedOk },
+		words,
+		extras
 	};
 }

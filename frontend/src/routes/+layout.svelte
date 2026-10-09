@@ -1,5 +1,7 @@
 <script lang="ts">
 	import AccountPrompt from '$lib/AccountPrompt.svelte';
+	import SaveProgressChooser from '$lib/SaveProgressChooser.svelte';
+	import { toast } from '$lib/toast.svelte';
 	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
 	import ActionKey from '$lib/ActionKey.svelte';
 	import AppNav from '$lib/AppNav.svelte';
@@ -15,7 +17,7 @@
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
 	import { acctPrompt } from '$lib/acctPrompt.svelte';
-	import { capturePageview, initializeAnalytics } from '$lib/analytics';
+	import { capturePageview, identifyAnalyticsUser, initializeAnalytics } from '$lib/analytics';
 	import '../app.css';
 
 	let { data, children } = $props();
@@ -31,16 +33,15 @@
 	// alongside them.
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
 	const isAuthRoute = $derived(page.url.pathname.startsWith('/auth'));
-	const isReaderRoute = $derived(page.url.pathname.startsWith('/thread/'));
+	// `/` renders the reader too (the latest thread, or the welcome lesson
+	// before the visitor has a user), so it gets the reader's chrome.
+	const isReaderRoute = $derived(page.url.pathname.startsWith('/thread/') || page.url.pathname === '/');
 	const mobileLabel = $derived(
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
 	);
 	const showAppNav = $derived(
 		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
 	);
-
-	// One-off confirmation after the OAuth round trip / sign-out redirect.
-	let authToast = $state<string | null>(null);
 
 	// Run the sign-in nudge triggers off the layout data already loaded on
 	// every navigation. acctPrompt decides whether anything actually shows.
@@ -75,6 +76,7 @@
 
 	function threadActive(t: { id: string }) {
 		if (onSubmitRoute) return false;
+		if (page.url.pathname === '/') return t.id === data.threads[0]?.id;
 		return page.url.pathname === `/thread/${t.id}`;
 	}
 
@@ -89,21 +91,32 @@
 		const signedIn = page.url.searchParams.get('signedIn') === '1';
 		const signedOut = page.url.searchParams.get('signedOut') === '1';
 		if (signedIn || signedOut) {
-			authToast = signedIn ? m.acctPromptConfirmSaved() : m.acctPromptConfirmSignedOut();
+			toast.show(signedIn ? m.acctPromptConfirmSaved() : m.acctPromptConfirmSignedOut());
 			const clean = new URL(page.url);
 			clean.searchParams.delete('signedIn');
 			clean.searchParams.delete('signedOut');
 			replaceState(clean, page.state);
-			setTimeout(() => (authToast = null), 4500);
 		}
 
-		evaluateAccountPrompt(acctPrompt.touch());
+		const isReturnVisit = acctPrompt.touch();
+		if (import.meta.env.DEV && page.url.searchParams.get('previewSavePrompt') === '1' && !data.hasAccount) {
+			acctPrompt.reason = 'investment';
+			acctPrompt.visible = true;
+		} else {
+			evaluateAccountPrompt(isReturnVisit);
+		}
 
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (!timezone || document.cookie.includes(`timezone=${encodeURIComponent(timezone)}`)) return;
 
 		document.cookie = `timezone=${encodeURIComponent(timezone)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 		void invalidate('app:reviewForecast');
+	});
+
+	// An anonymous visitor becomes a guest on their first action without a
+	// navigation, so attach the new user to the running analytics session.
+	$effect(() => {
+		if (data.userId) identifyAnalyticsUser(data.userId, data.hasAccount, getLocale());
 	});
 
 	// Route changes park reader-specific transient state back at its baseline.
@@ -208,6 +221,7 @@
 	{/if}
 
 	<AccountPrompt />
+	<SaveProgressChooser />
 
 	<!-- HoverToken owns the mobile inspect semantic. Reader routes provide the
 	     richer study sheet above; every other route gets this generic host. -->
@@ -215,8 +229,8 @@
 		<TokenInspectorSheet />
 	{/if}
 
-	{#if authToast}
-		<p class="signed-in-toast" role="status">{authToast}</p>
+	{#if toast.message}
+		<p class="signed-in-toast" role="status">{toast.message}</p>
 	{/if}
 {/if}
 
@@ -230,13 +244,12 @@
 		margin: 0;
 		padding: 0.55rem 1.1rem;
 		border: 1px solid var(--main-color);
-		border-radius: 999px;
+		border-radius: var(--radius-sm);
 		background: var(--sub-alt-color);
 		color: var(--main-color);
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.03em;
-		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+		font-size: var(--text-label-md);
+		box-shadow: var(--elev-popover);
 		transform: translateX(-50%);
 	}
 
@@ -260,7 +273,8 @@
 		border-radius: 50%;
 		background: var(--sub-alt-color);
 		color: var(--sub-color);
-		font: 11px var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-md);
 		cursor: pointer;
 	}
 
@@ -271,8 +285,8 @@
 	}
 
 	.action-key-trigger:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	.action-key-trigger[aria-expanded='true'] {
@@ -312,7 +326,7 @@
 		justify-content: center;
 		width: 1.2rem;
 		height: 1.2rem;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--sub-color);
 		font-family: var(--font-mono);
 		line-height: 1;
@@ -339,7 +353,7 @@
 		flex-direction: column;
 		gap: 0.15rem;
 		padding: 0.5rem 0.6rem;
-		border-radius: 0.25rem;
+		border-radius: var(--radius-sm);
 		text-decoration: none;
 		color: var(--text-color);
 	}
@@ -355,14 +369,13 @@
 
 	.sidebar .timestamp {
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.02em;
+		font-size: var(--text-label-md);
 		color: var(--sub-color);
 	}
 
 	.sidebar .preview {
 		font-family: var(--font-body);
-		font-size: 0.9rem;
+		font-size: var(--text-body-md);
 		color: var(--text-color);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -376,8 +389,8 @@
 	.eyebrow {
 		margin: 0 0 0.75rem;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-md);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}

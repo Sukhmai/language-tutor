@@ -78,7 +78,7 @@
 		width: 7px;
 		height: 7px;
 		flex: none;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 	}
 
 	.lemma {
@@ -86,7 +86,7 @@
 		overflow: hidden;
 		font-family: var(--font-body);
 		font-style: italic;
-		font-size: 1rem;
+		font-size: var(--text-body);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		text-decoration-thickness: 1px;
@@ -98,14 +98,14 @@
 		flex-shrink: 4;
 		min-width: 0;
 		overflow: hidden;
-		font-size: 0.875rem;
+		font-size: var(--text-body-md);
 		color: var(--sub-color);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.right .lemma {
-		color: var(--label-number);
+		color: var(--success-color);
 	}
 
 	.missed .lemma {
@@ -120,7 +120,7 @@
 		width: 0.6rem;
 		margin-left: -0.3rem;
 		font-family: var(--font-mono);
-		font-size: 0.625rem;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 		opacity: 0;
 		transition: opacity 120ms ease;
@@ -149,8 +149,8 @@
 	}
 
 	.linked:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 3px;
-		border-radius: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
+		border-radius: var(--radius-xs);
 	}
 </style>

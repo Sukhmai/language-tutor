@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ensureSession } from '$lib/ensureSession';
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import AudioContextPlayer from '$lib/AudioContextPlayer.svelte';
 	import ExitControl from '$lib/ExitControl.svelte';
@@ -6,9 +7,11 @@
 	import { selection, selectedText } from '$lib/selection.svelte';
 	import { createShadowRecorder } from '$lib/shadowRecorder.svelte';
 	import { captureAnalytics } from '$lib/analytics';
+	import RecordButton from '$lib/RecordButton.svelte';
 	import ShadowLine from '$lib/ShadowLine.svelte';
 	import ShadowReport from '$lib/ShadowReport.svelte';
 	import { pollProsody, type ShadowProsody as Prosody, type ShadowResult } from '$lib/shadowScoring';
+	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 
 	let {
 		textId,
@@ -98,6 +101,9 @@
 			return;
 		}
 		try {
+			// Recording is a first-time visitor's first real action; the textId
+			// prop follows the reader onto their new copy.
+			await ensureSession();
 			const res = await fetch(
 				`/api/text/${encodeURIComponent(textId)}/shadow?start=${range.lo}&end=${range.hi}`,
 				{ method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav }
@@ -274,14 +280,15 @@
 	});
 
 	// The reading column can be far taller than the viewport, so pin the
-	// takeover to the viewport and align it to <main>'s horizontal box rather
+	// takeover to the viewport and align it to the horizontal box between the rails (the layout's
+	// center slot, not the narrower <main> reading column) rather
 	// than covering the whole (scrollable) column with position: absolute.
 	let box = $state({ left: 0, width: 0 });
 	$effect(() => {
-		const main = document.querySelector('main');
-		if (!main) return;
+		const column = document.querySelector('.center-slot') ?? document.querySelector('main');
+		if (!column) return;
 		const update = () => {
-			const r = main.getBoundingClientRect();
+			const r = column.getBoundingClientRect();
 			box = { left: r.left, width: r.width };
 		};
 		update();
@@ -315,7 +322,7 @@
 	style="left: {box.left}px; width: {box.width}px"
 >
 	<div class="hrow">
-		<p class="eyebrow">{m.shadowEyebrow()}</p>
+		<Eyebrow>{m.shadowEyebrow()}</Eyebrow>
 		<ExitControl label={m.exitLabel()} onclick={onExit} />
 	</div>
 
@@ -348,6 +355,8 @@
 					{textId}
 					tokenStart={selection.range.lo}
 					tokenEnd={selection.range.hi}
+					layout="full"
+					initialLoop
 				/>
 			</div>
 		{/if}
@@ -383,16 +392,12 @@
 	{/if}
 
 	<div class="ctrls">
-		<button
-			type="button"
-			class="recbtn"
-			class:on={recording}
+		<RecordButton
+			{recording}
 			disabled={busy}
-			aria-pressed={recording}
+			label={recording ? m.shadowRecordingHint() : m.shadowRecordHint()}
 			onclick={onRecordButton}
-		>
-			{recording ? '■' : '●'}
-		</button>
+		/>
 		{#if result}
 			<button
 				type="button"
@@ -456,21 +461,12 @@
 		padding: 22px 40px 18px;
 	}
 
-	.eyebrow {
-		margin: 0;
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--sub-color);
-	}
-
 	.line {
 		margin: 0;
 		max-width: 920px;
 		text-align: center;
 		font-family: var(--font-display);
-		font-size: 29px;
+		font-size: var(--text-title-lg);
 		font-weight: 400;
 		line-height: 1.35;
 		color: var(--text-color);
@@ -495,16 +491,16 @@
 	.wlabel {
 		margin: 0 0 2px;
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
 
 	.rlabel {
 		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.1em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 	}
 
@@ -523,8 +519,7 @@
 		align-items: center;
 		gap: 5px;
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.04em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -565,7 +560,7 @@
 
 	.bar {
 		flex: 1 1 0;
-		border-radius: 1px;
+		border-radius: var(--radius-xs);
 	}
 
 	.bar.you {
@@ -621,13 +616,13 @@
 		gap: 6px;
 		height: 34px;
 		padding: 0 14px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		border: 1px solid var(--tier-learning);
 		background: none;
 		color: var(--tier-learning);
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		cursor: pointer;
 	}
@@ -641,44 +636,16 @@
 		cursor: not-allowed;
 	}
 
-	.recbtn {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 64px;
-		height: 64px;
-		border-radius: 999px;
-		border: 1px solid var(--tier-learning);
-		background: color-mix(in srgb, var(--tier-learning) 12%, transparent);
-		color: var(--tier-learning);
-		font-family: var(--font-mono);
-		font-size: 18px;
-		cursor: pointer;
-	}
-
-	.recbtn:disabled {
-		opacity: 0.55;
-		cursor: wait;
-	}
-
-	.recbtn.on {
-		background: var(--tier-learning);
-		color: var(--bg-color);
-		animation: sel-rec-pulse 1.4s ease-in-out infinite;
-	}
-
 	.hint {
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
 	.stats {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
 		color: var(--sub-color);
 	}
 
@@ -694,19 +661,18 @@
 		background: none;
 		color: inherit;
 		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		padding: 4px 10px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		cursor: pointer;
 	}
 
-	.recbtn:focus-visible,
 	.yoursbtn:focus-visible,
 	.retry:focus-visible {
-		outline: 1px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	@keyframes sel-take-in {
@@ -717,18 +683,6 @@
 		to {
 			opacity: 1;
 			transform: none;
-		}
-	}
-
-	@keyframes sel-rec-pulse {
-		0% {
-			transform: scale(1);
-		}
-		50% {
-			transform: scale(1.06);
-		}
-		100% {
-			transform: scale(1);
 		}
 	}
 </style>

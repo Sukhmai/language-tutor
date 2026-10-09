@@ -245,8 +245,8 @@
 		padding: 12px;
 		background: var(--sub-alt-color);
 		border: 1px solid var(--sub-color);
-		border-radius: 5px;
-		box-shadow: 0 10px 28px color-mix(in srgb, var(--text-color) 22%, transparent);
+		border-radius: var(--radius-sm);
+		box-shadow: var(--elev-popover);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -263,7 +263,8 @@
 		border-radius: 50%;
 		background: var(--sub-alt-color);
 		color: var(--sub-color);
-		font: 11px var(--font-mono);
+		font-family: var(--font-mono);
+		font-size: var(--text-label-md);
 		cursor: pointer;
 		animation: action-key-in 120ms ease;
 	}
@@ -289,8 +290,8 @@
 	.eyebrow {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 9.5px;
-		letter-spacing: 0.12em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 	}
@@ -300,7 +301,7 @@
 		border: none;
 		background: none;
 		color: var(--sub-color);
-		font-size: 14px;
+		font-size: var(--text-body-md);
 		line-height: 1;
 		cursor: pointer;
 	}
@@ -331,12 +332,12 @@
 
 	.sample {
 		font-family: var(--font-body);
-		font-size: 13.5px;
+		font-size: var(--text-body-md);
 		color: var(--text-color);
 	}
 
 	.sample-tier {
-		font-size: 13px;
+		font-size: var(--text-body-sm);
 	}
 
 	.sample-hover {
@@ -348,20 +349,20 @@
 
 	/* The ring a tapped word wears on mobile (mirrors HoverToken .inspected). */
 	.sample-inspected {
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		box-shadow: 0 0 0 2px var(--main-color);
 	}
 
 	.sample-pooled {
 		padding: 0 2px;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: color-mix(in srgb, var(--tier-learning) 16%, transparent);
 		box-shadow: 0 1px 0 color-mix(in srgb, var(--tier-learning) 60%, transparent);
 	}
 
 	.sample-selection {
 		padding: 0 2px;
-		border-radius: 2px;
+		border-radius: var(--radius-xs);
 		background: color-mix(in srgb, var(--main-color) 15%, transparent);
 	}
 
@@ -370,7 +371,7 @@
 		height: 19px;
 		display: grid;
 		place-items: center;
-		font-size: 7.5px;
+		font-size: var(--text-label-sm);
 		color: var(--main-color);
 		border: 1px solid var(--main-color);
 		border-radius: 50%;
@@ -385,8 +386,8 @@
 
 	.label {
 		font-family: var(--font-mono);
-		font-size: 9px;
-		letter-spacing: 0.06em;
+		font-size: var(--text-label-sm);
+		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;
 		color: var(--sub-color);
 		white-space: nowrap;
@@ -416,7 +417,7 @@
 	   2 x 38px ~ 984px); the open card may overlap the sidebar below ~1350px,
 	   which is fine for a popover. Narrower than this there's no gutter to pin
 	   to, so the card drops into normal flow above the passage instead. */
-	@media (max-width: 1000px) {
+	@media (max-width: 1023px) {
 		.action-key-anchor {
 			position: static;
 			width: auto;
@@ -475,7 +476,7 @@
 		max-height: calc(100dvh - 44px - env(safe-area-inset-top, 0) - 24px);
 		overflow-y: auto;
 		z-index: 27;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		animation: popover-in 120ms ease;
 	}
 

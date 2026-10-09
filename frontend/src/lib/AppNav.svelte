@@ -75,8 +75,8 @@
 	}
 
 	a:focus-visible {
-		outline: 2px solid var(--main-color);
-		outline-offset: 2px;
+		outline: var(--focus-ring);
+		outline-offset: var(--focus-offset);
 	}
 
 	svg {
@@ -102,8 +102,8 @@
 		gap: 0.75rem;
 		min-height: 2.5rem;
 		padding: 0.45rem 0.6rem;
-		border-radius: 4px;
-		font-size: 0.9rem;
+		border-radius: var(--radius-sm);
+		font-size: var(--text-body-md);
 	}
 
 	.rail a::before {
@@ -164,8 +164,9 @@
 			justify-content: center;
 			gap: 2px;
 			min-width: 0;
-			border-radius: 4px;
-			font: 0.6875rem var(--font-body);
+			border-radius: var(--radius-sm);
+			font-family: var(--font-body);
+			font-size: var(--text-label-md);
 		}
 
 		.bottom a::after {
