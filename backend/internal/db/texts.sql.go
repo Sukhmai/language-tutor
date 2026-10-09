@@ -273,6 +273,37 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 	return &i, err
 }
 
+const getTextAudioNeighborTimings = `-- name: GetTextAudioNeighborTimings :one
+SELECT COALESCE(MAX(ttat.end_millis) FILTER (WHERE tt.position < $2), -1)::int AS prev_end_millis,
+       COALESCE(MIN(ttat.start_millis) FILTER (WHERE tt.position > $3), -1)::int AS next_start_millis
+FROM text_audio_tracks tat
+JOIN text_tokens tt ON tt.text_id = tat.text_id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE tat.text_id = $1 AND tat.kind = 'original'
+`
+
+type GetTextAudioNeighborTimingsParams struct {
+	TextID     pgtype.UUID
+	Position   int32
+	Position_2 int32
+}
+
+type GetTextAudioNeighborTimingsRow struct {
+	PrevEndMillis   int32
+	NextStartMillis int32
+}
+
+// Edges of the words just outside a token range: the latest end among tokens
+// before it and the earliest start among tokens after it (-1 when there is
+// none). Playback uses them to cut inside the silence between words rather
+// than a fixed pad that leaks neighbours in.
+func (q *Queries) GetTextAudioNeighborTimings(ctx context.Context, arg GetTextAudioNeighborTimingsParams) (*GetTextAudioNeighborTimingsRow, error) {
+	row := q.db.QueryRow(ctx, getTextAudioNeighborTimings, arg.TextID, arg.Position, arg.Position_2)
+	var i GetTextAudioNeighborTimingsRow
+	err := row.Scan(&i.PrevEndMillis, &i.NextStartMillis)
+	return &i, err
+}
+
 const getTextAudioPlayback = `-- name: GetTextAudioPlayback :one
 SELECT aa.storage_key, aa.content_type,
        tat.waveform_peaks, tat.waveform_peak_hz,
@@ -430,7 +461,7 @@ func (q *Queries) GetTextForExcerptPlan(ctx context.Context, id pgtype.UUID) (*T
 }
 
 const getTextSentenceTranslations = `-- name: GetTextSentenceTranslations :many
-SELECT id, text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, created_at
+SELECT id, text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, created_at, chunks
 FROM text_sentence_translations
 WHERE text_id = $1
 ORDER BY position ASC
@@ -456,6 +487,7 @@ func (q *Queries) GetTextSentenceTranslations(ctx context.Context, textID pgtype
 			&i.SourceText,
 			&i.Translation,
 			&i.CreatedAt,
+			&i.Chunks,
 		); err != nil {
 			return nil, err
 		}
@@ -1157,11 +1189,12 @@ WITH deleted AS (
 )
 INSERT INTO text_sentence_translations (
   text_id, position, source_start_offset, source_end_offset,
-  token_start, token_end, source_text, translation
+  token_start, token_end, source_text, translation, chunks
 )
 SELECT
   $1, sentence.position, sentence.source_start_offset, sentence.source_end_offset,
-  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation
+  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation,
+  COALESCE(sentence.chunks, '[]'::jsonb)
 FROM jsonb_to_recordset($2::jsonb) AS sentence(
   position INTEGER,
   source_start_offset INTEGER,
@@ -1169,7 +1202,8 @@ FROM jsonb_to_recordset($2::jsonb) AS sentence(
   token_start INTEGER,
   token_end INTEGER,
   source_text TEXT,
-  translation TEXT
+  translation TEXT,
+  chunks JSONB
 )
 `
 

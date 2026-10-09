@@ -578,6 +578,14 @@ func (h *VocabHandler) GetVocabStats(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, err
 	}
+	probeHistory, err := h.db.GetVocabProbeHistory(ctx, db.GetVocabProbeHistoryParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	stats.ProbeCount = probeHistory.ProbeCount
+	if probeHistory.LastCompletedAt.Valid {
+		stats.LastProbeAt = probeHistory.LastCompletedAt.Time.Format(time.RFC3339)
+	}
 	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
 		maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
 		if err != nil {
@@ -1901,9 +1909,13 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	items := make([]*vocabv1.ProbeItem, len(storedItems))
+	refs := make([]probeItemRef, len(storedItems))
 	for i, item := range storedItems {
-		items[i] = &vocabv1.ProbeItem{ItemType: item.ItemType, Form: item.LemmaOrForm, ItemId: item.ID.String()}
+		refs[i] = probeItemRef{id: item.ID.String(), itemType: item.ItemType, form: item.LemmaOrForm}
+	}
+	items, err := h.probeItemsToProto(ctx, req.Msg.Language, targetLanguage, refs)
+	if err != nil {
+		return nil, err
 	}
 
 	h.analytics.Capture(userID.String(), "vocabulary assessment started", map[string]any{
@@ -1912,8 +1924,9 @@ func (h *VocabHandler) StartVocabProbe(ctx context.Context, req *connect.Request
 		"batch_size":      batchSize, "round_size": len(items),
 	})
 	return connect.NewResponse(&vocabv1.StartVocabProbeResponse{
-		SessionId: session.ID.String(),
-		Items:     items,
+		SessionId:   session.ID.String(),
+		Items:       items,
+		TotalRounds: vocab.ProbeTotalRounds,
 	}), nil
 }
 
@@ -2048,7 +2061,7 @@ func (h *VocabHandler) SubmitVocabProbe(ctx context.Context, req *connect.Reques
 	// SE pulls a noisy cold-start fit toward the population center so a
 	// single lucky/unlucky session can't swing the seeded count as far;
 	// genuine outliers still move off it within a session or two.
-	priorTheta, priorSE := math.Log(1100), 1.5
+	priorTheta, priorSE := math.Log(1100), vocab.ProbeColdStartSE
 	if ability, err := qtx.GetUserVocabAbilityForUpdate(ctx, db.GetUserVocabAbilityForUpdateParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
 		priorTheta, priorSE = ability.Theta, ability.ThetaSe
 		elapsedDays := max(time.Since(ability.UpdatedAt.Time).Hours()/24, 0)
@@ -2343,9 +2356,13 @@ func (h *VocabHandler) submitInterimProbeRound(
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	responseItems := make([]*vocabv1.ProbeItem, len(storedItems))
+	refs := make([]probeItemRef, len(storedItems))
 	for i, item := range storedItems {
-		responseItems[i] = &vocabv1.ProbeItem{ItemType: item.ItemType, Form: item.LemmaOrForm, ItemId: item.ID.String()}
+		refs[i] = probeItemRef{id: item.ID.String(), itemType: item.ItemType, form: item.LemmaOrForm}
+	}
+	responseItems, err := h.probeItemsToProto(ctx, req.Msg.Language, session.TargetLanguage, refs)
+	if err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(&vocabv1.SubmitVocabProbeResponse{NextRoundItems: responseItems}), nil
 }
@@ -2395,6 +2412,7 @@ func vocabAbilityToProto(theta, thetaSE float64, maxRank int32) *vocabv1.VocabAb
 		EstimatedRank:     toRank(theta),
 		EstimatedRankLow:  toRank(theta - vocabAbilityZScore*thetaSE),
 		EstimatedRankHigh: toRank(theta + vocabAbilityZScore*thetaSE),
+		Precision:         vocab.ProbePrecision(thetaSE),
 	}
 }
 
@@ -2588,4 +2606,149 @@ func (h *VocabHandler) resolvePromptTranslations(ctx context.Context, language s
 		}
 	}
 	return result, nil
+}
+
+// probeItemRef is the part of a stored probe item the client-facing proto is
+// built from, so Start and the interim round (whose sqlc row types differ)
+// share one conversion.
+type probeItemRef struct {
+	id       string
+	itemType string
+	form     string
+}
+
+// probeItemsToProto builds the ProbeItems for a round, attaching each real
+// word's POS and gloss. Those fields are for the post-answer reveal and are
+// left empty for pseudowords. A failed or empty gloss lookup degrades to a
+// bare item rather than failing the round.
+func (h *VocabHandler) probeItemsToProto(ctx context.Context, language, targetLanguage string, refs []probeItemRef) ([]*vocabv1.ProbeItem, error) {
+	lemmas := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if ref.itemType == vocab.ProbeItemWord {
+			lemmas = append(lemmas, ref.form)
+		}
+	}
+	type gloss struct{ pos, definition string }
+	glosses := make(map[string]gloss, len(lemmas))
+	if len(lemmas) > 0 {
+		rows, err := h.db.ListProbeItemGlosses(ctx, db.ListProbeItemGlossesParams{Language: language, TargetLanguage: targetLanguage, Lemmas: lemmas})
+		if err != nil {
+			slog.Warn("vocab: probe gloss lookup failed", "err", err)
+		}
+		for _, row := range rows {
+			glosses[row.Lemma] = gloss{pos: row.Pos, definition: row.Translation}
+		}
+	}
+	items := make([]*vocabv1.ProbeItem, len(refs))
+	for i, ref := range refs {
+		g := glosses[ref.form]
+		items[i] = &vocabv1.ProbeItem{ItemType: ref.itemType, Form: ref.form, ItemId: ref.id, Pos: g.pos, Definition: g.definition}
+	}
+	return items, nil
+}
+
+// EstimateVocabProbe fits a throwaway ability estimate from the session's
+// persisted earlier rounds plus the current round's answers so far, with the
+// same prior, posterior and false-alarm adjustment SubmitVocabProbe uses, so
+// the live meter converges on the number the recap will show. It writes
+// nothing.
+func (h *VocabHandler) EstimateVocabProbe(ctx context.Context, req *connect.Request[vocabv1.EstimateVocabProbeRequest]) (*connect.Response[vocabv1.EstimateVocabProbeResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.Language == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("language is required"))
+	}
+	targetLanguage, err := h.activeTargetLanguage(ctx, userID, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
+	sessionID, err := apiutil.ParseUUID(req.Msg.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session_id"))
+	}
+
+	round, err := h.db.GetVocabProbeSessionRound(ctx, db.GetVocabProbeSessionRoundParams{ID: sessionID, UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no active probe session"))
+	}
+	items, err := h.db.ListVocabProbeSessionItems(ctx, db.ListVocabProbeSessionItemsParams{ID: sessionID, UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	currentRound := make(map[pgtype.UUID]*db.ListVocabProbeSessionItemsRow, len(items))
+	for _, item := range items {
+		if item.Round == round {
+			currentRound[item.ID] = item
+		}
+	}
+
+	var realResponses []irt.Response
+	var pseudoKnown []bool
+	// Earlier rounds are already persisted; this round's answers come from the
+	// client and are checked against the manifest so an unknown id is an error
+	// rather than a silent skip.
+	persisted, err := h.db.GetVocabProbeResponsesForSession(ctx, db.GetVocabProbeResponsesForSessionParams{SessionID: sessionID, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	for _, row := range persisted {
+		if row.ItemType == vocab.ProbeItemWord {
+			realResponses = append(realResponses, irt.Response{Difficulty: row.Difficulty, Known: row.Known})
+		} else {
+			pseudoKnown = append(pseudoKnown, row.Known)
+		}
+	}
+	seen := make(map[pgtype.UUID]struct{}, len(req.Msg.Responses))
+	for _, r := range req.Msg.Responses {
+		itemID, err := apiutil.ParseUUID(r.ItemId)
+		item, ok := currentRound[itemID]
+		if err != nil || !ok {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("response item was not issued for this round"))
+		}
+		if _, dup := seen[itemID]; dup {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("duplicate probe item response"))
+		}
+		seen[itemID] = struct{}{}
+		if item.ItemType == vocab.ProbeItemWord {
+			realResponses = append(realResponses, irt.Response{Difficulty: item.Difficulty, Known: r.Known})
+		} else {
+			pseudoKnown = append(pseudoKnown, r.Known)
+		}
+	}
+
+	priorTheta, priorSE := math.Log(1100), vocab.ProbeColdStartSE
+	if ability, err := h.db.GetUserVocabAbility(ctx, db.GetUserVocabAbilityParams{UserID: userID, Language: req.Msg.Language, TargetLanguage: targetLanguage}); err == nil {
+		priorTheta, priorSE = ability.Theta, ability.ThetaSe
+		elapsedDays := max(time.Since(ability.UpdatedAt.Time).Hours()/24, 0)
+		priorSE = math.Sqrt(priorSE*priorSE + 0.0004*elapsedDays)
+	}
+
+	theta, thetaSE := priorTheta, priorSE
+	if len(realResponses) > 0 {
+		fitTheta, fitSE, ok := irt.Posterior(priorTheta, priorSE, realResponses)
+		if !ok {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("could not fit an ability estimate"))
+		}
+		theta, thetaSE = fitTheta, fitSE
+		if len(pseudoKnown) >= vocab.ProbeMinPseudowordsForFalseAlarm {
+			theta, thetaSE = vocab.AdjustForFalseAlarmRate(theta, thetaSE, irt.FalseAlarmRate(pseudoKnown), priorTheta, priorSE)
+		}
+	}
+	fakeClaims := int32(0)
+	for _, known := range pseudoKnown {
+		if known {
+			fakeClaims++
+		}
+	}
+
+	maxProbeRank, err := h.probeMaxRank(ctx, req.Msg.Language)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&vocabv1.EstimateVocabProbeResponse{
+		Ability:    vocabAbilityToProto(theta, thetaSE, maxProbeRank),
+		FakeClaims: fakeClaims,
+	}), nil
 }

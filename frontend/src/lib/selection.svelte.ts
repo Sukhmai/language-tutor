@@ -79,6 +79,36 @@ class SelectionStore {
 	 * once by that guard.
 	 */
 	suppressNextClick = $state(false);
+	/**
+	 * Token-position ranges of the chunks the Translate card is showing, in row
+	 * order; empty whenever that card is closed. Published by SelectionCard so
+	 * HoverToken can map a passage token to its row without knowing about it.
+	 */
+	chunkRanges = $state<{ lo: number; hi: number }[]>([]);
+	/**
+	 * The one piece of hover-link state: an index into `chunkRanges`. A row, a
+	 * selected passage token and the matching span in the full sentence all
+	 * light up together when it is set.
+	 */
+	hoveredChunk = $state<number | null>(null);
+
+	/** Replace the visible chunks. Indices into the old list are meaningless now. */
+	setChunks(ranges: { lo: number; hi: number }[]): void {
+		this.chunkRanges = ranges;
+		this.hoveredChunk = null;
+	}
+
+	/** The visible chunk covering a token position, or null. */
+	chunkAt(position: number): number | null {
+		const index = this.chunkRanges.findIndex((r) => position >= r.lo && position <= r.hi);
+		return index === -1 ? null : index;
+	}
+
+	/** Whether a token belongs to the hovered chunk. */
+	isLinked(position: number): boolean {
+		const range = this.hoveredChunk === null ? undefined : this.chunkRanges[this.hoveredChunk];
+		return range !== undefined && position >= range.lo && position <= range.hi;
+	}
 
 	/**
 	 * Whether a token is inside the selection -- the live (un-trimmed) span
@@ -228,6 +258,8 @@ class SelectionStore {
 		this.thread = [];
 		this.recording = false;
 		this.suppressNextClick = false;
+		this.chunkRanges = [];
+		this.hoveredChunk = null;
 	}
 }
 

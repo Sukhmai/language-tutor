@@ -218,6 +218,15 @@ export declare type SentenceTranslation = Message<"text.v1.SentenceTranslation">
    * @generated from field: string translation = 7;
    */
   translation: string;
+
+  /**
+   * Meaning-unit alignment between the source tokens and the translation;
+   * empty for texts translated before alignment existed or when the model's
+   * output failed validation (clients fall back to the whole translation).
+   *
+   * @generated from field: repeated text.v1.TranslationChunk chunks = 8;
+   */
+  chunks: TranslationChunk[];
 };
 
 /**
@@ -225,6 +234,42 @@ export declare type SentenceTranslation = Message<"text.v1.SentenceTranslation">
  * Use `create(SentenceTranslationSchema)` to create a new message.
  */
 export declare const SentenceTranslationSchema: GenMessage<SentenceTranslation>;
+
+/**
+ * One aligned meaning unit. token_start/token_end are inclusive
+ * token.position values; target_start/target_end are a half-open codepoint
+ * range into SentenceTranslation.translation. Chunks are contiguous in the
+ * source and non-overlapping; target spans may be reordered.
+ *
+ * @generated from message text.v1.TranslationChunk
+ */
+export declare type TranslationChunk = Message<"text.v1.TranslationChunk"> & {
+  /**
+   * @generated from field: int32 token_start = 1;
+   */
+  tokenStart: number;
+
+  /**
+   * @generated from field: int32 token_end = 2;
+   */
+  tokenEnd: number;
+
+  /**
+   * @generated from field: int32 target_start = 3;
+   */
+  targetStart: number;
+
+  /**
+   * @generated from field: int32 target_end = 4;
+   */
+  targetEnd: number;
+};
+
+/**
+ * Describes the message text.v1.TranslationChunk.
+ * Use `create(TranslationChunkSchema)` to create a new message.
+ */
+export declare const TranslationChunkSchema: GenMessage<TranslationChunk>;
 
 /**
  * @generated from message text.v1.Text

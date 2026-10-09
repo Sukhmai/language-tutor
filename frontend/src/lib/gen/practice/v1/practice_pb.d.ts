@@ -569,6 +569,42 @@ export declare type ChooseUseWordResponse = Message<"practice.v1.ChooseUseWordRe
 export declare const ChooseUseWordResponseSchema: GenMessage<ChooseUseWordResponse>;
 
 /**
+ * Omits a shadow (listen & repeat) item: it drops out of the set and its
+ * score instead of counting as a missed attempt.
+ *
+ * @generated from message practice.v1.SkipItemRequest
+ */
+export declare type SkipItemRequest = Message<"practice.v1.SkipItemRequest"> & {
+  /**
+   * @generated from field: string set_id = 1;
+   */
+  setId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+};
+
+/**
+ * Describes the message practice.v1.SkipItemRequest.
+ * Use `create(SkipItemRequestSchema)` to create a new message.
+ */
+export declare const SkipItemRequestSchema: GenMessage<SkipItemRequest>;
+
+/**
+ * @generated from message practice.v1.SkipItemResponse
+ */
+export declare type SkipItemResponse = Message<"practice.v1.SkipItemResponse"> & {
+};
+
+/**
+ * Describes the message practice.v1.SkipItemResponse.
+ * Use `create(SkipItemResponseSchema)` to create a new message.
+ */
+export declare const SkipItemResponseSchema: GenMessage<SkipItemResponse>;
+
+/**
  * Attaches the learner's saved words to the set's unfinished word items (and
  * clears a use item's needs_save), for words saved after the set was planned.
  *
@@ -1207,6 +1243,14 @@ export declare const PracticeService: GenService<{
     methodKind: "unary";
     input: typeof ChooseUseWordRequestSchema;
     output: typeof ChooseUseWordResponseSchema;
+  },
+  /**
+   * @generated from rpc practice.v1.PracticeService.SkipItem
+   */
+  skipItem: {
+    methodKind: "unary";
+    input: typeof SkipItemRequestSchema;
+    output: typeof SkipItemResponseSchema;
   },
   /**
    * @generated from rpc practice.v1.PracticeService.LinkSavedWords

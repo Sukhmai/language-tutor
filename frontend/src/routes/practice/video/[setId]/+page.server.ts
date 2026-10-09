@@ -58,6 +58,11 @@ export const actions: Actions = {
 		try {return {choice:await getPracticeClient(locals.userId).chooseUseWord({setId:params.setId,itemId:String(form.get('itemId')??''),save:form.get('save')==='true'})};}
 		catch {return fail(400,{message:'Could not update this word.'});}
 	},
+ skip: async ({params,locals,request}) => {
+  const form=await request.formData();
+  try {await getPracticeClient(locals.userId).skipItem({setId:params.setId,itemId:String(form.get('itemId')??'')});return {skipped:true};}
+  catch {return fail(400,{message:'Could not skip this line.'});}
+ },
  submit: async ({params,locals,request}) => {
   const form=await request.formData();
   try {return {result:await getPracticeClient(locals.userId).submitAnswer({setId:params.setId,itemId:String(form.get('itemId')??''),submissionId:String(form.get('submissionId')??''),answer:String(form.get('answer')??''),shadowAttemptId:String(form.get('shadowAttemptId')??'')})};}

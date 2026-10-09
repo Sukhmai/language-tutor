@@ -86,6 +86,8 @@ type welcomePayload struct {
 		TokenEnd          int32  `json:"token_end"`
 		SourceText        string `json:"source_text"`
 		Translation       string `json:"translation"`
+		// Absent in payloads snapshotted before alignment existed.
+		Chunks json.RawMessage `json:"chunks"`
 	} `json:"sentences"`
 	Track *struct {
 		// bytea comes through to_jsonb as a "\x…" hex string.
@@ -227,6 +229,7 @@ func (l *welcomeLesson) text() *textv1.Text {
 		sentences[i] = &db.TextSentenceTranslation{
 			Position: s.Position, SourceStartOffset: s.SourceStartOffset, SourceEndOffset: s.SourceEndOffset,
 			TokenStart: s.TokenStart, TokenEnd: s.TokenEnd, SourceText: s.SourceText, Translation: s.Translation,
+			Chunks: s.Chunks,
 		}
 	}
 	return textRowToProto(row, tokens, sentences, false)
@@ -313,10 +316,16 @@ func (h *WelcomeHandler) GetWelcomeAudioPlayback(ctx context.Context, req *conne
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	const leadInMillis int32 = 350
-	const leadOutMillis int32 = 500
-	start := max(first-leadInMillis, 0)
-	end := last + leadOutMillis
+	// Neighbour edges for the same gap-aware cut as GetAudioPlayback.
+	prevEnd, nextStart := int32(-1), int32(-1)
+	for _, t := range lesson.payload.Timings {
+		if t.Position < req.Msg.TokenStart {
+			prevEnd = max(prevEnd, t.EndMillis)
+		} else if t.Position > req.Msg.TokenEnd && (nextStart < 0 || t.StartMillis < nextStart) {
+			nextStart = t.StartMillis
+		}
+	}
+	start, end := playbackWindow(first, last, prevEnd, nextStart)
 	peaks, peakHz := waveformWindow(lesson.peaks, lesson.peakHz, start, end)
 
 	var words []*textv1.AudioWord

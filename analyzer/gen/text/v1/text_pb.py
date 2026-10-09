@@ -221,7 +221,7 @@ class ProcessingStep(Message[_ProcessingStepFields]):
         status: ProcessingStepStatus
         completed_at: str
 
-_SentenceTranslationFields: TypeAlias = Literal["position", "source_start", "source_end", "token_start", "token_end", "source_text", "translation"]
+_SentenceTranslationFields: TypeAlias = Literal["position", "source_start", "source_end", "token_start", "token_end", "source_text", "translation", "chunks"]
 
 class SentenceTranslation(Message[_SentenceTranslationFields]):
     """
@@ -263,9 +263,17 @@ class SentenceTranslation(Message[_SentenceTranslationFields]):
             ```proto
             string translation = 7;
             ```
+        chunks:
+            Meaning-unit alignment between the source tokens and the translation;
+            empty for texts translated before alignment existed or when the model's
+            output failed validation (clients fall back to the whole translation).
+
+            ```proto
+            repeated text.v1.TranslationChunk chunks = 8;
+            ```
     """
 
-    __slots__ = ("position", "source_start", "source_end", "token_start", "token_end", "source_text", "translation")
+    __slots__ = ("position", "source_start", "source_end", "token_start", "token_end", "source_text", "translation", "chunks")
 
     if TYPE_CHECKING:
 
@@ -279,6 +287,7 @@ class SentenceTranslation(Message[_SentenceTranslationFields]):
             token_end: int = 0,
             source_text: str = "",
             translation: str = "",
+            chunks: list[TranslationChunk] | None = None,
         ) -> None:
             pass
 
@@ -289,6 +298,58 @@ class SentenceTranslation(Message[_SentenceTranslationFields]):
         token_end: int
         source_text: str
         translation: str
+        chunks: list[TranslationChunk]
+
+_TranslationChunkFields: TypeAlias = Literal["token_start", "token_end", "target_start", "target_end"]
+
+class TranslationChunk(Message[_TranslationChunkFields]):
+    """
+    One aligned meaning unit. token_start/token_end are inclusive
+    token.position values; target_start/target_end are a half-open codepoint
+    range into SentenceTranslation.translation. Chunks are contiguous in the
+    source and non-overlapping; target spans may be reordered.
+
+    ```proto
+    message text.v1.TranslationChunk
+    ```
+
+    Attributes:
+        token_start:
+            ```proto
+            int32 token_start = 1;
+            ```
+        token_end:
+            ```proto
+            int32 token_end = 2;
+            ```
+        target_start:
+            ```proto
+            int32 target_start = 3;
+            ```
+        target_end:
+            ```proto
+            int32 target_end = 4;
+            ```
+    """
+
+    __slots__ = ("token_start", "token_end", "target_start", "target_end")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            token_start: int = 0,
+            token_end: int = 0,
+            target_start: int = 0,
+            target_end: int = 0,
+        ) -> None:
+            pass
+
+        token_start: int
+        token_end: int
+        target_start: int
+        target_end: int
 
 _TextFields: TypeAlias = Literal["id", "content", "language", "tokens", "created_at", "analyzed_at", "translated_at", "source", "url", "processing_steps", "sentence_translations", "target_language"]
 
@@ -1428,12 +1489,13 @@ class ProcessingStepStatus(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xbe\x03\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position\x12&\n\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\x12\x1b\n\tlexeme_id\x18\x10 \x01(\tR\x08lexemeId"|\n\x0eProcessingStep\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x125\n\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt"\xf4\x01\n\x13SentenceTranslation\x12\x1a\n\x08position\x18\x01 \x01(\x05R\x08position\x12!\n\x0csource_start\x18\x02 \x01(\x05R\x0bsourceStart\x12\x1d\n\nsource_end\x18\x03 \x01(\x05R\tsourceEnd\x12\x1f\n\x0btoken_start\x18\x04 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x05 \x01(\x05R\x08tokenEnd\x12\x1f\n\x0bsource_text\x18\x06 \x01(\tR\nsourceText\x12 \n\x0btranslation\x18\x07 \x01(\tR\x0btranslation"\xc3\x03\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url\x12B\n\x10processing_steps\x18\n \x03(\x0b2\x17.text.v1.ProcessingStepR\x0fprocessingSteps\x12Q\n\x15sentence_translations\x18\x0b \x03(\x0b2\x1c.text.v1.SentenceTranslationR\x14sentenceTranslations\x12\'\n\x0ftarget_language\x18\x0c \x01(\tR\x0etargetLanguage"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"S\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12\x1b\n\tthread_id\x18\x02 \x01(\tR\x08threadId")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"p\n\x17GetAudioPlaybackRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"g\n\tAudioWord\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"\xab\x02\n\x18GetAudioPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n\x0ccontent_type\x18\x04 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n\x0ewaveform_peaks\x18\x06 \x01(\x0cR\rwaveformPeaks\x12(\n\x10waveform_peak_hz\x18\x07 \x01(\x05R\x0ewaveformPeakHz\x12(\n\x05words\x18\x08 \x03(\x0b2\x12.text.v1.AudioWordR\x05words"5\n\x1aGetTranscriptTimingRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"p\n\x10TranscriptTiming\x12\x1a\n\x08position\x18\x01 \x01(\x05R\x08position\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"R\n\x1bGetTranscriptTimingResponse\x123\n\x07timings\x18\x01 \x03(\x0b2\x19.text.v1.TranscriptTimingR\x07timings"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"\xb3\x01\n\x16AssessShadowingRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd\x12\x14\n\x05audio\x18\x04 \x01(\x0cR\x05audio\x12,\n\x12audio_content_type\x18\x05 \x01(\tR\x10audioContentType"U\n\x12ShadowPhonemeScore\x12\x18\n\x07phoneme\x18\x01 \x01(\tR\x07phoneme\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore"\xf6\x01\n\x0fShadowWordScore\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore\x12\x1d\n\nerror_type\x18\x03 \x01(\tR\terrorType\x127\n\x08phonemes\x18\x04 \x03(\x0b2\x1b.text.v1.ShadowPhonemeScoreR\x08phonemes\x12!\n\x0cstart_millis\x18\x05 \x01(\x05R\x0bstartMillis\x12\'\n\x0fduration_millis\x18\x06 \x01(\x05R\x0edurationMillis"\xc4\x01\n\rShadowProsody\x12\x1d\n\npace_ratio\x18\x01 \x01(\x01R\tpaceRatio\x12!\n\x0crhythm_score\x18\x02 \x01(\x01R\x0brhythmScore\x12)\n\x10intonation_score\x18\x03 \x01(\x01R\x0fintonationScore\x12!\n\x0cnative_pitch\x18\x04 \x03(\x01R\x0bnativePitch\x12#\n\rlearner_pitch\x18\x05 \x03(\x01R\x0clearnerPitch"\xdb\x02\n\x17AssessShadowingResponse\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1d\n\npron_score\x18\x02 \x01(\x01R\tpronScore\x12%\n\x0eaccuracy_score\x18\x03 \x01(\x01R\raccuracyScore\x12#\n\rfluency_score\x18\x04 \x01(\x01R\x0cfluencyScore\x12-\n\x12completeness_score\x18\x05 \x01(\x01R\x11completenessScore\x12.\n\x05words\x18\x06 \x03(\x0b2\x18.text.v1.ShadowWordScoreR\x05words\x12%\n\x0eprosody_status\x18\x07 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x08 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody";\n\x1aGetShadowingAttemptRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId"v\n\x1bGetShadowingAttemptResponse\x12%\n\x0eprosody_status\x18\x01 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x02 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody"<\n\x1bGetShadowingPlaybackRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId"r\n\x1cGetShadowingPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0ccontent_type\x18\x02 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x03 \x01(\tR\texpiresAt"@\n\x1fDeleteShadowingRecordingRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId""\n DeleteShadowingRecordingResponse*\xd3\x01\n\x14ProcessingStepStatus\x12&\n"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12"\n\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12"\n\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xae\x06\n\x0bTextService\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12Y\n\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse"\x00\x12b\n\x13GetTranscriptTiming\x12#.text.v1.GetTranscriptTimingRequest\x1a$.text.v1.GetTranscriptTimingResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00\x12V\n\x0fAssessShadowing\x12\x1f.text.v1.AssessShadowingRequest\x1a .text.v1.AssessShadowingResponse"\x00\x12b\n\x13GetShadowingAttempt\x12#.text.v1.GetShadowingAttemptRequest\x1a$.text.v1.GetShadowingAttemptResponse"\x00\x12e\n\x14GetShadowingPlayback\x12$.text.v1.GetShadowingPlaybackRequest\x1a%.text.v1.GetShadowingPlaybackResponse"\x00\x12q\n\x18DeleteShadowingRecording\x12(.text.v1.DeleteShadowingRecordingRequest\x1a).text.v1.DeleteShadowingRecordingResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
+    b'\n\x12text/v1/text.proto\x12\x07text.v1"\xbe\x03\n\x05Token\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12\x14\n\x05lemma\x18\x02 \x01(\tR\x05lemma\x12\x10\n\x03pos\x18\x03 \x01(\tR\x03pos\x12\x14\n\x05tense\x18\x04 \x01(\tR\x05tense\x12\x12\n\x04mood\x18\x05 \x01(\tR\x04mood\x12\x16\n\x06person\x18\x06 \x01(\tR\x06person\x12\x16\n\x06number\x18\x07 \x01(\tR\x06number\x12\x1c\n\tfrequency\x18\x08 \x01(\x01R\tfrequency\x12\x14\n\x05start\x18\t \x01(\x05R\x05start\x12\x10\n\x03end\x18\n \x01(\x05R\x03end\x12%\n\x0efrequency_rank\x18\x0b \x01(\x05R\rfrequencyRank\x12 \n\x0btranslation\x18\x0c \x01(\tR\x0btranslation\x12)\n\x10alt_translations\x18\r \x03(\tR\x0faltTranslations\x12\x1a\n\x08position\x18\x0e \x01(\x05R\x08position\x12&\n\x0flexeme_sense_id\x18\x0f \x01(\tR\rlexemeSenseId\x12\x1b\n\tlexeme_id\x18\x10 \x01(\tR\x08lexemeId"|\n\x0eProcessingStep\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x125\n\x06status\x18\x02 \x01(\x0e2\x1d.text.v1.ProcessingStepStatusR\x06status\x12!\n\x0ccompleted_at\x18\x03 \x01(\tR\x0bcompletedAt"\xa7\x02\n\x13SentenceTranslation\x12\x1a\n\x08position\x18\x01 \x01(\x05R\x08position\x12!\n\x0csource_start\x18\x02 \x01(\x05R\x0bsourceStart\x12\x1d\n\nsource_end\x18\x03 \x01(\x05R\tsourceEnd\x12\x1f\n\x0btoken_start\x18\x04 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x05 \x01(\x05R\x08tokenEnd\x12\x1f\n\x0bsource_text\x18\x06 \x01(\tR\nsourceText\x12 \n\x0btranslation\x18\x07 \x01(\tR\x0btranslation\x121\n\x06chunks\x18\x08 \x03(\x0b2\x19.text.v1.TranslationChunkR\x06chunks"\x92\x01\n\x10TranslationChunk\x12\x1f\n\x0btoken_start\x18\x01 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x02 \x01(\x05R\x08tokenEnd\x12!\n\x0ctarget_start\x18\x03 \x01(\x05R\x0btargetStart\x12\x1d\n\ntarget_end\x18\x04 \x01(\x05R\ttargetEnd"\xc3\x03\n\x04Text\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07content\x18\x02 \x01(\tR\x07content\x12\x1a\n\x08language\x18\x03 \x01(\tR\x08language\x12&\n\x06tokens\x18\x04 \x03(\x0b2\x0e.text.v1.TokenR\x06tokens\x12\x1d\n\ncreated_at\x18\x05 \x01(\tR\tcreatedAt\x12\x1f\n\x0banalyzed_at\x18\x06 \x01(\tR\nanalyzedAt\x12#\n\rtranslated_at\x18\x07 \x01(\tR\x0ctranslatedAt\x12\x16\n\x06source\x18\x08 \x01(\tR\x06source\x12\x10\n\x03url\x18\t \x01(\tR\x03url\x12B\n\x10processing_steps\x18\n \x03(\x0b2\x17.text.v1.ProcessingStepR\x0fprocessingSteps\x12Q\n\x15sentence_translations\x18\x0b \x03(\x0b2\x1c.text.v1.SentenceTranslationR\x14sentenceTranslations\x12\'\n\x0ftarget_language\x18\x0c \x01(\tR\x0etargetLanguage"i\n\x10SubmitURLRequest\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage"S\n\x11SubmitURLResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12\x1b\n\tthread_id\x18\x02 \x01(\tR\x08threadId")\n\x0eGetTextRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"4\n\x0fGetTextResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text"p\n\x17GetAudioPlaybackRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"g\n\tAudioWord\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"\xab\x02\n\x18GetAudioPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n\x0ccontent_type\x18\x04 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n\x0ewaveform_peaks\x18\x06 \x01(\x0cR\rwaveformPeaks\x12(\n\x10waveform_peak_hz\x18\x07 \x01(\x05R\x0ewaveformPeakHz\x12(\n\x05words\x18\x08 \x03(\x0b2\x12.text.v1.AudioWordR\x05words"5\n\x1aGetTranscriptTimingRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId"p\n\x10TranscriptTiming\x12\x1a\n\x08position\x18\x01 \x01(\x05R\x08position\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis"R\n\x1bGetTranscriptTimingResponse\x123\n\x07timings\x18\x01 \x03(\x0b2\x19.text.v1.TranscriptTimingR\x07timings"m\n\x10ListTextsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"\\\n\x11ListTextsResponse\x12#\n\x05texts\x18\x01 \x03(\x0b2\r.text.v1.TextR\x05texts\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"\xb3\x01\n\x16AssessShadowingRequest\x12\x17\n\x07text_id\x18\x01 \x01(\tR\x06textId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd\x12\x14\n\x05audio\x18\x04 \x01(\x0cR\x05audio\x12,\n\x12audio_content_type\x18\x05 \x01(\tR\x10audioContentType"U\n\x12ShadowPhonemeScore\x12\x18\n\x07phoneme\x18\x01 \x01(\tR\x07phoneme\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore"\xf6\x01\n\x0fShadowWordScore\x12\x18\n\x07surface\x18\x01 \x01(\tR\x07surface\x12%\n\x0eaccuracy_score\x18\x02 \x01(\x01R\raccuracyScore\x12\x1d\n\nerror_type\x18\x03 \x01(\tR\terrorType\x127\n\x08phonemes\x18\x04 \x03(\x0b2\x1b.text.v1.ShadowPhonemeScoreR\x08phonemes\x12!\n\x0cstart_millis\x18\x05 \x01(\x05R\x0bstartMillis\x12\'\n\x0fduration_millis\x18\x06 \x01(\x05R\x0edurationMillis"\xc4\x01\n\rShadowProsody\x12\x1d\n\npace_ratio\x18\x01 \x01(\x01R\tpaceRatio\x12!\n\x0crhythm_score\x18\x02 \x01(\x01R\x0brhythmScore\x12)\n\x10intonation_score\x18\x03 \x01(\x01R\x0fintonationScore\x12!\n\x0cnative_pitch\x18\x04 \x03(\x01R\x0bnativePitch\x12#\n\rlearner_pitch\x18\x05 \x03(\x01R\x0clearnerPitch"\xdb\x02\n\x17AssessShadowingResponse\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1d\n\npron_score\x18\x02 \x01(\x01R\tpronScore\x12%\n\x0eaccuracy_score\x18\x03 \x01(\x01R\raccuracyScore\x12#\n\rfluency_score\x18\x04 \x01(\x01R\x0cfluencyScore\x12-\n\x12completeness_score\x18\x05 \x01(\x01R\x11completenessScore\x12.\n\x05words\x18\x06 \x03(\x0b2\x18.text.v1.ShadowWordScoreR\x05words\x12%\n\x0eprosody_status\x18\x07 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x08 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody";\n\x1aGetShadowingAttemptRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId"v\n\x1bGetShadowingAttemptResponse\x12%\n\x0eprosody_status\x18\x01 \x01(\tR\rprosodyStatus\x120\n\x07prosody\x18\x02 \x01(\x0b2\x16.text.v1.ShadowProsodyR\x07prosody"<\n\x1bGetShadowingPlaybackRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId"r\n\x1cGetShadowingPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0ccontent_type\x18\x02 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x03 \x01(\tR\texpiresAt"@\n\x1fDeleteShadowingRecordingRequest\x12\x1d\n\nattempt_id\x18\x01 \x01(\tR\tattemptId""\n DeleteShadowingRecordingResponse*\xd3\x01\n\x14ProcessingStepStatus\x12&\n"PROCESSING_STEP_STATUS_UNSPECIFIED\x10\x00\x12"\n\x1ePROCESSING_STEP_STATUS_PENDING\x10\x01\x12&\n"PROCESSING_STEP_STATUS_IN_PROGRESS\x10\x02\x12#\n\x1fPROCESSING_STEP_STATUS_COMPLETE\x10\x03\x12"\n\x1ePROCESSING_STEP_STATUS_SKIPPED\x10\x042\xae\x06\n\x0bTextService\x12D\n\tSubmitURL\x12\x19.text.v1.SubmitURLRequest\x1a\x1a.text.v1.SubmitURLResponse"\x00\x12>\n\x07GetText\x12\x17.text.v1.GetTextRequest\x1a\x18.text.v1.GetTextResponse"\x00\x12Y\n\x10GetAudioPlayback\x12 .text.v1.GetAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse"\x00\x12b\n\x13GetTranscriptTiming\x12#.text.v1.GetTranscriptTimingRequest\x1a$.text.v1.GetTranscriptTimingResponse"\x00\x12D\n\tListTexts\x12\x19.text.v1.ListTextsRequest\x1a\x1a.text.v1.ListTextsResponse"\x00\x12V\n\x0fAssessShadowing\x12\x1f.text.v1.AssessShadowingRequest\x1a .text.v1.AssessShadowingResponse"\x00\x12b\n\x13GetShadowingAttempt\x12#.text.v1.GetShadowingAttemptRequest\x1a$.text.v1.GetShadowingAttemptResponse"\x00\x12e\n\x14GetShadowingPlayback\x12$.text.v1.GetShadowingPlaybackRequest\x1a%.text.v1.GetShadowingPlaybackResponse"\x00\x12q\n\x18DeleteShadowingRecording\x12(.text.v1.DeleteShadowingRecordingRequest\x1a).text.v1.DeleteShadowingRecordingResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/text/v1;textv1b\x06proto3',
     [],
     {
         "Token": Token,
         "ProcessingStep": ProcessingStep,
         "SentenceTranslation": SentenceTranslation,
+        "TranslationChunk": TranslationChunk,
         "Text": Text,
         "SubmitURLRequest": SubmitURLRequest,
         "SubmitURLResponse": SubmitURLResponse,

@@ -34,6 +34,7 @@ const maxRunTokens = 3
 // word equals the token, a short run of consecutive tokens whose joined text
 // equals one word shares that word's span, split by character length.
 func alignTranscriptWords(tokens []*db.TextToken, words []*db.AudioTranscriptWord) []tokenAudioTiming {
+	words = repairCollapsedWords(words)
 	type lexical struct {
 		token  *db.TextToken
 		needle string
@@ -89,6 +90,70 @@ func alignTranscriptWords(tokens []*db.TextToken, words []*db.AudioTranscriptWor
 		k += run
 	}
 	return result
+}
+
+// Thresholds for repairCollapsedWords. No spoken word lasts 30ms; the ASR emits
+// such spans as placeholders when it cannot place words in fast, run-together
+// speech, packing a run of them back to back and leaving the real time as a
+// hole before the next word. A repair is only trusted when the hole works out
+// to a believable per-word duration.
+const (
+	collapsedWordMaxMillis = 30
+	collapsedRunMinWords   = 3
+	repairMinPerWordMillis = 100
+	repairMaxPerWordMillis = 600
+)
+
+// repairCollapsedWords re-times runs of placeholder-length ASR words. Each run
+// is spread across the window between the previous word's end and the next
+// word's start, weighted by letter count (a cheap stand-in for duration, so
+// "a" gets less time than "parecido"). Runs at the edge of the track, or whose
+// window implies an implausible pace, are left as returned. The input is not
+// modified.
+func repairCollapsedWords(words []*db.AudioTranscriptWord) []*db.AudioTranscriptWord {
+	collapsed := func(w *db.AudioTranscriptWord) bool {
+		return w.EndMillis-w.StartMillis <= collapsedWordMaxMillis
+	}
+	var out []*db.AudioTranscriptWord
+	for i := 0; i < len(words); {
+		if !collapsed(words[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(words) && collapsed(words[j]) {
+			j++
+		}
+		n := int32(j - i)
+		if n >= collapsedRunMinWords && i > 0 && j < len(words) {
+			from, to := words[i-1].EndMillis, words[j].StartMillis
+			if per := (to - from) / n; per >= repairMinPerWordMillis && per <= repairMaxPerWordMillis {
+				if out == nil {
+					out = make([]*db.AudioTranscriptWord, len(words))
+					copy(out, words)
+				}
+				weights := make([]int, n)
+				total := 0
+				for k := range weights {
+					weights[k] = max(utf8.RuneCountInString(normalizedSpoken(words[i+k].Surface)), 1)
+					total += weights[k]
+				}
+				done := 0
+				for k := range weights {
+					fixed := *words[i+k]
+					fixed.StartMillis = from + int32(int64(to-from)*int64(done)/int64(total))
+					done += weights[k]
+					fixed.EndMillis = from + int32(int64(to-from)*int64(done)/int64(total))
+					out[i+k] = &fixed
+				}
+			}
+		}
+		i = j
+	}
+	if out == nil {
+		return words
+	}
+	return out
 }
 
 type tokenAudioTiming struct {

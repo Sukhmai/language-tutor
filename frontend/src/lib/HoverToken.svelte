@@ -259,6 +259,20 @@
 		selection.textId === textId && selection.contains(token.position)
 	);
 
+	// Translate card hover link: a selected token lights up with its chunk's
+	// row, and hovering it lights the row. Desktop only; on mobile a tap on the
+	// row drives this, and passage taps keep their inspect behaviour.
+	const linked = $derived(inSelection && selection.isLinked(token.position));
+	function linkChunk() {
+		if (mobile.active || !inSelection) return;
+		const chunk = selection.chunkAt(token.position);
+		if (chunk !== null) selection.hoveredChunk = chunk;
+	}
+	function unlinkChunk() {
+		if (mobile.active || selection.hoveredChunk === null) return;
+		selection.hoveredChunk = null;
+	}
+
 	// Mobile: the tapped token wears the ring the desktop :hover state gives.
 	const inspected = $derived(
 		mobile.active &&
@@ -287,6 +301,7 @@
 	class:staged
 	class:fixed={readonly || (!!stage && isSaved)}
 	class:in-selection={inSelection}
+	class:linked
 	style={`--underline-opacity: ${underlineOpacity}; ${markStyle}`}
 	tabindex="0"
 	role="button"
@@ -306,8 +321,14 @@
 					: m.saveWordLabel()
 		: undefined}
 	aria-describedby={active && !mobile.active ? `gloss-${token.start}` : undefined}
-	onmouseenter={show}
-	onmouseleave={hide}
+	onmouseenter={() => {
+		show();
+		linkChunk();
+	}}
+	onmouseleave={() => {
+		hide();
+		unlinkChunk();
+	}}
 	onfocus={show}
 	onblur={hide}
 	onclick={activateToken}
@@ -461,6 +482,14 @@
 	   mastery underline and the staged tint, the same discipline .staged uses. */
 	.token.in-selection {
 		background: color-mix(in srgb, var(--main-color) 15%, transparent);
+		transition:
+			text-decoration-color 120ms ease,
+			background 100ms ease;
+	}
+
+	/* The token's Translate-card chunk is hovered (row, passage or sentence). */
+	.token.in-selection.linked {
+		background: color-mix(in srgb, var(--main-color) 32%, transparent);
 	}
 
 	.token:hover,

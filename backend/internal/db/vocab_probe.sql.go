@@ -379,6 +379,31 @@ func (q *Queries) GetUserVocabAbilityForUpdate(ctx context.Context, arg GetUserV
 	return &i, err
 }
 
+const getVocabProbeHistory = `-- name: GetVocabProbeHistory :one
+SELECT COUNT(*)::int AS probe_count, MAX(completed_at)::timestamptz AS last_completed_at
+FROM vocab_probe_sessions
+WHERE user_id = $1 AND language = $2 AND target_language = $3 AND completed_at IS NOT NULL
+`
+
+type GetVocabProbeHistoryParams struct {
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+type GetVocabProbeHistoryRow struct {
+	ProbeCount      int32
+	LastCompletedAt pgtype.Timestamptz
+}
+
+// Completed checks for one course, for the /vocab card's status block.
+func (q *Queries) GetVocabProbeHistory(ctx context.Context, arg GetVocabProbeHistoryParams) (*GetVocabProbeHistoryRow, error) {
+	row := q.db.QueryRow(ctx, getVocabProbeHistory, arg.UserID, arg.Language, arg.TargetLanguage)
+	var i GetVocabProbeHistoryRow
+	err := row.Scan(&i.ProbeCount, &i.LastCompletedAt)
+	return &i, err
+}
+
 const getVocabProbeResponsesForSession = `-- name: GetVocabProbeResponsesForSession :many
 SELECT item_type, difficulty, known
 FROM vocab_probe_responses
@@ -459,6 +484,30 @@ func (q *Queries) GetVocabProbeSessionForUpdate(ctx context.Context, arg GetVoca
 	return &i, err
 }
 
+const getVocabProbeSessionRound = `-- name: GetVocabProbeSessionRound :one
+SELECT round FROM vocab_probe_sessions
+WHERE id = $1 AND user_id = $2 AND language = $3 AND target_language = $4 AND completed_at IS NULL
+`
+
+type GetVocabProbeSessionRoundParams struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+func (q *Queries) GetVocabProbeSessionRound(ctx context.Context, arg GetVocabProbeSessionRoundParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getVocabProbeSessionRound,
+		arg.ID,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+	)
+	var round int32
+	err := row.Scan(&round)
+	return round, err
+}
+
 type InsertVocabProbeResponsesParams struct {
 	UserID         pgtype.UUID
 	Language       string
@@ -469,6 +518,55 @@ type InsertVocabProbeResponsesParams struct {
 	Known          bool
 	SessionID      pgtype.UUID
 	ProbeItemID    pgtype.UUID
+}
+
+const listProbeItemGlosses = `-- name: ListProbeItemGlosses :many
+SELECT l.lemma, l.pos, COALESCE(s.translation, '')::text AS translation
+FROM lexemes l
+LEFT JOIN LATERAL (
+    SELECT ls.translation FROM lexeme_senses ls
+    WHERE ls.lexeme_id = l.id AND ls.target_language = $2::text
+      AND ls.status = 'canonical'
+    ORDER BY ls.sense_rank
+    LIMIT 1
+) s ON TRUE
+WHERE l.language = $1 AND l.is_primary_lemma AND l.lemma = ANY($3::text[])
+`
+
+type ListProbeItemGlossesParams struct {
+	Language       string
+	TargetLanguage string
+	Lemmas         []string
+}
+
+type ListProbeItemGlossesRow struct {
+	Lemma       string
+	Pos         string
+	Translation string
+}
+
+// POS + short gloss for each real-word probe lemma, revealed after the item is
+// answered. Uses the lemma's primary lexeme (the same single target the probe
+// seeds a verification card for) and its best canonical sense; a lemma with no
+// sense yet gets an empty gloss and the caller shows the POS alone.
+func (q *Queries) ListProbeItemGlosses(ctx context.Context, arg ListProbeItemGlossesParams) ([]*ListProbeItemGlossesRow, error) {
+	rows, err := q.db.Query(ctx, listProbeItemGlosses, arg.Language, arg.TargetLanguage, arg.Lemmas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListProbeItemGlossesRow
+	for rows.Next() {
+		var i ListProbeItemGlossesRow
+		if err := rows.Scan(&i.Lemma, &i.Pos, &i.Translation); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listVocabProbeItems = `-- name: ListVocabProbeItems :many
@@ -549,6 +647,60 @@ func (q *Queries) ListVocabProbeItemsForRound(ctx context.Context, arg ListVocab
 			&i.LemmaOrForm,
 			&i.Difficulty,
 			&i.DisplayOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVocabProbeSessionItems = `-- name: ListVocabProbeSessionItems :many
+SELECT pi.id, pi.item_type, pi.difficulty, pi.round
+FROM vocab_probe_items pi
+JOIN vocab_probe_sessions ps ON ps.id = pi.session_id
+WHERE ps.id = $1 AND ps.user_id = $2 AND ps.language = $3 AND ps.target_language = $4
+  AND ps.completed_at IS NULL
+`
+
+type ListVocabProbeSessionItemsParams struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+}
+
+type ListVocabProbeSessionItemsRow struct {
+	ID         pgtype.UUID
+	ItemType   string
+	Difficulty float64
+	Round      int32
+}
+
+// Read-only (no row locks) view of a live session's manifest, for the meter's
+// interim estimate. Scoped to the owner and to sessions still in progress.
+func (q *Queries) ListVocabProbeSessionItems(ctx context.Context, arg ListVocabProbeSessionItemsParams) ([]*ListVocabProbeSessionItemsRow, error) {
+	rows, err := q.db.Query(ctx, listVocabProbeSessionItems,
+		arg.ID,
+		arg.UserID,
+		arg.Language,
+		arg.TargetLanguage,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListVocabProbeSessionItemsRow
+	for rows.Next() {
+		var i ListVocabProbeSessionItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemType,
+			&i.Difficulty,
+			&i.Round,
 		); err != nil {
 			return nil, err
 		}

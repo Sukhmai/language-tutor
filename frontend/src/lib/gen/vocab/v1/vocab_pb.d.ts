@@ -337,6 +337,19 @@ export declare type VocabStats = Message<"vocab.v1.VocabStats"> & {
    * @generated from field: double practice_seconds = 8;
    */
   practiceSeconds: number;
+
+  /**
+   * Completed vocabulary checks for this course, and when the latest finished
+   * (RFC3339; empty when there is none).
+   *
+   * @generated from field: int32 probe_count = 9;
+   */
+  probeCount: number;
+
+  /**
+   * @generated from field: string last_probe_at = 10;
+   */
+  lastProbeAt: string;
 };
 
 /**
@@ -1267,6 +1280,24 @@ export declare type ProbeItem = Message<"vocab.v1.ProbeItem"> & {
    * @generated from field: string item_id = 3;
    */
   itemId: string;
+
+  /**
+   * Shown only once the item is answered (the assessment's "previous word"
+   * strip). Empty for pseudowords. They add no leak beyond item_type, which
+   * already tells a network-tab reader which items are real.
+   *
+   * canonical POS of the lemma's primary lexeme, e.g. "NOUN"
+   *
+   * @generated from field: string pos = 4;
+   */
+  pos: string;
+
+  /**
+   * short gloss in the learner's target language; empty if none yet
+   *
+   * @generated from field: string definition = 5;
+   */
+  definition: string;
 };
 
 /**
@@ -1311,6 +1342,13 @@ export declare type StartVocabProbeResponse = Message<"vocab.v1.StartVocabProbeR
    * @generated from field: repeated vocab.v1.ProbeItem items = 2;
    */
   items: ProbeItem[];
+
+  /**
+   * vocab.ProbeTotalRounds, for the "round N of M" label
+   *
+   * @generated from field: int32 total_rounds = 3;
+   */
+  totalRounds: number;
 };
 
 /**
@@ -1376,6 +1414,15 @@ export declare type VocabAbility = Message<"vocab.v1.VocabAbility"> & {
    * @generated from field: int32 estimated_rank_high = 5;
    */
   estimatedRankHigh: number;
+
+  /**
+   * 0-1 share of the prior's uncertainty that the evidence has removed:
+   * 1 - theta_se / vocab.ProbePrecisionBaselineSE, clamped. Rendered as a
+   * percentage on the dashboard card and the assessment recap.
+   *
+   * @generated from field: double precision = 6;
+   */
+  precision: number;
 };
 
 /**
@@ -1447,6 +1494,63 @@ export declare type SubmitVocabProbeResponse = Message<"vocab.v1.SubmitVocabProb
  * Use `create(SubmitVocabProbeResponseSchema)` to create a new message.
  */
 export declare const SubmitVocabProbeResponseSchema: GenMessage<SubmitVocabProbeResponse>;
+
+/**
+ * EstimateVocabProbe returns a live, never-persisted ability estimate for the
+ * answers given so far in the session's current round (plus any earlier
+ * rounds already recorded). It exists for the assessment's fill meter and has
+ * no effect on the session: SubmitVocabProbe stays the only write path.
+ * responses may be empty, which returns the prior.
+ *
+ * @generated from message vocab.v1.EstimateVocabProbeRequest
+ */
+export declare type EstimateVocabProbeRequest = Message<"vocab.v1.EstimateVocabProbeRequest"> & {
+  /**
+   * @generated from field: string language = 1;
+   */
+  language: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * current round only
+   *
+   * @generated from field: repeated vocab.v1.ProbeResponseItem responses = 3;
+   */
+  responses: ProbeResponseItem[];
+};
+
+/**
+ * Describes the message vocab.v1.EstimateVocabProbeRequest.
+ * Use `create(EstimateVocabProbeRequestSchema)` to create a new message.
+ */
+export declare const EstimateVocabProbeRequestSchema: GenMessage<EstimateVocabProbeRequest>;
+
+/**
+ * @generated from message vocab.v1.EstimateVocabProbeResponse
+ */
+export declare type EstimateVocabProbeResponse = Message<"vocab.v1.EstimateVocabProbeResponse"> & {
+  /**
+   * @generated from field: vocab.v1.VocabAbility ability = 1;
+   */
+  ability?: VocabAbility | undefined;
+
+  /**
+   * pseudowords marked known so far this session
+   *
+   * @generated from field: int32 fake_claims = 2;
+   */
+  fakeClaims: number;
+};
+
+/**
+ * Describes the message vocab.v1.EstimateVocabProbeResponse.
+ * Use `create(EstimateVocabProbeResponseSchema)` to create a new message.
+ */
+export declare const EstimateVocabProbeResponseSchema: GenMessage<EstimateVocabProbeResponse>;
 
 /**
  * @generated from message vocab.v1.GetVocabAbilityRequest
@@ -3730,6 +3834,14 @@ export declare const VocabService: GenService<{
     methodKind: "unary";
     input: typeof SubmitVocabProbeRequestSchema;
     output: typeof SubmitVocabProbeResponseSchema;
+  },
+  /**
+   * @generated from rpc vocab.v1.VocabService.EstimateVocabProbe
+   */
+  estimateVocabProbe: {
+    methodKind: "unary";
+    input: typeof EstimateVocabProbeRequestSchema;
+    output: typeof EstimateVocabProbeResponseSchema;
   },
   /**
    * @generated from rpc vocab.v1.VocabService.GetVocabAbility

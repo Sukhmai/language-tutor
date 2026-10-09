@@ -79,6 +79,10 @@ message AbandonSetRequest { string set_id = 1; }
 message AbandonSetResponse {}
 message ChooseUseWordRequest { string set_id = 1; string item_id = 2; bool save = 3; }
 message ChooseUseWordResponse { bool ready = 1; }
+// Omits a shadow (listen & repeat) item: it drops out of the set and its
+// score instead of counting as a missed attempt.
+message SkipItemRequest { string set_id = 1; string item_id = 2; }
+message SkipItemResponse {}
 // Attaches the learner's saved words to the set's unfinished word items (and
 // clears a use item's needs_save), for words saved after the set was planned.
 message LinkSavedWordsRequest { string set_id = 1; }
@@ -196,6 +200,7 @@ service PracticeService {
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse);
   rpc AbandonSet(AbandonSetRequest) returns (AbandonSetResponse);
   rpc ChooseUseWord(ChooseUseWordRequest) returns (ChooseUseWordResponse);
+  rpc SkipItem(SkipItemRequest) returns (SkipItemResponse);
   rpc LinkSavedWords(LinkSavedWordsRequest) returns (LinkSavedWordsResponse);
   rpc BeginSet(BeginSetRequest) returns (BeginSetResponse);
   rpc ListSets(ListSetsRequest) returns (ListSetsResponse);

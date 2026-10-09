@@ -630,6 +630,25 @@
 		}
 	}
 
+	// Shadow lines only: drops the line from the set instead of scoring it.
+	async function skipShadow() {
+		if (!card || card.kind !== 'shadow' || submitting || done) return;
+		const skipped = card;
+		const formData = new FormData();
+		formData.set('itemId', skipped.id);
+		submitting = true;
+		errorMessage = '';
+		try {
+			await postAction('skip', formData);
+			await invalidateAll();
+			advance(sectionOf(skipped));
+		} catch {
+			errorMessage = m.practiceErrorGeneric();
+		} finally {
+			submitting = false;
+		}
+	}
+
 	function selectOption(index: number) {
 		if (done || submitting) return;
 		chosenOption = index;
@@ -1250,6 +1269,13 @@
 										: m.practiceVideoRecord()}
 							</span>
 						{/if}
+						<Button
+							variant="secondary"
+							disabled={submitting || recordPhase === 'recording' || recordPhase === 'scoring'}
+							onclick={skipShadow}
+						>
+							{m.practiceProductionSkip()}
+						</Button>
 					</div>
 				{:else}
 					<div class="actions">

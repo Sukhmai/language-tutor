@@ -79,8 +79,8 @@ func (q *Queries) CloneWelcomeExcerpts(ctx context.Context, arg CloneWelcomeExce
 }
 
 const cloneWelcomeSentences = `-- name: CloneWelcomeSentences :exec
-INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation)
-SELECT $1, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation
+INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, chunks)
+SELECT $1, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, COALESCE(chunks, '[]'::jsonb)
 FROM jsonb_populate_recordset(NULL::text_sentence_translations, $2::jsonb->'sentences')
 `
 

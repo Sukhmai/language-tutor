@@ -107,6 +107,10 @@ message VocabStats {
   double video_seconds = 7;
   // Estimated active seconds spent in practice sessions.
   double practice_seconds = 8;
+  // Completed vocabulary checks for this course, and when the latest finished
+  // (RFC3339; empty when there is none).
+  int32  probe_count        = 9;
+  string last_probe_at      = 10;
 }
 
 message EffectiveVocabPoint {
@@ -393,6 +397,11 @@ message ProbeItem {
   string item_type = 1; // "word" | "pseudoword"
   string form       = 2; // the lemma or pseudoword surface form to show
   string item_id    = 3; // opaque, session-bound id required at submission
+  // Shown only once the item is answered (the assessment's "previous word"
+  // strip). Empty for pseudowords. They add no leak beyond item_type, which
+  // already tells a network-tab reader which items are real.
+  string pos        = 4; // canonical POS of the lemma's primary lexeme, e.g. "NOUN"
+  string definition = 5; // short gloss in the learner's target language; empty if none yet
 }
 
 message StartVocabProbeRequest {
@@ -403,6 +412,7 @@ message StartVocabProbeRequest {
 message StartVocabProbeResponse {
   string             session_id = 1;
   repeated ProbeItem items      = 2;
+  int32              total_rounds = 3; // vocab.ProbeTotalRounds, for the "round N of M" label
 }
 
 message ProbeResponseItem {
@@ -419,6 +429,10 @@ message VocabAbility {
   int32  estimated_rank      = 3;
   int32  estimated_rank_low  = 4;
   int32  estimated_rank_high = 5;
+  // 0-1 share of the prior's uncertainty that the evidence has removed:
+  // 1 - theta_se / vocab.ProbePrecisionBaselineSE, clamped. Rendered as a
+  // percentage on the dashboard card and the assessment recap.
+  double precision           = 6;
 }
 
 message SubmitVocabProbeRequest {
@@ -439,6 +453,22 @@ message SubmitVocabProbeResponse {
   // round's items, to answer and submit with the same session_id. Empty
   // once the session is finalized.
   repeated ProbeItem next_round_items = 3;
+}
+
+// EstimateVocabProbe returns a live, never-persisted ability estimate for the
+// answers given so far in the session's current round (plus any earlier
+// rounds already recorded). It exists for the assessment's fill meter and has
+// no effect on the session: SubmitVocabProbe stays the only write path.
+// responses may be empty, which returns the prior.
+message EstimateVocabProbeRequest {
+  string                      language   = 1;
+  string                      session_id = 2;
+  repeated ProbeResponseItem  responses  = 3; // current round only
+}
+
+message EstimateVocabProbeResponse {
+  VocabAbility ability     = 1;
+  int32        fake_claims = 2; // pseudowords marked known so far this session
 }
 
 message GetVocabAbilityRequest {
@@ -967,6 +997,7 @@ service VocabService {
   rpc GetProductionAttempt(GetProductionAttemptRequest) returns (GetProductionAttemptResponse) {}
   rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
   rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
+  rpc EstimateVocabProbe(EstimateVocabProbeRequest) returns (EstimateVocabProbeResponse) {}
   rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
   rpc GetReviewForecast(GetReviewForecastRequest) returns (GetReviewForecastResponse) {}

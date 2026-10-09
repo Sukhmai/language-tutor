@@ -366,6 +366,7 @@ type TextSentenceTranslation struct {
 	SourceText        string
 	Translation       string
 	CreatedAt         pgtype.Timestamptz
+	Chunks            []byte
 }
 
 type TextToken struct {

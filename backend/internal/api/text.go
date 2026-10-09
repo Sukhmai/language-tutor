@@ -192,10 +192,15 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	const leadInMillis int32 = 350
-	const leadOutMillis int32 = 500
-	start := max(playback.StartMillis-leadInMillis, 0)
-	end := playback.EndMillis + leadOutMillis
+	// Cut inside the silence around the passage, not a fixed pad that pulls
+	// neighbouring words in. Without neighbour timings the caps alone apply.
+	prevEnd, nextStart := int32(-1), int32(-1)
+	if n, err := h.db.GetTextAudioNeighborTimings(ctx, db.GetTextAudioNeighborTimingsParams{
+		TextID: id, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	}); err == nil {
+		prevEnd, nextStart = n.PrevEndMillis, n.NextStartMillis
+	}
+	start, end := playbackWindow(playback.StartMillis, playback.EndMillis, prevEnd, nextStart)
 
 	// The stored envelope spans the whole track; hand back only the slice that
 	// covers this playback window so the response stays small.
@@ -229,6 +234,29 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 		WaveformPeakHz: peakHz,
 		Words:          words,
 	}), nil
+}
+
+// Caps on the audio kept around a passage's first and last aligned word.
+const (
+	maxLeadInMillis  int32 = 150
+	maxLeadOutMillis int32 = 200
+)
+
+// playbackWindow returns the clip bounds for a passage spanning [first, last]
+// ms. Each side extends into the gap to the neighbouring word by half that
+// gap, up to maxLeadInMillis / maxLeadOutMillis, so the cut lands in the
+// silence between words and no neighbour leaks in. prevEnd / nextStart are the
+// neighbours' edges, or negative when there is no neighbour (track edge),
+// where only the cap applies. Overlapping neighbours get no padding.
+func playbackWindow(first, last, prevEnd, nextStart int32) (start, end int32) {
+	lead, tail := maxLeadInMillis, maxLeadOutMillis
+	if prevEnd >= 0 {
+		lead = min(lead, max(first-prevEnd, 0)/2)
+	}
+	if nextStart >= 0 {
+		tail = min(tail, max(nextStart-last, 0)/2)
+	}
+	return max(first-lead, 0), last + tail
 }
 
 // waveformWindow slices a whole-track amplitude envelope down to the
@@ -652,9 +680,35 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations [
 			TokenEnd:    sentence.TokenEnd,
 			SourceText:  sentence.SourceText,
 			Translation: sentence.Translation,
+			Chunks:      translationChunksToProto(sentence.Chunks),
 		}
 	}
 	return t
+}
+
+// translationChunksToProto decodes the persisted alignment. A malformed or
+// empty value yields no chunks, which clients treat as "not aligned".
+func translationChunksToProto(raw []byte) []*textv1.TranslationChunk {
+	if len(raw) == 0 {
+		return nil
+	}
+	var stored []struct {
+		TokenStart  int32 `json:"token_start"`
+		TokenEnd    int32 `json:"token_end"`
+		TargetStart int32 `json:"target_start"`
+		TargetEnd   int32 `json:"target_end"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil
+	}
+	chunks := make([]*textv1.TranslationChunk, len(stored))
+	for i, c := range stored {
+		chunks[i] = &textv1.TranslationChunk{
+			TokenStart: c.TokenStart, TokenEnd: c.TokenEnd,
+			TargetStart: c.TargetStart, TargetEnd: c.TargetEnd,
+		}
+	}
+	return chunks
 }
 
 // usesAudioPipeline reports whether a text follows the audio pipeline. YouTube

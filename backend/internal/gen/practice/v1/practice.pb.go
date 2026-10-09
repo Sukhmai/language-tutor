@@ -1248,6 +1248,96 @@ func (x *ChooseUseWordResponse) GetReady() bool {
 	return false
 }
 
+// Omits a shadow (listen & repeat) item: it drops out of the set and its
+// score instead of counting as a missed attempt.
+type SkipItemRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SetId         string                 `protobuf:"bytes,1,opt,name=set_id,json=setId,proto3" json:"set_id,omitempty"`
+	ItemId        string                 `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkipItemRequest) Reset() {
+	*x = SkipItemRequest{}
+	mi := &file_practice_v1_practice_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkipItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkipItemRequest) ProtoMessage() {}
+
+func (x *SkipItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkipItemRequest.ProtoReflect.Descriptor instead.
+func (*SkipItemRequest) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SkipItemRequest) GetSetId() string {
+	if x != nil {
+		return x.SetId
+	}
+	return ""
+}
+
+func (x *SkipItemRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+type SkipItemResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkipItemResponse) Reset() {
+	*x = SkipItemResponse{}
+	mi := &file_practice_v1_practice_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkipItemResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkipItemResponse) ProtoMessage() {}
+
+func (x *SkipItemResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkipItemResponse.ProtoReflect.Descriptor instead.
+func (*SkipItemResponse) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{20}
+}
+
 // Attaches the learner's saved words to the set's unfinished word items (and
 // clears a use item's needs_save), for words saved after the set was planned.
 type LinkSavedWordsRequest struct {
@@ -1259,7 +1349,7 @@ type LinkSavedWordsRequest struct {
 
 func (x *LinkSavedWordsRequest) Reset() {
 	*x = LinkSavedWordsRequest{}
-	mi := &file_practice_v1_practice_proto_msgTypes[19]
+	mi := &file_practice_v1_practice_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1361,7 @@ func (x *LinkSavedWordsRequest) String() string {
 func (*LinkSavedWordsRequest) ProtoMessage() {}
 
 func (x *LinkSavedWordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[19]
+	mi := &file_practice_v1_practice_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1374,7 @@ func (x *LinkSavedWordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkSavedWordsRequest.ProtoReflect.Descriptor instead.
 func (*LinkSavedWordsRequest) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{19}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LinkSavedWordsRequest) GetSetId() string {
@@ -1303,7 +1393,7 @@ type LinkSavedWordsResponse struct {
 
 func (x *LinkSavedWordsResponse) Reset() {
 	*x = LinkSavedWordsResponse{}
-	mi := &file_practice_v1_practice_proto_msgTypes[20]
+	mi := &file_practice_v1_practice_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1405,7 @@ func (x *LinkSavedWordsResponse) String() string {
 func (*LinkSavedWordsResponse) ProtoMessage() {}
 
 func (x *LinkSavedWordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[20]
+	mi := &file_practice_v1_practice_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1418,7 @@ func (x *LinkSavedWordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkSavedWordsResponse.ProtoReflect.Descriptor instead.
 func (*LinkSavedWordsResponse) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{20}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LinkSavedWordsResponse) GetLinked() int32 {
@@ -1354,7 +1444,7 @@ type ListSetsRequest struct {
 
 func (x *ListSetsRequest) Reset() {
 	*x = ListSetsRequest{}
-	mi := &file_practice_v1_practice_proto_msgTypes[21]
+	mi := &file_practice_v1_practice_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1456,7 @@ func (x *ListSetsRequest) String() string {
 func (*ListSetsRequest) ProtoMessage() {}
 
 func (x *ListSetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[21]
+	mi := &file_practice_v1_practice_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1469,7 @@ func (x *ListSetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSetsRequest.ProtoReflect.Descriptor instead.
 func (*ListSetsRequest) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{21}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListSetsRequest) GetLanguage() string {
@@ -1428,7 +1518,7 @@ type ArcItem struct {
 
 func (x *ArcItem) Reset() {
 	*x = ArcItem{}
-	mi := &file_practice_v1_practice_proto_msgTypes[22]
+	mi := &file_practice_v1_practice_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1440,7 +1530,7 @@ func (x *ArcItem) String() string {
 func (*ArcItem) ProtoMessage() {}
 
 func (x *ArcItem) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[22]
+	mi := &file_practice_v1_practice_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1453,7 +1543,7 @@ func (x *ArcItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArcItem.ProtoReflect.Descriptor instead.
 func (*ArcItem) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{22}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ArcItem) GetSection() string {
@@ -1496,7 +1586,7 @@ type SetSummary struct {
 
 func (x *SetSummary) Reset() {
 	*x = SetSummary{}
-	mi := &file_practice_v1_practice_proto_msgTypes[23]
+	mi := &file_practice_v1_practice_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1508,7 +1598,7 @@ func (x *SetSummary) String() string {
 func (*SetSummary) ProtoMessage() {}
 
 func (x *SetSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[23]
+	mi := &file_practice_v1_practice_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1521,7 +1611,7 @@ func (x *SetSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSummary.ProtoReflect.Descriptor instead.
 func (*SetSummary) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{23}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetSummary) GetSetId() string {
@@ -1653,7 +1743,7 @@ type ListSetsResponse struct {
 
 func (x *ListSetsResponse) Reset() {
 	*x = ListSetsResponse{}
-	mi := &file_practice_v1_practice_proto_msgTypes[24]
+	mi := &file_practice_v1_practice_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1665,7 +1755,7 @@ func (x *ListSetsResponse) String() string {
 func (*ListSetsResponse) ProtoMessage() {}
 
 func (x *ListSetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[24]
+	mi := &file_practice_v1_practice_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1678,7 +1768,7 @@ func (x *ListSetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSetsResponse.ProtoReflect.Descriptor instead.
 func (*ListSetsResponse) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{24}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListSetsResponse) GetSets() []*SetSummary {
@@ -1704,7 +1794,7 @@ type GetSetRecapRequest struct {
 
 func (x *GetSetRecapRequest) Reset() {
 	*x = GetSetRecapRequest{}
-	mi := &file_practice_v1_practice_proto_msgTypes[25]
+	mi := &file_practice_v1_practice_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1716,7 +1806,7 @@ func (x *GetSetRecapRequest) String() string {
 func (*GetSetRecapRequest) ProtoMessage() {}
 
 func (x *GetSetRecapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[25]
+	mi := &file_practice_v1_practice_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1729,7 +1819,7 @@ func (x *GetSetRecapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSetRecapRequest.ProtoReflect.Descriptor instead.
 func (*GetSetRecapRequest) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{25}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetSetRecapRequest) GetSetId() string {
@@ -1775,7 +1865,7 @@ type RecapItem struct {
 
 func (x *RecapItem) Reset() {
 	*x = RecapItem{}
-	mi := &file_practice_v1_practice_proto_msgTypes[26]
+	mi := &file_practice_v1_practice_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1787,7 +1877,7 @@ func (x *RecapItem) String() string {
 func (*RecapItem) ProtoMessage() {}
 
 func (x *RecapItem) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[26]
+	mi := &file_practice_v1_practice_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1800,7 +1890,7 @@ func (x *RecapItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecapItem.ProtoReflect.Descriptor instead.
 func (*RecapItem) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{26}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RecapItem) GetId() string {
@@ -1959,7 +2049,7 @@ type RecapWord struct {
 
 func (x *RecapWord) Reset() {
 	*x = RecapWord{}
-	mi := &file_practice_v1_practice_proto_msgTypes[27]
+	mi := &file_practice_v1_practice_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1971,7 +2061,7 @@ func (x *RecapWord) String() string {
 func (*RecapWord) ProtoMessage() {}
 
 func (x *RecapWord) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[27]
+	mi := &file_practice_v1_practice_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1984,7 +2074,7 @@ func (x *RecapWord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecapWord.ProtoReflect.Descriptor instead.
 func (*RecapWord) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{27}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RecapWord) GetLemma() string {
@@ -2059,7 +2149,7 @@ type GetSetRecapResponse struct {
 
 func (x *GetSetRecapResponse) Reset() {
 	*x = GetSetRecapResponse{}
-	mi := &file_practice_v1_practice_proto_msgTypes[28]
+	mi := &file_practice_v1_practice_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2071,7 +2161,7 @@ func (x *GetSetRecapResponse) String() string {
 func (*GetSetRecapResponse) ProtoMessage() {}
 
 func (x *GetSetRecapResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[28]
+	mi := &file_practice_v1_practice_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2084,7 +2174,7 @@ func (x *GetSetRecapResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSetRecapResponse.ProtoReflect.Descriptor instead.
 func (*GetSetRecapResponse) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{28}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetSetRecapResponse) GetSummary() *SetSummary {
@@ -2175,7 +2265,7 @@ type ListVideosRequest struct {
 
 func (x *ListVideosRequest) Reset() {
 	*x = ListVideosRequest{}
-	mi := &file_practice_v1_practice_proto_msgTypes[29]
+	mi := &file_practice_v1_practice_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2187,7 +2277,7 @@ func (x *ListVideosRequest) String() string {
 func (*ListVideosRequest) ProtoMessage() {}
 
 func (x *ListVideosRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[29]
+	mi := &file_practice_v1_practice_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2200,7 +2290,7 @@ func (x *ListVideosRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVideosRequest.ProtoReflect.Descriptor instead.
 func (*ListVideosRequest) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{29}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListVideosRequest) GetLanguage() string {
@@ -2232,7 +2322,7 @@ type LibraryVideo struct {
 
 func (x *LibraryVideo) Reset() {
 	*x = LibraryVideo{}
-	mi := &file_practice_v1_practice_proto_msgTypes[30]
+	mi := &file_practice_v1_practice_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2244,7 +2334,7 @@ func (x *LibraryVideo) String() string {
 func (*LibraryVideo) ProtoMessage() {}
 
 func (x *LibraryVideo) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[30]
+	mi := &file_practice_v1_practice_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2257,7 +2347,7 @@ func (x *LibraryVideo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LibraryVideo.ProtoReflect.Descriptor instead.
 func (*LibraryVideo) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{30}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LibraryVideo) GetTextId() string {
@@ -2332,7 +2422,7 @@ type ListVideosResponse struct {
 
 func (x *ListVideosResponse) Reset() {
 	*x = ListVideosResponse{}
-	mi := &file_practice_v1_practice_proto_msgTypes[31]
+	mi := &file_practice_v1_practice_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2434,7 @@ func (x *ListVideosResponse) String() string {
 func (*ListVideosResponse) ProtoMessage() {}
 
 func (x *ListVideosResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_practice_v1_practice_proto_msgTypes[31]
+	mi := &file_practice_v1_practice_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2447,7 @@ func (x *ListVideosResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVideosResponse.ProtoReflect.Descriptor instead.
 func (*ListVideosResponse) Descriptor() ([]byte, []int) {
-	return file_practice_v1_practice_proto_rawDescGZIP(), []int{31}
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListVideosResponse) GetVideos() []*LibraryVideo {
@@ -2469,7 +2559,11 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04save\x18\x03 \x01(\bR\x04save\"-\n" +
 	"\x15ChooseUseWordResponse\x12\x14\n" +
-	"\x05ready\x18\x01 \x01(\bR\x05ready\".\n" +
+	"\x05ready\x18\x01 \x01(\bR\x05ready\"A\n" +
+	"\x0fSkipItemRequest\x12\x15\n" +
+	"\x06set_id\x18\x01 \x01(\tR\x05setId\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\"\x12\n" +
+	"\x10SkipItemResponse\".\n" +
 	"\x15LinkSavedWordsRequest\x12\x15\n" +
 	"\x06set_id\x18\x01 \x01(\tR\x05setId\"0\n" +
 	"\x16LinkSavedWordsResponse\x12\x16\n" +
@@ -2582,7 +2676,7 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\vsuggestions\x18\b \x03(\v2\x14.practice.v1.ExcerptR\vsuggestions\x12+\n" +
 	"\x04sets\x18\t \x03(\v2\x17.practice.v1.SetSummaryR\x04sets\"G\n" +
 	"\x12ListVideosResponse\x121\n" +
-	"\x06videos\x18\x01 \x03(\v2\x19.practice.v1.LibraryVideoR\x06videos2\xd7\a\n" +
+	"\x06videos\x18\x01 \x03(\v2\x19.practice.v1.LibraryVideoR\x06videos2\xa0\b\n" +
 	"\x0fPracticeService\x12\\\n" +
 	"\x0fSuggestExcerpts\x12#.practice.v1.SuggestExcerptsRequest\x1a$.practice.v1.SuggestExcerptsResponse\x12P\n" +
 	"\vInspectWord\x12\x1f.practice.v1.InspectWordRequest\x1a .practice.v1.InspectWordResponse\x12G\n" +
@@ -2591,7 +2685,8 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\fSubmitAnswer\x12 .practice.v1.SubmitAnswerRequest\x1a!.practice.v1.SubmitAnswerResponse\x12M\n" +
 	"\n" +
 	"AbandonSet\x12\x1e.practice.v1.AbandonSetRequest\x1a\x1f.practice.v1.AbandonSetResponse\x12V\n" +
-	"\rChooseUseWord\x12!.practice.v1.ChooseUseWordRequest\x1a\".practice.v1.ChooseUseWordResponse\x12Y\n" +
+	"\rChooseUseWord\x12!.practice.v1.ChooseUseWordRequest\x1a\".practice.v1.ChooseUseWordResponse\x12G\n" +
+	"\bSkipItem\x12\x1c.practice.v1.SkipItemRequest\x1a\x1d.practice.v1.SkipItemResponse\x12Y\n" +
 	"\x0eLinkSavedWords\x12\".practice.v1.LinkSavedWordsRequest\x1a#.practice.v1.LinkSavedWordsResponse\x12G\n" +
 	"\bBeginSet\x12\x1c.practice.v1.BeginSetRequest\x1a\x1d.practice.v1.BeginSetResponse\x12G\n" +
 	"\bListSets\x12\x1c.practice.v1.ListSetsRequest\x1a\x1d.practice.v1.ListSetsResponse\x12P\n" +
@@ -2611,7 +2706,7 @@ func file_practice_v1_practice_proto_rawDescGZIP() []byte {
 	return file_practice_v1_practice_proto_rawDescData
 }
 
-var file_practice_v1_practice_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_practice_v1_practice_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_practice_v1_practice_proto_goTypes = []any{
 	(*Excerpt)(nil),                 // 0: practice.v1.Excerpt
 	(*SuggestExcerptsRequest)(nil),  // 1: practice.v1.SuggestExcerptsRequest
@@ -2632,19 +2727,21 @@ var file_practice_v1_practice_proto_goTypes = []any{
 	(*AbandonSetResponse)(nil),      // 16: practice.v1.AbandonSetResponse
 	(*ChooseUseWordRequest)(nil),    // 17: practice.v1.ChooseUseWordRequest
 	(*ChooseUseWordResponse)(nil),   // 18: practice.v1.ChooseUseWordResponse
-	(*LinkSavedWordsRequest)(nil),   // 19: practice.v1.LinkSavedWordsRequest
-	(*LinkSavedWordsResponse)(nil),  // 20: practice.v1.LinkSavedWordsResponse
-	(*ListSetsRequest)(nil),         // 21: practice.v1.ListSetsRequest
-	(*ArcItem)(nil),                 // 22: practice.v1.ArcItem
-	(*SetSummary)(nil),              // 23: practice.v1.SetSummary
-	(*ListSetsResponse)(nil),        // 24: practice.v1.ListSetsResponse
-	(*GetSetRecapRequest)(nil),      // 25: practice.v1.GetSetRecapRequest
-	(*RecapItem)(nil),               // 26: practice.v1.RecapItem
-	(*RecapWord)(nil),               // 27: practice.v1.RecapWord
-	(*GetSetRecapResponse)(nil),     // 28: practice.v1.GetSetRecapResponse
-	(*ListVideosRequest)(nil),       // 29: practice.v1.ListVideosRequest
-	(*LibraryVideo)(nil),            // 30: practice.v1.LibraryVideo
-	(*ListVideosResponse)(nil),      // 31: practice.v1.ListVideosResponse
+	(*SkipItemRequest)(nil),         // 19: practice.v1.SkipItemRequest
+	(*SkipItemResponse)(nil),        // 20: practice.v1.SkipItemResponse
+	(*LinkSavedWordsRequest)(nil),   // 21: practice.v1.LinkSavedWordsRequest
+	(*LinkSavedWordsResponse)(nil),  // 22: practice.v1.LinkSavedWordsResponse
+	(*ListSetsRequest)(nil),         // 23: practice.v1.ListSetsRequest
+	(*ArcItem)(nil),                 // 24: practice.v1.ArcItem
+	(*SetSummary)(nil),              // 25: practice.v1.SetSummary
+	(*ListSetsResponse)(nil),        // 26: practice.v1.ListSetsResponse
+	(*GetSetRecapRequest)(nil),      // 27: practice.v1.GetSetRecapRequest
+	(*RecapItem)(nil),               // 28: practice.v1.RecapItem
+	(*RecapWord)(nil),               // 29: practice.v1.RecapWord
+	(*GetSetRecapResponse)(nil),     // 30: practice.v1.GetSetRecapResponse
+	(*ListVideosRequest)(nil),       // 31: practice.v1.ListVideosRequest
+	(*LibraryVideo)(nil),            // 32: practice.v1.LibraryVideo
+	(*ListVideosResponse)(nil),      // 33: practice.v1.ListVideosResponse
 }
 var file_practice_v1_practice_proto_depIdxs = []int32{
 	0,  // 0: practice.v1.SuggestExcerptsResponse.suggestions:type_name -> practice.v1.Excerpt
@@ -2653,16 +2750,16 @@ var file_practice_v1_practice_proto_depIdxs = []int32{
 	7,  // 3: practice.v1.GetSetResponse.items:type_name -> practice.v1.Item
 	10, // 4: practice.v1.GetSetResponse.roster:type_name -> practice.v1.RosterWord
 	10, // 5: practice.v1.GetSetResponse.review_candidates:type_name -> practice.v1.RosterWord
-	22, // 6: practice.v1.SetSummary.items:type_name -> practice.v1.ArcItem
-	23, // 7: practice.v1.ListSetsResponse.sets:type_name -> practice.v1.SetSummary
-	23, // 8: practice.v1.GetSetRecapResponse.summary:type_name -> practice.v1.SetSummary
-	26, // 9: practice.v1.GetSetRecapResponse.items:type_name -> practice.v1.RecapItem
-	27, // 10: practice.v1.GetSetRecapResponse.words:type_name -> practice.v1.RecapWord
+	24, // 6: practice.v1.SetSummary.items:type_name -> practice.v1.ArcItem
+	25, // 7: practice.v1.ListSetsResponse.sets:type_name -> practice.v1.SetSummary
+	25, // 8: practice.v1.GetSetRecapResponse.summary:type_name -> practice.v1.SetSummary
+	28, // 9: practice.v1.GetSetRecapResponse.items:type_name -> practice.v1.RecapItem
+	29, // 10: practice.v1.GetSetRecapResponse.words:type_name -> practice.v1.RecapWord
 	0,  // 11: practice.v1.GetSetRecapResponse.next_excerpt:type_name -> practice.v1.Excerpt
 	10, // 12: practice.v1.GetSetRecapResponse.roster:type_name -> practice.v1.RosterWord
 	0,  // 13: practice.v1.LibraryVideo.suggestions:type_name -> practice.v1.Excerpt
-	23, // 14: practice.v1.LibraryVideo.sets:type_name -> practice.v1.SetSummary
-	30, // 15: practice.v1.ListVideosResponse.videos:type_name -> practice.v1.LibraryVideo
+	25, // 14: practice.v1.LibraryVideo.sets:type_name -> practice.v1.SetSummary
+	32, // 15: practice.v1.ListVideosResponse.videos:type_name -> practice.v1.LibraryVideo
 	1,  // 16: practice.v1.PracticeService.SuggestExcerpts:input_type -> practice.v1.SuggestExcerptsRequest
 	3,  // 17: practice.v1.PracticeService.InspectWord:input_type -> practice.v1.InspectWordRequest
 	5,  // 18: practice.v1.PracticeService.StartSet:input_type -> practice.v1.StartSetRequest
@@ -2670,25 +2767,27 @@ var file_practice_v1_practice_proto_depIdxs = []int32{
 	13, // 20: practice.v1.PracticeService.SubmitAnswer:input_type -> practice.v1.SubmitAnswerRequest
 	15, // 21: practice.v1.PracticeService.AbandonSet:input_type -> practice.v1.AbandonSetRequest
 	17, // 22: practice.v1.PracticeService.ChooseUseWord:input_type -> practice.v1.ChooseUseWordRequest
-	19, // 23: practice.v1.PracticeService.LinkSavedWords:input_type -> practice.v1.LinkSavedWordsRequest
-	11, // 24: practice.v1.PracticeService.BeginSet:input_type -> practice.v1.BeginSetRequest
-	21, // 25: practice.v1.PracticeService.ListSets:input_type -> practice.v1.ListSetsRequest
-	25, // 26: practice.v1.PracticeService.GetSetRecap:input_type -> practice.v1.GetSetRecapRequest
-	29, // 27: practice.v1.PracticeService.ListVideos:input_type -> practice.v1.ListVideosRequest
-	2,  // 28: practice.v1.PracticeService.SuggestExcerpts:output_type -> practice.v1.SuggestExcerptsResponse
-	4,  // 29: practice.v1.PracticeService.InspectWord:output_type -> practice.v1.InspectWordResponse
-	6,  // 30: practice.v1.PracticeService.StartSet:output_type -> practice.v1.StartSetResponse
-	9,  // 31: practice.v1.PracticeService.GetSet:output_type -> practice.v1.GetSetResponse
-	14, // 32: practice.v1.PracticeService.SubmitAnswer:output_type -> practice.v1.SubmitAnswerResponse
-	16, // 33: practice.v1.PracticeService.AbandonSet:output_type -> practice.v1.AbandonSetResponse
-	18, // 34: practice.v1.PracticeService.ChooseUseWord:output_type -> practice.v1.ChooseUseWordResponse
-	20, // 35: practice.v1.PracticeService.LinkSavedWords:output_type -> practice.v1.LinkSavedWordsResponse
-	12, // 36: practice.v1.PracticeService.BeginSet:output_type -> practice.v1.BeginSetResponse
-	24, // 37: practice.v1.PracticeService.ListSets:output_type -> practice.v1.ListSetsResponse
-	28, // 38: practice.v1.PracticeService.GetSetRecap:output_type -> practice.v1.GetSetRecapResponse
-	31, // 39: practice.v1.PracticeService.ListVideos:output_type -> practice.v1.ListVideosResponse
-	28, // [28:40] is the sub-list for method output_type
-	16, // [16:28] is the sub-list for method input_type
+	19, // 23: practice.v1.PracticeService.SkipItem:input_type -> practice.v1.SkipItemRequest
+	21, // 24: practice.v1.PracticeService.LinkSavedWords:input_type -> practice.v1.LinkSavedWordsRequest
+	11, // 25: practice.v1.PracticeService.BeginSet:input_type -> practice.v1.BeginSetRequest
+	23, // 26: practice.v1.PracticeService.ListSets:input_type -> practice.v1.ListSetsRequest
+	27, // 27: practice.v1.PracticeService.GetSetRecap:input_type -> practice.v1.GetSetRecapRequest
+	31, // 28: practice.v1.PracticeService.ListVideos:input_type -> practice.v1.ListVideosRequest
+	2,  // 29: practice.v1.PracticeService.SuggestExcerpts:output_type -> practice.v1.SuggestExcerptsResponse
+	4,  // 30: practice.v1.PracticeService.InspectWord:output_type -> practice.v1.InspectWordResponse
+	6,  // 31: practice.v1.PracticeService.StartSet:output_type -> practice.v1.StartSetResponse
+	9,  // 32: practice.v1.PracticeService.GetSet:output_type -> practice.v1.GetSetResponse
+	14, // 33: practice.v1.PracticeService.SubmitAnswer:output_type -> practice.v1.SubmitAnswerResponse
+	16, // 34: practice.v1.PracticeService.AbandonSet:output_type -> practice.v1.AbandonSetResponse
+	18, // 35: practice.v1.PracticeService.ChooseUseWord:output_type -> practice.v1.ChooseUseWordResponse
+	20, // 36: practice.v1.PracticeService.SkipItem:output_type -> practice.v1.SkipItemResponse
+	22, // 37: practice.v1.PracticeService.LinkSavedWords:output_type -> practice.v1.LinkSavedWordsResponse
+	12, // 38: practice.v1.PracticeService.BeginSet:output_type -> practice.v1.BeginSetResponse
+	26, // 39: practice.v1.PracticeService.ListSets:output_type -> practice.v1.ListSetsResponse
+	30, // 40: practice.v1.PracticeService.GetSetRecap:output_type -> practice.v1.GetSetRecapResponse
+	33, // 41: practice.v1.PracticeService.ListVideos:output_type -> practice.v1.ListVideosResponse
+	29, // [29:42] is the sub-list for method output_type
+	16, // [16:29] is the sub-list for method input_type
 	16, // [16:16] is the sub-list for extension type_name
 	16, // [16:16] is the sub-list for extension extendee
 	0,  // [0:16] is the sub-list for field type_name
@@ -2705,7 +2804,7 @@ func file_practice_v1_practice_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_practice_v1_practice_proto_rawDesc), len(file_practice_v1_practice_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

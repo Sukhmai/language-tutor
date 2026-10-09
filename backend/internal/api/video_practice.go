@@ -520,6 +520,61 @@ func (h *VideoPracticeHandler) ChooseUseWord(ctx context.Context, req *connect.R
 	return connect.NewResponse(&practicev1.ChooseUseWordResponse{Ready: req.Msg.Save}), nil
 }
 
+// SkipItem omits a shadow item: unlike a give-up it records no attempt, so a
+// learner without a mic isn't scored as having missed the line.
+func (h *VideoPracticeHandler) SkipItem(ctx context.Context, req *connect.Request[practicev1.SkipItemRequest]) (*connect.Response[practicev1.SkipItemResponse], error) {
+	user, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	setID, err := parsePracticeID(req.Msg.SetId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	itemID, err := parsePracticeID(req.Msg.ItemId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, practiceErr(err)
+	}
+	defer tx.Rollback(ctx)
+	var itemStatus string
+	var completedAt pgtype.Timestamptz
+	var language string
+	var adaptive bool
+	err = tx.QueryRow(ctx, `SELECT i.status,i.completed_at,s.language,s.adaptive FROM video_practice_items i JOIN video_practice_sets s ON s.id=i.set_id WHERE i.id=$1 AND s.id=$2 AND s.user_id=$3 AND s.status='active' AND i.kind='shadow' FOR UPDATE OF i`, itemID, setID, user).Scan(&itemStatus, &completedAt, &language, &adaptive)
+	if err != nil {
+		return nil, practiceErr(err)
+	}
+	if itemStatus == "omitted" {
+		return connect.NewResponse(&practicev1.SkipItemResponse{}), nil
+	}
+	if completedAt.Valid {
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("item already answered"))
+	}
+	if _, err = tx.Exec(ctx, `UPDATE video_practice_items SET status='omitted' WHERE id=$1`, itemID); err != nil {
+		return nil, practiceErr(err)
+	}
+	if adaptive {
+		if err = h.queueNext(ctx, tx, user, setID); err != nil {
+			return nil, practiceErr(err)
+		}
+	}
+	ct, err := tx.Exec(ctx, `UPDATE video_practice_sets SET status='completed',completed_at=now() WHERE id=$1 AND status='active' AND NOT EXISTS(SELECT 1 FROM video_practice_items WHERE set_id=$1 AND status IN ('ready','pending') AND completed_at IS NULL)`, setID)
+	if err != nil {
+		return nil, practiceErr(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, practiceErr(err)
+	}
+	if ct.RowsAffected() > 0 {
+		h.analytics.CaptureOnce(user.String(), "practice set completed", setID.String(), map[string]any{"language": language, "source": "youtube", "set_id": setID.String()})
+	}
+	return connect.NewResponse(&practicev1.SkipItemResponse{}), nil
+}
+
 // LinkSavedWords attaches words the learner saved after the set was planned
 // (the listen-first screen saves the excerpt's new words on Begin) to the
 // set's unfinished word items, so they record evidence and a use item stops

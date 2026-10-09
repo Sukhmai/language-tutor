@@ -58,8 +58,8 @@ SELECT sqlc.arg(text_id), position, surface, lemma, pos, tense, mood, person, nu
 FROM jsonb_populate_recordset(NULL::text_tokens, sqlc.arg(payload)::jsonb->'tokens');
 
 -- name: CloneWelcomeSentences :exec
-INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation)
-SELECT sqlc.arg(text_id), position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation
+INSERT INTO text_sentence_translations (text_id, position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, chunks)
+SELECT sqlc.arg(text_id), position, source_start_offset, source_end_offset, token_start, token_end, source_text, translation, COALESCE(chunks, '[]'::jsonb)
 FROM jsonb_populate_recordset(NULL::text_sentence_translations, sqlc.arg(payload)::jsonb->'sentences');
 
 -- name: CloneWelcomeAudio :exec

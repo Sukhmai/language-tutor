@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import practice_pb
-from .practice_pb import AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse
+from .practice_pb import AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -47,6 +47,9 @@ class PracticeService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def choose_use_word(self, request: ChooseUseWordRequest, ctx: RequestContext[ChooseUseWordRequest, ChooseUseWordResponse], /) -> ChooseUseWordResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def skip_item(self, request: SkipItemRequest, ctx: RequestContext[SkipItemRequest, SkipItemResponse], /) -> SkipItemResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def link_saved_words(self, request: LinkSavedWordsRequest, ctx: RequestContext[LinkSavedWordsRequest, LinkSavedWordsResponse], /) -> LinkSavedWordsResponse:
@@ -151,6 +154,16 @@ class PracticeServiceASGIApplication(ConnectASGIApplication[PracticeService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.choose_use_word,
+                ),
+                "/practice.v1.PracticeService/SkipItem": Endpoint.unary(
+                    method=MethodInfo(
+                        name="SkipItem",
+                        service_name="practice.v1.PracticeService",
+                        input=SkipItemRequest,
+                        output=SkipItemResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.skip_item,
                 ),
                 "/practice.v1.PracticeService/LinkSavedWords": Endpoint.unary(
                     method=MethodInfo(
@@ -356,6 +369,26 @@ class PracticeServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def skip_item(
+        self,
+        request: SkipItemRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SkipItemResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SkipItem",
+                service_name="practice.v1.PracticeService",
+                input=SkipItemRequest,
+                output=SkipItemResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def link_saved_words(
         self,
         request: LinkSavedWordsRequest,
@@ -478,6 +511,9 @@ class PracticeServiceSync(Protocol):
     def choose_use_word(self, request: ChooseUseWordRequest, ctx: RequestContext[ChooseUseWordRequest, ChooseUseWordResponse], /) -> ChooseUseWordResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def skip_item(self, request: SkipItemRequest, ctx: RequestContext[SkipItemRequest, SkipItemResponse], /) -> SkipItemResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def link_saved_words(self, request: LinkSavedWordsRequest, ctx: RequestContext[LinkSavedWordsRequest, LinkSavedWordsResponse], /) -> LinkSavedWordsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -578,6 +614,16 @@ class PracticeServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.choose_use_word,
+                ),
+                "/practice.v1.PracticeService/SkipItem": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="SkipItem",
+                        service_name="practice.v1.PracticeService",
+                        input=SkipItemRequest,
+                        output=SkipItemResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.skip_item,
                 ),
                 "/practice.v1.PracticeService/LinkSavedWords": EndpointSync.unary(
                     method=MethodInfo(
@@ -771,6 +817,25 @@ class PracticeServiceClientSync(ConnectClientSync):
                 service_name="practice.v1.PracticeService",
                 input=ChooseUseWordRequest,
                 output=ChooseUseWordResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def skip_item(
+        self,
+        request: SkipItemRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> SkipItemResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SkipItem",
+                service_name="practice.v1.PracticeService",
+                input=SkipItemRequest,
+                output=SkipItemResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

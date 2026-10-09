@@ -62,6 +62,21 @@ message SentenceTranslation {
   int32  token_end           = 5;
   string source_text         = 6;
   string translation         = 7;
+  // Meaning-unit alignment between the source tokens and the translation;
+  // empty for texts translated before alignment existed or when the model's
+  // output failed validation (clients fall back to the whole translation).
+  repeated TranslationChunk chunks = 8;
+}
+
+// One aligned meaning unit. token_start/token_end are inclusive
+// token.position values; target_start/target_end are a half-open codepoint
+// range into SentenceTranslation.translation. Chunks are contiguous in the
+// source and non-overlapping; target spans may be reordered.
+message TranslationChunk {
+  int32 token_start  = 1;
+  int32 token_end    = 2;
+  int32 target_start = 3;
+  int32 target_end   = 4;
 }
 
 message Text {

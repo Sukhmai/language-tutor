@@ -174,6 +174,7 @@
 		getDuration(): number;
 		getPlayerState(): number;
 		seekTo(seconds: number, allowSeekAhead: boolean): void;
+		cueVideoById(opts: { videoId: string; startSeconds: number }): void;
 		playVideo(): void;
 		pauseVideo(): void;
 		destroy(): void;
@@ -311,7 +312,10 @@
 						const pending = pendingSeekMillis;
 						pendingSeekMillis = null;
 						if (pending !== null) {
-							ownedPlayer.seekTo(pending / 1000, true);
+							// Cue at the start offset rather than seekTo: with no
+							// user gesture yet the player stays unstarted, and a
+							// seek on an unstarted player (Shorts) is lost on play.
+							ownedPlayer.cueVideoById({ videoId, startSeconds: pending / 1000 });
 							ownedPlayer.playVideo();
 						}
 					},

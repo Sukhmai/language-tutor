@@ -9,5 +9,13 @@ CREATE TABLE passkey_credentials (
 );
 CREATE INDEX passkey_credentials_user_id ON passkey_credentials (user_id);
 
+-- Meaning-unit alignment for each sentence translation: a JSON array of
+-- {token_start, token_end, target_start, target_end}. Additive; existing rows
+-- keep '[]', which readers treat as "no alignment" and fall back to the whole
+-- translation.
+ALTER TABLE text_sentence_translations
+    ADD COLUMN chunks JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 -- +goose Down
+ALTER TABLE text_sentence_translations DROP COLUMN IF EXISTS chunks;
 DROP TABLE IF EXISTS passkey_credentials;

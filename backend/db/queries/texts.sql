@@ -103,6 +103,18 @@ JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token
 WHERE t.id = $1 AND t.user_id = $2 AND tt.position BETWEEN $3 AND $4
 GROUP BY aa.storage_key, aa.content_type, tat.waveform_peaks, tat.waveform_peak_hz;
 
+-- name: GetTextAudioNeighborTimings :one
+-- Edges of the words just outside a token range: the latest end among tokens
+-- before it and the earliest start among tokens after it (-1 when there is
+-- none). Playback uses them to cut inside the silence between words rather
+-- than a fixed pad that leaks neighbours in.
+SELECT COALESCE(MAX(ttat.end_millis) FILTER (WHERE tt.position < $2), -1)::int AS prev_end_millis,
+       COALESCE(MIN(ttat.start_millis) FILTER (WHERE tt.position > $3), -1)::int AS next_start_millis
+FROM text_audio_tracks tat
+JOIN text_tokens tt ON tt.text_id = tat.text_id
+JOIN text_token_audio_timings ttat ON ttat.track_id = tat.id AND ttat.text_token_id = tt.id
+WHERE tat.text_id = $1 AND tat.kind = 'original';
+
 -- name: GetTextTokenAudioTimingsInRange :many
 -- Per-word native timings for a token-position range. The shadow prosody job
 -- uses these to line the learner's delivery up against the native speaker's
@@ -178,11 +190,12 @@ WITH deleted AS (
 )
 INSERT INTO text_sentence_translations (
   text_id, position, source_start_offset, source_end_offset,
-  token_start, token_end, source_text, translation
+  token_start, token_end, source_text, translation, chunks
 )
 SELECT
   sqlc.arg(text_id), sentence.position, sentence.source_start_offset, sentence.source_end_offset,
-  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation
+  sentence.token_start, sentence.token_end, sentence.source_text, sentence.translation,
+  COALESCE(sentence.chunks, '[]'::jsonb)
 FROM jsonb_to_recordset(sqlc.arg(sentences)::jsonb) AS sentence(
   position INTEGER,
   source_start_offset INTEGER,
@@ -190,7 +203,8 @@ FROM jsonb_to_recordset(sqlc.arg(sentences)::jsonb) AS sentence(
   token_start INTEGER,
   token_end INTEGER,
   source_text TEXT,
-  translation TEXT
+  translation TEXT,
+  chunks JSONB
 );
 
 -- name: GetTextTokensForTexts :many

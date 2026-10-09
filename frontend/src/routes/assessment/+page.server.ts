@@ -7,14 +7,45 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	const { language } = await loadActiveCourse(locals.userId);
 	const client = getVocabClient(locals.userId);
-	const response = await client.startVocabProbe({ language });
+	const [response, stats] = await Promise.all([
+		client.startVocabProbe({ language }),
+		// The meter's y-axis: the same CEFR markers the /vocab dashboard plots. Without
+		// them the meter just stays hidden, so a stats failure must not block the check.
+		client.getVocabStats({ language }).catch(() => undefined)
+	]);
 	return {
 		sessionId: response.sessionId,
-		items: response.items
+		items: response.items,
+		totalRounds: response.totalRounds,
+		markers: stats?.stats?.cefrMarkers ?? []
 	};
 };
 
 export const actions: Actions = {
+	// Live, never-persisted estimate for the fill meter. Failure is silent to the
+	// user: the meter just keeps its last value until the next answer.
+	estimate: async ({ request, locals }) => {
+		const { language } = await loadActiveCourse(locals.userId);
+		const form = await request.formData();
+		const sessionId = (form.get('sessionId') ?? '').toString();
+		const itemIds = form.getAll('itemId').map((v) => v.toString());
+		const knowns = form.getAll('known').map((v) => v === 'true');
+		if (sessionId === '' || itemIds.length !== knowns.length) {
+			return fail(400, { message: m.assessmentErrorGeneric() });
+		}
+
+		try {
+			const response = await getVocabClient(locals.userId).estimateVocabProbe({
+				language,
+				sessionId,
+				responses: itemIds.map((itemId, i) => ({ itemId, known: knowns[i] }))
+			});
+			return { ability: response.ability, fakeClaims: response.fakeClaims };
+		} catch {
+			return fail(502, { message: m.assessmentErrorGeneric() });
+		}
+	},
+
 	submitProbe: async ({ request, locals }) => {
 		const { language } = await loadActiveCourse(locals.userId);
 		const form = await request.formData();

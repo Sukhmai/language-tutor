@@ -51,7 +51,7 @@ type DictionarySense struct {
 // itself) but in completion order, and its map is the caller's to keep.
 type TranslatorClient interface {
 	Translate(ctx context.Context, content string, tokens []TranslateToken, sourceLang, targetLang string, onChunk func(map[int32]TokenTranslation)) (map[int32]TokenTranslation, error)
-	TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]string, error)
+	TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]SentenceResult, error)
 
 	// GenerateLemmaSenses produces normalized, context-free senses for
 	// lemmas that have no sense at all yet -- lemma+POS in, ranked
@@ -71,6 +71,32 @@ type TranslatorClient interface {
 type TranslateSentence struct {
 	Position int32
 	Source   string
+	// Words are the sentence's non-punctuation tokens, so the model can
+	// align meaning units to token positions it could not infer from text.
+	Words []TranslateSentenceWord
+}
+
+// TranslateSentenceWord is one word token offered to the aligner.
+type TranslateSentenceWord struct {
+	Position int32
+	Surface  string
+}
+
+// SentenceResult is one sentence's model output: the natural translation and
+// the model's proposed alignment. Chunks are unvalidated -- Target is the
+// model's quoted substring of Translation, resolved to offsets (and checked
+// against the alignment rules) by alignChunks.
+type SentenceResult struct {
+	Translation string
+	Chunks      []RawChunk
+}
+
+// RawChunk is one proposed meaning unit: an inclusive word-token position
+// range and the translation substring it maps to.
+type RawChunk struct {
+	TokenStart int32
+	TokenEnd   int32
+	Target     string
 }
 
 // LemmaPOS identifies a lexeme by its lemma and part of speech, with no
@@ -230,7 +256,13 @@ const translateSentencesPrompt = `You are translating sentences from a %s docume
 
 Translate every entry in sentences as a complete, natural sentence. Preserve meaning, tone, names, and discourse references. The optional context_before and context_after fields are neighbouring source sentences supplied only to resolve context; do not translate or include them in the response.
 
-Respond with only a JSON array, one entry per input sentence in the same order, each shaped exactly like {"i": <int>, "translation": "<string>"}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
+Each sentence also lists its words as {"p": <position>, "w": <surface>}, in order. Besides the translation, align the sentence to its translation as "chunks": meaning units in source order that together cover every listed word exactly once. A chunk is {"from": <first word position>, "to": <last word position>, "target": "<the exact words of your translation that express it>"}. Rules:
+- Chunks are contiguous and do not overlap; each word belongs to exactly one chunk, so the next chunk's "from" is the word position right after the previous chunk's "to".
+- A chunk is a meaning unit, usually 1-4 words ("se le notaba" -> "you could see"), never a long clause. Keep idioms and verb phrases together.
+- "target" must be copied verbatim as a contiguous substring of your translation. Targets must not overlap each other. Their order may differ from the source order when the languages reorder words.
+- A word that is absorbed into a neighbouring unit (an article, a clitic) belongs to that chunk rather than getting an empty target.
+
+Respond with only a JSON array, one entry per input sentence in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "chunks": [{"from": <int>, "to": <int>, "target": "<string>"}]}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
 const (
 	// translateChunkSize caps how many dictionary-backed tokens go into one
@@ -666,21 +698,34 @@ type sentenceBatchRequest struct {
 }
 
 type sentenceTranslationItem struct {
-	I      int32  `json:"i"`
-	Source string `json:"source"`
+	I      int32                 `json:"i"`
+	Source string                `json:"source"`
+	Words  []sentenceWordRequest `json:"words,omitempty"`
+}
+
+type sentenceWordRequest struct {
+	P int32  `json:"p"`
+	W string `json:"w"`
 }
 
 type sentenceTranslationResponse struct {
-	I           int32  `json:"i"`
-	Translation string `json:"translation"`
+	I           int32                   `json:"i"`
+	Translation string                  `json:"translation"`
+	Chunks      []sentenceChunkResponse `json:"chunks"`
+}
+
+type sentenceChunkResponse struct {
+	From   int32  `json:"from"`
+	To     int32  `json:"to"`
+	Target string `json:"target"`
 }
 
 // TranslateSentences translates immutable, worker-defined sentence spans.
 // Adjacent sentences share a request so pronouns and discourse references have
 // context, while the sentence ids keep every result aligned to its source span.
-func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]string, error) {
+func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]SentenceResult, error) {
 	if len(sentences) == 0 {
-		return map[int32]string{}, nil
+		return map[int32]SentenceResult{}, nil
 	}
 
 	type batch struct {
@@ -691,7 +736,11 @@ func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sent
 		end := min(start+translateSentenceChunkSize, len(sentences))
 		items := make([]sentenceTranslationItem, end-start)
 		for i, sentence := range sentences[start:end] {
-			items[i] = sentenceTranslationItem{I: sentence.Position, Source: sentence.Source}
+			words := make([]sentenceWordRequest, len(sentence.Words))
+			for j, word := range sentence.Words {
+				words[j] = sentenceWordRequest{P: word.Position, W: word.Surface}
+			}
+			items[i] = sentenceTranslationItem{I: sentence.Position, Source: sentence.Source, Words: words}
 		}
 		request := sentenceBatchRequest{Sentences: items}
 		if start > 0 {
@@ -709,7 +758,7 @@ func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sent
 		lastMu  sync.Mutex
 		lastErr error
 	)
-	results := make([]map[int32]string, len(batches))
+	results := make([]map[int32]SentenceResult, len(batches))
 	for i, batch := range batches {
 		g.Go(func() error {
 			select {
@@ -743,7 +792,7 @@ func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sent
 		return nil, fmt.Errorf("translator: %d of %d sentence chunk(s) failed, last error: %w", failed.Load(), len(batches), lastErr)
 	}
 
-	merged := make(map[int32]string, len(sentences))
+	merged := make(map[int32]SentenceResult, len(sentences))
 	for _, result := range results {
 		for position, translation := range result {
 			merged[position] = translation
@@ -752,7 +801,7 @@ func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sent
 	return merged, nil
 }
 
-func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, request sentenceBatchRequest, sourceLang, targetLang string) (map[int32]string, error) {
+func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, request sentenceBatchRequest, sourceLang, targetLang string) (map[int32]SentenceResult, error) {
 	requestJSON, err := json.Marshal(request)
 	if err != nil {
 		return nil, fmt.Errorf("translator: marshal sentences: %w", err)
@@ -760,7 +809,7 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:       c.model,
-		MaxTokens:   4096,
+		MaxTokens:   8192,
 		Temperature: anthropic.Float(0),
 		System: []anthropic.TextBlockParam{
 			{Text: fmt.Sprintf(translateSentencesPrompt, sourceLang, targetLang)},
@@ -793,7 +842,7 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 	for _, sentence := range request.Sentences {
 		expected[sentence.I] = struct{}{}
 	}
-	result := make(map[int32]string, len(entries))
+	result := make(map[int32]SentenceResult, len(entries))
 	for _, entry := range entries {
 		if _, ok := expected[entry.I]; !ok {
 			return nil, fmt.Errorf("translator: sentence response contains unexpected index %d", entry.I)
@@ -802,7 +851,11 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 			return nil, fmt.Errorf("translator: sentence response contains duplicate index %d", entry.I)
 		}
 		if translation := strings.TrimSpace(entry.Translation); translation != "" {
-			result[entry.I] = translation
+			chunks := make([]RawChunk, len(entry.Chunks))
+			for i, chunk := range entry.Chunks {
+				chunks[i] = RawChunk{TokenStart: chunk.From, TokenEnd: chunk.To, Target: chunk.Target}
+			}
+			result[entry.I] = SentenceResult{Translation: translation, Chunks: chunks}
 		}
 	}
 	if len(result) != len(expected) {
