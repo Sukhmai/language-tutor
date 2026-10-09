@@ -35,6 +35,17 @@ message GetWelcomeAudioPlaybackRequest {
   int32  token_end   = 3;
 }
 
+message GetWelcomeAudioPlaybackResponse {
+  string url = 1;
+  int32 start_millis = 2;
+  int32 end_millis = 3;
+  string content_type = 4;
+  string expires_at = 5; // RFC3339
+  bytes waveform_peaks = 6;
+  int32 waveform_peak_hz = 7;
+  repeated text.v1.AudioWord words = 8;
+}
+
 message GetWelcomeTimingRequest {
   string lesson_id = 1;
 }
@@ -45,6 +56,6 @@ message GetWelcomeTimingResponse {
 
 service WelcomeService {
   rpc GetWelcomeLesson(GetWelcomeLessonRequest) returns (GetWelcomeLessonResponse) {}
-  rpc GetWelcomeAudioPlayback(GetWelcomeAudioPlaybackRequest) returns (text.v1.GetAudioPlaybackResponse) {}
+  rpc GetWelcomeAudioPlayback(GetWelcomeAudioPlaybackRequest) returns (GetWelcomeAudioPlaybackResponse) {}
   rpc GetWelcomeTiming(GetWelcomeTimingRequest) returns (GetWelcomeTimingResponse) {}
 }

@@ -271,7 +271,7 @@ func (h *WelcomeHandler) GetWelcomeTiming(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&welcomev1.GetWelcomeTimingResponse{Timings: timings}), nil
 }
 
-func (h *WelcomeHandler) GetWelcomeAudioPlayback(ctx context.Context, req *connect.Request[welcomev1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[textv1.GetAudioPlaybackResponse], error) {
+func (h *WelcomeHandler) GetWelcomeAudioPlayback(ctx context.Context, req *connect.Request[welcomev1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[welcomev1.GetWelcomeAudioPlaybackResponse], error) {
 	if h.media == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("audio playback is not configured"))
 	}
@@ -339,7 +339,7 @@ func (h *WelcomeHandler) GetWelcomeAudioPlayback(ctx context.Context, req *conne
 			EndMillis:   max(t.EndMillis-start, 0),
 		})
 	}
-	return connect.NewResponse(&textv1.GetAudioPlaybackResponse{
+	return connect.NewResponse(&welcomev1.GetWelcomeAudioPlaybackResponse{
 		Url:            url,
 		StartMillis:    start,
 		EndMillis:      end,

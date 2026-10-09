@@ -16,8 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import welcome_pb
-from ...text.v1.text_pb import GetAudioPlaybackResponse
-from .welcome_pb import GetWelcomeAudioPlaybackRequest, GetWelcomeLessonRequest, GetWelcomeLessonResponse, GetWelcomeTimingRequest, GetWelcomeTimingResponse
+from .welcome_pb import GetWelcomeAudioPlaybackRequest, GetWelcomeAudioPlaybackResponse, GetWelcomeLessonRequest, GetWelcomeLessonResponse, GetWelcomeTimingRequest, GetWelcomeTimingResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -32,7 +31,7 @@ class WelcomeService(Protocol):
     async def get_welcome_lesson(self, request: GetWelcomeLessonRequest, ctx: RequestContext[GetWelcomeLessonRequest, GetWelcomeLessonResponse], /) -> GetWelcomeLessonResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    async def get_welcome_audio_playback(self, request: GetWelcomeAudioPlaybackRequest, ctx: RequestContext[GetWelcomeAudioPlaybackRequest, GetAudioPlaybackResponse], /) -> GetAudioPlaybackResponse:
+    async def get_welcome_audio_playback(self, request: GetWelcomeAudioPlaybackRequest, ctx: RequestContext[GetWelcomeAudioPlaybackRequest, GetWelcomeAudioPlaybackResponse], /) -> GetWelcomeAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_welcome_timing(self, request: GetWelcomeTimingRequest, ctx: RequestContext[GetWelcomeTimingRequest, GetWelcomeTimingResponse], /) -> GetWelcomeTimingResponse:
@@ -71,7 +70,7 @@ class WelcomeServiceASGIApplication(ConnectASGIApplication[WelcomeService]):
                         name="GetWelcomeAudioPlayback",
                         service_name="welcome.v1.WelcomeService",
                         input=GetWelcomeAudioPlaybackRequest,
-                        output=GetAudioPlaybackResponse,
+                        output=GetWelcomeAudioPlaybackResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_welcome_audio_playback,
@@ -126,14 +125,14 @@ class WelcomeServiceClient(ConnectClient):
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetAudioPlaybackResponse:
+    ) -> GetWelcomeAudioPlaybackResponse:
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
                 name="GetWelcomeAudioPlayback",
                 service_name="welcome.v1.WelcomeService",
                 input=GetWelcomeAudioPlaybackRequest,
-                output=GetAudioPlaybackResponse,
+                output=GetWelcomeAudioPlaybackResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -164,7 +163,7 @@ class WelcomeServiceSync(Protocol):
     def get_welcome_lesson(self, request: GetWelcomeLessonRequest, ctx: RequestContext[GetWelcomeLessonRequest, GetWelcomeLessonResponse], /) -> GetWelcomeLessonResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def get_welcome_audio_playback(self, request: GetWelcomeAudioPlaybackRequest, ctx: RequestContext[GetWelcomeAudioPlaybackRequest, GetAudioPlaybackResponse], /) -> GetAudioPlaybackResponse:
+    def get_welcome_audio_playback(self, request: GetWelcomeAudioPlaybackRequest, ctx: RequestContext[GetWelcomeAudioPlaybackRequest, GetWelcomeAudioPlaybackResponse], /) -> GetWelcomeAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_welcome_timing(self, request: GetWelcomeTimingRequest, ctx: RequestContext[GetWelcomeTimingRequest, GetWelcomeTimingResponse], /) -> GetWelcomeTimingResponse:
@@ -201,7 +200,7 @@ class WelcomeServiceWSGIApplication(ConnectWSGIApplication):
                         name="GetWelcomeAudioPlayback",
                         service_name="welcome.v1.WelcomeService",
                         input=GetWelcomeAudioPlaybackRequest,
-                        output=GetAudioPlaybackResponse,
+                        output=GetWelcomeAudioPlaybackResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_welcome_audio_playback,
@@ -255,14 +254,14 @@ class WelcomeServiceClientSync(ConnectClientSync):
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetAudioPlaybackResponse:
+    ) -> GetWelcomeAudioPlaybackResponse:
         return self.execute_unary(
             request=request,
             method=MethodInfo(
                 name="GetWelcomeAudioPlayback",
                 service_name="welcome.v1.WelcomeService",
                 input=GetWelcomeAudioPlaybackRequest,
-                output=GetAudioPlaybackResponse,
+                output=GetWelcomeAudioPlaybackResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

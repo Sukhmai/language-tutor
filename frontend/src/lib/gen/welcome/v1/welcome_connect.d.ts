@@ -3,9 +3,8 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetWelcomeAudioPlaybackRequest, GetWelcomeLessonRequest, GetWelcomeLessonResponse, GetWelcomeTimingRequest, GetWelcomeTimingResponse } from "./welcome_pb.js";
+import { GetWelcomeAudioPlaybackRequest, GetWelcomeAudioPlaybackResponse, GetWelcomeLessonRequest, GetWelcomeLessonResponse, GetWelcomeTimingRequest, GetWelcomeTimingResponse } from "./welcome_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
-import { GetAudioPlaybackResponse } from "../../text/v1/text_pb.js";
 
 /**
  * @generated from service welcome.v1.WelcomeService
@@ -28,7 +27,7 @@ export declare const WelcomeService: {
     readonly getWelcomeAudioPlayback: {
       readonly name: "GetWelcomeAudioPlayback",
       readonly I: typeof GetWelcomeAudioPlaybackRequest,
-      readonly O: typeof GetAudioPlaybackResponse,
+      readonly O: typeof GetWelcomeAudioPlaybackResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

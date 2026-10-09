@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from protobuf import DescFile
 
     from ...practice.v1.practice_pb import SuggestExcerptsResponse
-    from ...text.v1.text_pb import Text, TranscriptTiming
+    from ...text.v1.text_pb import AudioWord, Text, TranscriptTiming
 
 
 _GetWelcomeLessonRequestFields: TypeAlias = Literal["language", "target_language"]
@@ -155,6 +155,78 @@ class GetWelcomeAudioPlaybackRequest(Message[_GetWelcomeAudioPlaybackRequestFiel
         token_start: int
         token_end: int
 
+_GetWelcomeAudioPlaybackResponseFields: TypeAlias = Literal["url", "start_millis", "end_millis", "content_type", "expires_at", "waveform_peaks", "waveform_peak_hz", "words"]
+
+class GetWelcomeAudioPlaybackResponse(Message[_GetWelcomeAudioPlaybackResponseFields]):
+    """
+    ```proto
+    message welcome.v1.GetWelcomeAudioPlaybackResponse
+    ```
+
+    Attributes:
+        url:
+            ```proto
+            string url = 1;
+            ```
+        start_millis:
+            ```proto
+            int32 start_millis = 2;
+            ```
+        end_millis:
+            ```proto
+            int32 end_millis = 3;
+            ```
+        content_type:
+            ```proto
+            string content_type = 4;
+            ```
+        expires_at:
+            RFC3339
+
+            ```proto
+            string expires_at = 5;
+            ```
+        waveform_peaks:
+            ```proto
+            bytes waveform_peaks = 6;
+            ```
+        waveform_peak_hz:
+            ```proto
+            int32 waveform_peak_hz = 7;
+            ```
+        words:
+            ```proto
+            repeated text.v1.AudioWord words = 8;
+            ```
+    """
+
+    __slots__ = ("url", "start_millis", "end_millis", "content_type", "expires_at", "waveform_peaks", "waveform_peak_hz", "words")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            url: str = "",
+            start_millis: int = 0,
+            end_millis: int = 0,
+            content_type: str = "",
+            expires_at: str = "",
+            waveform_peaks: bytes = b"",
+            waveform_peak_hz: int = 0,
+            words: list[AudioWord] | None = None,
+        ) -> None:
+            pass
+
+        url: str
+        start_millis: int
+        end_millis: int
+        content_type: str
+        expires_at: str
+        waveform_peaks: bytes
+        waveform_peak_hz: int
+        words: list[AudioWord]
+
 _GetWelcomeTimingRequestFields: TypeAlias = Literal["lesson_id"]
 
 class GetWelcomeTimingRequest(Message[_GetWelcomeTimingRequestFields]):
@@ -213,7 +285,7 @@ class GetWelcomeTimingResponse(Message[_GetWelcomeTimingResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x18welcome/v1/welcome.proto\x12\nwelcome.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto"^\n\x17GetWelcomeLessonRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"\xaf\x01\n\x18GetWelcomeLessonResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12@\n\x08excerpts\x18\x02 \x01(\x0b2$.practice.v1.SuggestExcerptsResponseR\x08excerpts\x12\x18\n\x07version\x18\x03 \x01(\tR\x07version\x12\x14\n\x05title\x18\x04 \x01(\tR\x05title"{\n\x1eGetWelcomeAudioPlaybackRequest\x12\x1b\n\tlesson_id\x18\x01 \x01(\tR\x08lessonId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"6\n\x17GetWelcomeTimingRequest\x12\x1b\n\tlesson_id\x18\x01 \x01(\tR\x08lessonId"O\n\x18GetWelcomeTimingResponse\x123\n\x07timings\x18\x01 \x03(\x0b2\x19.text.v1.TranscriptTimingR\x07timings2\xbe\x02\n\x0eWelcomeService\x12_\n\x10GetWelcomeLesson\x12#.welcome.v1.GetWelcomeLessonRequest\x1a$.welcome.v1.GetWelcomeLessonResponse"\x00\x12j\n\x17GetWelcomeAudioPlayback\x12*.welcome.v1.GetWelcomeAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse"\x00\x12_\n\x10GetWelcomeTiming\x12#.welcome.v1.GetWelcomeTimingRequest\x1a$.welcome.v1.GetWelcomeTimingResponse"\x00BEZCgithub.com/sukhmai/language-tutor/internal/gen/welcome/v1;welcomev1b\x06proto3',
+    b'\n\x18welcome/v1/welcome.proto\x12\nwelcome.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto"^\n\x17GetWelcomeLessonRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"\xaf\x01\n\x18GetWelcomeLessonResponse\x12!\n\x04text\x18\x01 \x01(\x0b2\r.text.v1.TextR\x04text\x12@\n\x08excerpts\x18\x02 \x01(\x0b2$.practice.v1.SuggestExcerptsResponseR\x08excerpts\x12\x18\n\x07version\x18\x03 \x01(\tR\x07version\x12\x14\n\x05title\x18\x04 \x01(\tR\x05title"{\n\x1eGetWelcomeAudioPlaybackRequest\x12\x1b\n\tlesson_id\x18\x01 \x01(\tR\x08lessonId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"\xb2\x02\n\x1fGetWelcomeAudioPlaybackResponse\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12!\n\x0cstart_millis\x18\x02 \x01(\x05R\x0bstartMillis\x12\x1d\n\nend_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n\x0ccontent_type\x18\x04 \x01(\tR\x0bcontentType\x12\x1d\n\nexpires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n\x0ewaveform_peaks\x18\x06 \x01(\x0cR\rwaveformPeaks\x12(\n\x10waveform_peak_hz\x18\x07 \x01(\x05R\x0ewaveformPeakHz\x12(\n\x05words\x18\x08 \x03(\x0b2\x12.text.v1.AudioWordR\x05words"6\n\x17GetWelcomeTimingRequest\x12\x1b\n\tlesson_id\x18\x01 \x01(\tR\x08lessonId"O\n\x18GetWelcomeTimingResponse\x123\n\x07timings\x18\x01 \x03(\x0b2\x19.text.v1.TranscriptTimingR\x07timings2\xc8\x02\n\x0eWelcomeService\x12_\n\x10GetWelcomeLesson\x12#.welcome.v1.GetWelcomeLessonRequest\x1a$.welcome.v1.GetWelcomeLessonResponse"\x00\x12t\n\x17GetWelcomeAudioPlayback\x12*.welcome.v1.GetWelcomeAudioPlaybackRequest\x1a+.welcome.v1.GetWelcomeAudioPlaybackResponse"\x00\x12_\n\x10GetWelcomeTiming\x12#.welcome.v1.GetWelcomeTimingRequest\x1a$.welcome.v1.GetWelcomeTimingResponse"\x00BEZCgithub.com/sukhmai/language-tutor/internal/gen/welcome/v1;welcomev1b\x06proto3',
     [
         practice_pb.desc(),
         text_pb.desc(),
@@ -222,6 +294,7 @@ _DESC = file_desc(
         "GetWelcomeLessonRequest": GetWelcomeLessonRequest,
         "GetWelcomeLessonResponse": GetWelcomeLessonResponse,
         "GetWelcomeAudioPlaybackRequest": GetWelcomeAudioPlaybackRequest,
+        "GetWelcomeAudioPlaybackResponse": GetWelcomeAudioPlaybackResponse,
         "GetWelcomeTimingRequest": GetWelcomeTimingRequest,
         "GetWelcomeTimingResponse": GetWelcomeTimingResponse,
     },

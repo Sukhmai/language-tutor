@@ -213,6 +213,106 @@ func (x *GetWelcomeAudioPlaybackRequest) GetTokenEnd() int32 {
 	return 0
 }
 
+type GetWelcomeAudioPlaybackResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Url            string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	StartMillis    int32                  `protobuf:"varint,2,opt,name=start_millis,json=startMillis,proto3" json:"start_millis,omitempty"`
+	EndMillis      int32                  `protobuf:"varint,3,opt,name=end_millis,json=endMillis,proto3" json:"end_millis,omitempty"`
+	ContentType    string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	ExpiresAt      string                 `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"` // RFC3339
+	WaveformPeaks  []byte                 `protobuf:"bytes,6,opt,name=waveform_peaks,json=waveformPeaks,proto3" json:"waveform_peaks,omitempty"`
+	WaveformPeakHz int32                  `protobuf:"varint,7,opt,name=waveform_peak_hz,json=waveformPeakHz,proto3" json:"waveform_peak_hz,omitempty"`
+	Words          []*v1.AudioWord        `protobuf:"bytes,8,rep,name=words,proto3" json:"words,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) Reset() {
+	*x = GetWelcomeAudioPlaybackResponse{}
+	mi := &file_welcome_v1_welcome_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWelcomeAudioPlaybackResponse) ProtoMessage() {}
+
+func (x *GetWelcomeAudioPlaybackResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_welcome_v1_welcome_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWelcomeAudioPlaybackResponse.ProtoReflect.Descriptor instead.
+func (*GetWelcomeAudioPlaybackResponse) Descriptor() ([]byte, []int) {
+	return file_welcome_v1_welcome_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetStartMillis() int32 {
+	if x != nil {
+		return x.StartMillis
+	}
+	return 0
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetEndMillis() int32 {
+	if x != nil {
+		return x.EndMillis
+	}
+	return 0
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetExpiresAt() string {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return ""
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetWaveformPeaks() []byte {
+	if x != nil {
+		return x.WaveformPeaks
+	}
+	return nil
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetWaveformPeakHz() int32 {
+	if x != nil {
+		return x.WaveformPeakHz
+	}
+	return 0
+}
+
+func (x *GetWelcomeAudioPlaybackResponse) GetWords() []*v1.AudioWord {
+	if x != nil {
+		return x.Words
+	}
+	return nil
+}
+
 type GetWelcomeTimingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	LessonId      string                 `protobuf:"bytes,1,opt,name=lesson_id,json=lessonId,proto3" json:"lesson_id,omitempty"`
@@ -222,7 +322,7 @@ type GetWelcomeTimingRequest struct {
 
 func (x *GetWelcomeTimingRequest) Reset() {
 	*x = GetWelcomeTimingRequest{}
-	mi := &file_welcome_v1_welcome_proto_msgTypes[3]
+	mi := &file_welcome_v1_welcome_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -234,7 +334,7 @@ func (x *GetWelcomeTimingRequest) String() string {
 func (*GetWelcomeTimingRequest) ProtoMessage() {}
 
 func (x *GetWelcomeTimingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_welcome_v1_welcome_proto_msgTypes[3]
+	mi := &file_welcome_v1_welcome_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -247,7 +347,7 @@ func (x *GetWelcomeTimingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWelcomeTimingRequest.ProtoReflect.Descriptor instead.
 func (*GetWelcomeTimingRequest) Descriptor() ([]byte, []int) {
-	return file_welcome_v1_welcome_proto_rawDescGZIP(), []int{3}
+	return file_welcome_v1_welcome_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetWelcomeTimingRequest) GetLessonId() string {
@@ -266,7 +366,7 @@ type GetWelcomeTimingResponse struct {
 
 func (x *GetWelcomeTimingResponse) Reset() {
 	*x = GetWelcomeTimingResponse{}
-	mi := &file_welcome_v1_welcome_proto_msgTypes[4]
+	mi := &file_welcome_v1_welcome_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -278,7 +378,7 @@ func (x *GetWelcomeTimingResponse) String() string {
 func (*GetWelcomeTimingResponse) ProtoMessage() {}
 
 func (x *GetWelcomeTimingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_welcome_v1_welcome_proto_msgTypes[4]
+	mi := &file_welcome_v1_welcome_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -291,7 +391,7 @@ func (x *GetWelcomeTimingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWelcomeTimingResponse.ProtoReflect.Descriptor instead.
 func (*GetWelcomeTimingResponse) Descriptor() ([]byte, []int) {
-	return file_welcome_v1_welcome_proto_rawDescGZIP(), []int{4}
+	return file_welcome_v1_welcome_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetWelcomeTimingResponse) GetTimings() []*v1.TranscriptTiming {
@@ -319,14 +419,25 @@ const file_welcome_v1_welcome_proto_rawDesc = "" +
 	"\tlesson_id\x18\x01 \x01(\tR\blessonId\x12\x1f\n" +
 	"\vtoken_start\x18\x02 \x01(\x05R\n" +
 	"tokenStart\x12\x1b\n" +
-	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"6\n" +
+	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"\xb2\x02\n" +
+	"\x1fGetWelcomeAudioPlaybackResponse\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12!\n" +
+	"\fstart_millis\x18\x02 \x01(\x05R\vstartMillis\x12\x1d\n" +
+	"\n" +
+	"end_millis\x18\x03 \x01(\x05R\tendMillis\x12!\n" +
+	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\tR\texpiresAt\x12%\n" +
+	"\x0ewaveform_peaks\x18\x06 \x01(\fR\rwaveformPeaks\x12(\n" +
+	"\x10waveform_peak_hz\x18\a \x01(\x05R\x0ewaveformPeakHz\x12(\n" +
+	"\x05words\x18\b \x03(\v2\x12.text.v1.AudioWordR\x05words\"6\n" +
 	"\x17GetWelcomeTimingRequest\x12\x1b\n" +
 	"\tlesson_id\x18\x01 \x01(\tR\blessonId\"O\n" +
 	"\x18GetWelcomeTimingResponse\x123\n" +
-	"\atimings\x18\x01 \x03(\v2\x19.text.v1.TranscriptTimingR\atimings2\xbe\x02\n" +
+	"\atimings\x18\x01 \x03(\v2\x19.text.v1.TranscriptTimingR\atimings2\xc8\x02\n" +
 	"\x0eWelcomeService\x12_\n" +
-	"\x10GetWelcomeLesson\x12#.welcome.v1.GetWelcomeLessonRequest\x1a$.welcome.v1.GetWelcomeLessonResponse\"\x00\x12j\n" +
-	"\x17GetWelcomeAudioPlayback\x12*.welcome.v1.GetWelcomeAudioPlaybackRequest\x1a!.text.v1.GetAudioPlaybackResponse\"\x00\x12_\n" +
+	"\x10GetWelcomeLesson\x12#.welcome.v1.GetWelcomeLessonRequest\x1a$.welcome.v1.GetWelcomeLessonResponse\"\x00\x12t\n" +
+	"\x17GetWelcomeAudioPlayback\x12*.welcome.v1.GetWelcomeAudioPlaybackRequest\x1a+.welcome.v1.GetWelcomeAudioPlaybackResponse\"\x00\x12_\n" +
 	"\x10GetWelcomeTiming\x12#.welcome.v1.GetWelcomeTimingRequest\x1a$.welcome.v1.GetWelcomeTimingResponse\"\x00BEZCgithub.com/sukhmai/language-tutor/internal/gen/welcome/v1;welcomev1b\x06proto3"
 
 var (
@@ -341,33 +452,35 @@ func file_welcome_v1_welcome_proto_rawDescGZIP() []byte {
 	return file_welcome_v1_welcome_proto_rawDescData
 }
 
-var file_welcome_v1_welcome_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_welcome_v1_welcome_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_welcome_v1_welcome_proto_goTypes = []any{
-	(*GetWelcomeLessonRequest)(nil),        // 0: welcome.v1.GetWelcomeLessonRequest
-	(*GetWelcomeLessonResponse)(nil),       // 1: welcome.v1.GetWelcomeLessonResponse
-	(*GetWelcomeAudioPlaybackRequest)(nil), // 2: welcome.v1.GetWelcomeAudioPlaybackRequest
-	(*GetWelcomeTimingRequest)(nil),        // 3: welcome.v1.GetWelcomeTimingRequest
-	(*GetWelcomeTimingResponse)(nil),       // 4: welcome.v1.GetWelcomeTimingResponse
-	(*v1.Text)(nil),                        // 5: text.v1.Text
-	(*v11.SuggestExcerptsResponse)(nil),    // 6: practice.v1.SuggestExcerptsResponse
-	(*v1.TranscriptTiming)(nil),            // 7: text.v1.TranscriptTiming
-	(*v1.GetAudioPlaybackResponse)(nil),    // 8: text.v1.GetAudioPlaybackResponse
+	(*GetWelcomeLessonRequest)(nil),         // 0: welcome.v1.GetWelcomeLessonRequest
+	(*GetWelcomeLessonResponse)(nil),        // 1: welcome.v1.GetWelcomeLessonResponse
+	(*GetWelcomeAudioPlaybackRequest)(nil),  // 2: welcome.v1.GetWelcomeAudioPlaybackRequest
+	(*GetWelcomeAudioPlaybackResponse)(nil), // 3: welcome.v1.GetWelcomeAudioPlaybackResponse
+	(*GetWelcomeTimingRequest)(nil),         // 4: welcome.v1.GetWelcomeTimingRequest
+	(*GetWelcomeTimingResponse)(nil),        // 5: welcome.v1.GetWelcomeTimingResponse
+	(*v1.Text)(nil),                         // 6: text.v1.Text
+	(*v11.SuggestExcerptsResponse)(nil),     // 7: practice.v1.SuggestExcerptsResponse
+	(*v1.AudioWord)(nil),                    // 8: text.v1.AudioWord
+	(*v1.TranscriptTiming)(nil),             // 9: text.v1.TranscriptTiming
 }
 var file_welcome_v1_welcome_proto_depIdxs = []int32{
-	5, // 0: welcome.v1.GetWelcomeLessonResponse.text:type_name -> text.v1.Text
-	6, // 1: welcome.v1.GetWelcomeLessonResponse.excerpts:type_name -> practice.v1.SuggestExcerptsResponse
-	7, // 2: welcome.v1.GetWelcomeTimingResponse.timings:type_name -> text.v1.TranscriptTiming
-	0, // 3: welcome.v1.WelcomeService.GetWelcomeLesson:input_type -> welcome.v1.GetWelcomeLessonRequest
-	2, // 4: welcome.v1.WelcomeService.GetWelcomeAudioPlayback:input_type -> welcome.v1.GetWelcomeAudioPlaybackRequest
-	3, // 5: welcome.v1.WelcomeService.GetWelcomeTiming:input_type -> welcome.v1.GetWelcomeTimingRequest
-	1, // 6: welcome.v1.WelcomeService.GetWelcomeLesson:output_type -> welcome.v1.GetWelcomeLessonResponse
-	8, // 7: welcome.v1.WelcomeService.GetWelcomeAudioPlayback:output_type -> text.v1.GetAudioPlaybackResponse
-	4, // 8: welcome.v1.WelcomeService.GetWelcomeTiming:output_type -> welcome.v1.GetWelcomeTimingResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 0: welcome.v1.GetWelcomeLessonResponse.text:type_name -> text.v1.Text
+	7, // 1: welcome.v1.GetWelcomeLessonResponse.excerpts:type_name -> practice.v1.SuggestExcerptsResponse
+	8, // 2: welcome.v1.GetWelcomeAudioPlaybackResponse.words:type_name -> text.v1.AudioWord
+	9, // 3: welcome.v1.GetWelcomeTimingResponse.timings:type_name -> text.v1.TranscriptTiming
+	0, // 4: welcome.v1.WelcomeService.GetWelcomeLesson:input_type -> welcome.v1.GetWelcomeLessonRequest
+	2, // 5: welcome.v1.WelcomeService.GetWelcomeAudioPlayback:input_type -> welcome.v1.GetWelcomeAudioPlaybackRequest
+	4, // 6: welcome.v1.WelcomeService.GetWelcomeTiming:input_type -> welcome.v1.GetWelcomeTimingRequest
+	1, // 7: welcome.v1.WelcomeService.GetWelcomeLesson:output_type -> welcome.v1.GetWelcomeLessonResponse
+	3, // 8: welcome.v1.WelcomeService.GetWelcomeAudioPlayback:output_type -> welcome.v1.GetWelcomeAudioPlaybackResponse
+	5, // 9: welcome.v1.WelcomeService.GetWelcomeTiming:output_type -> welcome.v1.GetWelcomeTimingResponse
+	7, // [7:10] is the sub-list for method output_type
+	4, // [4:7] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_welcome_v1_welcome_proto_init() }
@@ -381,7 +494,7 @@ func file_welcome_v1_welcome_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_welcome_v1_welcome_proto_rawDesc), len(file_welcome_v1_welcome_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

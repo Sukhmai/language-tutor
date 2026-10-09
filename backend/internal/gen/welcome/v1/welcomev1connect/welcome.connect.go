@@ -8,7 +8,6 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v11 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	v1 "github.com/sukhmai/language-tutor/internal/gen/welcome/v1"
 	http "net/http"
 	strings "strings"
@@ -48,7 +47,7 @@ const (
 // WelcomeServiceClient is a client for the welcome.v1.WelcomeService service.
 type WelcomeServiceClient interface {
 	GetWelcomeLesson(context.Context, *connect.Request[v1.GetWelcomeLessonRequest]) (*connect.Response[v1.GetWelcomeLessonResponse], error)
-	GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v11.GetAudioPlaybackResponse], error)
+	GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v1.GetWelcomeAudioPlaybackResponse], error)
 	GetWelcomeTiming(context.Context, *connect.Request[v1.GetWelcomeTimingRequest]) (*connect.Response[v1.GetWelcomeTimingResponse], error)
 }
 
@@ -69,7 +68,7 @@ func NewWelcomeServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(welcomeServiceMethods.ByName("GetWelcomeLesson")),
 			connect.WithClientOptions(opts...),
 		),
-		getWelcomeAudioPlayback: connect.NewClient[v1.GetWelcomeAudioPlaybackRequest, v11.GetAudioPlaybackResponse](
+		getWelcomeAudioPlayback: connect.NewClient[v1.GetWelcomeAudioPlaybackRequest, v1.GetWelcomeAudioPlaybackResponse](
 			httpClient,
 			baseURL+WelcomeServiceGetWelcomeAudioPlaybackProcedure,
 			connect.WithSchema(welcomeServiceMethods.ByName("GetWelcomeAudioPlayback")),
@@ -87,7 +86,7 @@ func NewWelcomeServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 // welcomeServiceClient implements WelcomeServiceClient.
 type welcomeServiceClient struct {
 	getWelcomeLesson        *connect.Client[v1.GetWelcomeLessonRequest, v1.GetWelcomeLessonResponse]
-	getWelcomeAudioPlayback *connect.Client[v1.GetWelcomeAudioPlaybackRequest, v11.GetAudioPlaybackResponse]
+	getWelcomeAudioPlayback *connect.Client[v1.GetWelcomeAudioPlaybackRequest, v1.GetWelcomeAudioPlaybackResponse]
 	getWelcomeTiming        *connect.Client[v1.GetWelcomeTimingRequest, v1.GetWelcomeTimingResponse]
 }
 
@@ -97,7 +96,7 @@ func (c *welcomeServiceClient) GetWelcomeLesson(ctx context.Context, req *connec
 }
 
 // GetWelcomeAudioPlayback calls welcome.v1.WelcomeService.GetWelcomeAudioPlayback.
-func (c *welcomeServiceClient) GetWelcomeAudioPlayback(ctx context.Context, req *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v11.GetAudioPlaybackResponse], error) {
+func (c *welcomeServiceClient) GetWelcomeAudioPlayback(ctx context.Context, req *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v1.GetWelcomeAudioPlaybackResponse], error) {
 	return c.getWelcomeAudioPlayback.CallUnary(ctx, req)
 }
 
@@ -109,7 +108,7 @@ func (c *welcomeServiceClient) GetWelcomeTiming(ctx context.Context, req *connec
 // WelcomeServiceHandler is an implementation of the welcome.v1.WelcomeService service.
 type WelcomeServiceHandler interface {
 	GetWelcomeLesson(context.Context, *connect.Request[v1.GetWelcomeLessonRequest]) (*connect.Response[v1.GetWelcomeLessonResponse], error)
-	GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v11.GetAudioPlaybackResponse], error)
+	GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v1.GetWelcomeAudioPlaybackResponse], error)
 	GetWelcomeTiming(context.Context, *connect.Request[v1.GetWelcomeTimingRequest]) (*connect.Response[v1.GetWelcomeTimingResponse], error)
 }
 
@@ -159,7 +158,7 @@ func (UnimplementedWelcomeServiceHandler) GetWelcomeLesson(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("welcome.v1.WelcomeService.GetWelcomeLesson is not implemented"))
 }
 
-func (UnimplementedWelcomeServiceHandler) GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v11.GetAudioPlaybackResponse], error) {
+func (UnimplementedWelcomeServiceHandler) GetWelcomeAudioPlayback(context.Context, *connect.Request[v1.GetWelcomeAudioPlaybackRequest]) (*connect.Response[v1.GetWelcomeAudioPlaybackResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("welcome.v1.WelcomeService.GetWelcomeAudioPlayback is not implemented"))
 }
 

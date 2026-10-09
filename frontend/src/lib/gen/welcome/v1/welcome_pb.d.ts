@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { GetAudioPlaybackResponseSchema, Text, TranscriptTiming } from "../../text/v1/text_pb";
+import type { AudioWord, Text, TranscriptTiming } from "../../text/v1/text_pb";
 import type { SuggestExcerptsResponse } from "../../practice/v1/practice_pb";
 
 /**
@@ -105,6 +105,59 @@ export declare type GetWelcomeAudioPlaybackRequest = Message<"welcome.v1.GetWelc
 export declare const GetWelcomeAudioPlaybackRequestSchema: GenMessage<GetWelcomeAudioPlaybackRequest>;
 
 /**
+ * @generated from message welcome.v1.GetWelcomeAudioPlaybackResponse
+ */
+export declare type GetWelcomeAudioPlaybackResponse = Message<"welcome.v1.GetWelcomeAudioPlaybackResponse"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: int32 start_millis = 2;
+   */
+  startMillis: number;
+
+  /**
+   * @generated from field: int32 end_millis = 3;
+   */
+  endMillis: number;
+
+  /**
+   * @generated from field: string content_type = 4;
+   */
+  contentType: string;
+
+  /**
+   * RFC3339
+   *
+   * @generated from field: string expires_at = 5;
+   */
+  expiresAt: string;
+
+  /**
+   * @generated from field: bytes waveform_peaks = 6;
+   */
+  waveformPeaks: Uint8Array;
+
+  /**
+   * @generated from field: int32 waveform_peak_hz = 7;
+   */
+  waveformPeakHz: number;
+
+  /**
+   * @generated from field: repeated text.v1.AudioWord words = 8;
+   */
+  words: AudioWord[];
+};
+
+/**
+ * Describes the message welcome.v1.GetWelcomeAudioPlaybackResponse.
+ * Use `create(GetWelcomeAudioPlaybackResponseSchema)` to create a new message.
+ */
+export declare const GetWelcomeAudioPlaybackResponseSchema: GenMessage<GetWelcomeAudioPlaybackResponse>;
+
+/**
  * @generated from message welcome.v1.GetWelcomeTimingRequest
  */
 export declare type GetWelcomeTimingRequest = Message<"welcome.v1.GetWelcomeTimingRequest"> & {
@@ -154,7 +207,7 @@ export declare const WelcomeService: GenService<{
   getWelcomeAudioPlayback: {
     methodKind: "unary";
     input: typeof GetWelcomeAudioPlaybackRequestSchema;
-    output: typeof GetAudioPlaybackResponseSchema;
+    output: typeof GetWelcomeAudioPlaybackResponseSchema;
   },
   /**
    * @generated from rpc welcome.v1.WelcomeService.GetWelcomeTiming
