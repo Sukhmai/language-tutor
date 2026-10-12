@@ -15,6 +15,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/worker ./cmd/worker
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/prepare_welcome ./cmd/prepare_welcome
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/repair_texts ./cmd/repair_texts
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/prune_guests ./db/seed/prune_guests
 
 
 FROM alpine:3.21 AS base
@@ -62,11 +64,11 @@ ENTRYPOINT ["sh", "-c", "exec ./goose -dir db/migrations postgres \"$DATABASE_UR
 CMD ["up"]
 
 
-# One-off operational commands that need the production DB/analyzer but
-# aren't long-running services (see DEPLOY.md). Currently just
-# prepare_welcome; add other cmd/ binaries here as they become needed.
+# One-off operational commands that need production services but aren't
+# long-running services (see DEPLOY.md and docs/production-maintenance.md).
 # Based on the worker stage because prepare_welcome downloads the welcome
 # recording the same way the worker does (yt-dlp + ffmpeg).
 FROM worker AS tools
 COPY --from=builder /out/prepare_welcome .
+COPY --from=builder /out/repair_texts /out/prune_guests ./
 ENTRYPOINT ["./prepare_welcome"]

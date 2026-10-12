@@ -612,6 +612,9 @@ sudo -u amari-deploy -H ./scripts/deploy-production.sh "$SHA"
 Use GitHub's **Run workflow** button for an ordinary retry so the deployment
 has an audit trail.
 
+For on-droplet text pipeline repair and unused guest cleanup, see
+[`docs/production-maintenance.md`](docs/production-maintenance.md).
+
 If the pull touched `backend/internal/welcome/` (transcript, recording URL
 or prep logic), that doesn't change the active lesson by itself — publish a
 new version as described under "Welcome lesson".

@@ -3,6 +3,7 @@ package text
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -720,6 +721,43 @@ type sentenceChunkResponse struct {
 	Target string `json:"target"`
 }
 
+var errInvalidSentenceResponse = errors.New("translator: invalid sentence response")
+
+// Retry an invalid model response with smaller requests. A bad JSON response
+// from one sentence must not force all the other batches through an Asynq
+// retry. Keep the adjacent source sentence as context at each split.
+func translateSentenceChunkWithFallback(ctx context.Context, request sentenceBatchRequest, translate func(context.Context, sentenceBatchRequest) (map[int32]SentenceResult, error)) (map[int32]SentenceResult, error) {
+	result, err := translate(ctx, request)
+	if err == nil || !errors.Is(err, errInvalidSentenceResponse) || len(request.Sentences) < 2 || ctx.Err() != nil {
+		return result, err
+	}
+
+	middle := len(request.Sentences) / 2
+	left := sentenceBatchRequest{
+		ContextBefore: request.ContextBefore,
+		Sentences:     request.Sentences[:middle],
+		ContextAfter:  request.Sentences[middle].Source,
+	}
+	right := sentenceBatchRequest{
+		ContextBefore: request.Sentences[middle-1].Source,
+		Sentences:     request.Sentences[middle:],
+		ContextAfter:  request.ContextAfter,
+	}
+	slog.Warn("translator: retrying invalid sentence response in smaller batches", "chunk_size", len(request.Sentences), "err", err)
+	leftResult, err := translateSentenceChunkWithFallback(ctx, left, translate)
+	if err != nil {
+		return nil, err
+	}
+	rightResult, err := translateSentenceChunkWithFallback(ctx, right, translate)
+	if err != nil {
+		return nil, err
+	}
+	for position, translation := range rightResult {
+		leftResult[position] = translation
+	}
+	return leftResult, nil
+}
+
 // TranslateSentences translates immutable, worker-defined sentence spans.
 // Adjacent sentences share a request so pronouns and discourse references have
 // context, while the sentence ids keep every result aligned to its source span.
@@ -772,7 +810,9 @@ func (c *anthropicTranslatorClient) TranslateSentences(ctx context.Context, sent
 			}
 			defer func() { <-c.sem }()
 
-			result, err := c.translateSentenceChunk(ctx, batch.request, sourceLang, targetLang)
+			result, err := translateSentenceChunkWithFallback(ctx, batch.request, func(ctx context.Context, request sentenceBatchRequest) (map[int32]SentenceResult, error) {
+				return c.translateSentenceChunk(ctx, request, sourceLang, targetLang)
+			})
 			if err != nil {
 				failed.Add(1)
 				lastMu.Lock()
@@ -830,12 +870,12 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 	}
 	responseText := strings.TrimSpace(stripCodeFence(response.String()))
 	if responseText == "" {
-		return nil, fmt.Errorf("translator: empty sentence response (stop_reason=%s)", resp.StopReason)
+		return nil, fmt.Errorf("%w: empty response (stop_reason=%s)", errInvalidSentenceResponse, resp.StopReason)
 	}
 
 	var entries []sentenceTranslationResponse
 	if err := json.Unmarshal([]byte(responseText), &entries); err != nil {
-		return nil, fmt.Errorf("translator: unmarshal sentence response (response_chars=%d): %w", len(responseText), err)
+		return nil, fmt.Errorf("%w: unmarshal response (response_chars=%d, stop_reason=%s): %v", errInvalidSentenceResponse, len(responseText), resp.StopReason, err)
 	}
 
 	expected := make(map[int32]struct{}, len(request.Sentences))
@@ -845,10 +885,10 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 	result := make(map[int32]SentenceResult, len(entries))
 	for _, entry := range entries {
 		if _, ok := expected[entry.I]; !ok {
-			return nil, fmt.Errorf("translator: sentence response contains unexpected index %d", entry.I)
+			return nil, fmt.Errorf("%w: unexpected index %d", errInvalidSentenceResponse, entry.I)
 		}
 		if _, duplicate := result[entry.I]; duplicate {
-			return nil, fmt.Errorf("translator: sentence response contains duplicate index %d", entry.I)
+			return nil, fmt.Errorf("%w: duplicate index %d", errInvalidSentenceResponse, entry.I)
 		}
 		if translation := strings.TrimSpace(entry.Translation); translation != "" {
 			chunks := make([]RawChunk, len(entry.Chunks))
@@ -859,7 +899,7 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 		}
 	}
 	if len(result) != len(expected) {
-		return nil, fmt.Errorf("translator: partial sentence response returned %d of %d entries", len(result), len(expected))
+		return nil, fmt.Errorf("%w: partial response returned %d of %d entries", errInvalidSentenceResponse, len(result), len(expected))
 	}
 	return result, nil
 }

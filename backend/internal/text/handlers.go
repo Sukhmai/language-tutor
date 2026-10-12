@@ -1106,11 +1106,16 @@ func (h *Handlers) HandleTranslate(ctx context.Context, t *asynq.Task) error {
 	}
 
 	slog.Info("text worker: translation complete", "text_id", row.ID.String(), "translated_count", len(translations))
-	h.analytics.Capture(row.UserID.String(), "text translation completed", map[string]any{
+	properties := map[string]any{
 		"text_id": row.ID.String(), "source": row.Source, "language": row.Language,
 		"target_language": row.TargetLanguage, "translated_token_count": len(translations),
 		"full_document": tokenPosition == nil,
-	})
+	}
+	if tokenPosition == nil {
+		h.analytics.CaptureOnce(row.UserID.String(), "text translation completed", row.ID.String(), properties)
+	} else {
+		h.analytics.Capture(row.UserID.String(), "text translation completed", properties)
+	}
 
 	if tokenPosition == nil {
 		h.enqueuePlanExcerpts(ctx, id)
