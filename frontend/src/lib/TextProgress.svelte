@@ -28,6 +28,7 @@
 	} from '$lib/selection.svelte';
 	import { writeTextToClipboard } from '$lib/selectionClipboard';
 	import { captureAnalytics } from '$lib/analytics';
+	import { buildWordIndex, setWordLead, speakingPosition, wordLead } from '$lib/wordSync';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
 	import { ProcessingStepStatus, type Text } from '$lib/gen/text/v1/text_pb';
 	import type { Course } from '$lib/course';
@@ -45,6 +46,10 @@
 		// case the paragraph gutter/highlight never render.
 		tokenTimings?: Map<number, TokenTiming> | null;
 		currentTimeMillis?: number | null;
+		// Extrapolated playhead for word-level sync (see wordSync.ts); read
+		// from an animation-frame loop, so it is a plain function, not state.
+		playheadMillis?: () => number | null;
+		isPlaying?: boolean;
 		onSeek?: (millis: number) => void;
 		// Optional sticky chrome rendered above the passage. Deep links position
 		// their token below its live bottom edge instead of behind it.
@@ -70,6 +75,8 @@
 		threadTitle = '',
 		tokenTimings = null,
 		currentTimeMillis = null,
+		playheadMillis,
+		isPlaying = false,
 		onSeek,
 		scrollObstruction,
 		excerpts = [],
@@ -135,6 +142,51 @@
 		}
 		return idx;
 	});
+
+	// --- Word-level sync ---
+	// Toggles a class on the spoken token's element directly instead of
+	// passing the active position into every HoverToken: updates run at frame
+	// rate and the passage holds hundreds of tokens.
+	const wordIndex = $derived(buildWordIndex(tokenTimings));
+	let speakingEl: Element | null = null;
+
+	function updateSpeakingWord() {
+		const millis = playheadMillis?.() ?? null;
+		const position = millis === null ? null : speakingPosition(wordIndex, millis + wordLead());
+		const next =
+			position === null
+				? null
+				: (passageEl?.querySelector(`[data-token-position="${position}"]`) ?? null);
+		if (next === speakingEl) return;
+		speakingEl?.classList.remove('speaking');
+		next?.classList.add('speaking');
+		speakingEl = next;
+	}
+
+	// Paused/seeked: refresh once per player update. Playing: every frame.
+	$effect(() => {
+		void currentTimeMillis;
+		void wordIndex;
+		void paragraphs; // tokens re-render -> the lit element may be stale
+		untrack(() => {
+			// Clear by query, not via speakingEl: a seek or re-render can leave
+			// the remembered element stale, and nulling it would orphan the class.
+			passageEl?.querySelectorAll('.speaking').forEach((el) => el.classList.remove('speaking'));
+			speakingEl = null;
+			updateSpeakingWord();
+		});
+	});
+	$effect(() => {
+		if (!isPlaying || !playheadMillis) return;
+		// Live tuning: setWordLead(150) in the console (persisted per browser).
+		(window as unknown as { setWordLead?: typeof setWordLead }).setWordLead = setWordLead;
+		let frame = requestAnimationFrame(function tick() {
+			updateSpeakingWord();
+			frame = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+	onDestroy(() => speakingEl?.classList.remove('speaking'));
 
 	// Auto-scroll follows the active paragraph, but a manual scroll (the
 	// learner deliberately looking elsewhere) suppresses it for a while so it
@@ -774,6 +826,13 @@
 	/* Highlights the paragraph the video is currently on top of. Background
 	   only, same discipline as the token-level status/pool/selection tints in
 	   HoverToken, so it composes rather than fighting them. */
+	/* The word being spoken. Background only, like the paragraph tint, so it
+	   composes with the mastery underline and selection/staged tints. No
+	   transition: at frame rate a fade would smear across fast words. */
+	.passage :global(.token.speaking) {
+		background: color-mix(in srgb, var(--main-color) 28%, transparent);
+	}
+
 	.paragraph.active-paragraph {
 		background: color-mix(in srgb, var(--main-color) 6%, transparent);
 		border-radius: var(--radius-sm);

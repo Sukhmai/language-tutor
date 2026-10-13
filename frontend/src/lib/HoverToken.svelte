@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAnonymous } from '$lib/ensureSession';
+	import { isAnonymous, isPreview } from '$lib/ensureSession';
 	import { onDestroy, type Snippet } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { invalidate } from '$app/navigation';
@@ -70,7 +70,7 @@
 		if (readonly || inspectionRecorded || token.pos === 'PUNCT') return;
 		// Looking at a word isn't an action worth a user: an anonymous visitor's
 		// hover just isn't recorded.
-		if (isAnonymous()) return;
+		if (isAnonymous() || isPreview()) return;
 		inspectionRecorded = true;
 		void fetch(`/api/text/${encodeURIComponent(textId)}/inspect`, {
 			method: 'POST', headers: { 'Content-Type': 'application/json' },

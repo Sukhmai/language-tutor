@@ -23,6 +23,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// ThreadServiceName is the fully-qualified name of the ThreadService service.
 	ThreadServiceName = "thread.v1.ThreadService"
+	// SharePreviewServiceName is the fully-qualified name of the SharePreviewService service.
+	SharePreviewServiceName = "thread.v1.SharePreviewService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -38,12 +40,33 @@ const (
 	ThreadServiceListThreadsProcedure = "/thread.v1.ThreadService/ListThreads"
 	// ThreadServiceGetThreadProcedure is the fully-qualified name of the ThreadService's GetThread RPC.
 	ThreadServiceGetThreadProcedure = "/thread.v1.ThreadService/GetThread"
+	// ThreadServiceCreateShareProcedure is the fully-qualified name of the ThreadService's CreateShare
+	// RPC.
+	ThreadServiceCreateShareProcedure = "/thread.v1.ThreadService/CreateShare"
+	// ThreadServiceRevokeShareProcedure is the fully-qualified name of the ThreadService's RevokeShare
+	// RPC.
+	ThreadServiceRevokeShareProcedure = "/thread.v1.ThreadService/RevokeShare"
+	// ThreadServiceImportShareProcedure is the fully-qualified name of the ThreadService's ImportShare
+	// RPC.
+	ThreadServiceImportShareProcedure = "/thread.v1.ThreadService/ImportShare"
+	// SharePreviewServicePreviewShareProcedure is the fully-qualified name of the SharePreviewService's
+	// PreviewShare RPC.
+	SharePreviewServicePreviewShareProcedure = "/thread.v1.SharePreviewService/PreviewShare"
+	// SharePreviewServiceGetSharePreviewTimingProcedure is the fully-qualified name of the
+	// SharePreviewService's GetSharePreviewTiming RPC.
+	SharePreviewServiceGetSharePreviewTimingProcedure = "/thread.v1.SharePreviewService/GetSharePreviewTiming"
+	// SharePreviewServiceGetSharePreviewAudioPlaybackProcedure is the fully-qualified name of the
+	// SharePreviewService's GetSharePreviewAudioPlayback RPC.
+	SharePreviewServiceGetSharePreviewAudioPlaybackProcedure = "/thread.v1.SharePreviewService/GetSharePreviewAudioPlayback"
 )
 
 // ThreadServiceClient is a client for the thread.v1.ThreadService service.
 type ThreadServiceClient interface {
 	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
 	GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error)
+	CreateShare(context.Context, *connect.Request[v1.CreateShareRequest]) (*connect.Response[v1.CreateShareResponse], error)
+	RevokeShare(context.Context, *connect.Request[v1.RevokeShareRequest]) (*connect.Response[v1.RevokeShareResponse], error)
+	ImportShare(context.Context, *connect.Request[v1.ImportShareRequest]) (*connect.Response[v1.ImportShareResponse], error)
 }
 
 // NewThreadServiceClient constructs a client for the thread.v1.ThreadService service. By default,
@@ -69,6 +92,24 @@ func NewThreadServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(threadServiceMethods.ByName("GetThread")),
 			connect.WithClientOptions(opts...),
 		),
+		createShare: connect.NewClient[v1.CreateShareRequest, v1.CreateShareResponse](
+			httpClient,
+			baseURL+ThreadServiceCreateShareProcedure,
+			connect.WithSchema(threadServiceMethods.ByName("CreateShare")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeShare: connect.NewClient[v1.RevokeShareRequest, v1.RevokeShareResponse](
+			httpClient,
+			baseURL+ThreadServiceRevokeShareProcedure,
+			connect.WithSchema(threadServiceMethods.ByName("RevokeShare")),
+			connect.WithClientOptions(opts...),
+		),
+		importShare: connect.NewClient[v1.ImportShareRequest, v1.ImportShareResponse](
+			httpClient,
+			baseURL+ThreadServiceImportShareProcedure,
+			connect.WithSchema(threadServiceMethods.ByName("ImportShare")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -76,6 +117,9 @@ func NewThreadServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 type threadServiceClient struct {
 	listThreads *connect.Client[v1.ListThreadsRequest, v1.ListThreadsResponse]
 	getThread   *connect.Client[v1.GetThreadRequest, v1.GetThreadResponse]
+	createShare *connect.Client[v1.CreateShareRequest, v1.CreateShareResponse]
+	revokeShare *connect.Client[v1.RevokeShareRequest, v1.RevokeShareResponse]
+	importShare *connect.Client[v1.ImportShareRequest, v1.ImportShareResponse]
 }
 
 // ListThreads calls thread.v1.ThreadService.ListThreads.
@@ -88,10 +132,28 @@ func (c *threadServiceClient) GetThread(ctx context.Context, req *connect.Reques
 	return c.getThread.CallUnary(ctx, req)
 }
 
+// CreateShare calls thread.v1.ThreadService.CreateShare.
+func (c *threadServiceClient) CreateShare(ctx context.Context, req *connect.Request[v1.CreateShareRequest]) (*connect.Response[v1.CreateShareResponse], error) {
+	return c.createShare.CallUnary(ctx, req)
+}
+
+// RevokeShare calls thread.v1.ThreadService.RevokeShare.
+func (c *threadServiceClient) RevokeShare(ctx context.Context, req *connect.Request[v1.RevokeShareRequest]) (*connect.Response[v1.RevokeShareResponse], error) {
+	return c.revokeShare.CallUnary(ctx, req)
+}
+
+// ImportShare calls thread.v1.ThreadService.ImportShare.
+func (c *threadServiceClient) ImportShare(ctx context.Context, req *connect.Request[v1.ImportShareRequest]) (*connect.Response[v1.ImportShareResponse], error) {
+	return c.importShare.CallUnary(ctx, req)
+}
+
 // ThreadServiceHandler is an implementation of the thread.v1.ThreadService service.
 type ThreadServiceHandler interface {
 	ListThreads(context.Context, *connect.Request[v1.ListThreadsRequest]) (*connect.Response[v1.ListThreadsResponse], error)
 	GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error)
+	CreateShare(context.Context, *connect.Request[v1.CreateShareRequest]) (*connect.Response[v1.CreateShareResponse], error)
+	RevokeShare(context.Context, *connect.Request[v1.RevokeShareRequest]) (*connect.Response[v1.RevokeShareResponse], error)
+	ImportShare(context.Context, *connect.Request[v1.ImportShareRequest]) (*connect.Response[v1.ImportShareResponse], error)
 }
 
 // NewThreadServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -113,12 +175,36 @@ func NewThreadServiceHandler(svc ThreadServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(threadServiceMethods.ByName("GetThread")),
 		connect.WithHandlerOptions(opts...),
 	)
+	threadServiceCreateShareHandler := connect.NewUnaryHandler(
+		ThreadServiceCreateShareProcedure,
+		svc.CreateShare,
+		connect.WithSchema(threadServiceMethods.ByName("CreateShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	threadServiceRevokeShareHandler := connect.NewUnaryHandler(
+		ThreadServiceRevokeShareProcedure,
+		svc.RevokeShare,
+		connect.WithSchema(threadServiceMethods.ByName("RevokeShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	threadServiceImportShareHandler := connect.NewUnaryHandler(
+		ThreadServiceImportShareProcedure,
+		svc.ImportShare,
+		connect.WithSchema(threadServiceMethods.ByName("ImportShare")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/thread.v1.ThreadService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ThreadServiceListThreadsProcedure:
 			threadServiceListThreadsHandler.ServeHTTP(w, r)
 		case ThreadServiceGetThreadProcedure:
 			threadServiceGetThreadHandler.ServeHTTP(w, r)
+		case ThreadServiceCreateShareProcedure:
+			threadServiceCreateShareHandler.ServeHTTP(w, r)
+		case ThreadServiceRevokeShareProcedure:
+			threadServiceRevokeShareHandler.ServeHTTP(w, r)
+		case ThreadServiceImportShareProcedure:
+			threadServiceImportShareHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -134,4 +220,138 @@ func (UnimplementedThreadServiceHandler) ListThreads(context.Context, *connect.R
 
 func (UnimplementedThreadServiceHandler) GetThread(context.Context, *connect.Request[v1.GetThreadRequest]) (*connect.Response[v1.GetThreadResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.GetThread is not implemented"))
+}
+
+func (UnimplementedThreadServiceHandler) CreateShare(context.Context, *connect.Request[v1.CreateShareRequest]) (*connect.Response[v1.CreateShareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.CreateShare is not implemented"))
+}
+
+func (UnimplementedThreadServiceHandler) RevokeShare(context.Context, *connect.Request[v1.RevokeShareRequest]) (*connect.Response[v1.RevokeShareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.RevokeShare is not implemented"))
+}
+
+func (UnimplementedThreadServiceHandler) ImportShare(context.Context, *connect.Request[v1.ImportShareRequest]) (*connect.Response[v1.ImportShareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.ThreadService.ImportShare is not implemented"))
+}
+
+// SharePreviewServiceClient is a client for the thread.v1.SharePreviewService service.
+type SharePreviewServiceClient interface {
+	PreviewShare(context.Context, *connect.Request[v1.PreviewShareRequest]) (*connect.Response[v1.PreviewShareResponse], error)
+	GetSharePreviewTiming(context.Context, *connect.Request[v1.GetSharePreviewTimingRequest]) (*connect.Response[v1.GetSharePreviewTimingResponse], error)
+	GetSharePreviewAudioPlayback(context.Context, *connect.Request[v1.GetSharePreviewAudioPlaybackRequest]) (*connect.Response[v1.GetSharePreviewAudioPlaybackResponse], error)
+}
+
+// NewSharePreviewServiceClient constructs a client for the thread.v1.SharePreviewService service.
+// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
+// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSharePreviewServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SharePreviewServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	sharePreviewServiceMethods := v1.File_thread_v1_thread_proto.Services().ByName("SharePreviewService").Methods()
+	return &sharePreviewServiceClient{
+		previewShare: connect.NewClient[v1.PreviewShareRequest, v1.PreviewShareResponse](
+			httpClient,
+			baseURL+SharePreviewServicePreviewShareProcedure,
+			connect.WithSchema(sharePreviewServiceMethods.ByName("PreviewShare")),
+			connect.WithClientOptions(opts...),
+		),
+		getSharePreviewTiming: connect.NewClient[v1.GetSharePreviewTimingRequest, v1.GetSharePreviewTimingResponse](
+			httpClient,
+			baseURL+SharePreviewServiceGetSharePreviewTimingProcedure,
+			connect.WithSchema(sharePreviewServiceMethods.ByName("GetSharePreviewTiming")),
+			connect.WithClientOptions(opts...),
+		),
+		getSharePreviewAudioPlayback: connect.NewClient[v1.GetSharePreviewAudioPlaybackRequest, v1.GetSharePreviewAudioPlaybackResponse](
+			httpClient,
+			baseURL+SharePreviewServiceGetSharePreviewAudioPlaybackProcedure,
+			connect.WithSchema(sharePreviewServiceMethods.ByName("GetSharePreviewAudioPlayback")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// sharePreviewServiceClient implements SharePreviewServiceClient.
+type sharePreviewServiceClient struct {
+	previewShare                 *connect.Client[v1.PreviewShareRequest, v1.PreviewShareResponse]
+	getSharePreviewTiming        *connect.Client[v1.GetSharePreviewTimingRequest, v1.GetSharePreviewTimingResponse]
+	getSharePreviewAudioPlayback *connect.Client[v1.GetSharePreviewAudioPlaybackRequest, v1.GetSharePreviewAudioPlaybackResponse]
+}
+
+// PreviewShare calls thread.v1.SharePreviewService.PreviewShare.
+func (c *sharePreviewServiceClient) PreviewShare(ctx context.Context, req *connect.Request[v1.PreviewShareRequest]) (*connect.Response[v1.PreviewShareResponse], error) {
+	return c.previewShare.CallUnary(ctx, req)
+}
+
+// GetSharePreviewTiming calls thread.v1.SharePreviewService.GetSharePreviewTiming.
+func (c *sharePreviewServiceClient) GetSharePreviewTiming(ctx context.Context, req *connect.Request[v1.GetSharePreviewTimingRequest]) (*connect.Response[v1.GetSharePreviewTimingResponse], error) {
+	return c.getSharePreviewTiming.CallUnary(ctx, req)
+}
+
+// GetSharePreviewAudioPlayback calls thread.v1.SharePreviewService.GetSharePreviewAudioPlayback.
+func (c *sharePreviewServiceClient) GetSharePreviewAudioPlayback(ctx context.Context, req *connect.Request[v1.GetSharePreviewAudioPlaybackRequest]) (*connect.Response[v1.GetSharePreviewAudioPlaybackResponse], error) {
+	return c.getSharePreviewAudioPlayback.CallUnary(ctx, req)
+}
+
+// SharePreviewServiceHandler is an implementation of the thread.v1.SharePreviewService service.
+type SharePreviewServiceHandler interface {
+	PreviewShare(context.Context, *connect.Request[v1.PreviewShareRequest]) (*connect.Response[v1.PreviewShareResponse], error)
+	GetSharePreviewTiming(context.Context, *connect.Request[v1.GetSharePreviewTimingRequest]) (*connect.Response[v1.GetSharePreviewTimingResponse], error)
+	GetSharePreviewAudioPlayback(context.Context, *connect.Request[v1.GetSharePreviewAudioPlaybackRequest]) (*connect.Response[v1.GetSharePreviewAudioPlaybackResponse], error)
+}
+
+// NewSharePreviewServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSharePreviewServiceHandler(svc SharePreviewServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	sharePreviewServiceMethods := v1.File_thread_v1_thread_proto.Services().ByName("SharePreviewService").Methods()
+	sharePreviewServicePreviewShareHandler := connect.NewUnaryHandler(
+		SharePreviewServicePreviewShareProcedure,
+		svc.PreviewShare,
+		connect.WithSchema(sharePreviewServiceMethods.ByName("PreviewShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sharePreviewServiceGetSharePreviewTimingHandler := connect.NewUnaryHandler(
+		SharePreviewServiceGetSharePreviewTimingProcedure,
+		svc.GetSharePreviewTiming,
+		connect.WithSchema(sharePreviewServiceMethods.ByName("GetSharePreviewTiming")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sharePreviewServiceGetSharePreviewAudioPlaybackHandler := connect.NewUnaryHandler(
+		SharePreviewServiceGetSharePreviewAudioPlaybackProcedure,
+		svc.GetSharePreviewAudioPlayback,
+		connect.WithSchema(sharePreviewServiceMethods.ByName("GetSharePreviewAudioPlayback")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/thread.v1.SharePreviewService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SharePreviewServicePreviewShareProcedure:
+			sharePreviewServicePreviewShareHandler.ServeHTTP(w, r)
+		case SharePreviewServiceGetSharePreviewTimingProcedure:
+			sharePreviewServiceGetSharePreviewTimingHandler.ServeHTTP(w, r)
+		case SharePreviewServiceGetSharePreviewAudioPlaybackProcedure:
+			sharePreviewServiceGetSharePreviewAudioPlaybackHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSharePreviewServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSharePreviewServiceHandler struct{}
+
+func (UnimplementedSharePreviewServiceHandler) PreviewShare(context.Context, *connect.Request[v1.PreviewShareRequest]) (*connect.Response[v1.PreviewShareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.SharePreviewService.PreviewShare is not implemented"))
+}
+
+func (UnimplementedSharePreviewServiceHandler) GetSharePreviewTiming(context.Context, *connect.Request[v1.GetSharePreviewTimingRequest]) (*connect.Response[v1.GetSharePreviewTimingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.SharePreviewService.GetSharePreviewTiming is not implemented"))
+}
+
+func (UnimplementedSharePreviewServiceHandler) GetSharePreviewAudioPlayback(context.Context, *connect.Request[v1.GetSharePreviewAudioPlaybackRequest]) (*connect.Response[v1.GetSharePreviewAudioPlaybackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("thread.v1.SharePreviewService.GetSharePreviewAudioPlayback is not implemented"))
 }

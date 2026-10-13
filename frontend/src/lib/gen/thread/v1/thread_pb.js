@@ -3,12 +3,14 @@
 /* eslint-disable */
 
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_practice_v1_practice } from "../../practice/v1/practice_pb";
+import { file_text_v1_text } from "../../text/v1/text_pb";
 
 /**
  * Describes the file thread/v1/thread.proto.
  */
 export const file_thread_v1_thread = /*@__PURE__*/
-  fileDesc("ChZ0aHJlYWQvdjEvdGhyZWFkLnByb3RvEgl0aHJlYWQudjEixgEKBlRocmVhZBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEg8KB3ByZXZpZXcYBCABKAkSEAoIbGFuZ3VhZ2UYBSABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAYgASgJEhgKEHBhcmVudF90aHJlYWRfaWQYByABKAkSEgoKY3JlYXRlZF9hdBgIIAEoCRIYChBsYXN0X2FjdGl2aXR5X2F0GAkgASgJEg8KB3RleHRfaWQYCiABKAkiTwoSTGlzdFRocmVhZHNSZXF1ZXN0EhMKC2N1cnNvcl90aW1lGAEgASgJEhEKCWN1cnNvcl9pZBgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiUAoTTGlzdFRocmVhZHNSZXNwb25zZRIiCgd0aHJlYWRzGAEgAygLMhEudGhyZWFkLnYxLlRocmVhZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIIiUKEEdldFRocmVhZFJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIjYKEUdldFRocmVhZFJlc3BvbnNlEiEKBnRocmVhZBgBIAEoCzIRLnRocmVhZC52MS5UaHJlYWQyqQEKDVRocmVhZFNlcnZpY2USTgoLTGlzdFRocmVhZHMSHS50aHJlYWQudjEuTGlzdFRocmVhZHNSZXF1ZXN0Gh4udGhyZWFkLnYxLkxpc3RUaHJlYWRzUmVzcG9uc2UiABJICglHZXRUaHJlYWQSGy50aHJlYWQudjEuR2V0VGhyZWFkUmVxdWVzdBocLnRocmVhZC52MS5HZXRUaHJlYWRSZXNwb25zZSIAQkNaQWdpdGh1Yi5jb20vc3VraG1haS9sYW5ndWFnZS10dXRvci9pbnRlcm5hbC9nZW4vdGhyZWFkL3YxO3RocmVhZHYxYgZwcm90bzM");
+  fileDesc("ChZ0aHJlYWQvdjEvdGhyZWFkLnByb3RvEgl0aHJlYWQudjEixgEKBlRocmVhZBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEg8KB3ByZXZpZXcYBCABKAkSEAoIbGFuZ3VhZ2UYBSABKAkSFwoPdGFyZ2V0X2xhbmd1YWdlGAYgASgJEhgKEHBhcmVudF90aHJlYWRfaWQYByABKAkSEgoKY3JlYXRlZF9hdBgIIAEoCRIYChBsYXN0X2FjdGl2aXR5X2F0GAkgASgJEg8KB3RleHRfaWQYCiABKAkiTwoSTGlzdFRocmVhZHNSZXF1ZXN0EhMKC2N1cnNvcl90aW1lGAEgASgJEhEKCWN1cnNvcl9pZBgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiUAoTTGlzdFRocmVhZHNSZXNwb25zZRIiCgd0aHJlYWRzGAEgAygLMhEudGhyZWFkLnYxLlRocmVhZBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIIicKEkNyZWF0ZVNoYXJlUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiJwoTQ3JlYXRlU2hhcmVSZXNwb25zZRIQCghzaGFyZV9pZBgBIAEoCSInChJSZXZva2VTaGFyZVJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIhUKE1Jldm9rZVNoYXJlUmVzcG9uc2UiJgoSSW1wb3J0U2hhcmVSZXF1ZXN0EhAKCHNoYXJlX2lkGAEgASgJIigKE0ltcG9ydFNoYXJlUmVzcG9uc2USEQoJdGhyZWFkX2lkGAEgASgJIicKE1ByZXZpZXdTaGFyZVJlcXVlc3QSEAoIc2hhcmVfaWQYASABKAkixwEKFFByZXZpZXdTaGFyZVJlc3BvbnNlEg0KBXRpdGxlGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgDIAEoCRIOCgZzb3VyY2UYBCABKAkSEAoIdmlkZW9faWQYBSABKAkSGwoEdGV4dBgGIAEoCzINLnRleHQudjEuVGV4dBI2CghleGNlcnB0cxgHIAEoCzIkLnByYWN0aWNlLnYxLlN1Z2dlc3RFeGNlcnB0c1Jlc3BvbnNlIjAKHEdldFNoYXJlUHJldmlld1RpbWluZ1JlcXVlc3QSEAoIc2hhcmVfaWQYASABKAkiSwodR2V0U2hhcmVQcmV2aWV3VGltaW5nUmVzcG9uc2USKgoHdGltaW5ncxgBIAMoCzIZLnRleHQudjEuVHJhbnNjcmlwdFRpbWluZyJfCiNHZXRTaGFyZVByZXZpZXdBdWRpb1BsYXliYWNrUmVxdWVzdBIQCghzaGFyZV9pZBgBIAEoCRITCgt0b2tlbl9zdGFydBgCIAEoBRIRCgl0b2tlbl9lbmQYAyABKAUiWwokR2V0U2hhcmVQcmV2aWV3QXVkaW9QbGF5YmFja1Jlc3BvbnNlEjMKCHBsYXliYWNrGAEgASgLMiEudGV4dC52MS5HZXRBdWRpb1BsYXliYWNrUmVzcG9uc2UiJQoQR2V0VGhyZWFkUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiNgoRR2V0VGhyZWFkUmVzcG9uc2USIQoGdGhyZWFkGAEgASgLMhEudGhyZWFkLnYxLlRocmVhZDKZAwoNVGhyZWFkU2VydmljZRJOCgtMaXN0VGhyZWFkcxIdLnRocmVhZC52MS5MaXN0VGhyZWFkc1JlcXVlc3QaHi50aHJlYWQudjEuTGlzdFRocmVhZHNSZXNwb25zZSIAEkgKCUdldFRocmVhZBIbLnRocmVhZC52MS5HZXRUaHJlYWRSZXF1ZXN0GhwudGhyZWFkLnYxLkdldFRocmVhZFJlc3BvbnNlIgASTgoLQ3JlYXRlU2hhcmUSHS50aHJlYWQudjEuQ3JlYXRlU2hhcmVSZXF1ZXN0Gh4udGhyZWFkLnYxLkNyZWF0ZVNoYXJlUmVzcG9uc2UiABJOCgtSZXZva2VTaGFyZRIdLnRocmVhZC52MS5SZXZva2VTaGFyZVJlcXVlc3QaHi50aHJlYWQudjEuUmV2b2tlU2hhcmVSZXNwb25zZSIAEk4KC0ltcG9ydFNoYXJlEh0udGhyZWFkLnYxLkltcG9ydFNoYXJlUmVxdWVzdBoeLnRocmVhZC52MS5JbXBvcnRTaGFyZVJlc3BvbnNlIgAy2gIKE1NoYXJlUHJldmlld1NlcnZpY2USUQoMUHJldmlld1NoYXJlEh4udGhyZWFkLnYxLlByZXZpZXdTaGFyZVJlcXVlc3QaHy50aHJlYWQudjEuUHJldmlld1NoYXJlUmVzcG9uc2UiABJsChVHZXRTaGFyZVByZXZpZXdUaW1pbmcSJy50aHJlYWQudjEuR2V0U2hhcmVQcmV2aWV3VGltaW5nUmVxdWVzdBooLnRocmVhZC52MS5HZXRTaGFyZVByZXZpZXdUaW1pbmdSZXNwb25zZSIAEoEBChxHZXRTaGFyZVByZXZpZXdBdWRpb1BsYXliYWNrEi4udGhyZWFkLnYxLkdldFNoYXJlUHJldmlld0F1ZGlvUGxheWJhY2tSZXF1ZXN0Gi8udGhyZWFkLnYxLkdldFNoYXJlUHJldmlld0F1ZGlvUGxheWJhY2tSZXNwb25zZSIAQkNaQWdpdGh1Yi5jb20vc3VraG1haS9sYW5ndWFnZS10dXRvci9pbnRlcm5hbC9nZW4vdGhyZWFkL3YxO3RocmVhZHYxYgZwcm90bzM", [file_practice_v1_practice, file_text_v1_text]);
 
 /**
  * Describes the message thread.v1.Thread.
@@ -32,22 +34,115 @@ export const ListThreadsResponseSchema = /*@__PURE__*/
   messageDesc(file_thread_v1_thread, 2);
 
 /**
+ * Describes the message thread.v1.CreateShareRequest.
+ * Use `create(CreateShareRequestSchema)` to create a new message.
+ */
+export const CreateShareRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 3);
+
+/**
+ * Describes the message thread.v1.CreateShareResponse.
+ * Use `create(CreateShareResponseSchema)` to create a new message.
+ */
+export const CreateShareResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 4);
+
+/**
+ * Describes the message thread.v1.RevokeShareRequest.
+ * Use `create(RevokeShareRequestSchema)` to create a new message.
+ */
+export const RevokeShareRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 5);
+
+/**
+ * Describes the message thread.v1.RevokeShareResponse.
+ * Use `create(RevokeShareResponseSchema)` to create a new message.
+ */
+export const RevokeShareResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 6);
+
+/**
+ * Describes the message thread.v1.ImportShareRequest.
+ * Use `create(ImportShareRequestSchema)` to create a new message.
+ */
+export const ImportShareRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 7);
+
+/**
+ * Describes the message thread.v1.ImportShareResponse.
+ * Use `create(ImportShareResponseSchema)` to create a new message.
+ */
+export const ImportShareResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 8);
+
+/**
+ * Describes the message thread.v1.PreviewShareRequest.
+ * Use `create(PreviewShareRequestSchema)` to create a new message.
+ */
+export const PreviewShareRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 9);
+
+/**
+ * Describes the message thread.v1.PreviewShareResponse.
+ * Use `create(PreviewShareResponseSchema)` to create a new message.
+ */
+export const PreviewShareResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 10);
+
+/**
+ * Describes the message thread.v1.GetSharePreviewTimingRequest.
+ * Use `create(GetSharePreviewTimingRequestSchema)` to create a new message.
+ */
+export const GetSharePreviewTimingRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 11);
+
+/**
+ * Describes the message thread.v1.GetSharePreviewTimingResponse.
+ * Use `create(GetSharePreviewTimingResponseSchema)` to create a new message.
+ */
+export const GetSharePreviewTimingResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 12);
+
+/**
+ * Describes the message thread.v1.GetSharePreviewAudioPlaybackRequest.
+ * Use `create(GetSharePreviewAudioPlaybackRequestSchema)` to create a new message.
+ */
+export const GetSharePreviewAudioPlaybackRequestSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 13);
+
+/**
+ * Describes the message thread.v1.GetSharePreviewAudioPlaybackResponse.
+ * Use `create(GetSharePreviewAudioPlaybackResponseSchema)` to create a new message.
+ */
+export const GetSharePreviewAudioPlaybackResponseSchema = /*@__PURE__*/
+  messageDesc(file_thread_v1_thread, 14);
+
+/**
  * Describes the message thread.v1.GetThreadRequest.
  * Use `create(GetThreadRequestSchema)` to create a new message.
  */
 export const GetThreadRequestSchema = /*@__PURE__*/
-  messageDesc(file_thread_v1_thread, 3);
+  messageDesc(file_thread_v1_thread, 15);
 
 /**
  * Describes the message thread.v1.GetThreadResponse.
  * Use `create(GetThreadResponseSchema)` to create a new message.
  */
 export const GetThreadResponseSchema = /*@__PURE__*/
-  messageDesc(file_thread_v1_thread, 4);
+  messageDesc(file_thread_v1_thread, 16);
 
 /**
  * @generated from service thread.v1.ThreadService
  */
 export const ThreadService = /*@__PURE__*/
   serviceDesc(file_thread_v1_thread, 0);
+
+/**
+ * SharePreviewService is public so a link can be previewed without creating a
+ * guest. Its response contains source material metadata, never learner state.
+ *
+ * @generated from service thread.v1.SharePreviewService
+ */
+export const SharePreviewService = /*@__PURE__*/
+  serviceDesc(file_thread_v1_thread, 1);
 

@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
 import { getWelcomeClient } from '$lib/server/welcomeClient';
+import { getSharePreviewClient, shareIdOf } from '$lib/server/sharePreviewClient';
 import type { RequestHandler } from './$types';
 
 // The browser never calls Go directly. This BFF endpoint exchanges the
@@ -15,13 +16,18 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	try {
 		// An anonymous visitor is reading the welcome lesson, whose id is the
 		// `id` here; a signed-in learner's id is one of their own text rows.
-		const playback = locals.anonymous
-			? await getWelcomeClient().getWelcomeAudioPlayback({ lessonId: params.id, tokenStart, tokenEnd })
-			: await getTextClient(locals.userId).getAudioPlayback({
-					textId: params.id,
-					tokenStart,
-					tokenEnd
-				});
+		// A shared-lesson preview (`share-<shareId>`) is served by the public
+		// share service to anyone, signed in or not.
+		const shareId = shareIdOf(params.id);
+		const playback = shareId
+			? (await getSharePreviewClient().getSharePreviewAudioPlayback({ shareId, tokenStart, tokenEnd })).playback!
+			: locals.anonymous
+				? await getWelcomeClient().getWelcomeAudioPlayback({ lessonId: params.id, tokenStart, tokenEnd })
+				: await getTextClient(locals.userId).getAudioPlayback({
+						textId: params.id,
+						tokenStart,
+						tokenEnd
+					});
 		// Shape the response by hand: waveformPeaks is a Uint8Array, which does
 		// not survive JSON.stringify as an array. The selection ribbon's Listen
 		// card reads `peaks` / `peakHz`; AudioContextPlayer ignores them.

@@ -7,6 +7,8 @@
 package threadv1
 
 import (
+	v11 "github.com/sukhmai/language-tutor/internal/gen/practice/v1"
+	v1 "github.com/sukhmai/language-tutor/internal/gen/text/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -253,6 +255,593 @@ func (x *ListThreadsResponse) GetHasNextPage() bool {
 	return false
 }
 
+type CreateShareRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateShareRequest) Reset() {
+	*x = CreateShareRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateShareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateShareRequest) ProtoMessage() {}
+
+func (x *CreateShareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateShareRequest.ProtoReflect.Descriptor instead.
+func (*CreateShareRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CreateShareRequest) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+type CreateShareResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShareId       string                 `protobuf:"bytes,1,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateShareResponse) Reset() {
+	*x = CreateShareResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateShareResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateShareResponse) ProtoMessage() {}
+
+func (x *CreateShareResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateShareResponse.ProtoReflect.Descriptor instead.
+func (*CreateShareResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CreateShareResponse) GetShareId() string {
+	if x != nil {
+		return x.ShareId
+	}
+	return ""
+}
+
+type RevokeShareRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeShareRequest) Reset() {
+	*x = RevokeShareRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeShareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeShareRequest) ProtoMessage() {}
+
+func (x *RevokeShareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeShareRequest.ProtoReflect.Descriptor instead.
+func (*RevokeShareRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RevokeShareRequest) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+type RevokeShareResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeShareResponse) Reset() {
+	*x = RevokeShareResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeShareResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeShareResponse) ProtoMessage() {}
+
+func (x *RevokeShareResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeShareResponse.ProtoReflect.Descriptor instead.
+func (*RevokeShareResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{6}
+}
+
+type ImportShareRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShareId       string                 `protobuf:"bytes,1,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportShareRequest) Reset() {
+	*x = ImportShareRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportShareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportShareRequest) ProtoMessage() {}
+
+func (x *ImportShareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportShareRequest.ProtoReflect.Descriptor instead.
+func (*ImportShareRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ImportShareRequest) GetShareId() string {
+	if x != nil {
+		return x.ShareId
+	}
+	return ""
+}
+
+type ImportShareResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportShareResponse) Reset() {
+	*x = ImportShareResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportShareResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportShareResponse) ProtoMessage() {}
+
+func (x *ImportShareResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportShareResponse.ProtoReflect.Descriptor instead.
+func (*ImportShareResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ImportShareResponse) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+type PreviewShareRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShareId       string                 `protobuf:"bytes,1,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewShareRequest) Reset() {
+	*x = PreviewShareRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewShareRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewShareRequest) ProtoMessage() {}
+
+func (x *PreviewShareRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewShareRequest.ProtoReflect.Descriptor instead.
+func (*PreviewShareRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PreviewShareRequest) GetShareId() string {
+	if x != nil {
+		return x.ShareId
+	}
+	return ""
+}
+
+type PreviewShareResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Title          string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	TargetLanguage string                 `protobuf:"bytes,3,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`
+	Source         string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	VideoId        string                 `protobuf:"bytes,5,opt,name=video_id,json=videoId,proto3" json:"video_id,omitempty"`
+	// The full analyzed text, shaped like TextService.GetText so the ordinary
+	// reader renders it. Its id is "share-<share_id>", never the owner's text id.
+	Text *v1.Text `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	// The lesson's frozen excerpt plan, suggestions only (no practice history).
+	Excerpts      *v11.SuggestExcerptsResponse `protobuf:"bytes,7,opt,name=excerpts,proto3" json:"excerpts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewShareResponse) Reset() {
+	*x = PreviewShareResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewShareResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewShareResponse) ProtoMessage() {}
+
+func (x *PreviewShareResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewShareResponse.ProtoReflect.Descriptor instead.
+func (*PreviewShareResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PreviewShareResponse) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PreviewShareResponse) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *PreviewShareResponse) GetTargetLanguage() string {
+	if x != nil {
+		return x.TargetLanguage
+	}
+	return ""
+}
+
+func (x *PreviewShareResponse) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *PreviewShareResponse) GetVideoId() string {
+	if x != nil {
+		return x.VideoId
+	}
+	return ""
+}
+
+func (x *PreviewShareResponse) GetText() *v1.Text {
+	if x != nil {
+		return x.Text
+	}
+	return nil
+}
+
+func (x *PreviewShareResponse) GetExcerpts() *v11.SuggestExcerptsResponse {
+	if x != nil {
+		return x.Excerpts
+	}
+	return nil
+}
+
+type GetSharePreviewTimingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShareId       string                 `protobuf:"bytes,1,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSharePreviewTimingRequest) Reset() {
+	*x = GetSharePreviewTimingRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSharePreviewTimingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSharePreviewTimingRequest) ProtoMessage() {}
+
+func (x *GetSharePreviewTimingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSharePreviewTimingRequest.ProtoReflect.Descriptor instead.
+func (*GetSharePreviewTimingRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetSharePreviewTimingRequest) GetShareId() string {
+	if x != nil {
+		return x.ShareId
+	}
+	return ""
+}
+
+type GetSharePreviewTimingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Timings       []*v1.TranscriptTiming `protobuf:"bytes,1,rep,name=timings,proto3" json:"timings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSharePreviewTimingResponse) Reset() {
+	*x = GetSharePreviewTimingResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSharePreviewTimingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSharePreviewTimingResponse) ProtoMessage() {}
+
+func (x *GetSharePreviewTimingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSharePreviewTimingResponse.ProtoReflect.Descriptor instead.
+func (*GetSharePreviewTimingResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetSharePreviewTimingResponse) GetTimings() []*v1.TranscriptTiming {
+	if x != nil {
+		return x.Timings
+	}
+	return nil
+}
+
+type GetSharePreviewAudioPlaybackRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShareId       string                 `protobuf:"bytes,1,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	TokenStart    int32                  `protobuf:"varint,2,opt,name=token_start,json=tokenStart,proto3" json:"token_start,omitempty"`
+	TokenEnd      int32                  `protobuf:"varint,3,opt,name=token_end,json=tokenEnd,proto3" json:"token_end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSharePreviewAudioPlaybackRequest) Reset() {
+	*x = GetSharePreviewAudioPlaybackRequest{}
+	mi := &file_thread_v1_thread_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSharePreviewAudioPlaybackRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSharePreviewAudioPlaybackRequest) ProtoMessage() {}
+
+func (x *GetSharePreviewAudioPlaybackRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSharePreviewAudioPlaybackRequest.ProtoReflect.Descriptor instead.
+func (*GetSharePreviewAudioPlaybackRequest) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetSharePreviewAudioPlaybackRequest) GetShareId() string {
+	if x != nil {
+		return x.ShareId
+	}
+	return ""
+}
+
+func (x *GetSharePreviewAudioPlaybackRequest) GetTokenStart() int32 {
+	if x != nil {
+		return x.TokenStart
+	}
+	return 0
+}
+
+func (x *GetSharePreviewAudioPlaybackRequest) GetTokenEnd() int32 {
+	if x != nil {
+		return x.TokenEnd
+	}
+	return 0
+}
+
+type GetSharePreviewAudioPlaybackResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Playback      *v1.GetAudioPlaybackResponse `protobuf:"bytes,1,opt,name=playback,proto3" json:"playback,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSharePreviewAudioPlaybackResponse) Reset() {
+	*x = GetSharePreviewAudioPlaybackResponse{}
+	mi := &file_thread_v1_thread_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSharePreviewAudioPlaybackResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSharePreviewAudioPlaybackResponse) ProtoMessage() {}
+
+func (x *GetSharePreviewAudioPlaybackResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thread_v1_thread_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSharePreviewAudioPlaybackResponse.ProtoReflect.Descriptor instead.
+func (*GetSharePreviewAudioPlaybackResponse) Descriptor() ([]byte, []int) {
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetSharePreviewAudioPlaybackResponse) GetPlayback() *v1.GetAudioPlaybackResponse {
+	if x != nil {
+		return x.Playback
+	}
+	return nil
+}
+
 type GetThreadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
@@ -262,7 +851,7 @@ type GetThreadRequest struct {
 
 func (x *GetThreadRequest) Reset() {
 	*x = GetThreadRequest{}
-	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	mi := &file_thread_v1_thread_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -274,7 +863,7 @@ func (x *GetThreadRequest) String() string {
 func (*GetThreadRequest) ProtoMessage() {}
 
 func (x *GetThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_thread_v1_thread_proto_msgTypes[3]
+	mi := &file_thread_v1_thread_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -287,7 +876,7 @@ func (x *GetThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadRequest.ProtoReflect.Descriptor instead.
 func (*GetThreadRequest) Descriptor() ([]byte, []int) {
-	return file_thread_v1_thread_proto_rawDescGZIP(), []int{3}
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetThreadRequest) GetThreadId() string {
@@ -306,7 +895,7 @@ type GetThreadResponse struct {
 
 func (x *GetThreadResponse) Reset() {
 	*x = GetThreadResponse{}
-	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	mi := &file_thread_v1_thread_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -318,7 +907,7 @@ func (x *GetThreadResponse) String() string {
 func (*GetThreadResponse) ProtoMessage() {}
 
 func (x *GetThreadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_thread_v1_thread_proto_msgTypes[4]
+	mi := &file_thread_v1_thread_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -331,7 +920,7 @@ func (x *GetThreadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadResponse.ProtoReflect.Descriptor instead.
 func (*GetThreadResponse) Descriptor() ([]byte, []int) {
-	return file_thread_v1_thread_proto_rawDescGZIP(), []int{4}
+	return file_thread_v1_thread_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetThreadResponse) GetThread() *Thread {
@@ -345,7 +934,7 @@ var File_thread_v1_thread_proto protoreflect.FileDescriptor
 
 const file_thread_v1_thread_proto_rawDesc = "" +
 	"\n" +
-	"\x16thread/v1/thread.proto\x12\tthread.v1\"\xad\x02\n" +
+	"\x16thread/v1/thread.proto\x12\tthread.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto\"\xad\x02\n" +
 	"\x06Thread\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -366,14 +955,53 @@ const file_thread_v1_thread_proto_rawDesc = "" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\"f\n" +
 	"\x13ListThreadsResponse\x12+\n" +
 	"\athreads\x18\x01 \x03(\v2\x11.thread.v1.ThreadR\athreads\x12\"\n" +
-	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\"/\n" +
+	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\"1\n" +
+	"\x12CreateShareRequest\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"0\n" +
+	"\x13CreateShareResponse\x12\x19\n" +
+	"\bshare_id\x18\x01 \x01(\tR\ashareId\"1\n" +
+	"\x12RevokeShareRequest\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"\x15\n" +
+	"\x13RevokeShareResponse\"/\n" +
+	"\x12ImportShareRequest\x12\x19\n" +
+	"\bshare_id\x18\x01 \x01(\tR\ashareId\"2\n" +
+	"\x13ImportShareResponse\x12\x1b\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"0\n" +
+	"\x13PreviewShareRequest\x12\x19\n" +
+	"\bshare_id\x18\x01 \x01(\tR\ashareId\"\x89\x02\n" +
+	"\x14PreviewShareResponse\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1a\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\x12'\n" +
+	"\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12\x19\n" +
+	"\bvideo_id\x18\x05 \x01(\tR\avideoId\x12!\n" +
+	"\x04text\x18\x06 \x01(\v2\r.text.v1.TextR\x04text\x12@\n" +
+	"\bexcerpts\x18\a \x01(\v2$.practice.v1.SuggestExcerptsResponseR\bexcerpts\"9\n" +
+	"\x1cGetSharePreviewTimingRequest\x12\x19\n" +
+	"\bshare_id\x18\x01 \x01(\tR\ashareId\"T\n" +
+	"\x1dGetSharePreviewTimingResponse\x123\n" +
+	"\atimings\x18\x01 \x03(\v2\x19.text.v1.TranscriptTimingR\atimings\"~\n" +
+	"#GetSharePreviewAudioPlaybackRequest\x12\x19\n" +
+	"\bshare_id\x18\x01 \x01(\tR\ashareId\x12\x1f\n" +
+	"\vtoken_start\x18\x02 \x01(\x05R\n" +
+	"tokenStart\x12\x1b\n" +
+	"\ttoken_end\x18\x03 \x01(\x05R\btokenEnd\"e\n" +
+	"$GetSharePreviewAudioPlaybackResponse\x12=\n" +
+	"\bplayback\x18\x01 \x01(\v2!.text.v1.GetAudioPlaybackResponseR\bplayback\"/\n" +
 	"\x10GetThreadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\">\n" +
 	"\x11GetThreadResponse\x12)\n" +
-	"\x06thread\x18\x01 \x01(\v2\x11.thread.v1.ThreadR\x06thread2\xa9\x01\n" +
+	"\x06thread\x18\x01 \x01(\v2\x11.thread.v1.ThreadR\x06thread2\x99\x03\n" +
 	"\rThreadService\x12N\n" +
 	"\vListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse\"\x00\x12H\n" +
-	"\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3"
+	"\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse\"\x00\x12N\n" +
+	"\vCreateShare\x12\x1d.thread.v1.CreateShareRequest\x1a\x1e.thread.v1.CreateShareResponse\"\x00\x12N\n" +
+	"\vRevokeShare\x12\x1d.thread.v1.RevokeShareRequest\x1a\x1e.thread.v1.RevokeShareResponse\"\x00\x12N\n" +
+	"\vImportShare\x12\x1d.thread.v1.ImportShareRequest\x1a\x1e.thread.v1.ImportShareResponse\"\x002\xda\x02\n" +
+	"\x13SharePreviewService\x12Q\n" +
+	"\fPreviewShare\x12\x1e.thread.v1.PreviewShareRequest\x1a\x1f.thread.v1.PreviewShareResponse\"\x00\x12l\n" +
+	"\x15GetSharePreviewTiming\x12'.thread.v1.GetSharePreviewTimingRequest\x1a(.thread.v1.GetSharePreviewTimingResponse\"\x00\x12\x81\x01\n" +
+	"\x1cGetSharePreviewAudioPlayback\x12..thread.v1.GetSharePreviewAudioPlaybackRequest\x1a/.thread.v1.GetSharePreviewAudioPlaybackResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3"
 
 var (
 	file_thread_v1_thread_proto_rawDescOnce sync.Once
@@ -387,26 +1015,58 @@ func file_thread_v1_thread_proto_rawDescGZIP() []byte {
 	return file_thread_v1_thread_proto_rawDescData
 }
 
-var file_thread_v1_thread_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_thread_v1_thread_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_thread_v1_thread_proto_goTypes = []any{
-	(*Thread)(nil),              // 0: thread.v1.Thread
-	(*ListThreadsRequest)(nil),  // 1: thread.v1.ListThreadsRequest
-	(*ListThreadsResponse)(nil), // 2: thread.v1.ListThreadsResponse
-	(*GetThreadRequest)(nil),    // 3: thread.v1.GetThreadRequest
-	(*GetThreadResponse)(nil),   // 4: thread.v1.GetThreadResponse
+	(*Thread)(nil),                               // 0: thread.v1.Thread
+	(*ListThreadsRequest)(nil),                   // 1: thread.v1.ListThreadsRequest
+	(*ListThreadsResponse)(nil),                  // 2: thread.v1.ListThreadsResponse
+	(*CreateShareRequest)(nil),                   // 3: thread.v1.CreateShareRequest
+	(*CreateShareResponse)(nil),                  // 4: thread.v1.CreateShareResponse
+	(*RevokeShareRequest)(nil),                   // 5: thread.v1.RevokeShareRequest
+	(*RevokeShareResponse)(nil),                  // 6: thread.v1.RevokeShareResponse
+	(*ImportShareRequest)(nil),                   // 7: thread.v1.ImportShareRequest
+	(*ImportShareResponse)(nil),                  // 8: thread.v1.ImportShareResponse
+	(*PreviewShareRequest)(nil),                  // 9: thread.v1.PreviewShareRequest
+	(*PreviewShareResponse)(nil),                 // 10: thread.v1.PreviewShareResponse
+	(*GetSharePreviewTimingRequest)(nil),         // 11: thread.v1.GetSharePreviewTimingRequest
+	(*GetSharePreviewTimingResponse)(nil),        // 12: thread.v1.GetSharePreviewTimingResponse
+	(*GetSharePreviewAudioPlaybackRequest)(nil),  // 13: thread.v1.GetSharePreviewAudioPlaybackRequest
+	(*GetSharePreviewAudioPlaybackResponse)(nil), // 14: thread.v1.GetSharePreviewAudioPlaybackResponse
+	(*GetThreadRequest)(nil),                     // 15: thread.v1.GetThreadRequest
+	(*GetThreadResponse)(nil),                    // 16: thread.v1.GetThreadResponse
+	(*v1.Text)(nil),                              // 17: text.v1.Text
+	(*v11.SuggestExcerptsResponse)(nil),          // 18: practice.v1.SuggestExcerptsResponse
+	(*v1.TranscriptTiming)(nil),                  // 19: text.v1.TranscriptTiming
+	(*v1.GetAudioPlaybackResponse)(nil),          // 20: text.v1.GetAudioPlaybackResponse
 }
 var file_thread_v1_thread_proto_depIdxs = []int32{
-	0, // 0: thread.v1.ListThreadsResponse.threads:type_name -> thread.v1.Thread
-	0, // 1: thread.v1.GetThreadResponse.thread:type_name -> thread.v1.Thread
-	1, // 2: thread.v1.ThreadService.ListThreads:input_type -> thread.v1.ListThreadsRequest
-	3, // 3: thread.v1.ThreadService.GetThread:input_type -> thread.v1.GetThreadRequest
-	2, // 4: thread.v1.ThreadService.ListThreads:output_type -> thread.v1.ListThreadsResponse
-	4, // 5: thread.v1.ThreadService.GetThread:output_type -> thread.v1.GetThreadResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0,  // 0: thread.v1.ListThreadsResponse.threads:type_name -> thread.v1.Thread
+	17, // 1: thread.v1.PreviewShareResponse.text:type_name -> text.v1.Text
+	18, // 2: thread.v1.PreviewShareResponse.excerpts:type_name -> practice.v1.SuggestExcerptsResponse
+	19, // 3: thread.v1.GetSharePreviewTimingResponse.timings:type_name -> text.v1.TranscriptTiming
+	20, // 4: thread.v1.GetSharePreviewAudioPlaybackResponse.playback:type_name -> text.v1.GetAudioPlaybackResponse
+	0,  // 5: thread.v1.GetThreadResponse.thread:type_name -> thread.v1.Thread
+	1,  // 6: thread.v1.ThreadService.ListThreads:input_type -> thread.v1.ListThreadsRequest
+	15, // 7: thread.v1.ThreadService.GetThread:input_type -> thread.v1.GetThreadRequest
+	3,  // 8: thread.v1.ThreadService.CreateShare:input_type -> thread.v1.CreateShareRequest
+	5,  // 9: thread.v1.ThreadService.RevokeShare:input_type -> thread.v1.RevokeShareRequest
+	7,  // 10: thread.v1.ThreadService.ImportShare:input_type -> thread.v1.ImportShareRequest
+	9,  // 11: thread.v1.SharePreviewService.PreviewShare:input_type -> thread.v1.PreviewShareRequest
+	11, // 12: thread.v1.SharePreviewService.GetSharePreviewTiming:input_type -> thread.v1.GetSharePreviewTimingRequest
+	13, // 13: thread.v1.SharePreviewService.GetSharePreviewAudioPlayback:input_type -> thread.v1.GetSharePreviewAudioPlaybackRequest
+	2,  // 14: thread.v1.ThreadService.ListThreads:output_type -> thread.v1.ListThreadsResponse
+	16, // 15: thread.v1.ThreadService.GetThread:output_type -> thread.v1.GetThreadResponse
+	4,  // 16: thread.v1.ThreadService.CreateShare:output_type -> thread.v1.CreateShareResponse
+	6,  // 17: thread.v1.ThreadService.RevokeShare:output_type -> thread.v1.RevokeShareResponse
+	8,  // 18: thread.v1.ThreadService.ImportShare:output_type -> thread.v1.ImportShareResponse
+	10, // 19: thread.v1.SharePreviewService.PreviewShare:output_type -> thread.v1.PreviewShareResponse
+	12, // 20: thread.v1.SharePreviewService.GetSharePreviewTiming:output_type -> thread.v1.GetSharePreviewTimingResponse
+	14, // 21: thread.v1.SharePreviewService.GetSharePreviewAudioPlayback:output_type -> thread.v1.GetSharePreviewAudioPlaybackResponse
+	14, // [14:22] is the sub-list for method output_type
+	6,  // [6:14] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_thread_v1_thread_proto_init() }
@@ -420,9 +1080,9 @@ func file_thread_v1_thread_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_thread_v1_thread_proto_rawDesc), len(file_thread_v1_thread_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   17,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_thread_v1_thread_proto_goTypes,
 		DependencyIndexes: file_thread_v1_thread_proto_depIdxs,

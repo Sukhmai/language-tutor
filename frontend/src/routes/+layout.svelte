@@ -33,9 +33,16 @@
 	// alongside them.
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
 	const isAuthRoute = $derived(page.url.pathname.startsWith('/auth'));
+	const isShareRoute = $derived(page.url.pathname.startsWith('/share/'));
 	// `/` renders the reader too (the latest thread, or the welcome lesson
 	// before the visitor has a user), so it gets the reader's chrome.
-	const isReaderRoute = $derived(page.url.pathname.startsWith('/thread/') || page.url.pathname === '/');
+	const isReaderRoute = $derived(
+		page.url.pathname.startsWith('/thread/') || page.url.pathname.startsWith('/share/') || page.url.pathname === '/'
+	);
+	// A shared lesson being previewed: shown as a temporary entry atop the list.
+	const sharePreview = $derived<{ shareId: string; title: string } | null>(
+		isShareRoute ? (page.data.sharePreview ?? null) : null
+	);
 	const mobileLabel = $derived(
 		readerUi.eyebrowLang ? `${readerUi.eyebrowLang.toUpperCase()} · material` : m.sidebarTitle()
 	);
@@ -46,6 +53,7 @@
 	// Run the sign-in nudge triggers off the layout data already loaded on
 	// every navigation. acctPrompt decides whether anything actually shows.
 	function evaluateAccountPrompt(isReturnVisit = false) {
+		if (isShareRoute) return;
 		acctPrompt.maybeShow(
 			{
 				hasAccount: data.hasAccount,
@@ -85,8 +93,10 @@
 	// invalidation—define calendar days the same way the learner does.
 	onMount(() => {
 		mobile.start();
-		initializeAnalytics(data.userId, data.hasAccount, getLocale());
-		capturePageview(page.url);
+		if (!isShareRoute) {
+			initializeAnalytics(data.userId, data.hasAccount, getLocale());
+			capturePageview(page.url);
+		}
 
 		const signedIn = page.url.searchParams.get('signedIn') === '1';
 		const signedOut = page.url.searchParams.get('signedOut') === '1';
@@ -122,7 +132,10 @@
 	// Route changes park reader-specific transient state back at its baseline.
 	afterNavigate(() => {
 		readerUi.reset();
-		capturePageview(page.url);
+		if (!isShareRoute) {
+			initializeAnalytics(data.userId, data.hasAccount, getLocale());
+			capturePageview(page.url);
+		}
 		evaluateAccountPrompt();
 	});
 </script>
@@ -159,6 +172,14 @@
 						<span class="new-icon" aria-hidden="true">+</span>
 					</a>
 				</li>
+				{#if sharePreview}
+					<li>
+						<a href={`/share/${sharePreview.shareId}`} class="active preview-entry" aria-current="page">
+							<span class="timestamp preview-tag">{m.sharePreviewTag()}</span>
+							<span class="preview">{preview(sharePreview.title)}</span>
+						</a>
+					</li>
+				{/if}
 				{#each data.threads as t (t.id)}
 					<li>
 						<a href={threadHref(t)} class:active={threadActive(t)}>
@@ -168,7 +189,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if data.threads.length === 0}
+			{#if data.threads.length === 0 && !sharePreview}
 				<p class="status">{m.noTextsYet()}</p>
 			{/if}
 		{/snippet}
@@ -371,6 +392,13 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-label-md);
 		color: var(--sub-color);
+	}
+
+	.sidebar .preview-tag {
+		letter-spacing: var(--tracking-label);
+		text-transform: uppercase;
+		font-size: var(--text-label-sm);
+		color: var(--main-color);
 	}
 
 	.sidebar .preview {

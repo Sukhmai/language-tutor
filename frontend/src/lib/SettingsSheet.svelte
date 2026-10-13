@@ -8,10 +8,10 @@
 
 	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
-	import FeedbackForm from '$lib/FeedbackForm.svelte';
 	import { activeCourse } from '$lib/course';
 	import { passkeyChooser } from '$lib/passkeyChooser.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import Button from '$lib/ui/Button.svelte';
 	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
 	import { themeStore } from '$lib/theme.svelte';
 	import { themeNames, type ThemeName } from '$lib/themes';
@@ -168,8 +168,18 @@
 
 		{#if open}
 			<div class="group feedback-group">
-				<p class="group-label">{m.feedbackLabel()}</p>
-				<FeedbackForm source="mobile_sheet" />
+				<Button
+					variant="secondary"
+					full
+					href="https://www.reddit.com/r/amaristudy/submit?title=Feedback%3A&selftext=true&text=Feedback+on+Amari%3A%0A%0A"
+					target="_blank"
+					rel="noopener noreferrer"
+					onclick={() =>
+						captureAnalytics('feedback link clicked', {
+							language: activeCourse().language,
+							source: 'mobile_sheet'
+						})}
+				>{m.feedbackLabel()}</Button>
 			</div>
 		{/if}
 

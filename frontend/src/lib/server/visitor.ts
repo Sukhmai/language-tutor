@@ -28,7 +28,7 @@ export function classifyCookieless({ request, url }: Pick<RequestEvent, 'request
 	const { pathname } = url;
 	const read = READ.has(request.method);
 
-	if (read && (pathname === '/' || pathname === '/sitemap.xml')) return 'anonymous';
+	if (read && (pathname === '/' || pathname === '/sitemap.xml' || /^\/share\/[^/]+$/.test(pathname))) return 'anonymous';
 	if (read && welcomeMedia.test(pathname)) return 'anonymous';
 	if (request.method === 'POST' && pathname === '/api/session/start') return 'anonymous';
 	// Sign-in starts and finishes without a user; the callback upgrades or

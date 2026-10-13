@@ -1,6 +1,5 @@
-// Package languages defines the language pairs the product can currently
-// offer. A pair is deliberately directional: en->es and es->en are separate
-// courses with independent learner state.
+// Package languages defines the language pairs the product can offer. A pair
+// is directional: each direction has independent learner state.
 package languages
 
 type Pair struct {
@@ -11,9 +10,13 @@ type Pair struct {
 var SpanishToEnglish = Pair{Language: "es", TargetLanguage: "en"}
 var EnglishToSpanish = Pair{Language: "en", TargetLanguage: "es"}
 
-// SupportedPairs lists the two directional courses offered by the product.
+// SupportedPairs lists the courses currently offered by the product.
 func SupportedPairs() []Pair {
-	return []Pair{SpanishToEnglish, EnglishToSpanish}
+	pairs := []Pair{SpanishToEnglish, EnglishToSpanish}
+	for _, language := range []string{"fr", "de", "it"} {
+		pairs = append(pairs, Pair{Language: language, TargetLanguage: "en"}, Pair{Language: "en", TargetLanguage: language})
+	}
+	return pairs
 }
 
 // Codes lists the distinct languages that can be learned, in pair order.

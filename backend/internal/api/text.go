@@ -181,22 +181,29 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
 	}
-	playback, err := h.db.GetTextAudioPlayback(ctx, db.GetTextAudioPlaybackParams{
-		ID: id, UserID: userID, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	return audioPlayback(ctx, h.db, h.media, id, userID, req.Msg.TokenStart, req.Msg.TokenEnd)
+}
+
+// audioPlayback resolves [tokenStart, tokenEnd] of a text owned by ownerID.
+// Shared with the public share preview, which passes the lesson owner's id
+// after resolving an active share link.
+func audioPlayback(ctx context.Context, q *db.Queries, store media.Store, id, ownerID pgtype.UUID, tokenStart, tokenEnd int32) (*connect.Response[textv1.GetAudioPlaybackResponse], error) {
+	playback, err := q.GetTextAudioPlayback(ctx, db.GetTextAudioPlaybackParams{
+		ID: id, UserID: ownerID, Position: tokenStart, Position_2: tokenEnd,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("audio timing is not available for this passage"))
 	}
 	expiresAt := time.Now().Add(10 * time.Minute)
-	url, err := h.media.PresignGet(ctx, playback.StorageKey, time.Until(expiresAt))
+	url, err := store.PresignGet(ctx, playback.StorageKey, time.Until(expiresAt))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	// Cut inside the silence around the passage, not a fixed pad that pulls
 	// neighbouring words in. Without neighbour timings the caps alone apply.
 	prevEnd, nextStart := int32(-1), int32(-1)
-	if n, err := h.db.GetTextAudioNeighborTimings(ctx, db.GetTextAudioNeighborTimingsParams{
-		TextID: id, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	if n, err := q.GetTextAudioNeighborTimings(ctx, db.GetTextAudioNeighborTimingsParams{
+		TextID: id, Position: tokenStart, Position_2: tokenEnd,
 	}); err == nil {
 		prevEnd, nextStart = n.PrevEndMillis, n.NextStartMillis
 	}
@@ -211,8 +218,8 @@ func (h *TextHandler) GetAudioPlayback(ctx context.Context, req *connect.Request
 	// word ticks on the envelope. Best-effort: a text with no per-token timings
 	// simply returns no words.
 	var words []*textv1.AudioWord
-	if timings, err := h.db.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{
-		TextID: id, Position: req.Msg.TokenStart, Position_2: req.Msg.TokenEnd,
+	if timings, err := q.GetTextTokenAudioTimingsInRange(ctx, db.GetTextTokenAudioTimingsInRangeParams{
+		TextID: id, Position: tokenStart, Position_2: tokenEnd,
 	}); err == nil {
 		words = make([]*textv1.AudioWord, 0, len(timings))
 		for _, t := range timings {

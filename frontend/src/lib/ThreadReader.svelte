@@ -4,6 +4,8 @@
 	import { invalidate } from '$app/navigation';
 	import TextProgress from '$lib/TextProgress.svelte';
 	import { m } from '$lib/paraglide/messages.js';
+	import { enhance } from '$app/forms';
+	import Button from '$lib/ui/Button.svelte';
 	import { APP_NAME } from '$lib/brand';
 	import { mobile } from '$lib/mobile.svelte';
 	import { readerUi } from '$lib/readerUi.svelte';
@@ -21,7 +23,8 @@
 		type ExcerptEntry
 	} from '$lib/practice/excerpts';
 	import { extractVideoId } from '$lib/youtubeId';
-	import { isAnonymous, readerKeyFor } from '$lib/ensureSession';
+	import { isAnonymous, isPreview, readerKeyFor } from '$lib/ensureSession';
+	import SharePreviewBanner from '$lib/SharePreviewBanner.svelte';
 	import { activeCourse, courseKey, sameCourse, type Course } from '$lib/course';
 	import { adoptCourse } from '$lib/courseSwitch';
 	import { languageDisplayName } from '$lib/languages';
@@ -50,6 +53,18 @@
 
 	const videoId = $derived(data.text.source === 'youtube' ? extractVideoId(data.text.url) : null);
 
+	// --- Share link copy feedback ------------------------------------------
+	let copied = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	function copyLink(link: string) {
+		void navigator.clipboard.writeText(link).then(() => {
+			copied = true;
+			clearTimeout(copiedTimer);
+			copiedTimer = setTimeout(() => (copied = false), 1800);
+		});
+	}
+	onDestroy(() => clearTimeout(copiedTimer));
+
 	// --- The course follows the video --------------------------------------
 	// The worker re-homes a video to the course matching the language actually
 	// spoken in it (e.g. an English video submitted on the Spanish course). The
@@ -60,7 +75,7 @@
 	const adoptAttempted = new Set<string>();
 
 	function followTextCourse(course: Course) {
-		if (isAnonymous()) return; // a visitor has no user whose course could move
+		if (isAnonymous() || isPreview()) return; // no user, or not their text: the course can't move
 		const from = activeCourse();
 		if (sameCourse(course, from)) return;
 		const attempt = `${data.text.id}:${courseKey(course)}`;
@@ -164,6 +179,11 @@
 	let durationMillis = $state<number | null>(null);
 	let isPlaying = $state(false);
 	let pollTimer: number | undefined;
+	// Last player reading and when it was taken, so the word highlight can
+	// extrapolate between 250ms polls (words are ~260ms long at the median).
+	let clockMillis: number | null = null;
+	let clockAt = 0;
+	let clockRate = 1;
 	let playbackTracked = false;
 	let watchedSeconds = 0;
 	let lastWatchPositionSeconds: number | null = null;
@@ -171,6 +191,7 @@
 
 	type YTPlayer = {
 		getCurrentTime(): number;
+		getPlaybackRate?(): number;
 		getDuration(): number;
 		getPlayerState(): number;
 		seekTo(seconds: number, allowSeekAhead: boolean): void;
@@ -187,9 +208,35 @@
 		PlayerState: { PLAYING: number };
 	};
 
+	function syncClock(positionSeconds: number) {
+		clockMillis = positionSeconds * 1000;
+		clockAt = performance.now();
+		clockRate = player?.getPlaybackRate?.() || 1;
+	}
+
+	// Playhead in ms, extrapolated while playing. Not reactive: the word
+	// highlight reads it from its own animation-frame loop.
+	function playheadMillis(): number | null {
+		if (clockMillis === null) return null;
+		if (!isPlaying) return clockMillis;
+		return clockMillis + (performance.now() - clockAt) * clockRate;
+	}
+
+	// A play click before the player is ready (it is built asynchronously
+	// after the IFrame API script loads) is remembered and applied on ready,
+	// rather than dropped.
+	let pendingPlay = false;
+
 	function togglePlay() {
-		if (!player) return;
-		if (isPlaying) player.pauseVideo();
+		if (!player || !playerReady) {
+			pendingPlay = true;
+			return;
+		}
+		// Read the live state: `isPlaying` only follows state-change events and
+		// can be stale right after an autoplay-blocked playVideo().
+		const YT = ytWindow().YT;
+		const playing = YT ? player.getPlayerState() === YT.PlayerState.PLAYING : isPlaying;
+		if (playing) player.pauseVideo();
 		else player.playVideo();
 	}
 	// The IFrame Player API attaches itself to the global `window` object;
@@ -229,6 +276,7 @@
 			if (YT && player.getPlayerState() !== YT.PlayerState.PLAYING) return;
 			const positionSeconds = player.getCurrentTime();
 			currentTimeMillis = Math.round(positionSeconds * 1000);
+			syncClock(positionSeconds);
 			trackExcerptWatch(currentTimeMillis);
 			if (lastWatchPositionSeconds !== null) {
 				const delta = positionSeconds - lastWatchPositionSeconds;
@@ -287,6 +335,7 @@
 		playerReady = false;
 		// ?t=<seconds> (e.g. a recap's "Open at 0:42") seeks once the player
 		// is ready. Read untracked so a later URL change doesn't rebuild it.
+		pendingPlay = false;
 		pendingSeekMillis = untrack(() => startParamMillis(page.url.searchParams.get('t')));
 		currentTimeMillis = null;
 		playbackTracked = false;
@@ -317,7 +366,10 @@
 							// seek on an unstarted player (Shorts) is lost on play.
 							ownedPlayer.cueVideoById({ videoId, startSeconds: pending / 1000 });
 							ownedPlayer.playVideo();
+						} else if (pendingPlay) {
+							ownedPlayer.playVideo();
 						}
+						pendingPlay = false;
 					},
 					onStateChange: (event: { data: number }) => {
 						// A state change (play/pause/seek) means the poll loop's
@@ -325,6 +377,7 @@
 						// immediately so a seek is reflected without a 250ms lag.
 						if (!cancelled && ownedPlayer) {
 							currentTimeMillis = Math.round(ownedPlayer.getCurrentTime() * 1000);
+							syncClock(ownedPlayer.getCurrentTime());
 							const YT = ytWindow().YT;
 							const nowPlaying = YT ? event.data === YT.PlayerState.PLAYING : event.data === 1;
 							if (nowPlaying && !playbackTracked) {
@@ -354,6 +407,7 @@
 			playerReady = false;
 			pendingSeekMillis = null;
 			currentTimeMillis = null;
+			clockMillis = null;
 			durationMillis = null;
 			isPlaying = false;
 			if (player === ownedPlayer) player = undefined;
@@ -454,6 +508,9 @@
 </svelte:head>
 
 <main>
+	{#if page.data.sharePreview}
+		<SharePreviewBanner shareId={page.data.sharePreview.shareId} {form} />
+	{/if}
 	{#if videoId}
 		<div bind:this={videoFrameEl} class="video-frame" class:collapsed={videoCollapsed}>
 			<!-- Clips the embed (and the collapsed mobile transport) while the
@@ -509,6 +566,40 @@
 	{/if}
 	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>
 	<h1>{data.thread.title || data.thread.preview}</h1>
+	{#if !isAnonymous() && data.text.analyzedAt && (page.url.pathname === `/thread/${data.thread.id}` || page.url.pathname === '/')}
+		<div class="share-tools">
+			{#if form?.shareId}
+				{@const link = `${page.url.origin}/share/${form.shareId}`}
+				<div class="share-link" role="status">
+					<input aria-label={m.shareLinkLabel()} readonly value={link} onfocus={(e) => e.currentTarget.select()} />
+					<Button variant={copied ? 'primary' : 'secondary'} onclick={() => copyLink(link)} aria-live="polite">
+						{#if copied}
+							<svg class="copied-check" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+								<path d="M2 6.5 4.8 9 10 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							{m.shareCopied()}
+						{:else}
+							{m.shareCopy()}
+						{/if}
+					</Button>
+					<form method="POST" action={`/thread/${data.thread.id}?/revokeShare`} use:enhance>
+						<Button type="submit" variant="ghost" aria-label={m.shareTurnOff()} title={m.shareTurnOff()}>
+							<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+								<path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+							</svg>
+						</Button>
+					</form>
+				</div>
+				<p class="share-hint">{m.shareHint()}</p>
+			{:else}
+				<form method="POST" action={`/thread/${data.thread.id}?/createShare`} use:enhance>
+					<Button type="submit" variant="secondary">{m.shareLesson()}</Button>
+				</form>
+				{#if form?.shareRevoked}<p class="share-hint" role="status">{m.shareTurnedOff()}</p>{/if}
+				{#if form?.shareError}<p class="share-error" role="alert">{form.shareError}</p>{/if}
+			{/if}
+		</div>
+	{/if}
 	{#if videoId}
 		{#if excerptEntries.length > 0}
 			<button
@@ -536,6 +627,8 @@
 			threadTitle={data.thread.title || data.thread.preview}
 			{tokenTimings}
 			{currentTimeMillis}
+			{playheadMillis}
+			{isPlaying}
 			onSeek={videoId ? seekTo : undefined}
 			onStepComplete={videoId ? handleStepComplete : undefined}
 			onCourse={videoId ? followTextCourse : undefined}
@@ -547,6 +640,16 @@
 </main>
 
 <style>
+	.share-tools { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
+	.share-tools form { margin: 0; }
+	.share-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+	.share-link input { flex: 1 1 14rem; min-width: 0; box-sizing: border-box; padding: 0.45rem 0.7rem; border: 1px solid var(--sub-color); border-radius: var(--radius-sm); background: var(--sub-alt-color); color: var(--text-color); font-family: var(--font-mono); font-size: var(--text-label-md); }
+	.share-link input:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+	.copied-check { animation: copied-pop 260ms var(--ease-sheet); }
+	@keyframes copied-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+	@media (prefers-reduced-motion: reduce) { .copied-check { animation: none; } }
+	.share-hint { margin: 0; font-size: var(--text-body-sm); line-height: var(--leading-body); color: var(--sub-color); }
+	.share-error { margin: 0; font-size: var(--text-body-md); color: var(--error-color); }
 	/* position: relative is the containing block for the selection ribbon and
 	   the Shadow / Ask column takeovers rendered inside TextProgress. */
 	main { position: relative; flex: 1 1 auto; min-width: 0; max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem 6rem; }

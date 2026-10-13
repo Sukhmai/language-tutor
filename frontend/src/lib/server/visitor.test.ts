@@ -34,7 +34,6 @@ describe('classifyCookieless', () => {
 	it('creates a guest when a visitor acts', () => {
 		expect(classify('POST', '/?/saveWord')).toBe('guest');
 		expect(classify('POST', '/api/text/abc/ask')).toBe('guest');
-		expect(classify('POST', '/api/feedback')).toBe('guest');
 		expect(classify('GET', '/submit')).toBe('guest');
 		expect(classify('GET', '/practice/video/123')).toBe('guest');
 		expect(classify('GET', '/vocab')).toBe('guest');

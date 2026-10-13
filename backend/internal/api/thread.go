@@ -7,6 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/apiutil"
 	"github.com/sukhmai/language-tutor/internal/auth"
 	"github.com/sukhmai/language-tutor/internal/db"
@@ -17,7 +19,9 @@ import (
 const previewLength = 140
 
 type ThreadHandler struct {
-	db *db.Queries
+	db        *db.Queries
+	pool      *pgxpool.Pool
+	analytics *analytics.Client
 }
 
 var _ threadv1connect.ThreadServiceHandler = (*ThreadHandler)(nil)

@@ -12,4 +12,4 @@ export type ReaderData = {
 };
 
 /** The reader's one form-action result: a failed startVideoPractice. */
-export type ReaderForm = { practiceError?: string } | null | undefined;
+export type ReaderForm = { practiceError?: string; shareId?: string; shareError?: string; shareRevoked?: boolean; sharePreviewError?: string } | null | undefined;

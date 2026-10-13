@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { ensureSession, isAnonymous } from '$lib/ensureSession';
+	import { ensureSession, isAnonymous, isPreview } from '$lib/ensureSession';
 	import { m } from '$lib/paraglide/messages.js';
 	import { EXCERPT_MINUTES, type ExcerptRange } from '$lib/practice/excerpts';
 	import Button from '$lib/ui/Button.svelte';
@@ -36,7 +36,7 @@
 	// A first-time visitor has no user yet. Create theirs, let the reader move
 	// onto their copy (threadId/textId follow), then submit for real.
 	async function onsubmit(event: SubmitEvent) {
-		if (!isAnonymous()) {
+		if (!isAnonymous() && !isPreview()) {
 			onstart?.();
 			return;
 		}

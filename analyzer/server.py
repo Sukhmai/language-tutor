@@ -1,5 +1,6 @@
 import io
 import wave
+from functools import lru_cache
 
 import numpy as np
 import spacy
@@ -24,13 +25,21 @@ try:
 except ImportError:  # optional: prosody scoring degrades to unavailable
     librosa = None
 
-# Load only the linguistic pipelines used by live analysis. Keep the lighter
-# English pipeline and disable components whose outputs the product never
-# consumes; both languages share the process and interpreter.
-_MODELS = {
-    "es": spacy.load("es_core_news_md", disable=["parser", "ner"]),
-    "en": spacy.load("en_core_web_sm", disable=["parser", "ner"]),
+# Load a pipeline when its language is first analyzed. Only two pipelines are
+# kept referenced at once; adding courses need not load every model at boot.
+# Excluding unused components skips their weights entirely, unlike disable.
+_MODEL_NAMES = {
+    "es": "es_core_news_md",
+    "en": "en_core_web_sm",
+    "fr": "fr_core_news_sm",
+    "de": "de_core_news_sm",
+    "it": "it_core_news_sm",
 }
+
+
+@lru_cache(maxsize=2)
+def _model_for_language(language: str):
+    return spacy.load(_MODEL_NAMES[language], exclude=["parser", "ner"])
 
 # These maps are generated from the dictionary-backed sense artifact. They
 # run before spaCy so a typo such as "tí" gets the same lemma/POS as "ti",
@@ -43,17 +52,17 @@ _SPELLING_VARIANTS = {
 class Analyzer(AnalyzerService):
     async def analyze(self, request: AnalyzeRequest, ctx) -> AnalyzeResponse:
         language = request.language or "es"
-        nlp = _MODELS.get(language)
-        if nlp is None:
+        if language not in _MODEL_NAMES:
             raise ConnectError(Code.INVALID_ARGUMENT, f"unsupported analysis language: {language}")
+        nlp = _model_for_language(language)
 
         normalized_text = normalize_text(request.text, _SPELLING_VARIANTS.get(language, {}))
         doc = nlp(normalized_text)
         words = [tok for tok in doc if not tok.is_space]
 
         if language == "es":
-            # Apertium is a Spanish-only correction pass. English annotations
-            # use the English spaCy model directly.
+            # Apertium is a Spanish-only correction pass. Other languages use
+            # their spaCy annotations directly.
             lemmas, pos_tags = correct_annotations(
                 [tok.text for tok in words],
                 [tok.pos_ for tok in words],

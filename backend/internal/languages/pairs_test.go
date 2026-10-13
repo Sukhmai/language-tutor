@@ -18,10 +18,10 @@ func TestPairFor(t *testing.T) {
 	if pair, ok := PairFor("es", "es"); !ok || pair != SpanishToEnglish {
 		t.Fatalf("PairFor(es, es) = %v, %v", pair, ok)
 	}
-	if _, ok := PairFor("fr", "en"); ok {
+	if _, ok := PairFor("pt", "en"); ok {
 		t.Fatal("unsupported language resolved to a course")
 	}
-	if got := Codes(); !slices.Equal(got, []string{"es", "en"}) {
+	if got := Codes(); !slices.Equal(got, []string{"es", "en", "fr", "de", "it"}) {
 		t.Fatalf("Codes() = %v", got)
 	}
 }
@@ -53,15 +53,57 @@ func TestDetectText(t *testing.T) {
 
 func TestSupportedPairs(t *testing.T) {
 	pairs := SupportedPairs()
-	if len(pairs) != 2 || pairs[0] != SpanishToEnglish || pairs[1] != EnglishToSpanish {
-		t.Fatalf("SupportedPairs() = %v, want Spanish and English courses", pairs)
+	if len(pairs) != 8 || pairs[0] != SpanishToEnglish || pairs[1] != EnglishToSpanish {
+		t.Fatalf("SupportedPairs() = %v, want eight directional courses", pairs)
 	}
 	for _, pair := range pairs {
 		if !IsSupported(pair.Language, pair.TargetLanguage) {
 			t.Fatalf("listed pair %v is not supported", pair)
 		}
 	}
-	if IsSupported("es", "es") || IsSupported("fr", "en") {
+	if IsSupported("es", "es") || IsSupported("fr", "de") {
 		t.Fatal("unsupported language pair was accepted")
+	}
+}
+
+func TestEnglishPairs(t *testing.T) {
+	want := []Pair{
+		SpanishToEnglish, EnglishToSpanish,
+		{Language: "fr", TargetLanguage: "en"}, {Language: "en", TargetLanguage: "fr"},
+		{Language: "de", TargetLanguage: "en"}, {Language: "en", TargetLanguage: "de"},
+		{Language: "it", TargetLanguage: "en"}, {Language: "en", TargetLanguage: "it"},
+	}
+	if got := SupportedPairs(); !slices.Equal(got, want) {
+		t.Fatalf("SupportedPairs() = %v, want %v", got, want)
+	}
+	if got := Codes(); !slices.Equal(got, []string{"es", "en", "fr", "de", "it"}) {
+		t.Fatalf("Codes() = %v", got)
+	}
+	for _, language := range []string{"fr", "de", "it"} {
+		if !IsSupported(language, "en") || !IsSupported("en", language) {
+			t.Errorf("English pair for %s is missing", language)
+		}
+		if pair, ok := PairFor("en", language); !ok || pair.TargetLanguage != language {
+			t.Errorf("PairFor(en, %s) = %v, %v", language, pair, ok)
+		}
+		if IsSupported("es", language) || IsSupported(language, "es") {
+			t.Errorf("unexpected Spanish pair for %s", language)
+		}
+	}
+}
+
+func TestDetectExtraLanguages(t *testing.T) {
+	tests := []struct{ code, sample string }{
+		{"fr", "Je suis dans cette maison avec elle et nous avons parlé quand ils sont arrivés. Elle est avec nous dans cette maison mais ils sont déjà partis. "},
+		{"de", "Ich bin mit der Familie in einem Haus und wir haben uns schon lange nicht gesehen. Sie sind auch hier aber wir werden dann nach Hause gehen. "},
+		{"it", "Sono nella casa con gli amici e abbiamo parlato della città. Questo è molto bello perché siamo ancora insieme e quella sera erano tutti contenti. "},
+	}
+	for _, tc := range tests {
+		t.Run(tc.code, func(t *testing.T) {
+			got, confidence := DetectText(strings.Repeat(tc.sample, 3))
+			if got != tc.code {
+				t.Fatalf("DetectText = %q (%.2f), want %q", got, confidence, tc.code)
+			}
+		})
 	}
 }

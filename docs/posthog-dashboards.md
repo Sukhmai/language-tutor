@@ -227,9 +227,7 @@ interacted in the previous minute; it is the better measure of learning time.
 | `pronunciation attempt failed` | Browser | `reason`, `text_id` |
 | `settings opened` | Browser | `language`, `source` (`mobile_bar`) |
 | `setting changed` | Browser | `language`, `source` (`mobile_sheet`), `setting`, `value` |
-| `feedback form opened` | Browser | `language`, `source` (`desktop_menu` or `mobile_sheet`) |
-| `feedback submitted` | Go API | `feedback_id`, `language`, `category`, `source`; never the feedback message or route |
-| `feedback submission failed` | SvelteKit or browser | `language`, `category`, `source`, fixed `stage`; never the feedback message, route, or error string |
+| `feedback link clicked` | Browser | `language`, `source` (`desktop_menu` or `mobile_sheet`); opens the Reddit post composer |
 
 ### Retired trivia event contracts
 
@@ -248,10 +246,12 @@ not reuse these names with different meanings.
 | `trivia inventory generated` | Worker | `language`, `batch_id`, `accepted_count`, `rejected_count`, `model_version`, `prompt_version`, `critic_version` |
 | `trivia inventory generation failed` | Worker | `language`, `batch_id`, bounded `failure_code`; terminal attempt only |
 
-Feedback review is the meaningful downstream outcome for this feature. Until
-there is an admin workflow, it is represented by `product_feedback.reviewed_at`
-rather than a PostHog event. The submission funnel is `feedback form opened` →
-`feedback submitted`.
+The feedback link is exposed in the desktop study footer and mobile settings
+sheet. `feedback link clicked` records the handoff to Reddit. Reddit owns post
+creation, so the app cannot observe posting success, failure, or review. The
+older `feedback form opened`, `feedback submitted`, and
+`feedback submission failed` events remain historical contracts; existing
+`product_feedback` rows remain in the database.
 
 ## 8. Data-quality checks
 
@@ -292,3 +292,21 @@ counts as a denominator for this funnel.
 Track continuation as a later `video playback started` after a completed set,
 joined by the authenticated distinct ID and time window. The browser never
 reports answers, transcript content, lemmas, or video URLs to PostHog.
+
+## Thread sharing
+
+The funnel is `thread shared` → `thread share preview viewed` →
+`thread imported` → the recipient's later learning activity. Preview views
+from cookieless visitors are intentionally untracked until they take an action
+and receive a guest user ID. Share IDs and URLs are never analytics properties;
+browser analytics is not initialized on the preview page, and its server view
+event contains only course metadata.
+
+| Event | Owner | Properties |
+|---|---|---|
+| `thread shared` | Go API, after share creation; once per share ID | `thread_id`, `language`, `source` (`youtube`) |
+| `thread share preview viewed` | SvelteKit, authenticated or guest visitor only | `language`, `target_language`, `source` |
+| `thread imported` | Go API, after copy commit; once per recipient thread | `thread_id`, `language`, `target_language`, `source` |
+| `thread import failed` | SvelteKit, failed import request | `language` (`unknown` when unavailable), `stage` (`import`), `source`; no error string |
+| `thread share failed` | SvelteKit, failed share creation or revocation | `language` (`unknown` when unavailable), `source`, `stage` (`creation` or `revocation`) |
+| `thread share revoked` | Go API, after revocation; once per share ID | `thread_id`, `language`, `source` |

@@ -8,6 +8,8 @@
 
 import { invalidateAll } from '$app/navigation';
 import { page } from '$app/state';
+import { m } from '$lib/paraglide/messages.js';
+import { toast } from '$lib/toast.svelte';
 
 export type PromotedSession = {
 	/** The guest's own thread and text, i.e. the copy of the lesson being read. */
@@ -37,7 +39,22 @@ export function readerKeyFor(threadId: string): string {
 	return threadId;
 }
 
+/**
+ * True while the reader shows a shared lesson the visitor hasn't added yet.
+ * The text isn't theirs, so nothing that writes against it can run.
+ */
+export function isPreview(): boolean {
+	return page.data.sharePreview != null;
+}
+
+/** Rejected by ensureSession() in a preview; callers already treat any rejection as "abort". */
+export class PreviewGateError extends Error {}
+
 export async function ensureSession(): Promise<PromotedSession | null> {
+	if (isPreview()) {
+		toast.show(m.sharePreviewGate());
+		throw new PreviewGateError('shared lesson is a preview');
+	}
 	if (!isAnonymous()) return null;
 	// Two quick actions (or two tabs of intent) must create one user.
 	inFlight ??= promote().finally(() => (inFlight = null));

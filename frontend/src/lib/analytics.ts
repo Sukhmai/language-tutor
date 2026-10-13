@@ -14,8 +14,7 @@ export type AnalyticsEvent =
 	| 'pronunciation attempt failed'
 	| 'settings opened'
 	| 'setting changed'
-	| 'feedback form opened'
-	| 'feedback submission failed'
+	| 'feedback link clicked'
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted'
@@ -41,6 +40,7 @@ let activeRoute = '';
 
 export function normalizeRoute(pathname: string): string {
 	if (/^\/thread\/[^/]+/.test(pathname)) return '/thread/:id';
+	if (/^\/share\/[^/]+/.test(pathname)) return '/share/:id';
 	if (/^\/vocab\/[^/]+/.test(pathname)) return '/vocab/:id';
 	return pathname;
 }
@@ -90,7 +90,7 @@ export function capturePageview(url: URL) {
 	lastPageview = pageKey;
 	activeRoute = normalizeRoute(url.pathname);
 	posthog.capture('$pageview', {
-		$current_url: `${url.origin}${url.pathname}`,
+		$current_url: `${url.origin}${activeRoute}`,
 		route: activeRoute
 	});
 }

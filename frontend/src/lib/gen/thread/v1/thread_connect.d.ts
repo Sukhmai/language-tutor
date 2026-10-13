@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
+import { CreateShareRequest, CreateShareResponse, GetSharePreviewAudioPlaybackRequest, GetSharePreviewAudioPlaybackResponse, GetSharePreviewTimingRequest, GetSharePreviewTimingResponse, GetThreadRequest, GetThreadResponse, ImportShareRequest, ImportShareResponse, ListThreadsRequest, ListThreadsResponse, PreviewShareRequest, PreviewShareResponse, RevokeShareRequest, RevokeShareResponse } from "./thread_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,72 @@ export declare const ThreadService: {
       readonly name: "GetThread",
       readonly I: typeof GetThreadRequest,
       readonly O: typeof GetThreadResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.CreateShare
+     */
+    readonly createShare: {
+      readonly name: "CreateShare",
+      readonly I: typeof CreateShareRequest,
+      readonly O: typeof CreateShareResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.RevokeShare
+     */
+    readonly revokeShare: {
+      readonly name: "RevokeShare",
+      readonly I: typeof RevokeShareRequest,
+      readonly O: typeof RevokeShareResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.ImportShare
+     */
+    readonly importShare: {
+      readonly name: "ImportShare",
+      readonly I: typeof ImportShareRequest,
+      readonly O: typeof ImportShareResponse,
+      readonly kind: MethodKind.Unary,
+    },
+  }
+};
+
+/**
+ * SharePreviewService is public so a link can be previewed without creating a
+ * guest. Its response contains source material metadata, never learner state.
+ *
+ * @generated from service thread.v1.SharePreviewService
+ */
+export declare const SharePreviewService: {
+  readonly typeName: "thread.v1.SharePreviewService",
+  readonly methods: {
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.PreviewShare
+     */
+    readonly previewShare: {
+      readonly name: "PreviewShare",
+      readonly I: typeof PreviewShareRequest,
+      readonly O: typeof PreviewShareResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewTiming
+     */
+    readonly getSharePreviewTiming: {
+      readonly name: "GetSharePreviewTiming",
+      readonly I: typeof GetSharePreviewTimingRequest,
+      readonly O: typeof GetSharePreviewTimingResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewAudioPlayback
+     */
+    readonly getSharePreviewAudioPlayback: {
+      readonly name: "GetSharePreviewAudioPlayback",
+      readonly I: typeof GetSharePreviewAudioPlaybackRequest,
+      readonly O: typeof GetSharePreviewAudioPlaybackResponse,
       readonly kind: MethodKind.Unary,
     },
   }

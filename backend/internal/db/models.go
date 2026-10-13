@@ -420,6 +420,21 @@ type Thread struct {
 	LastActivityAt pgtype.Timestamptz
 }
 
+type ThreadShare struct {
+	ID        pgtype.UUID
+	ThreadID  pgtype.UUID
+	UserID    pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
+type ThreadShareImport struct {
+	ShareID   pgtype.UUID
+	UserID    pgtype.UUID
+	ThreadID  pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz

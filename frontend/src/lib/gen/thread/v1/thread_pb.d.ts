@@ -4,6 +4,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
+import type { GetAudioPlaybackResponse, Text, TranscriptTiming } from "../../text/v1/text_pb";
+import type { SuggestExcerptsResponse } from "../../practice/v1/practice_pb";
 
 /**
  * Describes the file thread/v1/thread.proto.
@@ -145,6 +147,239 @@ export declare type ListThreadsResponse = Message<"thread.v1.ListThreadsResponse
 export declare const ListThreadsResponseSchema: GenMessage<ListThreadsResponse>;
 
 /**
+ * @generated from message thread.v1.CreateShareRequest
+ */
+export declare type CreateShareRequest = Message<"thread.v1.CreateShareRequest"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+};
+
+/**
+ * Describes the message thread.v1.CreateShareRequest.
+ * Use `create(CreateShareRequestSchema)` to create a new message.
+ */
+export declare const CreateShareRequestSchema: GenMessage<CreateShareRequest>;
+
+/**
+ * @generated from message thread.v1.CreateShareResponse
+ */
+export declare type CreateShareResponse = Message<"thread.v1.CreateShareResponse"> & {
+  /**
+   * @generated from field: string share_id = 1;
+   */
+  shareId: string;
+};
+
+/**
+ * Describes the message thread.v1.CreateShareResponse.
+ * Use `create(CreateShareResponseSchema)` to create a new message.
+ */
+export declare const CreateShareResponseSchema: GenMessage<CreateShareResponse>;
+
+/**
+ * @generated from message thread.v1.RevokeShareRequest
+ */
+export declare type RevokeShareRequest = Message<"thread.v1.RevokeShareRequest"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+};
+
+/**
+ * Describes the message thread.v1.RevokeShareRequest.
+ * Use `create(RevokeShareRequestSchema)` to create a new message.
+ */
+export declare const RevokeShareRequestSchema: GenMessage<RevokeShareRequest>;
+
+/**
+ * @generated from message thread.v1.RevokeShareResponse
+ */
+export declare type RevokeShareResponse = Message<"thread.v1.RevokeShareResponse"> & {
+};
+
+/**
+ * Describes the message thread.v1.RevokeShareResponse.
+ * Use `create(RevokeShareResponseSchema)` to create a new message.
+ */
+export declare const RevokeShareResponseSchema: GenMessage<RevokeShareResponse>;
+
+/**
+ * @generated from message thread.v1.ImportShareRequest
+ */
+export declare type ImportShareRequest = Message<"thread.v1.ImportShareRequest"> & {
+  /**
+   * @generated from field: string share_id = 1;
+   */
+  shareId: string;
+};
+
+/**
+ * Describes the message thread.v1.ImportShareRequest.
+ * Use `create(ImportShareRequestSchema)` to create a new message.
+ */
+export declare const ImportShareRequestSchema: GenMessage<ImportShareRequest>;
+
+/**
+ * @generated from message thread.v1.ImportShareResponse
+ */
+export declare type ImportShareResponse = Message<"thread.v1.ImportShareResponse"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+};
+
+/**
+ * Describes the message thread.v1.ImportShareResponse.
+ * Use `create(ImportShareResponseSchema)` to create a new message.
+ */
+export declare const ImportShareResponseSchema: GenMessage<ImportShareResponse>;
+
+/**
+ * @generated from message thread.v1.PreviewShareRequest
+ */
+export declare type PreviewShareRequest = Message<"thread.v1.PreviewShareRequest"> & {
+  /**
+   * @generated from field: string share_id = 1;
+   */
+  shareId: string;
+};
+
+/**
+ * Describes the message thread.v1.PreviewShareRequest.
+ * Use `create(PreviewShareRequestSchema)` to create a new message.
+ */
+export declare const PreviewShareRequestSchema: GenMessage<PreviewShareRequest>;
+
+/**
+ * @generated from message thread.v1.PreviewShareResponse
+ */
+export declare type PreviewShareResponse = Message<"thread.v1.PreviewShareResponse"> & {
+  /**
+   * @generated from field: string title = 1;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string language = 2;
+   */
+  language: string;
+
+  /**
+   * @generated from field: string target_language = 3;
+   */
+  targetLanguage: string;
+
+  /**
+   * @generated from field: string source = 4;
+   */
+  source: string;
+
+  /**
+   * @generated from field: string video_id = 5;
+   */
+  videoId: string;
+
+  /**
+   * The full analyzed text, shaped like TextService.GetText so the ordinary
+   * reader renders it. Its id is "share-<share_id>", never the owner's text id.
+   *
+   * @generated from field: text.v1.Text text = 6;
+   */
+  text?: Text | undefined;
+
+  /**
+   * The lesson's frozen excerpt plan, suggestions only (no practice history).
+   *
+   * @generated from field: practice.v1.SuggestExcerptsResponse excerpts = 7;
+   */
+  excerpts?: SuggestExcerptsResponse | undefined;
+};
+
+/**
+ * Describes the message thread.v1.PreviewShareResponse.
+ * Use `create(PreviewShareResponseSchema)` to create a new message.
+ */
+export declare const PreviewShareResponseSchema: GenMessage<PreviewShareResponse>;
+
+/**
+ * @generated from message thread.v1.GetSharePreviewTimingRequest
+ */
+export declare type GetSharePreviewTimingRequest = Message<"thread.v1.GetSharePreviewTimingRequest"> & {
+  /**
+   * @generated from field: string share_id = 1;
+   */
+  shareId: string;
+};
+
+/**
+ * Describes the message thread.v1.GetSharePreviewTimingRequest.
+ * Use `create(GetSharePreviewTimingRequestSchema)` to create a new message.
+ */
+export declare const GetSharePreviewTimingRequestSchema: GenMessage<GetSharePreviewTimingRequest>;
+
+/**
+ * @generated from message thread.v1.GetSharePreviewTimingResponse
+ */
+export declare type GetSharePreviewTimingResponse = Message<"thread.v1.GetSharePreviewTimingResponse"> & {
+  /**
+   * @generated from field: repeated text.v1.TranscriptTiming timings = 1;
+   */
+  timings: TranscriptTiming[];
+};
+
+/**
+ * Describes the message thread.v1.GetSharePreviewTimingResponse.
+ * Use `create(GetSharePreviewTimingResponseSchema)` to create a new message.
+ */
+export declare const GetSharePreviewTimingResponseSchema: GenMessage<GetSharePreviewTimingResponse>;
+
+/**
+ * @generated from message thread.v1.GetSharePreviewAudioPlaybackRequest
+ */
+export declare type GetSharePreviewAudioPlaybackRequest = Message<"thread.v1.GetSharePreviewAudioPlaybackRequest"> & {
+  /**
+   * @generated from field: string share_id = 1;
+   */
+  shareId: string;
+
+  /**
+   * @generated from field: int32 token_start = 2;
+   */
+  tokenStart: number;
+
+  /**
+   * @generated from field: int32 token_end = 3;
+   */
+  tokenEnd: number;
+};
+
+/**
+ * Describes the message thread.v1.GetSharePreviewAudioPlaybackRequest.
+ * Use `create(GetSharePreviewAudioPlaybackRequestSchema)` to create a new message.
+ */
+export declare const GetSharePreviewAudioPlaybackRequestSchema: GenMessage<GetSharePreviewAudioPlaybackRequest>;
+
+/**
+ * @generated from message thread.v1.GetSharePreviewAudioPlaybackResponse
+ */
+export declare type GetSharePreviewAudioPlaybackResponse = Message<"thread.v1.GetSharePreviewAudioPlaybackResponse"> & {
+  /**
+   * @generated from field: text.v1.GetAudioPlaybackResponse playback = 1;
+   */
+  playback?: GetAudioPlaybackResponse | undefined;
+};
+
+/**
+ * Describes the message thread.v1.GetSharePreviewAudioPlaybackResponse.
+ * Use `create(GetSharePreviewAudioPlaybackResponseSchema)` to create a new message.
+ */
+export declare const GetSharePreviewAudioPlaybackResponseSchema: GenMessage<GetSharePreviewAudioPlaybackResponse>;
+
+/**
  * @generated from message thread.v1.GetThreadRequest
  */
 export declare type GetThreadRequest = Message<"thread.v1.GetThreadRequest"> & {
@@ -195,6 +430,63 @@ export declare const ThreadService: GenService<{
     methodKind: "unary";
     input: typeof GetThreadRequestSchema;
     output: typeof GetThreadResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.ThreadService.CreateShare
+   */
+  createShare: {
+    methodKind: "unary";
+    input: typeof CreateShareRequestSchema;
+    output: typeof CreateShareResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.ThreadService.RevokeShare
+   */
+  revokeShare: {
+    methodKind: "unary";
+    input: typeof RevokeShareRequestSchema;
+    output: typeof RevokeShareResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.ThreadService.ImportShare
+   */
+  importShare: {
+    methodKind: "unary";
+    input: typeof ImportShareRequestSchema;
+    output: typeof ImportShareResponseSchema;
+  },
+}>;
+
+/**
+ * SharePreviewService is public so a link can be previewed without creating a
+ * guest. Its response contains source material metadata, never learner state.
+ *
+ * @generated from service thread.v1.SharePreviewService
+ */
+export declare const SharePreviewService: GenService<{
+  /**
+   * @generated from rpc thread.v1.SharePreviewService.PreviewShare
+   */
+  previewShare: {
+    methodKind: "unary";
+    input: typeof PreviewShareRequestSchema;
+    output: typeof PreviewShareResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewTiming
+   */
+  getSharePreviewTiming: {
+    methodKind: "unary";
+    input: typeof GetSharePreviewTimingRequestSchema;
+    output: typeof GetSharePreviewTimingResponseSchema;
+  },
+  /**
+   * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewAudioPlayback
+   */
+  getSharePreviewAudioPlayback: {
+    methodKind: "unary";
+    input: typeof GetSharePreviewAudioPlaybackRequestSchema;
+    output: typeof GetSharePreviewAudioPlaybackResponseSchema;
   },
 }>;
 

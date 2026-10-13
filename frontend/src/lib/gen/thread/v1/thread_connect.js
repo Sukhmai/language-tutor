@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse } from "./thread_pb.js";
+import { CreateShareRequest, CreateShareResponse, GetSharePreviewAudioPlaybackRequest, GetSharePreviewAudioPlaybackResponse, GetSharePreviewTimingRequest, GetSharePreviewTimingResponse, GetThreadRequest, GetThreadResponse, ImportShareRequest, ImportShareResponse, ListThreadsRequest, ListThreadsResponse, PreviewShareRequest, PreviewShareResponse, RevokeShareRequest, RevokeShareResponse } from "./thread_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,72 @@ export const ThreadService = {
       name: "GetThread",
       I: GetThreadRequest,
       O: GetThreadResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.CreateShare
+     */
+    createShare: {
+      name: "CreateShare",
+      I: CreateShareRequest,
+      O: CreateShareResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.RevokeShare
+     */
+    revokeShare: {
+      name: "RevokeShare",
+      I: RevokeShareRequest,
+      O: RevokeShareResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.ThreadService.ImportShare
+     */
+    importShare: {
+      name: "ImportShare",
+      I: ImportShareRequest,
+      O: ImportShareResponse,
+      kind: MethodKind.Unary,
+    },
+  }
+};
+
+/**
+ * SharePreviewService is public so a link can be previewed without creating a
+ * guest. Its response contains source material metadata, never learner state.
+ *
+ * @generated from service thread.v1.SharePreviewService
+ */
+export const SharePreviewService = {
+  typeName: "thread.v1.SharePreviewService",
+  methods: {
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.PreviewShare
+     */
+    previewShare: {
+      name: "PreviewShare",
+      I: PreviewShareRequest,
+      O: PreviewShareResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewTiming
+     */
+    getSharePreviewTiming: {
+      name: "GetSharePreviewTiming",
+      I: GetSharePreviewTimingRequest,
+      O: GetSharePreviewTimingResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc thread.v1.SharePreviewService.GetSharePreviewAudioPlayback
+     */
+    getSharePreviewAudioPlayback: {
+      name: "GetSharePreviewAudioPlayback",
+      I: GetSharePreviewAudioPlaybackRequest,
+      O: GetSharePreviewAudioPlaybackResponse,
       kind: MethodKind.Unary,
     },
   }

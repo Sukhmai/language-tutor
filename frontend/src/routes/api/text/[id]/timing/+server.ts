@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { getTextClient } from '$lib/server/textClient';
 import { getWelcomeClient } from '$lib/server/welcomeClient';
+import { getSharePreviewClient, shareIdOf } from '$lib/server/sharePreviewClient';
 import type { RequestHandler } from './$types';
 
 // Whole-text per-token audio alignment, in absolute source-track
@@ -10,9 +11,12 @@ import type { RequestHandler } from './$types';
 // URL, no waveform.
 export const GET: RequestHandler = async ({ params, locals }) => {
 	try {
-		const timing = locals.anonymous
-			? await getWelcomeClient().getWelcomeTiming({ lessonId: params.id })
-			: await getTextClient(locals.userId).getTranscriptTiming({ textId: params.id });
+		const shareId = shareIdOf(params.id);
+		const timing = shareId
+			? await getSharePreviewClient().getSharePreviewTiming({ shareId })
+			: locals.anonymous
+				? await getWelcomeClient().getWelcomeTiming({ lessonId: params.id })
+				: await getTextClient(locals.userId).getTranscriptTiming({ textId: params.id });
 		return json(
 			{
 				timings: timing.timings.map((t) => ({
