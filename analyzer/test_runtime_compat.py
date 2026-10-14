@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parent
 class RuntimeCompatibilityTests(TestCase):
     def test_python_codegen_matches_runtime(self):
         requirements = (ROOT / "requirements.txt").read_text()
-        buf_config = (ROOT.parent / "buf.gen.yaml").read_text()
+        # The production image is built from analyzer/ alone, so the root
+        # codegen config is available in a checkout but not in the image.
+        buf_config_path = ROOT.parent / "buf.gen.yaml"
+        buf_config = buf_config_path.read_text() if buf_config_path.is_file() else None
         for package, generated, generator, plugin in (
             ("connectrpc", ROOT / "gen/analyzer/v1/analyzer_connect.py", "protoc-gen-connectrpc-py", "connectrpc/py"),
             ("protobuf-py", ROOT / "gen/analyzer/v1/analyzer_pb.py", "protoc-gen-py", "bufbuild/py"),
@@ -27,7 +30,8 @@ class RuntimeCompatibilityTests(TestCase):
             self.assertIsNotNone(generated_version, f"missing {generator} version header")
             self.assertEqual(generated_version.group(1), pinned.group(1))
             self.assertEqual(importlib.metadata.version(package), pinned.group(1))
-            self.assertIn(f"remote: buf.build/{plugin}:v{pinned.group(1)}", buf_config)
+            if buf_config is not None:
+                self.assertIn(f"remote: buf.build/{plugin}:v{pinned.group(1)}", buf_config)
 
         # Importing the service catches API incompatibilities that a version
         # comparison alone cannot detect (such as DEFAULT_READ_MAX_BYTES).
