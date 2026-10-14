@@ -256,10 +256,12 @@ per-turn; nothing to configure on the Omnara side for the new domain.
 
 ## Environment variables
 
-The API offers Spanish → English and English → Spanish courses. Seed the
-English reference data described under "English reference data on an existing
-production database" before deploying the release that exposes English.
-The course switch persists the active direction for each user.
+The API offers Spanish ↔ English and French, German, and Italian ↔ English
+courses. Seed the English reference data described under "English reference
+data on an existing production database" before exposing English. For the
+three newer languages, follow the [production language rollout](docs/prod-language-rollout-fr-de-it.md)
+before deploying the release that offers them. The learner's native language
+and each text's language determine the translation direction.
 
 Create `/opt/amari/.env.production` on the droplet. One file is shared by
 `api`, `worker`, `amari-frontend`, `migrate` and `tools`. Never commit it.

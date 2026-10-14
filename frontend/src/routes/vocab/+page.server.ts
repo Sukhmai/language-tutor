@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { m } from '$lib/paraglide/messages.js';
 import { WordSort } from '$lib/gen/vocab/v1/vocab_pb';
 import { pageSize } from '$lib/vocabFilters';
@@ -16,8 +16,8 @@ function parseSort(value: FormDataEntryValue | null): WordSort {
 // Pagination stays an action: appending a page must not re-run the load and
 // discard everything already scrolled past.
 export const actions: Actions = {
-	loadMoreWords: async ({ request, locals }) => {
-		const { language } = await loadActiveCourse(locals.userId);
+	loadMoreWords: async ({ request, locals, url }) => {
+		const language = await loadStudyLanguage(locals.userId, url);
 		const form = await request.formData();
 		const search = (form.get('search') ?? '').toString();
 		const statuses = form.getAll('status').map((v) => v.toString());

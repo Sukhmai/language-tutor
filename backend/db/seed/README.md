@@ -7,6 +7,9 @@ Postgres only; it does not fetch dictionaries or read CSV files.
 
 The backend offers `fr`, `de`, and `it` in both directions with English. Build
 the artifacts before deploying the API change that advertises these courses.
+For the existing production database, follow the
+[production rollout runbook](../../../docs/prod-language-rollout-fr-de-it.md)
+for backup, tunnel, load order, verification, and deployment.
 The analyzer image installs all five spaCy pipelines and loads models on first
 use, retaining at most two model objects. Build the new artifacts with the
 same models used by the analyzer:
@@ -31,6 +34,11 @@ for language in fr de it; do
     --language "$language" --artifact-dir backend/tmp/reference
 done
 ```
+
+Run `../analyzer/.venv/bin/python scripts/build_multilingual_reference.py
+--stage manifest` from `backend/` after generating the probes to refresh the
+artifact checksums. Transfer the manifest with the CSVs; the multi-gigabyte
+cached source dumps are only needed to rebuild them.
 
 Each source language has its own `<source>_lemma_freq.csv` and
 `<source>_lexeme_freq.csv`, built with the same model used by live analysis.
@@ -61,6 +69,25 @@ language before offering its assessment.
 The existing PostHog course-selection, video-submission, processing, word-save,
 and review events already carry `language` and `target_language` where
 applicable; use those properties to monitor rollout by direction.
+
+The local 2026-10-13 snapshot is packaged as
+`backend/tmp/reference/multilingual-reference-2026-10-13.tar.gz`. It contains
+the 22 CSVs needed for these courses (including reused English frequency and
+probe files), this README, and a manifest with SHA-256 checksums. The archive
+and source caches are gitignored. The validator reported this dictionary
+coverage among the most frequent source lemmas:
+
+| Direction | Top 100 | Top 1,000 |
+| --- | ---: | ---: |
+| French → English | 95% | 88.8% |
+| German → English | 97% | 87.7% |
+| Italian → English | 96% | 87.4% |
+| English → French | 99% | 99.2% |
+| English → German | 98% | 82.7% |
+| English → Italian | 99% | 93.5% |
+
+Uncovered lemmas still go through contextual translation when encountered;
+the reference data is not a guarantee that every token has a dictionary gloss.
 
 ## Sources and artifacts
 
@@ -186,6 +213,10 @@ rows. The lexeme-frequency and sense refreshes run in transactions. Sense
 refreshes preserve matching dictionary UUIDs. They park provisional LLM
 senses for lexemes now covered by the dictionary, keeping historical sense
 references while excluding those provisional senses from future analysis.
+When another target already has dictionary senses for a source lemma, the
+loader preserves its established primary POS while importing a new target;
+loading English-to-French, English-to-German, and English-to-Italian in
+sequence therefore does not erase the English-to-Spanish primary choices.
 Dictionary senses removed from an artifact are retired, which can clear
 historical sense references. Back up live data and review the artifact before
 refreshing production.

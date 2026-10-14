@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,14 +63,26 @@ func (h *TextHandler) SubmitURL(ctx context.Context, req *connect.Request[textv1
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("not a supported youtube url: %w", err))
 	}
 
+	// The gloss language is the learner's native language; the video's own
+	// language is a guess until the worker detects it and re-homes the text.
+	targetLanguage := req.Msg.TargetLanguage
+	if targetLanguage == "" {
+		targetLanguage = defaultTargetLanguage
+		if native, err := h.db.GetNativeLanguage(ctx, userID); err == nil && native != "" {
+			targetLanguage = native
+		}
+	}
 	language := req.Msg.Language
 	if language == "" {
 		language = defaultLanguage
 	}
-
-	targetLanguage := req.Msg.TargetLanguage
-	if targetLanguage == "" {
-		targetLanguage = defaultTargetLanguage
+	// A guess that is the learner's own language can't be the language they
+	// are studying; fall back until detection re-homes the text.
+	if language == targetLanguage {
+		language = defaultLanguage
+		if language == targetLanguage {
+			language = defaultTargetLanguage
+		}
 	}
 	if !languages.IsSupported(language, targetLanguage) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported language pair"))
@@ -160,6 +173,58 @@ func (h *TextHandler) GetText(ctx context.Context, req *connect.Request[textv1.G
 
 	return connect.NewResponse(&textv1.GetTextResponse{
 		Text: textRowToProto(row, tokens, sentenceTranslations, legacyAligned[row.ID]),
+	}), nil
+}
+
+// ConfirmTextLanguage answers the "what language is spoken?" prompt raised
+// when audio detection was below the confidence cutoff: it re-homes the video
+// to the chosen language's course and resumes the pipeline at formatting.
+// Re-homing is idempotent and the pending flag clears last, so a failed call
+// can simply be retried.
+func (h *TextHandler) ConfirmTextLanguage(ctx context.Context, req *connect.Request[textv1.ConfirmTextLanguageRequest]) (*connect.Response[textv1.ConfirmTextLanguageResponse], error) {
+	userID, err := auth.RequiredUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := apiutil.ParseUUID(req.Msg.TextId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid text_id"))
+	}
+	if !slices.Contains(languages.Codes(), req.Msg.Language) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported language"))
+	}
+	row, err := h.db.GetText(ctx, db.GetTextParams{ID: id, UserID: userID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if !row.LanguageConfirmationPending {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("text is not waiting on a language"))
+	}
+
+	var trackID *pgtype.UUID
+	if track, err := h.db.GetTextAudioTrack(ctx, id); err == nil {
+		trackID = &track.ID
+	}
+	from, err := text.RehomeText(ctx, h.db, row, trackID, req.Msg.Language)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if err := h.db.ClearTextLanguageConfirmation(ctx, id); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	row.LanguageConfirmationPending = false
+	// Like submission, resuming is fire-and-forget at the request level: the
+	// answer is saved, and a missed enqueue is logged rather than surfaced.
+	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, id.String(), asynq.MaxRetry(6)); err != nil {
+		slog.Error("confirm text language: enqueue format failed", "text_id", id.String(), "err", err)
+	}
+	h.analytics.Capture(userID.String(), "video language confirmed", map[string]any{
+		"text_id": id.String(), "detected_language": row.DetectedLanguage.String,
+		"language": row.Language, "target_language": row.TargetLanguage, "changed_guess": req.Msg.Language != row.DetectedLanguage.String,
+		"rehomed_from": from,
+	})
+	return connect.NewResponse(&textv1.ConfirmTextLanguageResponse{
+		Text: textRowToProto(row, nil, nil, false),
 	}), nil
 }
 
@@ -649,6 +714,10 @@ func textRowToProto(row *db.Text, tokens []*db.TextToken, sentenceTranslations [
 		Source:          row.Source,
 		Url:             row.Url.String,
 		ProcessingSteps: processingSteps(row, legacyAligned),
+		LanguagePending: languagePending(row),
+	}
+	if row.LanguageConfirmationPending {
+		t.LanguageConfirmation = &textv1.LanguageConfirmation{DetectedLanguage: row.DetectedLanguage.String, CandidateLanguages: row.DetectedLanguageCandidates}
 	}
 	if row.AnalyzedAt.Valid {
 		t.AnalyzedAt = row.AnalyzedAt.Time.Format(time.RFC3339)

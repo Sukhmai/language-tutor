@@ -79,6 +79,13 @@ message TranslationChunk {
   int32 target_end   = 4;
 }
 
+// Set while the worker is paused because audio has multiple plausible
+// languages. The learner answers with ConfirmTextLanguage.
+message LanguageConfirmation {
+  string detected_language = 1; // the provider's top candidate, pre-selected
+  repeated string candidate_languages = 2; // ranked language options
+}
+
 message Text {
   string         id          = 1;
   string         content     = 2;
@@ -92,6 +99,22 @@ message Text {
   repeated ProcessingStep processing_steps = 10;
   repeated SentenceTranslation sentence_translations = 11;
   string target_language = 12;
+  // Present only while the pipeline waits on the learner to say what language
+  // is spoken; the "format" step stays in progress until they answer.
+  LanguageConfirmation language_confirmation = 13;
+  // True while `language` is only the submitted guess: a video the worker
+  // hasn't detected the spoken language of yet (or is waiting on the learner
+  // to confirm). Clients show a pending state instead of the guess.
+  bool language_pending = 14;
+}
+
+message ConfirmTextLanguageRequest {
+  string text_id  = 1;
+  string language = 2; // one of the supported language codes
+}
+
+message ConfirmTextLanguageResponse {
+  Text text = 1; // re-homed to the chosen language's course
 }
 
 message SubmitURLRequest {
@@ -288,6 +311,7 @@ message DeleteShadowingRecordingResponse {}
 service TextService {
   rpc SubmitURL(SubmitURLRequest)   returns (SubmitURLResponse)  {}
   rpc GetText(GetTextRequest)       returns (GetTextResponse)    {}
+  rpc ConfirmTextLanguage(ConfirmTextLanguageRequest) returns (ConfirmTextLanguageResponse) {}
   rpc GetAudioPlayback(GetAudioPlaybackRequest) returns (GetAudioPlaybackResponse) {}
   rpc GetTranscriptTiming(GetTranscriptTimingRequest) returns (GetTranscriptTimingResponse) {}
   rpc ListTexts(ListTextsRequest)   returns (ListTextsResponse)  {}

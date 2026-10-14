@@ -303,3 +303,12 @@ UPDATE texts SET language = $2, target_language = $3 WHERE id = $1;
 
 -- name: SetTextAudioTrackLanguage :exec
 UPDATE text_audio_tracks SET language = $2 WHERE id = $1;
+
+-- name: SetTextLanguageConfirmationPending :exec
+-- The worker paused before formatting because multiple languages are plausible.
+UPDATE texts
+SET detected_language = $2, detected_language_candidates = $3, language_confirmation_pending = TRUE
+WHERE id = $1;
+
+-- name: ClearTextLanguageConfirmation :exec
+UPDATE texts SET language_confirmation_pending = FALSE WHERE id = $1;

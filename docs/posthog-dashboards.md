@@ -110,6 +110,7 @@ Create **Activation and content**.
 | Failure rate | Trends with `Content failed` and `video submitted`; formula `failed / submitted * 100` |
 | Failures by stage | Trends → `video processing failed` → total count; breakdown by `stage` |
 | Wrong-course submissions | Trends → `video language detected` → total count; breakdown by `via` (`audio` or `captions`) and `from_language`. The worker emits it when a video is re-homed to the course matching its spoken language; the reader then emits `course switched` with `source = detected` |
+| Audio language choice | Funnel → `video language prompted` → `video language confirmed` → `video processing completed`; monitor `video language confirmation failed` separately. The browser emits prompt exposure with `language` (top candidate) and `candidate_count`, and a failed save with the selected `language`. The API emits confirmation only after saving, with `detected_language`, final `language`, `changed_guess`, and `rehomed_from`. The worker's processing completion is the durable outcome. No transcript content or audio URL is captured. |
 | First-value choice | Trends → `First value reached` → total count; breakdown by event name |
 
 Review recordings for users who submitted but did not reach `video submitted`,

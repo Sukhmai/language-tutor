@@ -60,18 +60,14 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 		pageSize = defaultPageSize
 	}
 
-	// The sidebar is scoped to the active course: the course is a workspace,
-	// so another course's texts don't belong in this list.
-	active, err := h.db.GetActiveCourse(ctx, userID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
+	// Every language the learner has texts in; the client groups by
+	// thread.language. An explicit language narrows the list.
 	params := db.ListThreadsParams{
-		UserID:         userID,
-		Language:       pgtype.Text{String: active.Language, Valid: true},
-		TargetLanguage: pgtype.Text{String: active.TargetLanguage, Valid: true},
-		PageSize:       pageSize + 1, // fetch one extra to determine has_next_page
+		UserID:   userID,
+		PageSize: pageSize + 1, // fetch one extra to determine has_next_page
+	}
+	if req.Msg.Language != "" {
+		params.Language = pgtype.Text{String: req.Msg.Language, Valid: true}
 	}
 
 	if req.Msg.CursorTime != "" && req.Msg.CursorId != "" {
@@ -114,9 +110,19 @@ func (h *ThreadHandler) ListThreads(ctx context.Context, req *connect.Request[th
 		}
 	}
 
+	welcomeURLs := map[string]bool{}
+	if urls, err := h.db.ListWelcomeVideoURLs(ctx); err == nil {
+		for _, u := range urls {
+			welcomeURLs[u] = true
+		}
+	}
+
 	threads := make([]*threadv1.Thread, len(rows))
 	for i, row := range rows {
 		threads[i] = threadRowToProto(row, latestTextByThread[row.ID])
+		if t := latestTextByThread[row.ID]; t != nil && t.Url.Valid {
+			threads[i].IsWelcome = welcomeURLs[t.Url.String]
+		}
 	}
 
 	return connect.NewResponse(&threadv1.ListThreadsResponse{
@@ -144,6 +150,7 @@ func threadRowToProto(row *db.Thread, latestText *db.Text) *threadv1.Thread {
 	if latestText != nil {
 		t.TextId = latestText.ID.String()
 		t.Preview = truncatePreview(latestText.Content)
+		t.LanguagePending = languagePending(latestText)
 	}
 
 	return t
@@ -155,4 +162,16 @@ func truncatePreview(content string) string {
 		return content
 	}
 	return string(runes[:previewLength]) + "…"
+}
+
+// languagePending reports whether a video's language is still the submitted
+// guess. The worker re-homes the text in the same transaction that stores the
+// transcript, so any of these timestamps means the language is settled; a
+// pending confirmation means it still isn't. Pasted text has no detection.
+func languagePending(row *db.Text) bool {
+	if row.Source != "youtube" {
+		return false
+	}
+	settled := row.TranscribedAt.Valid || row.TranscriptDownloadedAt.Valid || row.AnalyzedAt.Valid
+	return !settled || row.LanguageConfirmationPending
 }

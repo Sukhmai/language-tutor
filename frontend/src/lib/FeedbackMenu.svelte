@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { captureAnalytics } from '$lib/analytics';
-	import { activeCourse } from '$lib/course';
+	import { studyLanguage } from '$lib/studyLanguage';
 	import { m } from '$lib/paraglide/messages.js';
 
 	function trackClick() {
 		captureAnalytics('feedback link clicked', {
-			language: activeCourse().language,
+			language: studyLanguage(),
 			source: 'desktop_menu'
 		});
 	}

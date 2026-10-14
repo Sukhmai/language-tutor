@@ -272,6 +272,34 @@ export declare type TranslationChunk = Message<"text.v1.TranslationChunk"> & {
 export declare const TranslationChunkSchema: GenMessage<TranslationChunk>;
 
 /**
+ * Set while the worker is paused because audio has multiple plausible
+ * languages. The learner answers with ConfirmTextLanguage.
+ *
+ * @generated from message text.v1.LanguageConfirmation
+ */
+export declare type LanguageConfirmation = Message<"text.v1.LanguageConfirmation"> & {
+  /**
+   * the provider's top candidate, pre-selected
+   *
+   * @generated from field: string detected_language = 1;
+   */
+  detectedLanguage: string;
+
+  /**
+   * ranked language options
+   *
+   * @generated from field: repeated string candidate_languages = 2;
+   */
+  candidateLanguages: string[];
+};
+
+/**
+ * Describes the message text.v1.LanguageConfirmation.
+ * Use `create(LanguageConfirmationSchema)` to create a new message.
+ */
+export declare const LanguageConfirmationSchema: GenMessage<LanguageConfirmation>;
+
+/**
  * @generated from message text.v1.Text
  */
 export declare type Text = Message<"text.v1.Text"> & {
@@ -348,6 +376,23 @@ export declare type Text = Message<"text.v1.Text"> & {
    * @generated from field: string target_language = 12;
    */
   targetLanguage: string;
+
+  /**
+   * Present only while the pipeline waits on the learner to say what language
+   * is spoken; the "format" step stays in progress until they answer.
+   *
+   * @generated from field: text.v1.LanguageConfirmation language_confirmation = 13;
+   */
+  languageConfirmation?: LanguageConfirmation | undefined;
+
+  /**
+   * True while `language` is only the submitted guess: a video the worker
+   * hasn't detected the spoken language of yet (or is waiting on the learner
+   * to confirm). Clients show a pending state instead of the guess.
+   *
+   * @generated from field: bool language_pending = 14;
+   */
+  languagePending: boolean;
 };
 
 /**
@@ -355,6 +400,47 @@ export declare type Text = Message<"text.v1.Text"> & {
  * Use `create(TextSchema)` to create a new message.
  */
 export declare const TextSchema: GenMessage<Text>;
+
+/**
+ * @generated from message text.v1.ConfirmTextLanguageRequest
+ */
+export declare type ConfirmTextLanguageRequest = Message<"text.v1.ConfirmTextLanguageRequest"> & {
+  /**
+   * @generated from field: string text_id = 1;
+   */
+  textId: string;
+
+  /**
+   * one of the supported language codes
+   *
+   * @generated from field: string language = 2;
+   */
+  language: string;
+};
+
+/**
+ * Describes the message text.v1.ConfirmTextLanguageRequest.
+ * Use `create(ConfirmTextLanguageRequestSchema)` to create a new message.
+ */
+export declare const ConfirmTextLanguageRequestSchema: GenMessage<ConfirmTextLanguageRequest>;
+
+/**
+ * @generated from message text.v1.ConfirmTextLanguageResponse
+ */
+export declare type ConfirmTextLanguageResponse = Message<"text.v1.ConfirmTextLanguageResponse"> & {
+  /**
+   * re-homed to the chosen language's course
+   *
+   * @generated from field: text.v1.Text text = 1;
+   */
+  text?: Text | undefined;
+};
+
+/**
+ * Describes the message text.v1.ConfirmTextLanguageResponse.
+ * Use `create(ConfirmTextLanguageResponseSchema)` to create a new message.
+ */
+export declare const ConfirmTextLanguageResponseSchema: GenMessage<ConfirmTextLanguageResponse>;
 
 /**
  * @generated from message text.v1.SubmitURLRequest
@@ -1090,6 +1176,14 @@ export declare const TextService: GenService<{
     methodKind: "unary";
     input: typeof GetTextRequestSchema;
     output: typeof GetTextResponseSchema;
+  },
+  /**
+   * @generated from rpc text.v1.TextService.ConfirmTextLanguage
+   */
+  confirmTextLanguage: {
+    methodKind: "unary";
+    input: typeof ConfirmTextLanguageRequestSchema;
+    output: typeof ConfirmTextLanguageResponseSchema;
   },
   /**
    * @generated from rpc text.v1.TextService.GetAudioPlayback

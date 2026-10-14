@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -46,9 +47,7 @@ func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if _, err = qtx.UpsertActiveCourse(ctx, db.UpsertActiveCourseParams{
-		UserID: user.ID, Language: language, TargetLanguage: target,
-	}); err != nil {
+	if _, err = qtx.SetNativeLanguage(ctx, db.SetNativeLanguageParams{ID: user.ID, NativeLanguage: initialNativeLanguage(req.Msg.NativeLanguage)}); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	lesson, err := welcome.Provision(ctx, qtx, user.ID, language, target)
@@ -67,6 +66,15 @@ func (h *UserHandler) CreateUser(ctx context.Context, req *connect.Request[userv
 	return connect.NewResponse(&userv1.CreateUserResponse{
 		UserId: user.ID.String(),
 	}), nil
+}
+
+// initialNativeLanguage validates the BFF's guess at a new guest's native
+// language, falling back to English.
+func initialNativeLanguage(guess string) string {
+	if slices.Contains(languages.Codes(), guess) {
+		return guess
+	}
+	return "en"
 }
 
 // initialCourse picks a new guest's course: the BFF's browser-language
@@ -102,14 +110,8 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		Sub:      req.Msg.Subject,
 	})
 	if err == nil {
-		properties := map[string]any{
-			"provider": req.Msg.Provider, "has_account": true,
-			"language": welcome.Language, "target_language": welcome.TargetLanguage,
-		}
-		if course, courseErr := h.db.GetActiveCourse(ctx, existing.UserID); courseErr == nil {
-			properties["language"] = course.Language
-			properties["target_language"] = course.TargetLanguage
-		}
+		properties := map[string]any{"provider": req.Msg.Provider, "has_account": true}
+		addLanguageProperties(ctx, h.db, existing.UserID, properties)
 		h.analytics.Capture(existing.UserID.String(), "user signed in", properties)
 		return connect.NewResponse(&userv1.UpsertOAuthUserResponse{
 			UserId: existing.UserID.String(),
@@ -143,13 +145,6 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 		}
 		targetUserID = user.ID
 		created = true
-	}
-	if created {
-		if _, err := qtx.UpsertActiveCourse(ctx, db.UpsertActiveCourseParams{
-			UserID: targetUserID, Language: welcome.Language, TargetLanguage: welcome.TargetLanguage,
-		}); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
 	}
 	// Serialize first-credential accounting with passkey registration.
 	var locked pgtype.UUID
@@ -186,14 +181,8 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 	if err := tx.Commit(ctx); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	properties := map[string]any{
-		"provider": req.Msg.Provider, "has_account": true,
-		"language": welcome.Language, "target_language": welcome.TargetLanguage,
-	}
-	if course, courseErr := h.db.GetActiveCourse(ctx, targetUserID); courseErr == nil {
-		properties["language"] = course.Language
-		properties["target_language"] = course.TargetLanguage
-	}
+	properties := map[string]any{"provider": req.Msg.Provider, "has_account": true}
+	addLanguageProperties(ctx, h.db, targetUserID, properties)
 	if becameAccount {
 		h.analytics.CaptureOnce(targetUserID.String(), "user signed up", targetUserID.String(), properties)
 	} else {
@@ -207,9 +196,19 @@ func (h *UserHandler) UpsertOAuthUser(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
+// addLanguageProperties tags an auth event with the language pair analytics
+// has always reported: the launched default language, glossed in the user's
+// native language.
+func addLanguageProperties(ctx context.Context, q *db.Queries, userID pgtype.UUID, properties map[string]any) {
+	properties["language"] = welcome.Language
+	properties["target_language"] = welcome.TargetLanguage
+	if native, err := q.GetNativeLanguage(ctx, userID); err == nil && native != "" {
+		properties["target_language"] = native
+	}
+}
+
 // captureWelcome records a freshly provisioned welcome lesson. Shared by
-// guest creation (UserHandler) and course switching (CourseHandler), both of
-// which provision one.
+// guest creation and OAuth sign-up, both of which provision one.
 func captureWelcome(a *analytics.Client, userID pgtype.UUID, lesson *welcome.Result) {
 	if lesson == nil {
 		return

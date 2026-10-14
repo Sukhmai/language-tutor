@@ -37,12 +37,16 @@ from pathlib import Path
 
 DEFAULT_ARTIFACT_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 
-# English reference data (OpenSubtitles + spaCy) carries tokens that have a
-# Wiktionary entry but are not test-worthy words: ordinals ("4th"), anything
-# with a digit, and stray single letters. Spanish sense data doesn't, so this is
-# applied only where listed.
+# Subtitle-derived reference data can carry dictionary entries that are not
+# test-worthy words: ordinals and other digit tokens. The English artifact
+# also filters stray letters; French and Italian have real single-letter words.
 _NON_LEXICAL = re.compile(r"\d|^[b-hj-z]$")  # digits, stray letters ("a"/"i" are real words)
-NON_LEXICAL_FILTERS = {"en": _NON_LEXICAL}
+NON_LEXICAL_FILTERS = {
+    "en": _NON_LEXICAL,
+    "fr": re.compile(r"\d"),
+    "de": re.compile(r"\d"),
+    "it": re.compile(r"\d"),
+}
 
 
 def artifact_paths(language: str, target_language: str, artifact_dir: Path) -> tuple[Path, Path, Path]:

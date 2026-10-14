@@ -239,6 +239,14 @@
 	box-sizing: border-box;
 }
 
+/* Scrollbars follow the theme: a thin thumb in the muted text colour on a
+   transparent track. Standard properties only; they cover every scroller
+   (rails, panels, page) in one rule. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--sub-color) 55%, transparent) transparent;
+}
+
 html,
 body {
 	height: 100%;

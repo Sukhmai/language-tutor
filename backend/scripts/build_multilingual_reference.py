@@ -48,6 +48,75 @@ FORM_GLOSS = {
     "de": re.compile(r"^(?:Flexionsform|Plural|Partizip|Konjugation) (?:von|des)\b", re.I),
     "it": re.compile(r"^(?:forma|plurale|femminile|participio|flessione) di\b", re.I),
 }
+# Wiktionary's first sense is not a usage-frequency ranking. These common
+# English words otherwise select obscure senses or a misleading part of speech.
+# Each value is (POS, first gloss); the original dictionary senses follow it.
+CURATED_ENGLISH_GLOSSES = {
+    "fr": {
+        "he": ("PRON", "il"), "will": ("VERB", "marque du futur"),
+        "would": ("VERB", "marque du conditionnel"),
+        "not": ("ADV", "(ne) ... pas"), "no": ("ADV", "non"),
+        "if": ("CCONJ", "si"), "well": ("ADV", "bien"),
+        "all": ("ADJ", "tout, tous, toute, toutes"),
+        "there": ("ADV", "là"), "one": ("NUM", "un, une"),
+        "as": ("CCONJ", "comme, alors que"),
+        "my": ("ADJ", "mon, ma, mes"), "right": ("ADJ", "correct, juste"),
+        "yes": ("INTJ", "oui"), "can": ("VERB", "pouvoir"),
+        "could": ("VERB", "pourrait"), "to": ("ADP", "à, vers"),
+    },
+    "de": {
+        "the": ("DET", "der, die, das"), "in": ("ADP", "in"),
+        "that": ("PRON", "das, jenes"), "this": ("PRON", "dieses"),
+        "do": ("VERB", "tun, machen"), "how": ("ADV", "wie"),
+        "will": ("VERB", "werden (Futur)"), "would": ("VERB", "würde"),
+        "not": ("ADV", "nicht"), "no": ("ADV", "nein"),
+        "if": ("CCONJ", "wenn, falls"), "all": ("ADJ", "alle"),
+        "right": ("ADJ", "richtig"), "so": ("ADV", "so"),
+        "can": ("VERB", "können"), "could": ("VERB", "könnte"),
+        "as": ("CCONJ", "als, wie"), "oh": ("INTJ", "oh"),
+        "yeah": ("INTJ", "ja"), "okay": ("INTJ", "okay"),
+        "by": ("ADP", "bei, von, durch"), "too": ("ADV", "auch, zu"),
+        "to": ("ADP", "zu, nach"), "my": ("ADJ", "mein"),
+        "up": ("ADV", "hinauf"), "down": ("ADV", "hinunter"),
+    },
+    "it": {
+        "a": ("DET", "un, una"), "this": ("PRON", "questo, questa"),
+        "all": ("ADJ", "tutto, tutti"),
+        "will": ("VERB", "ausiliare del futuro"),
+        "would": ("VERB", "ausiliare del condizionale"),
+        "not": ("ADV", "non"), "no": ("ADV", "no"),
+        "if": ("CCONJ", "se"), "well": ("ADV", "bene"),
+        "can": ("VERB", "potere"), "could": ("VERB", "potrebbe"),
+        "there": ("ADV", "lì, là"), "up": ("ADV", "su"),
+        "one": ("NUM", "uno, una"), "as": ("CCONJ", "come, mentre"),
+        "right": ("ADJ", "giusto, corretto"),
+        "yes": ("INTJ", "sì"), "okay": ("INTJ", "va bene"),
+        "my": ("ADJ", "mio, mia"), "to": ("ADP", "a, verso"),
+    },
+}
+CURATED_SOURCE_GLOSSES = {
+    "fr": {
+        "pas": ("ADV", "not"), "ne": ("ADV", "not"),
+        "que": ("PRON", "that, what"), "ton": ("DET", "your"),
+        "au": ("ADP", "to the, at the"),
+    },
+    "de": {
+        "sein": ("VERB", "to be"), "haben": ("VERB", "to have"),
+        "ja": ("ADV", "yes"), "mir": ("PRON", "me"),
+        "mich": ("PRON", "me"), "dich": ("PRON", "you"),
+        "uns": ("PRON", "us"), "dir": ("PRON", "you"),
+        "wenn": ("CCONJ", "if, when"), "nein": ("INTJ", "no"),
+        "mal": ("ADV", "once, just"),
+    },
+    "it": {
+        "essere": ("VERB", "to be"), "mi": ("PRON", "me"),
+        "no": ("INTJ", "no"), "ti": ("PRON", "you"),
+        "se": ("CCONJ", "if"), "sì": ("INTJ", "yes"),
+        "signore": ("NOUN", "sir, gentleman"),
+        "dovere": ("VERB", "must, to have to"),
+        "dire": ("VERB", "to say"),
+    },
+}
 
 
 def load_model(language: str):
@@ -184,7 +253,6 @@ def build_senses(output: Path, edition: str, sources: tuple[str, ...]) -> dict[s
     path = output / "sources" / f"{edition}wiktionary.jsonl.gz"
     meta = download_source(url, path)
     lemmas = {language: load_lemmas(output, language) for language in sources}
-    shares = {language: load_pos(output, language) for language in sources}
     senses: dict[str, dict[tuple[str, str], list[str]]] = {language: defaultdict(list) for language in sources}
     scanned = matched = 0
     print(f"Reading {path} for {', '.join(sources)} → {edition}", flush=True)
@@ -217,13 +285,28 @@ def build_senses(output: Path, edition: str, sources: tuple[str, ...]) -> dict[s
                     existing.add(gloss.casefold())
             matched += 1
 
+    shares = {language: load_pos(output, language) for language in sources}
     reports = {}
     for language in sources:
+        preferred_pos = {}
+        curated = (CURATED_ENGLISH_GLOSSES.get(edition, {}) if language == "en"
+                   else CURATED_SOURCE_GLOSSES.get(language, {}) if edition == "en" else {})
+        for lemma, (pos, gloss) in curated.items():
+            if lemma not in lemmas[language]:
+                continue
+            key = (lemma, pos)
+            senses[language][key] = [gloss] + [
+                existing for existing in senses[language][key]
+                if existing.casefold() != gloss.casefold()
+            ]
+            preferred_pos[lemma] = pos
         by_lemma: dict[str, list[str]] = defaultdict(list)
         for lemma, pos in senses[language]:
             by_lemma[lemma].append(pos)
         primary = {
-            lemma: min(poses, key=lambda pos: (-shares[language].get(lemma, {}).get(pos, 0), pos))
+            lemma: preferred_pos.get(lemma) or min(
+                poses, key=lambda pos: (-shares[language].get(lemma, {}).get(pos, 0), pos)
+            )
             for lemma, poses in by_lemma.items()
         }
         output_path = output / f"{language}_{edition}_lemma_senses.csv"
@@ -244,7 +327,7 @@ def build_senses(output: Path, edition: str, sources: tuple[str, ...]) -> dict[s
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("frequency", "pos", "senses", "all"), default="all")
+    parser.add_argument("--stage", choices=("frequency", "pos", "senses", "manifest", "all"), default="all")
     parser.add_argument("--language", choices=LANGUAGES,
                         help="limit frequency/POS build to one source language")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
@@ -271,8 +354,15 @@ def main() -> None:
         for target in LANGUAGES:
             reports.update(build_senses(args.output_dir, target, ("en",)))
         manifest["senses"] = reports
+    if args.stage == "manifest":
+        for report_name in ("source_senses_report.json", "target_senses_report.json"):
+            report_path = args.output_dir / report_name
+            if report_path.exists():
+                manifest.setdefault("senses", {}).update(json.loads(report_path.read_text()))
     files = [args.output_dir / f"{language}_{kind}.csv" for language in LANGUAGES
-             for kind in ("lemma_freq", "lexeme_freq")]
+             for kind in ("lemma_freq", "lexeme_freq", "probe_lexemes", "lemma_pseudowords")]
+    files += [args.output_dir / f"en_{kind}.csv" for kind in
+              ("lemma_freq", "lexeme_freq", "probe_lexemes", "lemma_pseudowords")]
     pairs = [(language, "en") for language in LANGUAGES] + [("en", language) for language in LANGUAGES]
     files += [args.output_dir / f"{source}_{target}_lemma_senses.csv" for source, target in pairs]
     manifest["artifact_sha256"] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()

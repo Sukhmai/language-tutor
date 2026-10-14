@@ -12,6 +12,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/anthropics/anthropic-sdk-go/packages/param"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -138,6 +139,39 @@ type anthropicTranslatorClient struct {
 	sem chan struct{}
 }
 
+// promptLanguageNames names the supported languages for prompts. A bare code
+// is ambiguous to a model: "translate from en into it" reads "it" as the
+// English pronoun, and the Spanish examples in these prompts then win.
+var promptLanguageNames = map[string]string{
+	"en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+}
+
+func promptLanguage(code string) string {
+	if name, ok := promptLanguageNames[code]; ok {
+		return name
+	}
+	return code
+}
+
+// rejectsTemperature reports whether the model refuses an explicit
+// temperature. The Claude 5 family does ("`temperature` is deprecated for this
+// model"); earlier models take the 0 these constrained extraction calls want.
+func rejectsTemperature(model anthropic.Model) bool {
+	for _, family := range []string{"claude-sonnet-5", "claude-opus-5", "claude-haiku-5", "claude-fable-5"} {
+		if strings.HasPrefix(string(model), family) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *anthropicTranslatorClient) temperature() param.Opt[float64] {
+	if rejectsTemperature(c.model) {
+		return param.Opt[float64]{}
+	}
+	return anthropic.Float(0)
+}
+
 // NewAnthropicTranslatorClient creates a TranslatorClient backed by the
 // Anthropic API (Claude Haiku by default), mirroring segmenter_client.go's
 // client setup.
@@ -234,7 +268,7 @@ Respond with only a JSON array, one entry per input token in the same order, eac
 
 const translateGapPrompt = `You are translating individual words from a %s document into %s, using the nearby text for context to pick the correct sense.
 
-The dictionary has no entry for any of these tokens. For each token given (identified by its index i), return its contextual translation as it functions in its sentence -- which may be inflected or idiomatic because it describes this occurrence -- and also return "lemma_senses": one to three short, normalized translations of the lemma in its base form, not the surface form. For example, return "book" for "libros" and "to go" for "fueron". Rank those generated senses from most likely to less likely for the lemma and POS, and put the sense that matches this occurrence in "lemma_sense_rank". Return an empty "lemma_senses" array and rank 0 when the proposed lemma is a name, typo, or cannot be translated reliably. Do not put definitions, conjugated forms, plurals, or sentence fragments in "lemma_senses".
+The dictionary has no entry for any of these tokens. For each token given (identified by its index i), return its contextual translation as it functions in its sentence -- which may be inflected or idiomatic because it describes this occurrence -- and also return "lemma_senses": one to three short, normalized translations of the lemma in its base form, not the surface form. Write every translation, including each lemma sense, in %[2]s -- never in the language of the example. The example only shows the shape: translating Spanish into English, return "book" for "libros" and "to go" for "fueron". Rank those generated senses from most likely to less likely for the lemma and POS, and put the sense that matches this occurrence in "lemma_sense_rank". Return an empty "lemma_senses" array and rank 0 when the proposed lemma is a name, typo, or cannot be translated reliably. Do not put definitions, conjugated forms, plurals, or sentence fragments in "lemma_senses".
 
 Respond with only a JSON array, one entry per input token in the same order, each shaped exactly like {"i": <int>, "translation": "<string>", "lemma_senses": [{"rank": <int>, "translation": "<string>"}, ...], "lemma_sense_rank": <int>}. No preamble, no explanation, no markdown code fence -- output must start with '[' and be valid JSON.`
 
@@ -598,7 +632,7 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, batch tr
 		// This is a constrained data-extraction call. Lower temperature makes
 		// malformed JSON less likely without changing the dictionary-backed
 		// fallback used when a chunk still fails.
-		Temperature: anthropic.Float(0),
+		Temperature: c.temperature(),
 		System:      translateSystemBlocks(prompt, sourceLang, targetLang, batch),
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(string(requestJSON))),
@@ -674,7 +708,7 @@ func (c *anthropicTranslatorClient) translateChunk(ctx context.Context, batch tr
 }
 
 func translateSystemBlocks(prompt, sourceLang, targetLang string, batch translateBatch) []anthropic.TextBlockParam {
-	blocks := []anthropic.TextBlockParam{{Text: fmt.Sprintf(prompt, sourceLang, targetLang)}}
+	blocks := []anthropic.TextBlockParam{{Text: fmt.Sprintf(prompt, promptLanguage(sourceLang), promptLanguage(targetLang))}}
 	if batch.fullDocument {
 		return append(blocks, anthropic.TextBlockParam{
 			Text:         fmt.Sprintf("Document:\n%s", batch.contexts[0]),
@@ -850,9 +884,9 @@ func (c *anthropicTranslatorClient) translateSentenceChunk(ctx context.Context, 
 	resp, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:       c.model,
 		MaxTokens:   8192,
-		Temperature: anthropic.Float(0),
+		Temperature: c.temperature(),
 		System: []anthropic.TextBlockParam{
-			{Text: fmt.Sprintf(translateSentencesPrompt, sourceLang, targetLang)},
+			{Text: fmt.Sprintf(translateSentencesPrompt, promptLanguage(sourceLang), promptLanguage(targetLang))},
 		},
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(string(requestJSON))),
@@ -1008,9 +1042,9 @@ func (c *anthropicTranslatorClient) generateLemmaSensesChunk(ctx context.Context
 		MaxTokens: 2048,
 		// Same rationale as translateChunk: a constrained data-extraction
 		// call, low temperature to keep the JSON well-formed.
-		Temperature: anthropic.Float(0),
+		Temperature: c.temperature(),
 		System: []anthropic.TextBlockParam{
-			{Text: fmt.Sprintf(generateLemmaSensesPrompt, sourceLang, targetLang)},
+			{Text: fmt.Sprintf(generateLemmaSensesPrompt, promptLanguage(sourceLang), promptLanguage(targetLang))},
 		},
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(fmt.Sprintf("Words:\n%s", string(itemsJSON)))),

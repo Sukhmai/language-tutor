@@ -48,6 +48,15 @@ func (q *Queries) BulkUpdateTokenTranslations(ctx context.Context, arg BulkUpdat
 	return err
 }
 
+const clearTextLanguageConfirmation = `-- name: ClearTextLanguageConfirmation :exec
+UPDATE texts SET language_confirmation_pending = FALSE WHERE id = $1
+`
+
+func (q *Queries) ClearTextLanguageConfirmation(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearTextLanguageConfirmation, id)
+	return err
+}
+
 const createAudioAsset = `-- name: CreateAudioAsset :one
 INSERT INTO audio_assets (storage_provider, storage_key, content_type, byte_size, sha256)
 VALUES ($1, $2, $3, $4, $5)
@@ -87,7 +96,7 @@ func (q *Queries) CreateAudioAsset(ctx context.Context, arg CreateAudioAssetPara
 const createText = `-- name: CreateText :one
 INSERT INTO texts (user_id, thread_id, content, language, target_language, source, url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
+RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates
 `
 
 type CreateTextParams struct {
@@ -132,6 +141,9 @@ func (q *Queries) CreateText(ctx context.Context, arg CreateTextParams) (*Text, 
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }
@@ -236,7 +248,7 @@ func (q *Queries) GetAudioTranscriptWords(ctx context.Context, trackID pgtype.UU
 }
 
 const getText = `-- name: GetText :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates FROM texts
 WHERE id = $1 AND user_id = $2
 `
 
@@ -269,6 +281,9 @@ func (q *Queries) GetText(ctx context.Context, arg GetTextParams) (*Text, error)
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }
@@ -392,7 +407,7 @@ func (q *Queries) GetTextAudioTrack(ctx context.Context, textID pgtype.UUID) (*G
 }
 
 const getTextByID = `-- name: GetTextByID :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates FROM texts
 WHERE id = $1
 `
 
@@ -422,12 +437,15 @@ func (q *Queries) GetTextByID(ctx context.Context, id pgtype.UUID) (*Text, error
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }
 
 const getTextForExcerptPlan = `-- name: GetTextForExcerptPlan :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts WHERE id = $1 FOR UPDATE
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates FROM texts WHERE id = $1 FOR UPDATE
 `
 
 // Locks the text row so the two stages that can trigger planning (translate
@@ -456,6 +474,9 @@ func (q *Queries) GetTextForExcerptPlan(ctx context.Context, id pgtype.UUID) (*T
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }
@@ -723,7 +744,7 @@ func (q *Queries) GetTextTranscriptTurns(ctx context.Context, textID pgtype.UUID
 }
 
 const getTextsByIDs = `-- name: GetTextsByIDs :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates FROM texts
 WHERE id = ANY($1::uuid[])
 `
 
@@ -762,6 +783,9 @@ func (q *Queries) GetTextsByIDs(ctx context.Context, ids []pgtype.UUID) ([]*Text
 			&i.CreatedAt,
 			&i.AudioAlignedAt,
 			&i.ExcerptsPlannedAt,
+			&i.DetectedLanguage,
+			&i.LanguageConfirmationPending,
+			&i.DetectedLanguageCandidates,
 		); err != nil {
 			return nil, err
 		}
@@ -972,7 +996,7 @@ func (q *Queries) ListTextIDsWithTokenAudioTimings(ctx context.Context, textIds 
 }
 
 const listTexts = `-- name: ListTexts :many
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates
 FROM texts
 WHERE
   user_id = $1
@@ -1027,6 +1051,9 @@ func (q *Queries) ListTexts(ctx context.Context, arg ListTextsParams) ([]*Text, 
 			&i.CreatedAt,
 			&i.AudioAlignedAt,
 			&i.ExcerptsPlannedAt,
+			&i.DetectedLanguage,
+			&i.LanguageConfirmationPending,
+			&i.DetectedLanguageCandidates,
 		); err != nil {
 			return nil, err
 		}
@@ -1260,6 +1287,24 @@ type SetTextCourseParams struct {
 
 func (q *Queries) SetTextCourse(ctx context.Context, arg SetTextCourseParams) error {
 	_, err := q.db.Exec(ctx, setTextCourse, arg.ID, arg.Language, arg.TargetLanguage)
+	return err
+}
+
+const setTextLanguageConfirmationPending = `-- name: SetTextLanguageConfirmationPending :exec
+UPDATE texts
+SET detected_language = $2, detected_language_candidates = $3, language_confirmation_pending = TRUE
+WHERE id = $1
+`
+
+type SetTextLanguageConfirmationPendingParams struct {
+	ID                         pgtype.UUID
+	DetectedLanguage           pgtype.Text
+	DetectedLanguageCandidates []string
+}
+
+// The worker paused before formatting because multiple languages are plausible.
+func (q *Queries) SetTextLanguageConfirmationPending(ctx context.Context, arg SetTextLanguageConfirmationPendingParams) error {
+	_, err := q.db.Exec(ctx, setTextLanguageConfirmationPending, arg.ID, arg.DetectedLanguage, arg.DetectedLanguageCandidates)
 	return err
 }
 

@@ -4,16 +4,14 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { APP_NAME } from '$lib/brand';
 	import Button from '$lib/ui/Button.svelte';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { languageDisplayName } from '$lib/languages';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();
 	let submitting = $state(false);
 
-	// The pair is always the active course, chosen from the rail lockup.
-	const active = $derived(page.data.course.active);
-	const languageLabel = $derived(languageDisplayName(active.language, getLocale()));
+	// A first guess at the video's language (the one being studied). The worker
+	// detects the real one; glosses always come from the learner's native language.
+	const guessedLanguage = $derived(page.data.studyLanguage);
 </script>
 
 <svelte:head>
@@ -24,7 +22,7 @@
 	<div class="panel">
 		<header class="intro">
 			<h1>{m.newTextHeading()}</h1>
-			<p class="lede">{m.newTextIntroCourse({ language: languageLabel })}</p>
+			<p class="lede">{m.newTextIntro()}</p>
 		</header>
 
 		<form
@@ -47,8 +45,7 @@
 				required
 			/>
 
-			<input type="hidden" name="language" value={active.language} />
-			<input type="hidden" name="targetLanguage" value={active.targetLanguage} />
+			<input type="hidden" name="language" value={guessedLanguage} />
 
 			{#if form?.message}
 				<p class="error">{form.message}</p>

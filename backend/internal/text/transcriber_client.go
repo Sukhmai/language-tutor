@@ -31,6 +31,11 @@ type TranscriptWord struct {
 	Speaker    int
 }
 
+type LanguageCandidate struct {
+	Code       string
+	Confidence float64
+}
+
 type DiarizedTranscript struct {
 	Provider string
 	Model    string
@@ -40,12 +45,12 @@ type DiarizedTranscript struct {
 	// was not requested. LanguageConfidence is its 0-1 score.
 	Language           string
 	LanguageConfidence float64
+	LanguageCandidates []LanguageCandidate
 }
 
 // TranscribeOptions selects how the spoken language is determined.
 type TranscribeOptions struct {
-	// Language is forced as the spoken language, or -- when DetectAmong is
-	// set -- used as the fallback if detection finds nothing.
+	// Language is forced as the spoken language when DetectAmong is empty.
 	Language string
 	// DetectAmong asks the provider to pick the spoken language from these
 	// codes instead of trusting Language.
@@ -79,11 +84,12 @@ func (c *assemblyAITranscriber) Transcribe(ctx context.Context, audioURL string,
 	}
 	if len(opts.DetectAmong) > 0 {
 		// No language_confidence_threshold: it fails the whole job, which would
-		// drop us to captions. The caller applies its own cutoff instead.
+		// drop us to captions. The worker handles confirmation from the returned score.
 		request["language_detection"] = true
 		request["language_detection_options"] = map[string]any{
 			"expected_languages": opts.DetectAmong,
-			"fallback_language":  opts.Language,
+			"fallback_language":  "auto",
+			"code_switching":     true,
 		}
 	} else {
 		request["language_code"] = opts.Language
@@ -140,11 +146,17 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt t
 			return nil, err
 		}
 		var result struct {
-			Status             string  `json:"status"`
-			Error              string  `json:"error"`
-			LanguageCode       string  `json:"language_code"`
-			LanguageConfidence float64 `json:"language_confidence"`
-			Utterances         []struct {
+			Status                   string  `json:"status"`
+			Error                    string  `json:"error"`
+			LanguageCode             string  `json:"language_code"`
+			LanguageConfidence       float64 `json:"language_confidence"`
+			LanguageDetectionResults struct {
+				CodeSwitchingLanguages []struct {
+					LanguageCode string  `json:"language_code"`
+					Confidence   float64 `json:"confidence"`
+				} `json:"code_switching_languages"`
+			} `json:"language_detection_results"`
+			Utterances []struct {
 				Speaker    string  `json:"speaker"`
 				Start      int     `json:"start"`
 				End        int     `json:"end"`
@@ -208,6 +220,9 @@ func (c *assemblyAITranscriber) poll(ctx context.Context, id string, startedAt t
 			if detecting {
 				transcript.Language = result.LanguageCode
 				transcript.LanguageConfidence = result.LanguageConfidence
+				for _, candidate := range result.LanguageDetectionResults.CodeSwitchingLanguages {
+					transcript.LanguageCandidates = append(transcript.LanguageCandidates, LanguageCandidate{Code: candidate.LanguageCode, Confidence: candidate.Confidence})
+				}
 			}
 			return transcript, nil
 		case "error":

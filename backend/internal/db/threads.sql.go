@@ -49,7 +49,7 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (*Th
 }
 
 const getLatestTextsForThreads = `-- name: GetLatestTextsForThreads :many
-SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
+SELECT DISTINCT ON (thread_id) id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates
 FROM texts
 WHERE thread_id = ANY($1::uuid[]) AND source = 'youtube'
 ORDER BY thread_id, created_at DESC
@@ -88,6 +88,9 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 			&i.CreatedAt,
 			&i.AudioAlignedAt,
 			&i.ExcerptsPlannedAt,
+			&i.DetectedLanguage,
+			&i.LanguageConfirmationPending,
+			&i.DetectedLanguageCandidates,
 		); err != nil {
 			return nil, err
 		}
@@ -100,7 +103,7 @@ func (q *Queries) GetLatestTextsForThreads(ctx context.Context, threadIds []pgty
 }
 
 const getSourceTextForThread = `-- name: GetSourceTextForThread :one
-SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at FROM texts
+SELECT id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates FROM texts
 WHERE thread_id = $1 AND user_id = $2 AND source = 'youtube'
 ORDER BY created_at ASC, id ASC
 LIMIT 1
@@ -135,6 +138,9 @@ func (q *Queries) GetSourceTextForThread(ctx context.Context, arg GetSourceTextF
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }

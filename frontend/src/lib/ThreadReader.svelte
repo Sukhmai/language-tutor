@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { invalidate } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import TextProgress from '$lib/TextProgress.svelte';
+	import type { Text } from '$lib/gen/text/v1/text_pb';
 	import { m } from '$lib/paraglide/messages.js';
 	import { enhance } from '$app/forms';
 	import Button from '$lib/ui/Button.svelte';
@@ -25,10 +26,14 @@
 	import { extractVideoId } from '$lib/youtubeId';
 	import { isAnonymous, isPreview, readerKeyFor } from '$lib/ensureSession';
 	import SharePreviewBanner from '$lib/SharePreviewBanner.svelte';
-	import { activeCourse, courseKey, sameCourse, type Course } from '$lib/course';
-	import { adoptCourse } from '$lib/courseSwitch';
-	import { languageDisplayName } from '$lib/languages';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import WelcomeLanguagePicker from '$lib/WelcomeLanguagePicker.svelte';
+	import TranscriptSwitch from '$lib/TranscriptSwitch.svelte';
+	import { canShowNative } from '$lib/nativeTranscript';
+	import CourseMark from '$lib/CourseMark.svelte';
+	import { WELCOME_LANGUAGE_COOKIE, WELCOME_NATIVE_COOKIE } from '$lib/welcomeChoice';
+	import { interfaceLocaleFor } from '$lib/nativeLanguage.svelte';
+	import { languageDisplayName, languageEndonym } from '$lib/languages';
+	import { getLocale, setLocale } from '$lib/paraglide/runtime.js';
 	import type { ReaderData, ReaderForm } from '$lib/readerData';
 
 	// Rendered by both `/` (the visitor's latest thread, or the anonymous
@@ -45,9 +50,14 @@
 		title?: string;
 	} = $props();
 
+	// The page-load text goes stale once the worker re-homes a video to its
+	// detected language, so the chrome reads the latest polled text instead.
+	let polledText = $state<Text | null>(null);
+	const shown = $derived(polledText?.id === data.text.id ? polledText : data.text);
+
 	// Feed the mobile top-bar eyebrow ({LANG} · material).
 	$effect(() => {
-		readerUi.setEyebrowLang(data.text.language);
+		readerUi.setEyebrowLang(shown.language, shown.languagePending);
 	});
 	onDestroy(() => readerUi.setEyebrowLang(''));
 
@@ -65,29 +75,52 @@
 	}
 	onDestroy(() => clearTimeout(copiedTimer));
 
-	// --- The course follows the video --------------------------------------
-	// The worker re-homes a video to the course matching the language actually
-	// spoken in it (e.g. an English video submitted on the Spanish course). The
-	// thread then belongs to a course other than the learner's active one, so
-	// switch them to it and say why. Also covers opening such a thread later.
-	// One attempt per text and course, so a refused switch can't retry in a loop.
-	let courseNotice = $state<string | null>(null);
-	const adoptAttempted = new Set<string>();
+	// --- Transcript language switch ----------------------------------------
+	// Offered whenever the text has sentence translations, whatever language
+	// the learner currently speaks (see canShowNative).
+	const showTranscriptSwitch = $derived(
+		canShowNative({
+			language: shown.language,
+			targetLanguage: shown.targetLanguage,
+			sentenceCount: shown.sentenceTranslations.length
+		})
+	);
 
-	function followTextCourse(course: Course) {
-		if (isAnonymous() || isPreview()) return; // no user, or not their text: the course can't move
-		const from = activeCourse();
-		if (sameCourse(course, from)) return;
-		const attempt = `${data.text.id}:${courseKey(course)}`;
-		if (adoptAttempted.has(attempt)) return;
-		adoptAttempted.add(attempt);
-		void adoptCourse(from, course).then((switched) => {
-			if (switched) courseNotice = languageDisplayName(course.language, getLocale());
-		});
-	}
+	// --- Welcome language picker --------------------------------------------
+	// An anonymous visitor reads the one English welcome video with glosses in
+	// the languages they pick (the one they speak and the one they are
+	// learning; nothing is inferred from the browser). They must pick on
+	// arrival; the chip beside the title reopens it. Once there is a guest (and so a
+	// provisioned lesson with fixed glosses) the choice is no longer theirs to
+	// change here, so the chip goes away.
+	const welcome = $derived(
+		isAnonymous() && !isPreview()
+			? (page.data.welcome as
+					| { native: string; learning: string; hover: string; needsPick: boolean }
+					| undefined)
+			: undefined
+	);
+	const picker = $derived(welcome);
+	// Open from the first (server) render so the page is never readable ungated.
+	let pickerOpen = $state(untrack(() => Boolean(picker?.needsPick)));
+	let pickedOnce = $state(false);
+	let chipEl: HTMLButtonElement | undefined = $state();
 	$effect(() => {
-		followTextCourse({ language: data.text.language, targetLanguage: data.text.targetLanguage });
+		if (picker?.needsPick && !pickedOnce) pickerOpen = true;
 	});
+
+	async function pickWelcomeLanguages(native: string, learning: string) {
+		const cookie = (name: string, value: string) =>
+			`${name}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+		document.cookie = cookie(WELCOME_NATIVE_COOKIE, native);
+		document.cookie = cookie(WELCOME_LANGUAGE_COOKIE, learning);
+		pickedOnce = true;
+		pickerOpen = false;
+		// The interface follows the language they said they speak.
+		if (interfaceLocaleFor(native) !== getLocale()) setLocale(interfaceLocaleFor(native));
+		await invalidateAll();
+		chipEl?.focus();
+	}
 
 	// --- Video excerpts ----------------------------------------------------
 	// Suggested excerpts merged with the learner's sets on this video; shared
@@ -146,7 +179,7 @@
 			stripEntry = entry;
 			captureAnalytics('practice excerpt offered', {
 				text_id: data.text.id,
-				language: data.text.language,
+				language: shown.language,
 				token_start: entry.tokenStart
 			});
 		}
@@ -297,7 +330,7 @@
 				reachedMilestones.add(milestone);
 				captureAnalytics('video watch milestone reached', {
 					text_id: data.text.id,
-					language: data.text.language,
+					language: shown.language,
 					milestone_percent: milestone,
 					duration_seconds: Math.round(durationSeconds)
 				});
@@ -309,7 +342,7 @@
 		if (watchedSeconds < 1) return;
 		captureAnalytics('video watch time recorded', {
 			text_id: data.text.id,
-			language: data.text.language,
+			language: shown.language,
 			watch_seconds: Math.round(watchedSeconds),
 			position_seconds: Math.round((currentTimeMillis ?? 0) / 1000)
 		});
@@ -384,7 +417,7 @@
 								playbackTracked = true;
 								captureAnalytics('video playback started', {
 									text_id: data.text.id,
-									language: data.text.language,
+									language: shown.language,
 									duration_seconds: Math.round(ownedPlayer.getDuration())
 								});
 							}
@@ -418,7 +451,7 @@
 	function seekTo(millis: number) {
 		captureAnalytics('video transcript seeked', {
 			text_id: data.text.id,
-			language: data.text.language,
+			language: shown.language,
 			position_seconds: Math.round(millis / 1000)
 		});
 		if (!player || !playerReady) {
@@ -558,13 +591,9 @@
 			{/if}
 		</div>
 	{/if}
-	{#if courseNotice}
-		<p class="course-notice" role="status">
-			<span>{m.courseAutoSwitched({ language: courseNotice })}</span>
-			<button type="button" onclick={() => (courseNotice = null)} aria-label={m.courseAutoSwitchedDismiss()}>×</button>
-		</p>
-	{/if}
-	<p class="eyebrow">{data.text.language.toUpperCase()} · material</p>
+	<p class="eyebrow" class:pending={shown.languagePending}>
+		{shown.languagePending ? m.railDetectingLanguage() : `${shown.language.toUpperCase()} · material`}
+	</p>
 	<h1>{data.thread.title || data.thread.preview}</h1>
 	{#if !isAnonymous() && data.text.analyzedAt && (page.url.pathname === `/thread/${data.thread.id}` || page.url.pathname === '/')}
 		<div class="share-tools">
@@ -600,23 +629,62 @@
 			{/if}
 		</div>
 	{/if}
-	{#if videoId}
-		{#if excerptEntries.length > 0}
-			<button
-				type="button"
-				class="excerpt-count"
-				onclick={() => scrollToExcerpt((nextExcerpt ?? excerptEntries[0]).tokenStart)}
-			>
-				<span class="excerpt-count-mark" aria-hidden="true"></span>
-				<span>{m.excerptCountLink({ count: excerptEntries.length, done: excerptsDone })}</span>
-				<span aria-hidden="true">↓</span>
-			</button>
-		{:else if !data.text.analyzedAt}
-			<p class="excerpt-note">{m.excerptProcessing()}</p>
-		{/if}
-		{#if form && 'practiceError' in form && form.practiceError}
-			<p class="excerpt-error" role="alert">{form.practiceError}</p>
-		{/if}
+	{#if videoId || picker || showTranscriptSwitch}
+		<div class="title-row">
+			{#if videoId}
+				{#if excerptEntries.length > 0}
+					<button
+						type="button"
+						class="excerpt-count"
+						onclick={() => scrollToExcerpt((nextExcerpt ?? excerptEntries[0]).tokenStart)}
+					>
+						<span class="excerpt-count-mark" aria-hidden="true"></span>
+						<span>{m.excerptCountLink({ count: excerptEntries.length, done: excerptsDone })}</span>
+						<span aria-hidden="true">↓</span>
+					</button>
+				{:else if !data.text.analyzedAt}
+					<p class="excerpt-note">{m.excerptProcessing()}</p>
+				{/if}
+			{/if}
+			{#if showTranscriptSwitch}
+				<div class="title-switch">
+					<TranscriptSwitch originalLanguage={shown.language} nativeLanguage={shown.targetLanguage} />
+				</div>
+			{/if}
+			{#if picker}
+				<div class="hover-shows">
+					<span class="hover-shows-label">{m.welcomeHoverShows()}</span>
+					<button
+						bind:this={chipEl}
+						type="button"
+						class="hover-chip"
+						aria-haspopup="dialog"
+						aria-label={m.welcomeHoverChipLabel({ language: languageDisplayName(picker.hover, getLocale()) })}
+						onclick={() => (pickerOpen = true)}
+					>
+						<CourseMark code={picker.hover} size={18} />
+						<span>{languageEndonym(picker.hover)}</span>
+						<span class="hover-chip-caret" aria-hidden="true">▾</span>
+					</button>
+				</div>
+			{/if}
+		</div>
+	{/if}
+	{#if videoId && form && 'practiceError' in form && form.practiceError}
+		<p class="excerpt-error" role="alert">{form.practiceError}</p>
+	{/if}
+	{#if picker}
+		<WelcomeLanguagePicker
+			open={pickerOpen}
+			native={picker.needsPick && !pickedOnce ? undefined : picker.native}
+			learning={picker.needsPick && !pickedOnce ? undefined : picker.learning}
+			required={picker.needsPick && !pickedOnce}
+			onPick={(native, learning) => void pickWelcomeLanguages(native, learning)}
+			onClose={() => {
+				pickerOpen = false;
+				chipEl?.focus();
+			}}
+		/>
 	{/if}
 	<hr />
 	{#key readerKeyFor(data.thread.id)}
@@ -631,7 +699,7 @@
 			{isPlaying}
 			onSeek={videoId ? seekTo : undefined}
 			onStepComplete={videoId ? handleStepComplete : undefined}
-			onCourse={videoId ? followTextCourse : undefined}
+			onText={(t) => (polledText = t)}
 			scrollObstruction={videoFrameEl}
 			excerpts={excerptEntries}
 			{excerptHeader}
@@ -685,8 +753,20 @@
 		text-transform: uppercase;
 		cursor: pointer;
 	}
+	.eyebrow.pending { animation: eyebrow-pending 1.2s ease-in-out infinite; }
+	@keyframes eyebrow-pending { 50% { opacity: .4; } }
+	@media (prefers-reduced-motion: reduce) { .eyebrow.pending { animation: none; } }
 	.eyebrow { margin: 0 0 .6rem; font-family: var(--font-mono); font-size: var(--text-label-md); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--sub-color); }
 	h1 { margin: 0; font-family: var(--font-display); font-size: var(--text-page); font-weight: 500; line-height: 1.15; }
+	.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+	.title-row .excerpt-count, .title-row .excerpt-note { margin-top: 0; }
+	.title-switch { margin-left: auto; }
+	.hover-shows { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+	.hover-shows-label { font-family: var(--font-mono); font-size: var(--text-label-sm); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--sub-color); }
+	.hover-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 4px; border: 1px solid var(--sub-color); border-radius: var(--radius-pill); background: var(--bg-color); color: var(--text-color); font-family: var(--font-body); font-size: var(--text-body-sm); cursor: pointer; }
+	.hover-chip:hover { border-color: var(--main-color); }
+	.hover-chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+	.hover-chip-caret { color: var(--main-color); }
 	.excerpt-count {
 		display: inline-flex;
 		align-items: center;
@@ -704,8 +784,6 @@
 	}
 	.excerpt-count:hover span:nth-child(2) { text-decoration: underline; text-underline-offset: 3px; }
 	.excerpt-count-mark { display: inline-block; width: 7px; height: 14px; border: 1.5px solid var(--main-color); border-left: none; }
-	.course-notice { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 1.2rem; padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--sub-alt-color); font-size: var(--text-body-md); color: var(--text-color); }
-	.course-notice button { flex: none; padding: 0 .25rem; border: 0; background: none; font-size: var(--text-title-sm); line-height: 1; color: var(--sub-color); cursor: pointer; }
 	.excerpt-note { margin: 14px 0 0; font-size: var(--text-body-md); color: var(--sub-color); }
 	.excerpt-error { margin: 14px 0 0; color: var(--error-color); font-size: var(--text-body-md); }
 	.excerpt-header {

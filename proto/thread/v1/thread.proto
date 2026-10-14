@@ -20,6 +20,11 @@ message Thread {
   string created_at        = 8;  // RFC3339
   string last_activity_at  = 9;  // RFC3339
   string text_id           = 10; // set only for kind="text": the single text row it wraps
+  bool   is_welcome        = 11; // onboarding lesson; the rail files it under "Getting started"
+  // The spoken language isn't settled yet (the worker hasn't detected it, or
+  // is waiting on the learner to confirm), so `language` is only the
+  // submitted guess. The rail shows these apart from the language groups.
+  bool   language_pending  = 12;
 }
 
 message ListThreadsRequest {
@@ -28,6 +33,7 @@ message ListThreadsRequest {
   string cursor_time = 1; // RFC3339 timestamp
   string cursor_id   = 2; // thread UUID
   int32  page_size   = 3; // defaults to 20 if 0
+  string language    = 4; // optional: only threads in this (detected) language; empty = all
 }
 
 message ListThreadsResponse {

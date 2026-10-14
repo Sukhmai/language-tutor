@@ -429,10 +429,7 @@ func passkeyInfo(row *db.PasskeyCredential) *userv1.PasskeyInfo {
 }
 
 func passkeyEventProperties(ctx context.Context, q *db.Queries, uid pgtype.UUID) map[string]any {
-	props := map[string]any{"provider": "passkey", "language": "es", "target_language": "en"}
-	if course, err := q.GetActiveCourse(ctx, uid); err == nil {
-		props["language"] = course.Language
-		props["target_language"] = course.TargetLanguage
-	}
+	props := map[string]any{"provider": "passkey"}
+	addLanguageProperties(ctx, q, uid, props)
 	return props
 }

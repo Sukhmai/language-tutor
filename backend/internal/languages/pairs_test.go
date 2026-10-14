@@ -61,8 +61,11 @@ func TestSupportedPairs(t *testing.T) {
 			t.Fatalf("listed pair %v is not supported", pair)
 		}
 	}
-	if IsSupported("es", "es") || IsSupported("fr", "de") {
+	if IsSupported("es", "es") || IsSupported("pt", "en") || IsSupported("en", "pt") {
 		t.Fatal("unsupported language pair was accepted")
+	}
+	if !IsSupported("de", "es") || !IsSupported("fr", "de") {
+		t.Fatal("non-English pair between supported languages was rejected")
 	}
 }
 
@@ -86,8 +89,8 @@ func TestEnglishPairs(t *testing.T) {
 		if pair, ok := PairFor("en", language); !ok || pair.TargetLanguage != language {
 			t.Errorf("PairFor(en, %s) = %v, %v", language, pair, ok)
 		}
-		if IsSupported("es", language) || IsSupported(language, "es") {
-			t.Errorf("unexpected Spanish pair for %s", language)
+		if pair, ok := PairFor(language, "es"); !ok || pair.TargetLanguage != "es" {
+			t.Errorf("PairFor(%s, es) = %v, %v; a Spanish speaker should get Spanish glosses", language, pair, ok)
 		}
 	}
 }

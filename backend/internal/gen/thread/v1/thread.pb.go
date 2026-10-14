@@ -37,8 +37,13 @@ type Thread struct {
 	CreatedAt      string                 `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`                  // RFC3339
 	LastActivityAt string                 `protobuf:"bytes,9,opt,name=last_activity_at,json=lastActivityAt,proto3" json:"last_activity_at,omitempty"` // RFC3339
 	TextId         string                 `protobuf:"bytes,10,opt,name=text_id,json=textId,proto3" json:"text_id,omitempty"`                          // set only for kind="text": the single text row it wraps
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	IsWelcome      bool                   `protobuf:"varint,11,opt,name=is_welcome,json=isWelcome,proto3" json:"is_welcome,omitempty"`                // onboarding lesson; the rail files it under "Getting started"
+	// The spoken language isn't settled yet (the worker hasn't detected it, or
+	// is waiting on the learner to confirm), so `language` is only the
+	// submitted guess. The rail shows these apart from the language groups.
+	LanguagePending bool `protobuf:"varint,12,opt,name=language_pending,json=languagePending,proto3" json:"language_pending,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Thread) Reset() {
@@ -141,6 +146,20 @@ func (x *Thread) GetTextId() string {
 	return ""
 }
 
+func (x *Thread) GetIsWelcome() bool {
+	if x != nil {
+		return x.IsWelcome
+	}
+	return false
+}
+
+func (x *Thread) GetLanguagePending() bool {
+	if x != nil {
+		return x.LanguagePending
+	}
+	return false
+}
+
 type ListThreadsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Cursor fields from the last thread in the previous page. Omit on the
@@ -148,6 +167,7 @@ type ListThreadsRequest struct {
 	CursorTime    string `protobuf:"bytes,1,opt,name=cursor_time,json=cursorTime,proto3" json:"cursor_time,omitempty"` // RFC3339 timestamp
 	CursorId      string `protobuf:"bytes,2,opt,name=cursor_id,json=cursorId,proto3" json:"cursor_id,omitempty"`       // thread UUID
 	PageSize      int32  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`      // defaults to 20 if 0
+	Language      string `protobuf:"bytes,4,opt,name=language,proto3" json:"language,omitempty"`                       // optional: only threads in this (detected) language; empty = all
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -201,6 +221,13 @@ func (x *ListThreadsRequest) GetPageSize() int32 {
 		return x.PageSize
 	}
 	return 0
+}
+
+func (x *ListThreadsRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
 }
 
 type ListThreadsResponse struct {
@@ -934,7 +961,7 @@ var File_thread_v1_thread_proto protoreflect.FileDescriptor
 
 const file_thread_v1_thread_proto_rawDesc = "" +
 	"\n" +
-	"\x16thread/v1/thread.proto\x12\tthread.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto\"\xad\x02\n" +
+	"\x16thread/v1/thread.proto\x12\tthread.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto\"\xf7\x02\n" +
 	"\x06Thread\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -947,12 +974,16 @@ const file_thread_v1_thread_proto_rawDesc = "" +
 	"created_at\x18\b \x01(\tR\tcreatedAt\x12(\n" +
 	"\x10last_activity_at\x18\t \x01(\tR\x0elastActivityAt\x12\x17\n" +
 	"\atext_id\x18\n" +
-	" \x01(\tR\x06textId\"o\n" +
+	" \x01(\tR\x06textId\x12\x1d\n" +
+	"\n" +
+	"is_welcome\x18\v \x01(\bR\tisWelcome\x12)\n" +
+	"\x10language_pending\x18\f \x01(\bR\x0flanguagePending\"\x8b\x01\n" +
 	"\x12ListThreadsRequest\x12\x1f\n" +
 	"\vcursor_time\x18\x01 \x01(\tR\n" +
 	"cursorTime\x12\x1b\n" +
 	"\tcursor_id\x18\x02 \x01(\tR\bcursorId\x12\x1b\n" +
-	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\"f\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1a\n" +
+	"\blanguage\x18\x04 \x01(\tR\blanguage\"f\n" +
 	"\x13ListThreadsResponse\x12+\n" +
 	"\athreads\x18\x01 \x03(\v2\x11.thread.v1.ThreadR\athreads\x12\"\n" +
 	"\rhas_next_page\x18\x02 \x01(\bR\vhasNextPage\"1\n" +

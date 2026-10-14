@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import text_pb
-from .text_pb import AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
+from .text_pb import AssessShadowingRequest, AssessShadowingResponse, ConfirmTextLanguageRequest, ConfirmTextLanguageResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -32,6 +32,9 @@ class TextService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse], /) -> GetTextResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def confirm_text_language(self, request: ConfirmTextLanguageRequest, ctx: RequestContext[ConfirmTextLanguageRequest, ConfirmTextLanguageResponse], /) -> ConfirmTextLanguageResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse], /) -> GetAudioPlaybackResponse:
@@ -92,6 +95,16 @@ class TextServiceASGIApplication(ConnectASGIApplication[TextService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_text,
+                ),
+                "/text.v1.TextService/ConfirmTextLanguage": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ConfirmTextLanguage",
+                        service_name="text.v1.TextService",
+                        input=ConfirmTextLanguageRequest,
+                        output=ConfirmTextLanguageResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.confirm_text_language,
                 ),
                 "/text.v1.TextService/GetAudioPlayback": Endpoint.unary(
                     method=MethodInfo(
@@ -211,6 +224,26 @@ class TextServiceClient(ConnectClient):
                 service_name="text.v1.TextService",
                 input=GetTextRequest,
                 output=GetTextResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def confirm_text_language(
+        self,
+        request: ConfirmTextLanguageRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ConfirmTextLanguageResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ConfirmTextLanguage",
+                service_name="text.v1.TextService",
+                input=ConfirmTextLanguageRequest,
+                output=ConfirmTextLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -364,6 +397,9 @@ class TextServiceSync(Protocol):
     def get_text(self, request: GetTextRequest, ctx: RequestContext[GetTextRequest, GetTextResponse], /) -> GetTextResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def confirm_text_language(self, request: ConfirmTextLanguageRequest, ctx: RequestContext[ConfirmTextLanguageRequest, ConfirmTextLanguageResponse], /) -> ConfirmTextLanguageResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def get_audio_playback(self, request: GetAudioPlaybackRequest, ctx: RequestContext[GetAudioPlaybackRequest, GetAudioPlaybackResponse], /) -> GetAudioPlaybackResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -420,6 +456,16 @@ class TextServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_text,
+                ),
+                "/text.v1.TextService/ConfirmTextLanguage": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ConfirmTextLanguage",
+                        service_name="text.v1.TextService",
+                        input=ConfirmTextLanguageRequest,
+                        output=ConfirmTextLanguageResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.confirm_text_language,
                 ),
                 "/text.v1.TextService/GetAudioPlayback": EndpointSync.unary(
                     method=MethodInfo(
@@ -538,6 +584,25 @@ class TextServiceClientSync(ConnectClientSync):
                 service_name="text.v1.TextService",
                 input=GetTextRequest,
                 output=GetTextResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def confirm_text_language(
+        self,
+        request: ConfirmTextLanguageRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ConfirmTextLanguageResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ConfirmTextLanguage",
+                service_name="text.v1.TextService",
+                input=ConfirmTextLanguageRequest,
+                output=ConfirmTextLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

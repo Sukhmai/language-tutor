@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { extractLocaleFromRequest } from '$lib/paraglide/runtime';
 import { createGuestSession } from '$lib/server/guest';
 import { getThreadClient } from '$lib/server/threadClient';
 import type { RequestHandler } from './$types';
@@ -11,10 +10,10 @@ import type { RequestHandler } from './$types';
  * against that copy's ids. Idempotent: a visitor who already has a session
  * (a double click, a second tab) gets their existing thread back.
  */
-export const POST: RequestHandler = async ({ locals, cookies, request }) => {
+export const POST: RequestHandler = async ({ locals, cookies }) => {
 	let userId = locals.userId;
 	if (locals.anonymous) {
-		userId = await createGuestSession(cookies, extractLocaleFromRequest(request));
+		userId = await createGuestSession(cookies);
 	}
 	const { threads } = await getThreadClient(userId).listThreads({ pageSize: 1 });
 	const thread = threads[0];

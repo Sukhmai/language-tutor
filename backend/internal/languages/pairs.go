@@ -2,6 +2,8 @@
 // is directional: each direction has independent learner state.
 package languages
 
+import "slices"
+
 type Pair struct {
 	Language       string
 	TargetLanguage string
@@ -37,6 +39,9 @@ func Codes() []string {
 // wins, so a learner's native language is preserved. ok is false when no
 // supported course teaches the language.
 func PairFor(language, preferredTarget string) (pair Pair, ok bool) {
+	if IsSupported(language, preferredTarget) {
+		return Pair{Language: language, TargetLanguage: preferredTarget}, true
+	}
 	for _, candidate := range SupportedPairs() {
 		if candidate.Language != language {
 			continue
@@ -51,11 +56,9 @@ func PairFor(language, preferredTarget string) (pair Pair, ok bool) {
 	return pair, ok
 }
 
+// IsSupported reports whether content in language can be glossed in
+// targetLanguage. Any two distinct supported languages qualify: the gloss
+// language is the learner's native language, which need not be English.
 func IsSupported(language, targetLanguage string) bool {
-	for _, pair := range SupportedPairs() {
-		if pair.Language == language && pair.TargetLanguage == targetLanguage {
-			return true
-		}
-	}
-	return false
+	return language != targetLanguage && slices.Contains(Codes(), language) && slices.Contains(Codes(), targetLanguage)
 }

@@ -4,7 +4,6 @@ import { paraglideMiddleware } from '$lib/paraglide/server';
 import { getSession, SESSION_COOKIE } from '$lib/server/session';
 import { createGuestSession } from '$lib/server/guest';
 import { classifyCookieless } from '$lib/server/visitor';
-import { extractLocaleFromRequest } from '$lib/paraglide/runtime';
 
 const handleAuth: Handle = async ({ event, resolve }) => {
 	const sessionId = event.cookies.get(SESSION_COOKIE.name);
@@ -32,7 +31,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		return resolve(event);
 	}
 
-	event.locals.userId = await createGuestSession(event.cookies, extractLocaleFromRequest(event.request));
+	event.locals.userId = await createGuestSession(event.cookies);
 	event.locals.hasAccount = false;
 	event.locals.anonymous = false;
 	return resolve(event);

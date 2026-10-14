@@ -51,12 +51,15 @@ class Course(Message[_CourseFields]):
         language: str
         target_language: str
 
-_ListSupportedCoursesRequestFields: TypeAlias = NoReturn
+_GetNativeLanguageRequestFields: TypeAlias = NoReturn
 
-class ListSupportedCoursesRequest(Message[_ListSupportedCoursesRequestFields]):
+class GetNativeLanguageRequest(Message[_GetNativeLanguageRequestFields]):
     """
+    The learner's native ("I speak") language: glosses and native-language
+    transcripts are shown in it.
+
     ```proto
-    message course.v1.ListSupportedCoursesRequest
+    message course.v1.GetNativeLanguageRequest
     ```
     """
 
@@ -69,154 +72,100 @@ class ListSupportedCoursesRequest(Message[_ListSupportedCoursesRequestFields]):
         ) -> None:
             pass
 
-_ListSupportedCoursesResponseFields: TypeAlias = Literal["courses"]
+_GetNativeLanguageResponseFields: TypeAlias = Literal["native_language"]
 
-class ListSupportedCoursesResponse(Message[_ListSupportedCoursesResponseFields]):
+class GetNativeLanguageResponse(Message[_GetNativeLanguageResponseFields]):
     """
     ```proto
-    message course.v1.ListSupportedCoursesResponse
+    message course.v1.GetNativeLanguageResponse
     ```
 
     Attributes:
-        courses:
+        native_language:
             ```proto
-            repeated course.v1.Course courses = 1;
+            string native_language = 1;
             ```
     """
 
-    __slots__ = ("courses",)
+    __slots__ = ("native_language",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            courses: list[Course] | None = None,
+            native_language: str = "",
         ) -> None:
             pass
 
-        courses: list[Course]
+        native_language: str
 
-_GetActiveCourseRequestFields: TypeAlias = NoReturn
+_SetNativeLanguageRequestFields: TypeAlias = Literal["native_language"]
 
-class GetActiveCourseRequest(Message[_GetActiveCourseRequestFields]):
+class SetNativeLanguageRequest(Message[_SetNativeLanguageRequestFields]):
     """
     ```proto
-    message course.v1.GetActiveCourseRequest
-    ```
-    """
-
-    __slots__ = ()
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-        ) -> None:
-            pass
-
-_GetActiveCourseResponseFields: TypeAlias = Literal["course"]
-
-class GetActiveCourseResponse(Message[_GetActiveCourseResponseFields]):
-    """
-    ```proto
-    message course.v1.GetActiveCourseResponse
+    message course.v1.SetNativeLanguageRequest
     ```
 
     Attributes:
-        course:
+        native_language:
             ```proto
-            optional course.v1.Course course = 1;
+            string native_language = 1;
             ```
     """
 
-    __slots__ = ("course",)
+    __slots__ = ("native_language",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            course: Course | None = None,
+            native_language: str = "",
         ) -> None:
             pass
 
-        course: Course | None
+        native_language: str
 
-_SetActiveCourseRequestFields: TypeAlias = Literal["language", "target_language"]
+_SetNativeLanguageResponseFields: TypeAlias = Literal["native_language"]
 
-class SetActiveCourseRequest(Message[_SetActiveCourseRequestFields]):
+class SetNativeLanguageResponse(Message[_SetNativeLanguageResponseFields]):
     """
     ```proto
-    message course.v1.SetActiveCourseRequest
+    message course.v1.SetNativeLanguageResponse
     ```
 
     Attributes:
-        language:
+        native_language:
             ```proto
-            string language = 1;
-            ```
-        target_language:
-            ```proto
-            string target_language = 2;
+            string native_language = 1;
             ```
     """
 
-    __slots__ = ("language", "target_language")
+    __slots__ = ("native_language",)
 
     if TYPE_CHECKING:
 
         def __init__(
             self,
             *,
-            language: str = "",
-            target_language: str = "",
+            native_language: str = "",
         ) -> None:
             pass
 
-        language: str
-        target_language: str
-
-_SetActiveCourseResponseFields: TypeAlias = Literal["course"]
-
-class SetActiveCourseResponse(Message[_SetActiveCourseResponseFields]):
-    """
-    ```proto
-    message course.v1.SetActiveCourseResponse
-    ```
-
-    Attributes:
-        course:
-            ```proto
-            optional course.v1.Course course = 1;
-            ```
-    """
-
-    __slots__ = ("course",)
-
-    if TYPE_CHECKING:
-
-        def __init__(
-            self,
-            *,
-            course: Course | None = None,
-        ) -> None:
-            pass
-
-        course: Course | None
+        native_language: str
 
 
 _DESC = file_desc(
-    b'\n\x16course/v1/course.proto\x12\tcourse.v1"M\n\x06Course\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"\x1d\n\x1bListSupportedCoursesRequest"K\n\x1cListSupportedCoursesResponse\x12+\n\x07courses\x18\x01 \x03(\x0b2\x11.course.v1.CourseR\x07courses"\x18\n\x16GetActiveCourseRequest"D\n\x17GetActiveCourseResponse\x12)\n\x06course\x18\x01 \x01(\x0b2\x11.course.v1.CourseR\x06course"]\n\x16SetActiveCourseRequest\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"D\n\x17SetActiveCourseResponse\x12)\n\x06course\x18\x01 \x01(\x0b2\x11.course.v1.CourseR\x06course2\xb2\x02\n\rCourseService\x12i\n\x14ListSupportedCourses\x12&.course.v1.ListSupportedCoursesRequest\x1a\'.course.v1.ListSupportedCoursesResponse"\x00\x12Z\n\x0fGetActiveCourse\x12!.course.v1.GetActiveCourseRequest\x1a".course.v1.GetActiveCourseResponse"\x00\x12Z\n\x0fSetActiveCourse\x12!.course.v1.SetActiveCourseRequest\x1a".course.v1.SetActiveCourseResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/course/v1;coursev1b\x06proto3',
+    b'\n\x16course/v1/course.proto\x12\tcourse.v1"M\n\x06Course\x12\x1a\n\x08language\x18\x01 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage"\x1a\n\x18GetNativeLanguageRequest"D\n\x19GetNativeLanguageResponse\x12\'\n\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage"C\n\x18SetNativeLanguageRequest\x12\'\n\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage"D\n\x19SetNativeLanguageResponse\x12\'\n\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage2\xd3\x01\n\rCourseService\x12`\n\x11GetNativeLanguage\x12#.course.v1.GetNativeLanguageRequest\x1a$.course.v1.GetNativeLanguageResponse"\x00\x12`\n\x11SetNativeLanguage\x12#.course.v1.SetNativeLanguageRequest\x1a$.course.v1.SetNativeLanguageResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/course/v1;coursev1b\x06proto3',
     [],
     {
         "Course": Course,
-        "ListSupportedCoursesRequest": ListSupportedCoursesRequest,
-        "ListSupportedCoursesResponse": ListSupportedCoursesResponse,
-        "GetActiveCourseRequest": GetActiveCourseRequest,
-        "GetActiveCourseResponse": GetActiveCourseResponse,
-        "SetActiveCourseRequest": SetActiveCourseRequest,
-        "SetActiveCourseResponse": SetActiveCourseResponse,
+        "GetNativeLanguageRequest": GetNativeLanguageRequest,
+        "GetNativeLanguageResponse": GetNativeLanguageResponse,
+        "SetNativeLanguageRequest": SetNativeLanguageRequest,
+        "SetNativeLanguageResponse": SetNativeLanguageResponse,
     },
 )
 

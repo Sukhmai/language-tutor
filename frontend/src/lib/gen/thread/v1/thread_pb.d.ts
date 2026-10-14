@@ -82,6 +82,22 @@ export declare type Thread = Message<"thread.v1.Thread"> & {
    * @generated from field: string text_id = 10;
    */
   textId: string;
+
+  /**
+   * onboarding lesson; the rail files it under "Getting started"
+   *
+   * @generated from field: bool is_welcome = 11;
+   */
+  isWelcome: boolean;
+
+  /**
+   * The spoken language isn't settled yet (the worker hasn't detected it, or
+   * is waiting on the learner to confirm), so `language` is only the
+   * submitted guess. The rail shows these apart from the language groups.
+   *
+   * @generated from field: bool language_pending = 12;
+   */
+  languagePending: boolean;
 };
 
 /**
@@ -117,6 +133,13 @@ export declare type ListThreadsRequest = Message<"thread.v1.ListThreadsRequest">
    * @generated from field: int32 page_size = 3;
    */
   pageSize: number;
+
+  /**
+   * optional: only threads in this (detected) language; empty = all
+   *
+   * @generated from field: string language = 4;
+   */
+  language: string;
 };
 
 /**

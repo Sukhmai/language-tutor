@@ -1,11 +1,11 @@
 import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { m } from '$lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	const { language } = await loadActiveCourse(locals.userId);
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const language = await loadStudyLanguage(locals.userId, url);
 	const client = getVocabClient(locals.userId);
 	const [response, stats] = await Promise.all([
 		client.startVocabProbe({ language }),
@@ -24,8 +24,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 export const actions: Actions = {
 	// Live, never-persisted estimate for the fill meter. Failure is silent to the
 	// user: the meter just keeps its last value until the next answer.
-	estimate: async ({ request, locals }) => {
-		const { language } = await loadActiveCourse(locals.userId);
+	estimate: async ({ request, locals, url }) => {
+		const language = await loadStudyLanguage(locals.userId, url);
 		const form = await request.formData();
 		const sessionId = (form.get('sessionId') ?? '').toString();
 		const itemIds = form.getAll('itemId').map((v) => v.toString());
@@ -46,8 +46,8 @@ export const actions: Actions = {
 		}
 	},
 
-	submitProbe: async ({ request, locals }) => {
-		const { language } = await loadActiveCourse(locals.userId);
+	submitProbe: async ({ request, locals, url }) => {
+		const language = await loadStudyLanguage(locals.userId, url);
 		const form = await request.formData();
 		const sessionId = (form.get('sessionId') ?? '').toString();
 		const itemIds = form.getAll('itemId').map((v) => v.toString());

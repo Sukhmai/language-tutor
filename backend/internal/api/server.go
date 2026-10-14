@@ -84,7 +84,6 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, redisClient *redis.
 		pool: pool, db: queries, webauthn: wn, challenges: challenges, analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(coursev1connect.NewCourseServiceHandler(&CourseHandler{
-		pool:      pool,
 		db:        queries,
 		analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))

@@ -28,6 +28,16 @@ export declare type CreateUserRequest = Message<"user.v1.CreateUserRequest"> & {
    * @generated from field: course.v1.Course preferred_course = 1;
    */
   preferredCourse?: Course | undefined;
+
+  /**
+   * The visitor's native language ("I speak"), inferred from the browser.
+   * Independent of the course: an English speaker who picks German in the
+   * welcome picker has course en->de but still speaks English. Defaults to
+   * English when empty or unsupported.
+   *
+   * @generated from field: string native_language = 2;
+   */
+  nativeLanguage: string;
 };
 
 /**

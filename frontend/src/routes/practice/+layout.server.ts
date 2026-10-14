@@ -1,7 +1,7 @@
 import { getVocabClient } from '$lib/server/vocabClient';
 import { getPracticeClient } from '$lib/server/practiceClient';
 import { forecastTimezone } from '$lib/server/timezone';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { practiceSetsPageSize, readPracticeSort } from '$lib/practiceSort';
 import { isVideoRunnerPath } from '$lib/practice/videoSets';
 import { toLibraryVideo, type LibraryVideo } from '$lib/practice/library';
@@ -34,7 +34,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 	}
 
 	const practice = getPracticeClient(locals.userId);
-	const { language } = await loadActiveCourse(locals.userId);
+	const language = await loadStudyLanguage(locals.userId, url);
 
 	// Streamed: the hub shows skeleton cards and the rail its plain labels
 	// until it lands. A failed call reads as an empty library.
