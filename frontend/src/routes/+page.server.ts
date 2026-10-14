@@ -1,6 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { inferCourseForLocale } from '$lib/course';
-import { getLocale } from '$lib/paraglide/runtime';
+import { welcomeChoice, WELCOME_LANGUAGE_COOKIE, WELCOME_NATIVE_COOKIE } from '$lib/welcomeChoice';
 import { loadReader } from '$lib/server/readerLoad';
 import { loadWelcomeReader } from '$lib/server/welcomeReader';
 import { saveWord, unsaveWord, resetWord } from '$lib/server/wordActions';
@@ -10,14 +9,14 @@ import type { Actions, PageServerLoad } from './$types';
 // welcome lesson (no user is created until the visitor acts), and a returning
 // learner sees their latest thread in place. That also means a crawler gets a
 // real page here.
-export const load: PageServerLoad = async ({ locals, parent, depends, setHeaders }) => {
+export const load: PageServerLoad = async ({ locals, parent, depends, setHeaders, cookies }) => {
 	depends('app:thread-excerpts');
-	// The lesson follows the visitor's locale (cookie, then Accept-Language),
-	// and a signed-in learner sees something else entirely.
+	// The lesson follows the languages the visitor picked (cookies), and a
+	// signed-in learner sees something else entirely.
 	setHeaders({ vary: 'Accept-Language, Cookie' });
 
 	if (locals.anonymous) {
-		return { anonymous: true, reader: await loadWelcomeReader(inferCourseForLocale(getLocale())) };
+		return { anonymous: true, reader: await loadWelcomeReader(welcomeChoice(cookies.get(WELCOME_NATIVE_COOKIE), cookies.get(WELCOME_LANGUAGE_COOKIE)).course) };
 	}
 
 	const { threads } = await parent();

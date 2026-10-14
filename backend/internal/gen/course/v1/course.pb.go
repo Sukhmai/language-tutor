@@ -74,26 +74,28 @@ func (x *Course) GetTargetLanguage() string {
 	return ""
 }
 
-type ListSupportedCoursesRequest struct {
+// The learner's native ("I speak") language: glosses and native-language
+// transcripts are shown in it.
+type GetNativeLanguageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSupportedCoursesRequest) Reset() {
-	*x = ListSupportedCoursesRequest{}
+func (x *GetNativeLanguageRequest) Reset() {
+	*x = GetNativeLanguageRequest{}
 	mi := &file_course_v1_course_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSupportedCoursesRequest) String() string {
+func (x *GetNativeLanguageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSupportedCoursesRequest) ProtoMessage() {}
+func (*GetNativeLanguageRequest) ProtoMessage() {}
 
-func (x *ListSupportedCoursesRequest) ProtoReflect() protoreflect.Message {
+func (x *GetNativeLanguageRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_course_v1_course_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -105,158 +107,33 @@ func (x *ListSupportedCoursesRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSupportedCoursesRequest.ProtoReflect.Descriptor instead.
-func (*ListSupportedCoursesRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetNativeLanguageRequest.ProtoReflect.Descriptor instead.
+func (*GetNativeLanguageRequest) Descriptor() ([]byte, []int) {
 	return file_course_v1_course_proto_rawDescGZIP(), []int{1}
 }
 
-type ListSupportedCoursesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Courses       []*Course              `protobuf:"bytes,1,rep,name=courses,proto3" json:"courses,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListSupportedCoursesResponse) Reset() {
-	*x = ListSupportedCoursesResponse{}
-	mi := &file_course_v1_course_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListSupportedCoursesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListSupportedCoursesResponse) ProtoMessage() {}
-
-func (x *ListSupportedCoursesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_course_v1_course_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListSupportedCoursesResponse.ProtoReflect.Descriptor instead.
-func (*ListSupportedCoursesResponse) Descriptor() ([]byte, []int) {
-	return file_course_v1_course_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *ListSupportedCoursesResponse) GetCourses() []*Course {
-	if x != nil {
-		return x.Courses
-	}
-	return nil
-}
-
-type GetActiveCourseRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetActiveCourseRequest) Reset() {
-	*x = GetActiveCourseRequest{}
-	mi := &file_course_v1_course_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetActiveCourseRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetActiveCourseRequest) ProtoMessage() {}
-
-func (x *GetActiveCourseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_course_v1_course_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetActiveCourseRequest.ProtoReflect.Descriptor instead.
-func (*GetActiveCourseRequest) Descriptor() ([]byte, []int) {
-	return file_course_v1_course_proto_rawDescGZIP(), []int{3}
-}
-
-type GetActiveCourseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Course        *Course                `protobuf:"bytes,1,opt,name=course,proto3" json:"course,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetActiveCourseResponse) Reset() {
-	*x = GetActiveCourseResponse{}
-	mi := &file_course_v1_course_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetActiveCourseResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetActiveCourseResponse) ProtoMessage() {}
-
-func (x *GetActiveCourseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_course_v1_course_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetActiveCourseResponse.ProtoReflect.Descriptor instead.
-func (*GetActiveCourseResponse) Descriptor() ([]byte, []int) {
-	return file_course_v1_course_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *GetActiveCourseResponse) GetCourse() *Course {
-	if x != nil {
-		return x.Course
-	}
-	return nil
-}
-
-type SetActiveCourseRequest struct {
+type GetNativeLanguageResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	Language       string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
-	TargetLanguage string                 `protobuf:"bytes,2,opt,name=target_language,json=targetLanguage,proto3" json:"target_language,omitempty"`
+	NativeLanguage string                 `protobuf:"bytes,1,opt,name=native_language,json=nativeLanguage,proto3" json:"native_language,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
-func (x *SetActiveCourseRequest) Reset() {
-	*x = SetActiveCourseRequest{}
-	mi := &file_course_v1_course_proto_msgTypes[5]
+func (x *GetNativeLanguageResponse) Reset() {
+	*x = GetNativeLanguageResponse{}
+	mi := &file_course_v1_course_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetActiveCourseRequest) String() string {
+func (x *GetNativeLanguageResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetActiveCourseRequest) ProtoMessage() {}
+func (*GetNativeLanguageResponse) ProtoMessage() {}
 
-func (x *SetActiveCourseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_course_v1_course_proto_msgTypes[5]
+func (x *GetNativeLanguageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_course_v1_course_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,47 +144,40 @@ func (x *SetActiveCourseRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetActiveCourseRequest.ProtoReflect.Descriptor instead.
-func (*SetActiveCourseRequest) Descriptor() ([]byte, []int) {
-	return file_course_v1_course_proto_rawDescGZIP(), []int{5}
+// Deprecated: Use GetNativeLanguageResponse.ProtoReflect.Descriptor instead.
+func (*GetNativeLanguageResponse) Descriptor() ([]byte, []int) {
+	return file_course_v1_course_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *SetActiveCourseRequest) GetLanguage() string {
+func (x *GetNativeLanguageResponse) GetNativeLanguage() string {
 	if x != nil {
-		return x.Language
+		return x.NativeLanguage
 	}
 	return ""
 }
 
-func (x *SetActiveCourseRequest) GetTargetLanguage() string {
-	if x != nil {
-		return x.TargetLanguage
-	}
-	return ""
+type SetNativeLanguageRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	NativeLanguage string                 `protobuf:"bytes,1,opt,name=native_language,json=nativeLanguage,proto3" json:"native_language,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-type SetActiveCourseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Course        *Course                `protobuf:"bytes,1,opt,name=course,proto3" json:"course,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetActiveCourseResponse) Reset() {
-	*x = SetActiveCourseResponse{}
-	mi := &file_course_v1_course_proto_msgTypes[6]
+func (x *SetNativeLanguageRequest) Reset() {
+	*x = SetNativeLanguageRequest{}
+	mi := &file_course_v1_course_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetActiveCourseResponse) String() string {
+func (x *SetNativeLanguageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetActiveCourseResponse) ProtoMessage() {}
+func (*SetNativeLanguageRequest) ProtoMessage() {}
 
-func (x *SetActiveCourseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_course_v1_course_proto_msgTypes[6]
+func (x *SetNativeLanguageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_course_v1_course_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,16 +188,60 @@ func (x *SetActiveCourseResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetActiveCourseResponse.ProtoReflect.Descriptor instead.
-func (*SetActiveCourseResponse) Descriptor() ([]byte, []int) {
-	return file_course_v1_course_proto_rawDescGZIP(), []int{6}
+// Deprecated: Use SetNativeLanguageRequest.ProtoReflect.Descriptor instead.
+func (*SetNativeLanguageRequest) Descriptor() ([]byte, []int) {
+	return file_course_v1_course_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *SetActiveCourseResponse) GetCourse() *Course {
+func (x *SetNativeLanguageRequest) GetNativeLanguage() string {
 	if x != nil {
-		return x.Course
+		return x.NativeLanguage
 	}
-	return nil
+	return ""
+}
+
+type SetNativeLanguageResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	NativeLanguage string                 `protobuf:"bytes,1,opt,name=native_language,json=nativeLanguage,proto3" json:"native_language,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SetNativeLanguageResponse) Reset() {
+	*x = SetNativeLanguageResponse{}
+	mi := &file_course_v1_course_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNativeLanguageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNativeLanguageResponse) ProtoMessage() {}
+
+func (x *SetNativeLanguageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_course_v1_course_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNativeLanguageResponse.ProtoReflect.Descriptor instead.
+func (*SetNativeLanguageResponse) Descriptor() ([]byte, []int) {
+	return file_course_v1_course_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetNativeLanguageResponse) GetNativeLanguage() string {
+	if x != nil {
+		return x.NativeLanguage
+	}
+	return ""
 }
 
 var File_course_v1_course_proto protoreflect.FileDescriptor
@@ -337,22 +251,17 @@ const file_course_v1_course_proto_rawDesc = "" +
 	"\x16course/v1/course.proto\x12\tcourse.v1\"M\n" +
 	"\x06Course\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage\"\x1d\n" +
-	"\x1bListSupportedCoursesRequest\"K\n" +
-	"\x1cListSupportedCoursesResponse\x12+\n" +
-	"\acourses\x18\x01 \x03(\v2\x11.course.v1.CourseR\acourses\"\x18\n" +
-	"\x16GetActiveCourseRequest\"D\n" +
-	"\x17GetActiveCourseResponse\x12)\n" +
-	"\x06course\x18\x01 \x01(\v2\x11.course.v1.CourseR\x06course\"]\n" +
-	"\x16SetActiveCourseRequest\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\x12'\n" +
-	"\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage\"D\n" +
-	"\x17SetActiveCourseResponse\x12)\n" +
-	"\x06course\x18\x01 \x01(\v2\x11.course.v1.CourseR\x06course2\xb2\x02\n" +
-	"\rCourseService\x12i\n" +
-	"\x14ListSupportedCourses\x12&.course.v1.ListSupportedCoursesRequest\x1a'.course.v1.ListSupportedCoursesResponse\"\x00\x12Z\n" +
-	"\x0fGetActiveCourse\x12!.course.v1.GetActiveCourseRequest\x1a\".course.v1.GetActiveCourseResponse\"\x00\x12Z\n" +
-	"\x0fSetActiveCourse\x12!.course.v1.SetActiveCourseRequest\x1a\".course.v1.SetActiveCourseResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/course/v1;coursev1b\x06proto3"
+	"\x0ftarget_language\x18\x02 \x01(\tR\x0etargetLanguage\"\x1a\n" +
+	"\x18GetNativeLanguageRequest\"D\n" +
+	"\x19GetNativeLanguageResponse\x12'\n" +
+	"\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage\"C\n" +
+	"\x18SetNativeLanguageRequest\x12'\n" +
+	"\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage\"D\n" +
+	"\x19SetNativeLanguageResponse\x12'\n" +
+	"\x0fnative_language\x18\x01 \x01(\tR\x0enativeLanguage2\xd3\x01\n" +
+	"\rCourseService\x12`\n" +
+	"\x11GetNativeLanguage\x12#.course.v1.GetNativeLanguageRequest\x1a$.course.v1.GetNativeLanguageResponse\"\x00\x12`\n" +
+	"\x11SetNativeLanguage\x12#.course.v1.SetNativeLanguageRequest\x1a$.course.v1.SetNativeLanguageResponse\"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/course/v1;coursev1b\x06proto3"
 
 var (
 	file_course_v1_course_proto_rawDescOnce sync.Once
@@ -366,31 +275,24 @@ func file_course_v1_course_proto_rawDescGZIP() []byte {
 	return file_course_v1_course_proto_rawDescData
 }
 
-var file_course_v1_course_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_course_v1_course_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_course_v1_course_proto_goTypes = []any{
-	(*Course)(nil),                       // 0: course.v1.Course
-	(*ListSupportedCoursesRequest)(nil),  // 1: course.v1.ListSupportedCoursesRequest
-	(*ListSupportedCoursesResponse)(nil), // 2: course.v1.ListSupportedCoursesResponse
-	(*GetActiveCourseRequest)(nil),       // 3: course.v1.GetActiveCourseRequest
-	(*GetActiveCourseResponse)(nil),      // 4: course.v1.GetActiveCourseResponse
-	(*SetActiveCourseRequest)(nil),       // 5: course.v1.SetActiveCourseRequest
-	(*SetActiveCourseResponse)(nil),      // 6: course.v1.SetActiveCourseResponse
+	(*Course)(nil),                    // 0: course.v1.Course
+	(*GetNativeLanguageRequest)(nil),  // 1: course.v1.GetNativeLanguageRequest
+	(*GetNativeLanguageResponse)(nil), // 2: course.v1.GetNativeLanguageResponse
+	(*SetNativeLanguageRequest)(nil),  // 3: course.v1.SetNativeLanguageRequest
+	(*SetNativeLanguageResponse)(nil), // 4: course.v1.SetNativeLanguageResponse
 }
 var file_course_v1_course_proto_depIdxs = []int32{
-	0, // 0: course.v1.ListSupportedCoursesResponse.courses:type_name -> course.v1.Course
-	0, // 1: course.v1.GetActiveCourseResponse.course:type_name -> course.v1.Course
-	0, // 2: course.v1.SetActiveCourseResponse.course:type_name -> course.v1.Course
-	1, // 3: course.v1.CourseService.ListSupportedCourses:input_type -> course.v1.ListSupportedCoursesRequest
-	3, // 4: course.v1.CourseService.GetActiveCourse:input_type -> course.v1.GetActiveCourseRequest
-	5, // 5: course.v1.CourseService.SetActiveCourse:input_type -> course.v1.SetActiveCourseRequest
-	2, // 6: course.v1.CourseService.ListSupportedCourses:output_type -> course.v1.ListSupportedCoursesResponse
-	4, // 7: course.v1.CourseService.GetActiveCourse:output_type -> course.v1.GetActiveCourseResponse
-	6, // 8: course.v1.CourseService.SetActiveCourse:output_type -> course.v1.SetActiveCourseResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1, // 0: course.v1.CourseService.GetNativeLanguage:input_type -> course.v1.GetNativeLanguageRequest
+	3, // 1: course.v1.CourseService.SetNativeLanguage:input_type -> course.v1.SetNativeLanguageRequest
+	2, // 2: course.v1.CourseService.GetNativeLanguage:output_type -> course.v1.GetNativeLanguageResponse
+	4, // 3: course.v1.CourseService.SetNativeLanguage:output_type -> course.v1.SetNativeLanguageResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
+	0, // [0:0] is the sub-list for extension type_name
+	0, // [0:0] is the sub-list for extension extendee
+	0, // [0:0] is the sub-list for field type_name
 }
 
 func init() { file_course_v1_course_proto_init() }
@@ -404,7 +306,7 @@ func file_course_v1_course_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_course_v1_course_proto_rawDesc), len(file_course_v1_course_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -4,6 +4,7 @@ import { getPracticeClient } from '$lib/server/practiceClient';
 import { loadReader } from '$lib/server/readerLoad';
 import { saveWord, unsaveWord, resetWord } from '$lib/server/wordActions';
 import type { Actions, PageServerLoad } from './$types';
+import { captureServerEvent } from '$lib/server/analytics';
 
 export const load: PageServerLoad = async ({ params, locals, depends }) => {
 	// Invalidated by the page once the pipeline's excerpts step completes, so
@@ -16,6 +17,24 @@ export const actions: Actions = {
 	saveWord,
 	unsaveWord,
 	resetWord,
+	createShare: async ({ locals, params }) => {
+		try {
+			const { shareId } = await getThreadClient(locals.userId).createShare({ threadId: params.id });
+			return { shareId };
+		} catch {
+			captureServerEvent(locals.userId, 'thread share failed', { language: 'unknown', source: 'youtube', stage: 'creation' });
+			return fail(400, { shareError: 'This lesson is not ready to share yet. Try again after it finishes processing.' });
+		}
+	},
+	revokeShare: async ({ locals, params }) => {
+		try {
+			await getThreadClient(locals.userId).revokeShare({ threadId: params.id });
+			return { shareRevoked: true };
+		} catch {
+			captureServerEvent(locals.userId, 'thread share failed', { language: 'unknown', source: 'youtube', stage: 'revocation' });
+			return fail(502, { shareError: 'Could not turn off this link. Please try again.' });
+		}
+	},
 	startVideoPractice: async ({ locals, request, params }) => {
 		const form = await request.formData();
 		const textId = String(form.get('textId') ?? '');

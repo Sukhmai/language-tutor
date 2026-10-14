@@ -3,16 +3,17 @@
 	// Modal (scrim blocks, focus trapped, page behind inert, body scroll locked)
 	// and two-state -- no detents, no drag. The sheet *chrome* is SheetShell,
 	// shared with BottomSheet so the two can't visually diverge; everything
-	// modal-specific lives here. The course (text/translation language) is
-	// switched from the lockup, not here.
+	// modal-specific lives here.
 
 	import { page } from '$app/state';
 	import { captureAnalytics } from '$lib/analytics';
-	import FeedbackForm from '$lib/FeedbackForm.svelte';
-	import { activeCourse } from '$lib/course';
+	import { studyLanguage } from '$lib/studyLanguage';
 	import { passkeyChooser } from '$lib/passkeyChooser.svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
+	import Button from '$lib/ui/Button.svelte';
+	import { getLocale, locales, type Locale } from '$lib/paraglide/runtime.js';
+	import { languageEndonym } from '$lib/languages';
+	import { nativeLanguageChoices, nativeLanguageStore } from '$lib/nativeLanguage.svelte';
 	import { themeStore } from '$lib/theme.svelte';
 	import { themeNames, type ThemeName } from '$lib/themes';
 	import SheetShell from '$lib/SheetShell.svelte';
@@ -29,11 +30,6 @@
 		onClose: () => void;
 	} = $props();
 
-	const localeNames: Record<Locale, string> = {
-		en: 'English',
-		es: 'Español'
-	};
-
 	let sheetEl: HTMLElement | undefined = $state();
 	let closeButtonEl: HTMLButtonElement | undefined = $state();
 
@@ -49,9 +45,9 @@
 		};
 	});
 
-	function recordChange(setting: 'theme' | 'interface_language', value: string) {
+	function recordChange(setting: 'theme' | 'interface_language' | 'native_language', value: string) {
 		captureAnalytics('setting changed', {
-			language: activeCourse().language,
+			language: studyLanguage(),
 			source: 'mobile_sheet',
 			setting,
 			value
@@ -67,7 +63,13 @@
 	function selectInterfaceLanguage(locale: Locale) {
 		if (locale === getLocale()) return;
 		recordChange('interface_language', locale);
-		setLocale(locale);
+		nativeLanguageStore.chooseInterface(locale);
+	}
+
+	function selectNative(code: string) {
+		if (code === nativeLanguageStore.current) return;
+		recordChange('native_language', code);
+		void nativeLanguageStore.set(code);
 	}
 
 	function onWindowKeydown(event: KeyboardEvent) {
@@ -146,6 +148,23 @@
 		</div>
 
 		<div class="group">
+			<p class="group-label">{m.iSpeakLabel()}</p>
+			<div class="chip-row">
+				{#each nativeLanguageChoices as code (code)}
+					<button
+						type="button"
+						class="chip"
+						class:active={code === nativeLanguageStore.current}
+						aria-pressed={code === nativeLanguageStore.current}
+						onclick={() => selectNative(code)}
+					>
+						{languageEndonym(code)}
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<div class="group">
 			<p class="group-label">{m.interfaceLanguageLabel()}</p>
 			<div class="chip-row">
 				{#each locales as locale (locale)}
@@ -156,7 +175,7 @@
 						aria-pressed={locale === getLocale()}
 						onclick={() => selectInterfaceLanguage(locale)}
 					>
-						{localeNames[locale]}
+						{languageEndonym(locale)}
 					</button>
 				{/each}
 			</div>
@@ -168,8 +187,18 @@
 
 		{#if open}
 			<div class="group feedback-group">
-				<p class="group-label">{m.feedbackLabel()}</p>
-				<FeedbackForm source="mobile_sheet" />
+				<Button
+					variant="secondary"
+					full
+					href="https://www.reddit.com/r/amaristudy/submit?title=Feedback%3A&selftext=true&text=Feedback+on+Amari%3A%0A%0A"
+					target="_blank"
+					rel="noopener noreferrer"
+					onclick={() =>
+						captureAnalytics('feedback link clicked', {
+							language: studyLanguage(),
+							source: 'mobile_sheet'
+						})}
+				>{m.feedbackLabel()}</Button>
 			</div>
 		{/if}
 

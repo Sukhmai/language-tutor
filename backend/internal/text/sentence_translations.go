@@ -1,6 +1,7 @@
 package text
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"unicode"
@@ -202,4 +203,32 @@ search:
 		return at
 	}
 	return -1
+}
+
+// AlignedTranslation is a sentence's translation with its validated chunks.
+type AlignedTranslation struct {
+	Translation string
+	Chunks      []translationChunk
+}
+
+// AlignSentences asks the model to translate and align the given sentences and
+// returns only those whose alignment passed alignChunks, keyed by position.
+// It exists for offline backfills (see db/seed/backfill_welcome_chunks) that
+// need the pipeline's prompt and validator without a texts row.
+func AlignSentences(ctx context.Context, tr TranslatorClient, sentences []TranslateSentence, sourceLang, targetLang string) (map[int32]AlignedTranslation, error) {
+	results, err := tr.TranslateSentences(ctx, sentences, sourceLang, targetLang)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int32]AlignedTranslation, len(sentences))
+	for _, s := range sentences {
+		translation := strings.TrimSpace(results[s.Position].Translation)
+		if translation == "" {
+			continue
+		}
+		if chunks := alignChunks(s.Words, translation, results[s.Position].Chunks); chunks != nil {
+			out[s.Position] = AlignedTranslation{Translation: translation, Chunks: chunks}
+		}
+	}
+	return out, nil
 }

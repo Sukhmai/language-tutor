@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AssessShadowingRequest, AssessShadowingResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
+import { AssessShadowingRequest, AssessShadowingResponse, ConfirmTextLanguageRequest, ConfirmTextLanguageResponse, DeleteShadowingRecordingRequest, DeleteShadowingRecordingResponse, GetAudioPlaybackRequest, GetAudioPlaybackResponse, GetShadowingAttemptRequest, GetShadowingAttemptResponse, GetShadowingPlaybackRequest, GetShadowingPlaybackResponse, GetTextRequest, GetTextResponse, GetTranscriptTimingRequest, GetTranscriptTimingResponse, ListTextsRequest, ListTextsResponse, SubmitURLRequest, SubmitURLResponse } from "./text_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -28,6 +28,15 @@ export const TextService = {
       name: "GetText",
       I: GetTextRequest,
       O: GetTextResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc text.v1.TextService.ConfirmTextLanguage
+     */
+    confirmTextLanguage: {
+      name: "ConfirmTextLanguage",
+      I: ConfirmTextLanguageRequest,
+      O: ConfirmTextLanguageResponse,
       kind: MethodKind.Unary,
     },
     /**

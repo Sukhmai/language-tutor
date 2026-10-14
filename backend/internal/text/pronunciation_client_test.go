@@ -122,7 +122,7 @@ func TestAzureScore4xxFailsFast(t *testing.T) {
 }
 
 func TestAzureLocaleMapping(t *testing.T) {
-	for in, want := range map[string]string{"es": "es-ES", "ES": "es-ES", "en": "en-US", "EN": "en-US", "es-MX": "es-MX", "fr": "fr"} {
+	for in, want := range map[string]string{"es": "es-ES", "ES": "es-ES", "en": "en-US", "EN": "en-US", "fr": "fr-FR", "de": "de-DE", "it": "it-IT", "es-MX": "es-MX"} {
 		if got := azureLocale(in); got != want {
 			t.Errorf("azureLocale(%q) = %q, want %q", in, got, want)
 		}

@@ -8,14 +8,15 @@ export type AnalyticsEvent =
 	| 'video watch milestone reached'
 	| 'video watch time recorded'
 	| 'video transcript seeked'
+	| 'video language prompted'
+	| 'video language confirmation failed'
 	| 'selection copied'
 	| 'practice session completed'
 	| 'practice grade mismatch'
 	| 'pronunciation attempt failed'
 	| 'settings opened'
 	| 'setting changed'
-	| 'feedback form opened'
-	| 'feedback submission failed'
+	| 'feedback link clicked'
 	| 'account prompt shown'
 	| 'account prompt dismissed'
 	| 'account prompt accepted'
@@ -23,7 +24,6 @@ export type AnalyticsEvent =
 	| 'practice excerpt replayed'
 	| 'practice excerpt played'
 	| 'practice excerpt offered'
-	| 'course switched'
 	| 'save progress chooser opened'
 	| 'save progress method chosen'
 	| 'passkey prompt failed'
@@ -41,6 +41,7 @@ let activeRoute = '';
 
 export function normalizeRoute(pathname: string): string {
 	if (/^\/thread\/[^/]+/.test(pathname)) return '/thread/:id';
+	if (/^\/share\/[^/]+/.test(pathname)) return '/share/:id';
 	if (/^\/vocab\/[^/]+/.test(pathname)) return '/vocab/:id';
 	return pathname;
 }
@@ -90,7 +91,7 @@ export function capturePageview(url: URL) {
 	lastPageview = pageKey;
 	activeRoute = normalizeRoute(url.pathname);
 	posthog.capture('$pageview', {
-		$current_url: `${url.origin}${url.pathname}`,
+		$current_url: `${url.origin}${activeRoute}`,
 		route: activeRoute
 	});
 }

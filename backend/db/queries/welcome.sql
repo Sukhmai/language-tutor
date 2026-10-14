@@ -88,3 +88,25 @@ SELECT * FROM welcome_lessons WHERE id = $1;
 SELECT aa.storage_key, aa.content_type
 FROM welcome_lessons w JOIN audio_assets aa ON aa.id = w.audio_asset_id
 WHERE w.id = $1;
+
+-- name: ListWelcomeVideoURLs :many
+-- Every video URL a welcome lesson has ever shipped with, so threads cloned
+-- from any version can be recognised as onboarding material.
+SELECT DISTINCT (payload->'text'->>'url')::text AS url
+FROM welcome_lessons
+WHERE payload->'text'->>'url' IS NOT NULL;
+
+-- name: ClearTextTokenGlosses :exec
+-- Resets a cloned draft's glosses before it is re-translated into another
+-- language, so nothing from the source language's glosses survives.
+UPDATE text_tokens
+SET translation = '', alt_translations = '{}', lexeme_sense_id = NULL
+WHERE text_id = $1;
+
+-- name: SetTextTokenDictionaryGloss :exec
+-- Writes a token's instant dictionary gloss in place (token ids, and the audio
+-- timings that reference them, stay put). Used when a cloned lesson is
+-- re-glossed for another language.
+UPDATE text_tokens
+SET translation = @translation, alt_translations = @alt_translations, lexeme_sense_id = @lexeme_sense_id
+WHERE text_id = @text_id AND position = @position;

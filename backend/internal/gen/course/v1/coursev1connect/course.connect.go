@@ -33,22 +33,18 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// CourseServiceListSupportedCoursesProcedure is the fully-qualified name of the CourseService's
-	// ListSupportedCourses RPC.
-	CourseServiceListSupportedCoursesProcedure = "/course.v1.CourseService/ListSupportedCourses"
-	// CourseServiceGetActiveCourseProcedure is the fully-qualified name of the CourseService's
-	// GetActiveCourse RPC.
-	CourseServiceGetActiveCourseProcedure = "/course.v1.CourseService/GetActiveCourse"
-	// CourseServiceSetActiveCourseProcedure is the fully-qualified name of the CourseService's
-	// SetActiveCourse RPC.
-	CourseServiceSetActiveCourseProcedure = "/course.v1.CourseService/SetActiveCourse"
+	// CourseServiceGetNativeLanguageProcedure is the fully-qualified name of the CourseService's
+	// GetNativeLanguage RPC.
+	CourseServiceGetNativeLanguageProcedure = "/course.v1.CourseService/GetNativeLanguage"
+	// CourseServiceSetNativeLanguageProcedure is the fully-qualified name of the CourseService's
+	// SetNativeLanguage RPC.
+	CourseServiceSetNativeLanguageProcedure = "/course.v1.CourseService/SetNativeLanguage"
 )
 
 // CourseServiceClient is a client for the course.v1.CourseService service.
 type CourseServiceClient interface {
-	ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error)
-	GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error)
-	SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error)
+	GetNativeLanguage(context.Context, *connect.Request[v1.GetNativeLanguageRequest]) (*connect.Response[v1.GetNativeLanguageResponse], error)
+	SetNativeLanguage(context.Context, *connect.Request[v1.SetNativeLanguageRequest]) (*connect.Response[v1.SetNativeLanguageResponse], error)
 }
 
 // NewCourseServiceClient constructs a client for the course.v1.CourseService service. By default,
@@ -62,22 +58,16 @@ func NewCourseServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	courseServiceMethods := v1.File_course_v1_course_proto.Services().ByName("CourseService").Methods()
 	return &courseServiceClient{
-		listSupportedCourses: connect.NewClient[v1.ListSupportedCoursesRequest, v1.ListSupportedCoursesResponse](
+		getNativeLanguage: connect.NewClient[v1.GetNativeLanguageRequest, v1.GetNativeLanguageResponse](
 			httpClient,
-			baseURL+CourseServiceListSupportedCoursesProcedure,
-			connect.WithSchema(courseServiceMethods.ByName("ListSupportedCourses")),
+			baseURL+CourseServiceGetNativeLanguageProcedure,
+			connect.WithSchema(courseServiceMethods.ByName("GetNativeLanguage")),
 			connect.WithClientOptions(opts...),
 		),
-		getActiveCourse: connect.NewClient[v1.GetActiveCourseRequest, v1.GetActiveCourseResponse](
+		setNativeLanguage: connect.NewClient[v1.SetNativeLanguageRequest, v1.SetNativeLanguageResponse](
 			httpClient,
-			baseURL+CourseServiceGetActiveCourseProcedure,
-			connect.WithSchema(courseServiceMethods.ByName("GetActiveCourse")),
-			connect.WithClientOptions(opts...),
-		),
-		setActiveCourse: connect.NewClient[v1.SetActiveCourseRequest, v1.SetActiveCourseResponse](
-			httpClient,
-			baseURL+CourseServiceSetActiveCourseProcedure,
-			connect.WithSchema(courseServiceMethods.ByName("SetActiveCourse")),
+			baseURL+CourseServiceSetNativeLanguageProcedure,
+			connect.WithSchema(courseServiceMethods.ByName("SetNativeLanguage")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -85,31 +75,24 @@ func NewCourseServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // courseServiceClient implements CourseServiceClient.
 type courseServiceClient struct {
-	listSupportedCourses *connect.Client[v1.ListSupportedCoursesRequest, v1.ListSupportedCoursesResponse]
-	getActiveCourse      *connect.Client[v1.GetActiveCourseRequest, v1.GetActiveCourseResponse]
-	setActiveCourse      *connect.Client[v1.SetActiveCourseRequest, v1.SetActiveCourseResponse]
+	getNativeLanguage *connect.Client[v1.GetNativeLanguageRequest, v1.GetNativeLanguageResponse]
+	setNativeLanguage *connect.Client[v1.SetNativeLanguageRequest, v1.SetNativeLanguageResponse]
 }
 
-// ListSupportedCourses calls course.v1.CourseService.ListSupportedCourses.
-func (c *courseServiceClient) ListSupportedCourses(ctx context.Context, req *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error) {
-	return c.listSupportedCourses.CallUnary(ctx, req)
+// GetNativeLanguage calls course.v1.CourseService.GetNativeLanguage.
+func (c *courseServiceClient) GetNativeLanguage(ctx context.Context, req *connect.Request[v1.GetNativeLanguageRequest]) (*connect.Response[v1.GetNativeLanguageResponse], error) {
+	return c.getNativeLanguage.CallUnary(ctx, req)
 }
 
-// GetActiveCourse calls course.v1.CourseService.GetActiveCourse.
-func (c *courseServiceClient) GetActiveCourse(ctx context.Context, req *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error) {
-	return c.getActiveCourse.CallUnary(ctx, req)
-}
-
-// SetActiveCourse calls course.v1.CourseService.SetActiveCourse.
-func (c *courseServiceClient) SetActiveCourse(ctx context.Context, req *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error) {
-	return c.setActiveCourse.CallUnary(ctx, req)
+// SetNativeLanguage calls course.v1.CourseService.SetNativeLanguage.
+func (c *courseServiceClient) SetNativeLanguage(ctx context.Context, req *connect.Request[v1.SetNativeLanguageRequest]) (*connect.Response[v1.SetNativeLanguageResponse], error) {
+	return c.setNativeLanguage.CallUnary(ctx, req)
 }
 
 // CourseServiceHandler is an implementation of the course.v1.CourseService service.
 type CourseServiceHandler interface {
-	ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error)
-	GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error)
-	SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error)
+	GetNativeLanguage(context.Context, *connect.Request[v1.GetNativeLanguageRequest]) (*connect.Response[v1.GetNativeLanguageResponse], error)
+	SetNativeLanguage(context.Context, *connect.Request[v1.SetNativeLanguageRequest]) (*connect.Response[v1.SetNativeLanguageResponse], error)
 }
 
 // NewCourseServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -119,32 +102,24 @@ type CourseServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewCourseServiceHandler(svc CourseServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	courseServiceMethods := v1.File_course_v1_course_proto.Services().ByName("CourseService").Methods()
-	courseServiceListSupportedCoursesHandler := connect.NewUnaryHandler(
-		CourseServiceListSupportedCoursesProcedure,
-		svc.ListSupportedCourses,
-		connect.WithSchema(courseServiceMethods.ByName("ListSupportedCourses")),
+	courseServiceGetNativeLanguageHandler := connect.NewUnaryHandler(
+		CourseServiceGetNativeLanguageProcedure,
+		svc.GetNativeLanguage,
+		connect.WithSchema(courseServiceMethods.ByName("GetNativeLanguage")),
 		connect.WithHandlerOptions(opts...),
 	)
-	courseServiceGetActiveCourseHandler := connect.NewUnaryHandler(
-		CourseServiceGetActiveCourseProcedure,
-		svc.GetActiveCourse,
-		connect.WithSchema(courseServiceMethods.ByName("GetActiveCourse")),
-		connect.WithHandlerOptions(opts...),
-	)
-	courseServiceSetActiveCourseHandler := connect.NewUnaryHandler(
-		CourseServiceSetActiveCourseProcedure,
-		svc.SetActiveCourse,
-		connect.WithSchema(courseServiceMethods.ByName("SetActiveCourse")),
+	courseServiceSetNativeLanguageHandler := connect.NewUnaryHandler(
+		CourseServiceSetNativeLanguageProcedure,
+		svc.SetNativeLanguage,
+		connect.WithSchema(courseServiceMethods.ByName("SetNativeLanguage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/course.v1.CourseService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case CourseServiceListSupportedCoursesProcedure:
-			courseServiceListSupportedCoursesHandler.ServeHTTP(w, r)
-		case CourseServiceGetActiveCourseProcedure:
-			courseServiceGetActiveCourseHandler.ServeHTTP(w, r)
-		case CourseServiceSetActiveCourseProcedure:
-			courseServiceSetActiveCourseHandler.ServeHTTP(w, r)
+		case CourseServiceGetNativeLanguageProcedure:
+			courseServiceGetNativeLanguageHandler.ServeHTTP(w, r)
+		case CourseServiceSetNativeLanguageProcedure:
+			courseServiceSetNativeLanguageHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -154,14 +129,10 @@ func NewCourseServiceHandler(svc CourseServiceHandler, opts ...connect.HandlerOp
 // UnimplementedCourseServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedCourseServiceHandler struct{}
 
-func (UnimplementedCourseServiceHandler) ListSupportedCourses(context.Context, *connect.Request[v1.ListSupportedCoursesRequest]) (*connect.Response[v1.ListSupportedCoursesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("course.v1.CourseService.ListSupportedCourses is not implemented"))
+func (UnimplementedCourseServiceHandler) GetNativeLanguage(context.Context, *connect.Request[v1.GetNativeLanguageRequest]) (*connect.Response[v1.GetNativeLanguageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("course.v1.CourseService.GetNativeLanguage is not implemented"))
 }
 
-func (UnimplementedCourseServiceHandler) GetActiveCourse(context.Context, *connect.Request[v1.GetActiveCourseRequest]) (*connect.Response[v1.GetActiveCourseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("course.v1.CourseService.GetActiveCourse is not implemented"))
-}
-
-func (UnimplementedCourseServiceHandler) SetActiveCourse(context.Context, *connect.Request[v1.SetActiveCourseRequest]) (*connect.Response[v1.SetActiveCourseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("course.v1.CourseService.SetActiveCourse is not implemented"))
+func (UnimplementedCourseServiceHandler) SetNativeLanguage(context.Context, *connect.Request[v1.SetNativeLanguageRequest]) (*connect.Response[v1.SetNativeLanguageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("course.v1.CourseService.SetNativeLanguage is not implemented"))
 }

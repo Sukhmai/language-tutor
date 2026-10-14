@@ -3,6 +3,92 @@
 The frequency and sense tables are populated offline. Runtime analysis uses
 Postgres only; it does not fetch dictionaries or read CSV files.
 
+## French, German, and Italian courses
+
+The backend offers `fr`, `de`, and `it` in both directions with English. Build
+the artifacts before deploying the API change that advertises these courses.
+For the existing production database, follow the
+[production rollout runbook](../../../docs/prod-language-rollout-fr-de-it.md)
+for backup, tunnel, load order, verification, and deployment.
+The analyzer image installs all five spaCy pipelines and loads models on first
+use, retaining at most two model objects. Build the new artifacts with the
+same models used by the analyzer:
+
+```sh
+cd backend
+../analyzer/.venv/bin/python scripts/build_multilingual_reference.py
+```
+
+The script caches source downloads, supports `--stage frequency|pos|senses`,
+and writes the six sense CSVs, three new frequency CSVs, three POS CSVs, and
+`multilingual_reference_manifest.json` under `backend/tmp/reference/`.
+The English frequency/POS files already in that directory are reused. Build
+the source-language probe files after the sense stage:
+
+```sh
+cd ..
+for language in fr de it; do
+  python3 analyzer/scripts/build_probe_lexicon.py \
+    --language "$language" --target-language en --artifact-dir backend/tmp/reference
+  python3 analyzer/scripts/build_pseudoword_dict.py \
+    --language "$language" --artifact-dir backend/tmp/reference
+done
+```
+
+Run `../analyzer/.venv/bin/python scripts/build_multilingual_reference.py
+--stage manifest` from `backend/` after generating the probes to refresh the
+artifact checksums. Transfer the manifest with the CSVs; the multi-gigabyte
+cached source dumps are only needed to rebuild them.
+
+Each source language has its own `<source>_lemma_freq.csv` and
+`<source>_lexeme_freq.csv`, built with the same model used by live analysis.
+Each direction has `<source>_<target>_lemma_senses.csv`, for example
+`fr_en_lemma_senses.csv` and `en_fr_lemma_senses.csv`. English frequency and
+POS data are reused for all English-source pairs. The older English reference
+builder produces **Spanish glosses only**; use the multilingual builder for
+French, German, and Italian glosses. Review the top-frequency translations,
+then validate and load each direction:
+
+```sh
+cd backend
+for language in fr de it; do
+  python3 scripts/validate_reference.py "$language" en tmp/reference
+  python3 scripts/validate_reference.py en "$language" tmp/reference
+  scripts/load_reference.sh "$language" en tmp/reference
+  scripts/load_reference.sh en "$language" tmp/reference
+done
+```
+
+Load into production **before** deploying the API and worker code that
+advertises the courses. The reference loaders are idempotent for frequency
+and lexeme data; each sense file is specific to its direction.
+
+Verify nonzero frequency, POS, and dictionary-sense rows with the coverage
+query below. Build and load probe lexemes and pseudowords for each new source
+language before offering its assessment.
+The existing PostHog course-selection, video-submission, processing, word-save,
+and review events already carry `language` and `target_language` where
+applicable; use those properties to monitor rollout by direction.
+
+The local 2026-10-13 snapshot is packaged as
+`backend/tmp/reference/multilingual-reference-2026-10-13.tar.gz`. It contains
+the 22 CSVs needed for these courses (including reused English frequency and
+probe files), this README, and a manifest with SHA-256 checksums. The archive
+and source caches are gitignored. The validator reported this dictionary
+coverage among the most frequent source lemmas:
+
+| Direction | Top 100 | Top 1,000 |
+| --- | ---: | ---: |
+| French → English | 95% | 88.8% |
+| German → English | 97% | 87.7% |
+| Italian → English | 96% | 87.4% |
+| English → French | 99% | 99.2% |
+| English → German | 98% | 82.7% |
+| English → Italian | 99% | 93.5% |
+
+Uncovered lemmas still go through contextual translation when encountered;
+the reference data is not a guarantee that every token has a dictionary gloss.
+
 ## Sources and artifacts
 
 | Artifact | Source | Purpose |
@@ -15,9 +101,10 @@ Postgres only; it does not fetch dictionaries or read CSV files.
 
 The established Spanish to English sense artifact is named
 `es_lemma_senses.csv`. New language pairs use both codes, for example
-`en_es_lemma_senses.csv`. All files live in the repository's `data/`
-directory, which is gitignored. Do not load a CSV under a different
-language or target-language code.
+`en_es_lemma_senses.csv`. Spanish files live in the repository's `data/`
+directory. The English and new multilingual builds use
+`backend/tmp/reference/`. Both locations are gitignored. Do not load a CSV
+under a different language or target-language code.
 
 The existing Python generators under `analyzer/scripts/` build the Spanish
 artifacts. `build_frequency_dict.py` downloads FrequencyWords' Spanish list;
@@ -126,6 +213,10 @@ rows. The lexeme-frequency and sense refreshes run in transactions. Sense
 refreshes preserve matching dictionary UUIDs. They park provisional LLM
 senses for lexemes now covered by the dictionary, keeping historical sense
 references while excluding those provisional senses from future analysis.
+When another target already has dictionary senses for a source lemma, the
+loader preserves its established primary POS while importing a new target;
+loading English-to-French, English-to-German, and English-to-Italian in
+sequence therefore does not erase the English-to-Spanish primary choices.
 Dictionary senses removed from an artifact are retired, which can clear
 historical sense references. Back up live data and review the artifact before
 refreshing production.

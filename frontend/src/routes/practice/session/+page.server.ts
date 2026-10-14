@@ -1,13 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
 import { saveWord, unsaveWord, resetWord } from '$lib/server/wordActions';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { m } from '$lib/paraglide/messages.js';
 import { ReviewMode, type ProductionAttempt } from '$lib/gen/vocab/v1/vocab_pb';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	const { language } = await loadActiveCourse(locals.userId);
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const language = await loadStudyLanguage(locals.userId, url);
 	const client = getVocabClient(locals.userId);
 	const active = await client.getActivePracticeSession({ language });
 	if (!active.active) redirect(303, '/practice');
@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	submitAnswer: async ({ request, locals }) => {
+	submitAnswer: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const userWordId = (form.get('userWordId') ?? '').toString();
 		const reviewCardId = (form.get('reviewCardId') ?? '').toString();
@@ -67,7 +67,7 @@ export const actions: Actions = {
 		}
 	},
 
-	submitProduction: async ({ request, locals }) => {
+	submitProduction: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const productionAttemptId = (form.get('productionAttemptId') ?? '').toString();
 		const practiceSessionItemId = (form.get('practiceSessionItemId') ?? '').toString();

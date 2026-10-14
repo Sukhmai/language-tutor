@@ -6,8 +6,11 @@
 // Counter rather than boolean so two sheets overlapping during a handoff
 // don't clear each other. Writes are browser-only: the singleton is shared
 // across concurrent SSR requests, and callers are effects, which don't run
-// on the server anyway.
+// on the server anyway. The increment reads before it writes, so it runs
+// untracked: acquire() is called from an $effect, which would otherwise
+// subscribe to the very count it is bumping and loop (effect_update_depth_exceeded).
 
+import { untrack } from 'svelte';
 import { browser } from '$app/environment';
 
 class SheetPresence {
@@ -20,9 +23,13 @@ class SheetPresence {
 	/** Mark a sheet as present; returns the matching release function. */
 	acquire(): () => void {
 		if (!browser) return () => {};
-		this.#count += 1;
+		untrack(() => {
+			this.#count += 1;
+		});
 		return () => {
-			this.#count = Math.max(0, this.#count - 1);
+			untrack(() => {
+				this.#count = Math.max(0, this.#count - 1);
+			});
 		};
 	}
 }

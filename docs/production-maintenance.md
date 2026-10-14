@@ -114,8 +114,35 @@ dc --profile tools run --rm --no-deps --entrypoint ./prune_guests tools
 
 The script deletes in batches of 500 and rechecks database activity at
 deletion time. Use `--older-than=14d` for a stricter age cutoff or
-`--batch=100` for smaller transactions. It does not remove every account
-associated with a bot; accounts with activity are protected by design.
+`--batch=100` for smaller transactions. The `text_token_audio_timings_token_id_idx`
+index (migration `00005`) must be present before pruning the old welcome
+copies at scale; without it, foreign-key checks can scan the timing table for
+each deleted token. Check that the index is valid before restarting a stalled
+cleanup:
+
+```sh
+docker exec amari-db psql -U languagetutor -d languagetutordb -c "
+SELECT i.relname, x.indisvalid, x.indisready
+FROM pg_class i JOIN pg_index x ON x.indexrelid = i.oid
+WHERE i.relname = 'text_token_audio_timings_token_id_idx';"
+```
+
+If a cleanup is already running slowly, stop its `prune_guests` container and
+verify that its `DELETE FROM users u` query has ended before starting another.
+Stopping `docker logs --follow` alone does not stop the container. The index
+can be created directly on production before the next release if needed:
+
+```sh
+docker exec amari-db psql -U languagetutor -d languagetutordb -c \
+  'CREATE INDEX CONCURRENTLY IF NOT EXISTS text_token_audio_timings_token_id_idx ON text_token_audio_timings (text_token_id);'
+```
+
+Migration `00005` uses `IF NOT EXISTS` so it can run after this direct index
+creation. Check `indisvalid` is true afterward; a failed concurrent build can
+leave an invalid index that needs to be dropped and retried. Then resume with
+`--batch=10` to measure the new rate before using a larger batch. The script
+does not remove every account associated with a bot; accounts with activity
+are protected by design.
 After a large cleanup, run routine PostgreSQL vacuum and statistics refresh
 during a quiet period:
 

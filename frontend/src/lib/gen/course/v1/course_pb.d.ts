@@ -34,131 +34,92 @@ export declare type Course = Message<"course.v1.Course"> & {
 export declare const CourseSchema: GenMessage<Course>;
 
 /**
- * @generated from message course.v1.ListSupportedCoursesRequest
+ * The learner's native ("I speak") language: glosses and native-language
+ * transcripts are shown in it.
+ *
+ * @generated from message course.v1.GetNativeLanguageRequest
  */
-export declare type ListSupportedCoursesRequest = Message<"course.v1.ListSupportedCoursesRequest"> & {
+export declare type GetNativeLanguageRequest = Message<"course.v1.GetNativeLanguageRequest"> & {
 };
 
 /**
- * Describes the message course.v1.ListSupportedCoursesRequest.
- * Use `create(ListSupportedCoursesRequestSchema)` to create a new message.
+ * Describes the message course.v1.GetNativeLanguageRequest.
+ * Use `create(GetNativeLanguageRequestSchema)` to create a new message.
  */
-export declare const ListSupportedCoursesRequestSchema: GenMessage<ListSupportedCoursesRequest>;
+export declare const GetNativeLanguageRequestSchema: GenMessage<GetNativeLanguageRequest>;
 
 /**
- * @generated from message course.v1.ListSupportedCoursesResponse
+ * @generated from message course.v1.GetNativeLanguageResponse
  */
-export declare type ListSupportedCoursesResponse = Message<"course.v1.ListSupportedCoursesResponse"> & {
+export declare type GetNativeLanguageResponse = Message<"course.v1.GetNativeLanguageResponse"> & {
   /**
-   * @generated from field: repeated course.v1.Course courses = 1;
+   * @generated from field: string native_language = 1;
    */
-  courses: Course[];
+  nativeLanguage: string;
 };
 
 /**
- * Describes the message course.v1.ListSupportedCoursesResponse.
- * Use `create(ListSupportedCoursesResponseSchema)` to create a new message.
+ * Describes the message course.v1.GetNativeLanguageResponse.
+ * Use `create(GetNativeLanguageResponseSchema)` to create a new message.
  */
-export declare const ListSupportedCoursesResponseSchema: GenMessage<ListSupportedCoursesResponse>;
+export declare const GetNativeLanguageResponseSchema: GenMessage<GetNativeLanguageResponse>;
 
 /**
- * @generated from message course.v1.GetActiveCourseRequest
+ * @generated from message course.v1.SetNativeLanguageRequest
  */
-export declare type GetActiveCourseRequest = Message<"course.v1.GetActiveCourseRequest"> & {
-};
-
-/**
- * Describes the message course.v1.GetActiveCourseRequest.
- * Use `create(GetActiveCourseRequestSchema)` to create a new message.
- */
-export declare const GetActiveCourseRequestSchema: GenMessage<GetActiveCourseRequest>;
-
-/**
- * @generated from message course.v1.GetActiveCourseResponse
- */
-export declare type GetActiveCourseResponse = Message<"course.v1.GetActiveCourseResponse"> & {
+export declare type SetNativeLanguageRequest = Message<"course.v1.SetNativeLanguageRequest"> & {
   /**
-   * @generated from field: course.v1.Course course = 1;
+   * @generated from field: string native_language = 1;
    */
-  course?: Course | undefined;
+  nativeLanguage: string;
 };
 
 /**
- * Describes the message course.v1.GetActiveCourseResponse.
- * Use `create(GetActiveCourseResponseSchema)` to create a new message.
+ * Describes the message course.v1.SetNativeLanguageRequest.
+ * Use `create(SetNativeLanguageRequestSchema)` to create a new message.
  */
-export declare const GetActiveCourseResponseSchema: GenMessage<GetActiveCourseResponse>;
+export declare const SetNativeLanguageRequestSchema: GenMessage<SetNativeLanguageRequest>;
 
 /**
- * @generated from message course.v1.SetActiveCourseRequest
+ * @generated from message course.v1.SetNativeLanguageResponse
  */
-export declare type SetActiveCourseRequest = Message<"course.v1.SetActiveCourseRequest"> & {
+export declare type SetNativeLanguageResponse = Message<"course.v1.SetNativeLanguageResponse"> & {
   /**
-   * @generated from field: string language = 1;
+   * @generated from field: string native_language = 1;
    */
-  language: string;
-
-  /**
-   * @generated from field: string target_language = 2;
-   */
-  targetLanguage: string;
+  nativeLanguage: string;
 };
 
 /**
- * Describes the message course.v1.SetActiveCourseRequest.
- * Use `create(SetActiveCourseRequestSchema)` to create a new message.
+ * Describes the message course.v1.SetNativeLanguageResponse.
+ * Use `create(SetNativeLanguageResponseSchema)` to create a new message.
  */
-export declare const SetActiveCourseRequestSchema: GenMessage<SetActiveCourseRequest>;
+export declare const SetNativeLanguageResponseSchema: GenMessage<SetNativeLanguageResponse>;
 
 /**
- * @generated from message course.v1.SetActiveCourseResponse
- */
-export declare type SetActiveCourseResponse = Message<"course.v1.SetActiveCourseResponse"> & {
-  /**
-   * @generated from field: course.v1.Course course = 1;
-   */
-  course?: Course | undefined;
-};
-
-/**
- * Describes the message course.v1.SetActiveCourseResponse.
- * Use `create(SetActiveCourseResponseSchema)` to create a new message.
- */
-export declare const SetActiveCourseResponseSchema: GenMessage<SetActiveCourseResponse>;
-
-/**
- * CourseService owns the learner's course: which directional pairs are
- * offered, and which one is active. The active course scopes the whole
- * workspace (texts, vocab, practice). Every RPC acts on the authenticated
- * caller -- unlike UserService, which must be reachable before a session
- * exists -- so this service sits behind the required auth interceptor.
+ * CourseService holds the learner's native ("I speak") language. Every RPC
+ * acts on the authenticated caller -- unlike UserService, which must be
+ * reachable before a session exists -- so this service sits behind the
+ * required auth interceptor.
  *
  * @generated from service course.v1.CourseService
  */
 export declare const CourseService: GenService<{
   /**
-   * @generated from rpc course.v1.CourseService.ListSupportedCourses
+   * @generated from rpc course.v1.CourseService.GetNativeLanguage
    */
-  listSupportedCourses: {
+  getNativeLanguage: {
     methodKind: "unary";
-    input: typeof ListSupportedCoursesRequestSchema;
-    output: typeof ListSupportedCoursesResponseSchema;
+    input: typeof GetNativeLanguageRequestSchema;
+    output: typeof GetNativeLanguageResponseSchema;
   },
   /**
-   * @generated from rpc course.v1.CourseService.GetActiveCourse
+   * @generated from rpc course.v1.CourseService.SetNativeLanguage
    */
-  getActiveCourse: {
+  setNativeLanguage: {
     methodKind: "unary";
-    input: typeof GetActiveCourseRequestSchema;
-    output: typeof GetActiveCourseResponseSchema;
-  },
-  /**
-   * @generated from rpc course.v1.CourseService.SetActiveCourse
-   */
-  setActiveCourse: {
-    methodKind: "unary";
-    input: typeof SetActiveCourseRequestSchema;
-    output: typeof SetActiveCourseResponseSchema;
+    input: typeof SetNativeLanguageRequestSchema;
+    output: typeof SetNativeLanguageResponseSchema;
   },
 }>;
 

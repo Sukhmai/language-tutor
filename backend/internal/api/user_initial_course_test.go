@@ -17,11 +17,12 @@ func TestInitialCourse(t *testing.T) {
 		wantTarget string
 		wantSource string
 	}{
-		{"no guess", nil, "es", "en", "default"},
-		{"empty guess", &coursev1.Course{}, "es", "en", "default"},
+		{"no guess", nil, "en", "es", "default"},
+		{"empty guess", &coursev1.Course{}, "en", "es", "default"},
 		{"Spanish guess", esEn, "es", "en", "inferred"},
 		{"English guess", enEs, "en", "es", "inferred"},
-		{"unknown pair falls back", &coursev1.Course{Language: "fr", TargetLanguage: "en"}, "es", "en", "inferred_unsupported"},
+		{"English speaker picks German", &coursev1.Course{Language: "en", TargetLanguage: "de"}, "en", "de", "inferred"},
+		{"unknown pair falls back", &coursev1.Course{Language: "pt", TargetLanguage: "en"}, "en", "es", "inferred_unsupported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

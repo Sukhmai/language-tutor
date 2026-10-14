@@ -2,7 +2,8 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
+	import BrandLockup from '$lib/BrandLockup.svelte';
+	import LanguageFilter from '$lib/LanguageFilter.svelte';
 	import { deserialize } from '$app/forms';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
@@ -11,7 +12,7 @@
 	import { posLabel, statusColorVar, statusLabel } from '$lib/wordLabels';
 	import { filtersToQuery, type VocabFilters } from '$lib/vocabFilters';
 	import AnkiTransfer from '$lib/AnkiTransfer.svelte';
-	import { activeCourse, courseKey } from '$lib/course';
+	import { studyLanguage } from '$lib/studyLanguage';
 
 	let {
 		stats,
@@ -48,10 +49,10 @@
 	// pages appended by loadMore. Keep the accumulated list keyed by the filter
 	// signature and re-seed only when that signature actually changes -- not
 	// merely because the URL's pathname moved to another word. The active
-	// course is part of the signature: switching language leaves the filters
+	// the study language is part of the signature: switching language leaves the filters
 	// untouched but replaces the whole word set.
 	const signature = $derived(
-		`${courseKey(activeCourse())}|${filters.search}|${[...filters.tiers].sort().join(',')}|${filters.sort}`
+		`${studyLanguage()}|${filters.search}|${[...filters.tiers].sort().join(',')}|${filters.sort}`
 	);
 	// Seeded eagerly from the props rather than left to the effect below:
 	// effects don't run during SSR, so a lazily-filled list would render the
@@ -344,9 +345,9 @@
 <svelte:window onkeydown={onWindowKeydown} onclick={onWindowClick} />
 
 <nav class="rail" aria-label={m.vocabLabel()}>
-	<!-- The course scope, same lockup as the texts rail. -->
+	<!-- Same lockup as the texts rail. -->
 	<div class="lockup">
-		<CourseSwitcher course={page.data.course} />
+		<BrandLockup size={20} wordmarkSize="1.125rem" gap="0.5rem" glyph="var(--sub-alt-color)" />
 	</div>
 	<div class="head">
 		<div class="title-line">
@@ -389,6 +390,8 @@
 				</button>
 			{/each}
 		</div>
+
+		<LanguageFilter compact />
 
 		<div class="control-line">
 			<AnkiTransfer />

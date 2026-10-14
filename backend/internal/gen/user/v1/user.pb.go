@@ -32,8 +32,13 @@ type CreateUserRequest struct {
 	// language. Used only if it's a supported pair; otherwise the launched
 	// default applies. Never consulted again after creation.
 	PreferredCourse *v1.Course `protobuf:"bytes,1,opt,name=preferred_course,json=preferredCourse,proto3" json:"preferred_course,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The visitor's native language ("I speak"), inferred from the browser.
+	// Independent of the course: an English speaker who picks German in the
+	// welcome picker has course en->de but still speaks English. Defaults to
+	// English when empty or unsupported.
+	NativeLanguage string `protobuf:"bytes,2,opt,name=native_language,json=nativeLanguage,proto3" json:"native_language,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateUserRequest) Reset() {
@@ -71,6 +76,13 @@ func (x *CreateUserRequest) GetPreferredCourse() *v1.Course {
 		return x.PreferredCourse
 	}
 	return nil
+}
+
+func (x *CreateUserRequest) GetNativeLanguage() string {
+	if x != nil {
+		return x.NativeLanguage
+	}
+	return ""
 }
 
 type CreateUserResponse struct {
@@ -430,9 +442,10 @@ var File_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_user_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x12user/v1/user.proto\x12\auser.v1\x1a\x16course/v1/course.proto\"Q\n" +
+	"\x12user/v1/user.proto\x12\auser.v1\x1a\x16course/v1/course.proto\"z\n" +
 	"\x11CreateUserRequest\x12<\n" +
-	"\x10preferred_course\x18\x01 \x01(\v2\x11.course.v1.CourseR\x0fpreferredCourse\"-\n" +
+	"\x10preferred_course\x18\x01 \x01(\v2\x11.course.v1.CourseR\x0fpreferredCourse\x12'\n" +
+	"\x0fnative_language\x18\x02 \x01(\tR\x0enativeLanguage\"-\n" +
 	"\x12CreateUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x9b\x01\n" +
 	"\x16UpsertOAuthUserRequest\x12\x1a\n" +

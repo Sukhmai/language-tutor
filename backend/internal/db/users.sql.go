@@ -38,29 +38,13 @@ func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialPara
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users DEFAULT VALUES
-RETURNING id, created_at
+RETURNING id, created_at, native_language
 `
 
 func (q *Queries) CreateUser(ctx context.Context) (*User, error) {
 	row := q.db.QueryRow(ctx, createUser)
 	var i User
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return &i, err
-}
-
-const getActiveCourse = `-- name: GetActiveCourse :one
-SELECT user_id, language, target_language, updated_at FROM user_active_course WHERE user_id = $1
-`
-
-func (q *Queries) GetActiveCourse(ctx context.Context, userID pgtype.UUID) (*UserActiveCourse, error) {
-	row := q.db.QueryRow(ctx, getActiveCourse, userID)
-	var i UserActiveCourse
-	err := row.Scan(
-		&i.UserID,
-		&i.Language,
-		&i.TargetLanguage,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.NativeLanguage)
 	return &i, err
 }
 
@@ -88,30 +72,30 @@ func (q *Queries) GetCredentialByTypeAndSub(ctx context.Context, arg GetCredenti
 	return &i, err
 }
 
-const upsertActiveCourse = `-- name: UpsertActiveCourse :one
-INSERT INTO user_active_course (user_id, language, target_language, updated_at)
-VALUES ($1, $2, $3, NOW())
-ON CONFLICT (user_id) DO UPDATE
-SET language = EXCLUDED.language,
-    target_language = EXCLUDED.target_language,
-    updated_at = NOW()
-RETURNING user_id, language, target_language, updated_at
+const getNativeLanguage = `-- name: GetNativeLanguage :one
+SELECT native_language FROM users WHERE id = $1
 `
 
-type UpsertActiveCourseParams struct {
-	UserID         pgtype.UUID
-	Language       string
-	TargetLanguage string
+func (q *Queries) GetNativeLanguage(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getNativeLanguage, id)
+	var native_language string
+	err := row.Scan(&native_language)
+	return native_language, err
 }
 
-func (q *Queries) UpsertActiveCourse(ctx context.Context, arg UpsertActiveCourseParams) (*UserActiveCourse, error) {
-	row := q.db.QueryRow(ctx, upsertActiveCourse, arg.UserID, arg.Language, arg.TargetLanguage)
-	var i UserActiveCourse
-	err := row.Scan(
-		&i.UserID,
-		&i.Language,
-		&i.TargetLanguage,
-		&i.UpdatedAt,
-	)
-	return &i, err
+const setNativeLanguage = `-- name: SetNativeLanguage :one
+UPDATE users SET native_language = $2 WHERE id = $1
+RETURNING native_language
+`
+
+type SetNativeLanguageParams struct {
+	ID             pgtype.UUID
+	NativeLanguage string
+}
+
+func (q *Queries) SetNativeLanguage(ctx context.Context, arg SetNativeLanguageParams) (string, error) {
+	row := q.db.QueryRow(ctx, setNativeLanguage, arg.ID, arg.NativeLanguage)
+	var native_language string
+	err := row.Scan(&native_language)
+	return native_language, err
 }

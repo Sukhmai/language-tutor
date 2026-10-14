@@ -8,7 +8,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
  * Describes the file course/v1/course.proto.
  */
 export const file_course_v1_course = /*@__PURE__*/
-  fileDesc("ChZjb3Vyc2UvdjEvY291cnNlLnByb3RvEgljb3Vyc2UudjEiMwoGQ291cnNlEhAKCGxhbmd1YWdlGAEgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgCIAEoCSIdChtMaXN0U3VwcG9ydGVkQ291cnNlc1JlcXVlc3QiQgocTGlzdFN1cHBvcnRlZENvdXJzZXNSZXNwb25zZRIiCgdjb3Vyc2VzGAEgAygLMhEuY291cnNlLnYxLkNvdXJzZSIYChZHZXRBY3RpdmVDb3Vyc2VSZXF1ZXN0IjwKF0dldEFjdGl2ZUNvdXJzZVJlc3BvbnNlEiEKBmNvdXJzZRgBIAEoCzIRLmNvdXJzZS52MS5Db3Vyc2UiQwoWU2V0QWN0aXZlQ291cnNlUmVxdWVzdBIQCghsYW5ndWFnZRgBIAEoCRIXCg90YXJnZXRfbGFuZ3VhZ2UYAiABKAkiPAoXU2V0QWN0aXZlQ291cnNlUmVzcG9uc2USIQoGY291cnNlGAEgASgLMhEuY291cnNlLnYxLkNvdXJzZTKyAgoNQ291cnNlU2VydmljZRJpChRMaXN0U3VwcG9ydGVkQ291cnNlcxImLmNvdXJzZS52MS5MaXN0U3VwcG9ydGVkQ291cnNlc1JlcXVlc3QaJy5jb3Vyc2UudjEuTGlzdFN1cHBvcnRlZENvdXJzZXNSZXNwb25zZSIAEloKD0dldEFjdGl2ZUNvdXJzZRIhLmNvdXJzZS52MS5HZXRBY3RpdmVDb3Vyc2VSZXF1ZXN0GiIuY291cnNlLnYxLkdldEFjdGl2ZUNvdXJzZVJlc3BvbnNlIgASWgoPU2V0QWN0aXZlQ291cnNlEiEuY291cnNlLnYxLlNldEFjdGl2ZUNvdXJzZVJlcXVlc3QaIi5jb3Vyc2UudjEuU2V0QWN0aXZlQ291cnNlUmVzcG9uc2UiAEJDWkFnaXRodWIuY29tL3N1a2htYWkvbGFuZ3VhZ2UtdHV0b3IvaW50ZXJuYWwvZ2VuL2NvdXJzZS92MTtjb3Vyc2V2MWIGcHJvdG8z");
+  fileDesc("ChZjb3Vyc2UvdjEvY291cnNlLnByb3RvEgljb3Vyc2UudjEiMwoGQ291cnNlEhAKCGxhbmd1YWdlGAEgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgCIAEoCSIaChhHZXROYXRpdmVMYW5ndWFnZVJlcXVlc3QiNAoZR2V0TmF0aXZlTGFuZ3VhZ2VSZXNwb25zZRIXCg9uYXRpdmVfbGFuZ3VhZ2UYASABKAkiMwoYU2V0TmF0aXZlTGFuZ3VhZ2VSZXF1ZXN0EhcKD25hdGl2ZV9sYW5ndWFnZRgBIAEoCSI0ChlTZXROYXRpdmVMYW5ndWFnZVJlc3BvbnNlEhcKD25hdGl2ZV9sYW5ndWFnZRgBIAEoCTLTAQoNQ291cnNlU2VydmljZRJgChFHZXROYXRpdmVMYW5ndWFnZRIjLmNvdXJzZS52MS5HZXROYXRpdmVMYW5ndWFnZVJlcXVlc3QaJC5jb3Vyc2UudjEuR2V0TmF0aXZlTGFuZ3VhZ2VSZXNwb25zZSIAEmAKEVNldE5hdGl2ZUxhbmd1YWdlEiMuY291cnNlLnYxLlNldE5hdGl2ZUxhbmd1YWdlUmVxdWVzdBokLmNvdXJzZS52MS5TZXROYXRpdmVMYW5ndWFnZVJlc3BvbnNlIgBCQ1pBZ2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi9jb3Vyc2UvdjE7Y291cnNldjFiBnByb3RvMw");
 
 /**
  * Describes the message course.v1.Course.
@@ -18,53 +18,38 @@ export const CourseSchema = /*@__PURE__*/
   messageDesc(file_course_v1_course, 0);
 
 /**
- * Describes the message course.v1.ListSupportedCoursesRequest.
- * Use `create(ListSupportedCoursesRequestSchema)` to create a new message.
+ * Describes the message course.v1.GetNativeLanguageRequest.
+ * Use `create(GetNativeLanguageRequestSchema)` to create a new message.
  */
-export const ListSupportedCoursesRequestSchema = /*@__PURE__*/
+export const GetNativeLanguageRequestSchema = /*@__PURE__*/
   messageDesc(file_course_v1_course, 1);
 
 /**
- * Describes the message course.v1.ListSupportedCoursesResponse.
- * Use `create(ListSupportedCoursesResponseSchema)` to create a new message.
+ * Describes the message course.v1.GetNativeLanguageResponse.
+ * Use `create(GetNativeLanguageResponseSchema)` to create a new message.
  */
-export const ListSupportedCoursesResponseSchema = /*@__PURE__*/
+export const GetNativeLanguageResponseSchema = /*@__PURE__*/
   messageDesc(file_course_v1_course, 2);
 
 /**
- * Describes the message course.v1.GetActiveCourseRequest.
- * Use `create(GetActiveCourseRequestSchema)` to create a new message.
+ * Describes the message course.v1.SetNativeLanguageRequest.
+ * Use `create(SetNativeLanguageRequestSchema)` to create a new message.
  */
-export const GetActiveCourseRequestSchema = /*@__PURE__*/
+export const SetNativeLanguageRequestSchema = /*@__PURE__*/
   messageDesc(file_course_v1_course, 3);
 
 /**
- * Describes the message course.v1.GetActiveCourseResponse.
- * Use `create(GetActiveCourseResponseSchema)` to create a new message.
+ * Describes the message course.v1.SetNativeLanguageResponse.
+ * Use `create(SetNativeLanguageResponseSchema)` to create a new message.
  */
-export const GetActiveCourseResponseSchema = /*@__PURE__*/
+export const SetNativeLanguageResponseSchema = /*@__PURE__*/
   messageDesc(file_course_v1_course, 4);
 
 /**
- * Describes the message course.v1.SetActiveCourseRequest.
- * Use `create(SetActiveCourseRequestSchema)` to create a new message.
- */
-export const SetActiveCourseRequestSchema = /*@__PURE__*/
-  messageDesc(file_course_v1_course, 5);
-
-/**
- * Describes the message course.v1.SetActiveCourseResponse.
- * Use `create(SetActiveCourseResponseSchema)` to create a new message.
- */
-export const SetActiveCourseResponseSchema = /*@__PURE__*/
-  messageDesc(file_course_v1_course, 6);
-
-/**
- * CourseService owns the learner's course: which directional pairs are
- * offered, and which one is active. The active course scopes the whole
- * workspace (texts, vocab, practice). Every RPC acts on the authenticated
- * caller -- unlike UserService, which must be reachable before a session
- * exists -- so this service sits behind the required auth interceptor.
+ * CourseService holds the learner's native ("I speak") language. Every RPC
+ * acts on the authenticated caller -- unlike UserService, which must be
+ * reachable before a session exists -- so this service sits behind the
+ * required auth interceptor.
  *
  * @generated from service course.v1.CourseService
  */

@@ -1,5 +1,5 @@
 import { getVocabClient } from '$lib/server/vocabClient';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { pageSize, readFilters } from '$lib/vocabFilters';
 import type { LayoutServerLoad } from './$types';
 
@@ -9,7 +9,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ locals, url, parent }) => {
 	const client = getVocabClient(locals.userId);
 	const filters = readFilters(url);
-	const { language } = await loadActiveCourse(locals.userId);
+	const language = await loadStudyLanguage(locals.userId, url);
 
 	const [stats, words] = await Promise.all([
 		client.getVocabStats({ language }),

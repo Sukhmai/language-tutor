@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import type { RequestHandler } from './$types';
 
 const MAX_PACKAGE_BYTES = 25 * 1024 * 1024;
@@ -12,12 +12,12 @@ function packageBytes(file: FormDataEntryValue | null): Promise<Uint8Array> {
 	return file.arrayBuffer().then((value) => new Uint8Array(value));
 }
 
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async ({ request, locals, url }) => {
 	try {
 		const form = await request.formData();
 		const mode = String(form.get('mode') ?? 'inspect');
 		const bytes = await packageBytes(form.get('file'));
-		const { language } = await loadActiveCourse(locals.userId);
+		const language = await loadStudyLanguage(locals.userId, url);
 		const client = getVocabClient(locals.userId);
 		if (mode === 'inspect') {
 			const result = await client.inspectAnkiImport({ package: bytes, language });
@@ -51,9 +51,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 };
 
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async ({ locals, url }) => {
 	try {
-		const { language } = await loadActiveCourse(locals.userId);
+		const language = await loadStudyLanguage(locals.userId, url);
 		const result = await getVocabClient(locals.userId).exportAnkiPackage({ language });
 		return new Response(new Blob([result.package as Uint8Array<ArrayBuffer>]), {
 			headers: {

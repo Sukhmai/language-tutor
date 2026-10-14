@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { getVocabClient } from '$lib/server/vocabClient';
 import { getPracticeClient } from '$lib/server/practiceClient';
 import { toVideoRailSet } from '$lib/practice/videoSets';
-import { loadActiveCourse } from '$lib/server/course';
+import { loadStudyLanguage } from '$lib/server/studyLanguage';
 import { practiceSetsPageSize } from '$lib/practiceSort';
 import type { Actions } from './$types';
 
@@ -10,8 +10,8 @@ export const actions: Actions = {
 	// The rail's IntersectionObserver posts here to append the next page of
 	// excerpt sets. Offset pagination -- the rail sends how many it already
 	// holds.
-	loadMoreSets: async ({ request, locals }) => {
-		const { language } = await loadActiveCourse(locals.userId);
+	loadMoreSets: async ({ request, locals, url }) => {
+		const language = await loadStudyLanguage(locals.userId, url);
 		const form = await request.formData();
 		const offset = Number(form.get('offset') ?? 0);
 		const sort = String(form.get('sort') ?? '');
@@ -30,8 +30,8 @@ export const actions: Actions = {
 
 	// The legacy review recap's resume card's "Abandon this set" -- clears the
 	// active roster.
-	abandon: async ({ locals }) => {
-		const { language } = await loadActiveCourse(locals.userId);
+	abandon: async ({ locals, url }) => {
+		const language = await loadStudyLanguage(locals.userId, url);
 		try {
 			const client = getVocabClient(locals.userId);
 			await client.abandonPracticeSession({ language });

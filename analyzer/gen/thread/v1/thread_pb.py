@@ -6,16 +6,22 @@
 
 from __future__ import annotations
 
-from typing import Literal, TYPE_CHECKING, TypeAlias
+from typing import Literal, NoReturn, TYPE_CHECKING, TypeAlias
 
 from protobuf import Message
 from protobuf._codegen import file_desc
 
+from ...practice.v1 import practice_pb
+from ...text.v1 import text_pb
+
 if TYPE_CHECKING:
     from protobuf import DescFile
 
+    from ...practice.v1.practice_pb import SuggestExcerptsResponse
+    from ...text.v1.text_pb import GetAudioPlaybackResponse, Text, TranscriptTiming
 
-_ThreadFields: TypeAlias = Literal["id", "kind", "title", "preview", "language", "target_language", "parent_thread_id", "created_at", "last_activity_at", "text_id"]
+
+_ThreadFields: TypeAlias = Literal["id", "kind", "title", "preview", "language", "target_language", "parent_thread_id", "created_at", "last_activity_at", "text_id", "is_welcome", "language_pending"]
 
 class Thread(Message[_ThreadFields]):
     """
@@ -81,9 +87,23 @@ class Thread(Message[_ThreadFields]):
             ```proto
             string text_id = 10;
             ```
+        is_welcome:
+            onboarding lesson; the rail files it under "Getting started"
+
+            ```proto
+            bool is_welcome = 11;
+            ```
+        language_pending:
+            The spoken language isn't settled yet (the worker hasn't detected it, or
+            is waiting on the learner to confirm), so `language` is only the
+            submitted guess. The rail shows these apart from the language groups.
+
+            ```proto
+            bool language_pending = 12;
+            ```
     """
 
-    __slots__ = ("id", "kind", "title", "preview", "language", "target_language", "parent_thread_id", "created_at", "last_activity_at", "text_id")
+    __slots__ = ("id", "kind", "title", "preview", "language", "target_language", "parent_thread_id", "created_at", "last_activity_at", "text_id", "is_welcome", "language_pending")
 
     if TYPE_CHECKING:
 
@@ -100,6 +120,8 @@ class Thread(Message[_ThreadFields]):
             created_at: str = "",
             last_activity_at: str = "",
             text_id: str = "",
+            is_welcome: bool = False,
+            language_pending: bool = False,
         ) -> None:
             pass
 
@@ -113,8 +135,10 @@ class Thread(Message[_ThreadFields]):
         created_at: str
         last_activity_at: str
         text_id: str
+        is_welcome: bool
+        language_pending: bool
 
-_ListThreadsRequestFields: TypeAlias = Literal["cursor_time", "cursor_id", "page_size"]
+_ListThreadsRequestFields: TypeAlias = Literal["cursor_time", "cursor_id", "page_size", "language"]
 
 class ListThreadsRequest(Message[_ListThreadsRequestFields]):
     """
@@ -144,9 +168,15 @@ class ListThreadsRequest(Message[_ListThreadsRequestFields]):
             ```proto
             int32 page_size = 3;
             ```
+        language:
+            optional: only threads in this (detected) language; empty = all
+
+            ```proto
+            string language = 4;
+            ```
     """
 
-    __slots__ = ("cursor_time", "cursor_id", "page_size")
+    __slots__ = ("cursor_time", "cursor_id", "page_size", "language")
 
     if TYPE_CHECKING:
 
@@ -156,12 +186,14 @@ class ListThreadsRequest(Message[_ListThreadsRequestFields]):
             cursor_time: str = "",
             cursor_id: str = "",
             page_size: int = 0,
+            language: str = "",
         ) -> None:
             pass
 
         cursor_time: str
         cursor_id: str
         page_size: int
+        language: str
 
 _ListThreadsResponseFields: TypeAlias = Literal["threads", "has_next_page"]
 
@@ -196,6 +228,385 @@ class ListThreadsResponse(Message[_ListThreadsResponseFields]):
 
         threads: list[Thread]
         has_next_page: bool
+
+_CreateShareRequestFields: TypeAlias = Literal["thread_id"]
+
+class CreateShareRequest(Message[_CreateShareRequestFields]):
+    """
+    ```proto
+    message thread.v1.CreateShareRequest
+    ```
+
+    Attributes:
+        thread_id:
+            ```proto
+            string thread_id = 1;
+            ```
+    """
+
+    __slots__ = ("thread_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            thread_id: str = "",
+        ) -> None:
+            pass
+
+        thread_id: str
+
+_CreateShareResponseFields: TypeAlias = Literal["share_id"]
+
+class CreateShareResponse(Message[_CreateShareResponseFields]):
+    """
+    ```proto
+    message thread.v1.CreateShareResponse
+    ```
+
+    Attributes:
+        share_id:
+            ```proto
+            string share_id = 1;
+            ```
+    """
+
+    __slots__ = ("share_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            share_id: str = "",
+        ) -> None:
+            pass
+
+        share_id: str
+
+_RevokeShareRequestFields: TypeAlias = Literal["thread_id"]
+
+class RevokeShareRequest(Message[_RevokeShareRequestFields]):
+    """
+    ```proto
+    message thread.v1.RevokeShareRequest
+    ```
+
+    Attributes:
+        thread_id:
+            ```proto
+            string thread_id = 1;
+            ```
+    """
+
+    __slots__ = ("thread_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            thread_id: str = "",
+        ) -> None:
+            pass
+
+        thread_id: str
+
+_RevokeShareResponseFields: TypeAlias = NoReturn
+
+class RevokeShareResponse(Message[_RevokeShareResponseFields]):
+    """
+    ```proto
+    message thread.v1.RevokeShareResponse
+    ```
+    """
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+        ) -> None:
+            pass
+
+_ImportShareRequestFields: TypeAlias = Literal["share_id"]
+
+class ImportShareRequest(Message[_ImportShareRequestFields]):
+    """
+    ```proto
+    message thread.v1.ImportShareRequest
+    ```
+
+    Attributes:
+        share_id:
+            ```proto
+            string share_id = 1;
+            ```
+    """
+
+    __slots__ = ("share_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            share_id: str = "",
+        ) -> None:
+            pass
+
+        share_id: str
+
+_ImportShareResponseFields: TypeAlias = Literal["thread_id"]
+
+class ImportShareResponse(Message[_ImportShareResponseFields]):
+    """
+    ```proto
+    message thread.v1.ImportShareResponse
+    ```
+
+    Attributes:
+        thread_id:
+            ```proto
+            string thread_id = 1;
+            ```
+    """
+
+    __slots__ = ("thread_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            thread_id: str = "",
+        ) -> None:
+            pass
+
+        thread_id: str
+
+_PreviewShareRequestFields: TypeAlias = Literal["share_id"]
+
+class PreviewShareRequest(Message[_PreviewShareRequestFields]):
+    """
+    ```proto
+    message thread.v1.PreviewShareRequest
+    ```
+
+    Attributes:
+        share_id:
+            ```proto
+            string share_id = 1;
+            ```
+    """
+
+    __slots__ = ("share_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            share_id: str = "",
+        ) -> None:
+            pass
+
+        share_id: str
+
+_PreviewShareResponseFields: TypeAlias = Literal["title", "language", "target_language", "source", "video_id", "text", "excerpts"]
+
+class PreviewShareResponse(Message[_PreviewShareResponseFields]):
+    """
+    ```proto
+    message thread.v1.PreviewShareResponse
+    ```
+
+    Attributes:
+        title:
+            ```proto
+            string title = 1;
+            ```
+        language:
+            ```proto
+            string language = 2;
+            ```
+        target_language:
+            ```proto
+            string target_language = 3;
+            ```
+        source:
+            ```proto
+            string source = 4;
+            ```
+        video_id:
+            ```proto
+            string video_id = 5;
+            ```
+        text:
+            The full analyzed text, shaped like TextService.GetText so the ordinary
+            reader renders it. Its id is "share-<share_id>", never the owner's text id.
+
+            ```proto
+            optional text.v1.Text text = 6;
+            ```
+        excerpts:
+            The lesson's frozen excerpt plan, suggestions only (no practice history).
+
+            ```proto
+            optional practice.v1.SuggestExcerptsResponse excerpts = 7;
+            ```
+    """
+
+    __slots__ = ("title", "language", "target_language", "source", "video_id", "text", "excerpts")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            title: str = "",
+            language: str = "",
+            target_language: str = "",
+            source: str = "",
+            video_id: str = "",
+            text: Text | None = None,
+            excerpts: SuggestExcerptsResponse | None = None,
+        ) -> None:
+            pass
+
+        title: str
+        language: str
+        target_language: str
+        source: str
+        video_id: str
+        text: Text | None
+        excerpts: SuggestExcerptsResponse | None
+
+_GetSharePreviewTimingRequestFields: TypeAlias = Literal["share_id"]
+
+class GetSharePreviewTimingRequest(Message[_GetSharePreviewTimingRequestFields]):
+    """
+    ```proto
+    message thread.v1.GetSharePreviewTimingRequest
+    ```
+
+    Attributes:
+        share_id:
+            ```proto
+            string share_id = 1;
+            ```
+    """
+
+    __slots__ = ("share_id",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            share_id: str = "",
+        ) -> None:
+            pass
+
+        share_id: str
+
+_GetSharePreviewTimingResponseFields: TypeAlias = Literal["timings"]
+
+class GetSharePreviewTimingResponse(Message[_GetSharePreviewTimingResponseFields]):
+    """
+    ```proto
+    message thread.v1.GetSharePreviewTimingResponse
+    ```
+
+    Attributes:
+        timings:
+            ```proto
+            repeated text.v1.TranscriptTiming timings = 1;
+            ```
+    """
+
+    __slots__ = ("timings",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            timings: list[TranscriptTiming] | None = None,
+        ) -> None:
+            pass
+
+        timings: list[TranscriptTiming]
+
+_GetSharePreviewAudioPlaybackRequestFields: TypeAlias = Literal["share_id", "token_start", "token_end"]
+
+class GetSharePreviewAudioPlaybackRequest(Message[_GetSharePreviewAudioPlaybackRequestFields]):
+    """
+    ```proto
+    message thread.v1.GetSharePreviewAudioPlaybackRequest
+    ```
+
+    Attributes:
+        share_id:
+            ```proto
+            string share_id = 1;
+            ```
+        token_start:
+            ```proto
+            int32 token_start = 2;
+            ```
+        token_end:
+            ```proto
+            int32 token_end = 3;
+            ```
+    """
+
+    __slots__ = ("share_id", "token_start", "token_end")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            share_id: str = "",
+            token_start: int = 0,
+            token_end: int = 0,
+        ) -> None:
+            pass
+
+        share_id: str
+        token_start: int
+        token_end: int
+
+_GetSharePreviewAudioPlaybackResponseFields: TypeAlias = Literal["playback"]
+
+class GetSharePreviewAudioPlaybackResponse(Message[_GetSharePreviewAudioPlaybackResponseFields]):
+    """
+    ```proto
+    message thread.v1.GetSharePreviewAudioPlaybackResponse
+    ```
+
+    Attributes:
+        playback:
+            ```proto
+            optional text.v1.GetAudioPlaybackResponse playback = 1;
+            ```
+    """
+
+    __slots__ = ("playback",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            playback: GetAudioPlaybackResponse | None = None,
+        ) -> None:
+            pass
+
+        playback: GetAudioPlaybackResponse | None
 
 _GetThreadRequestFields: TypeAlias = Literal["thread_id"]
 
@@ -255,12 +666,27 @@ class GetThreadResponse(Message[_GetThreadResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x16thread/v1/thread.proto\x12\tthread.v1"\xad\x02\n\x06Thread\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n\x07preview\x18\x04 \x01(\tR\x07preview\x12\x1a\n\x08language\x18\x05 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x06 \x01(\tR\x0etargetLanguage\x12(\n\x10parent_thread_id\x18\x07 \x01(\tR\x0eparentThreadId\x12\x1d\n\ncreated_at\x18\x08 \x01(\tR\tcreatedAt\x12(\n\x10last_activity_at\x18\t \x01(\tR\x0elastActivityAt\x12\x17\n\x07text_id\x18\n \x01(\tR\x06textId"o\n\x12ListThreadsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize"f\n\x13ListThreadsResponse\x12+\n\x07threads\x18\x01 \x03(\x0b2\x11.thread.v1.ThreadR\x07threads\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"/\n\x10GetThreadRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId">\n\x11GetThreadResponse\x12)\n\x06thread\x18\x01 \x01(\x0b2\x11.thread.v1.ThreadR\x06thread2\xa9\x01\n\rThreadService\x12N\n\x0bListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse"\x00\x12H\n\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3',
-    [],
+    b'\n\x16thread/v1/thread.proto\x12\tthread.v1\x1a\x1apractice/v1/practice.proto\x1a\x12text/v1/text.proto"\xf7\x02\n\x06Thread\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n\x07preview\x18\x04 \x01(\tR\x07preview\x12\x1a\n\x08language\x18\x05 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x06 \x01(\tR\x0etargetLanguage\x12(\n\x10parent_thread_id\x18\x07 \x01(\tR\x0eparentThreadId\x12\x1d\n\ncreated_at\x18\x08 \x01(\tR\tcreatedAt\x12(\n\x10last_activity_at\x18\t \x01(\tR\x0elastActivityAt\x12\x17\n\x07text_id\x18\n \x01(\tR\x06textId\x12\x1d\n\nis_welcome\x18\x0b \x01(\x08R\tisWelcome\x12)\n\x10language_pending\x18\x0c \x01(\x08R\x0flanguagePending"\x8b\x01\n\x12ListThreadsRequest\x12\x1f\n\x0bcursor_time\x18\x01 \x01(\tR\ncursorTime\x12\x1b\n\tcursor_id\x18\x02 \x01(\tR\x08cursorId\x12\x1b\n\tpage_size\x18\x03 \x01(\x05R\x08pageSize\x12\x1a\n\x08language\x18\x04 \x01(\tR\x08language"f\n\x13ListThreadsResponse\x12+\n\x07threads\x18\x01 \x03(\x0b2\x11.thread.v1.ThreadR\x07threads\x12"\n\rhas_next_page\x18\x02 \x01(\x08R\x0bhasNextPage"1\n\x12CreateShareRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId"0\n\x13CreateShareResponse\x12\x19\n\x08share_id\x18\x01 \x01(\tR\x07shareId"1\n\x12RevokeShareRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId"\x15\n\x13RevokeShareResponse"/\n\x12ImportShareRequest\x12\x19\n\x08share_id\x18\x01 \x01(\tR\x07shareId"2\n\x13ImportShareResponse\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId"0\n\x13PreviewShareRequest\x12\x19\n\x08share_id\x18\x01 \x01(\tR\x07shareId"\x89\x02\n\x14PreviewShareResponse\x12\x14\n\x05title\x18\x01 \x01(\tR\x05title\x12\x1a\n\x08language\x18\x02 \x01(\tR\x08language\x12\'\n\x0ftarget_language\x18\x03 \x01(\tR\x0etargetLanguage\x12\x16\n\x06source\x18\x04 \x01(\tR\x06source\x12\x19\n\x08video_id\x18\x05 \x01(\tR\x07videoId\x12!\n\x04text\x18\x06 \x01(\x0b2\r.text.v1.TextR\x04text\x12@\n\x08excerpts\x18\x07 \x01(\x0b2$.practice.v1.SuggestExcerptsResponseR\x08excerpts"9\n\x1cGetSharePreviewTimingRequest\x12\x19\n\x08share_id\x18\x01 \x01(\tR\x07shareId"T\n\x1dGetSharePreviewTimingResponse\x123\n\x07timings\x18\x01 \x03(\x0b2\x19.text.v1.TranscriptTimingR\x07timings"~\n#GetSharePreviewAudioPlaybackRequest\x12\x19\n\x08share_id\x18\x01 \x01(\tR\x07shareId\x12\x1f\n\x0btoken_start\x18\x02 \x01(\x05R\ntokenStart\x12\x1b\n\ttoken_end\x18\x03 \x01(\x05R\x08tokenEnd"e\n$GetSharePreviewAudioPlaybackResponse\x12=\n\x08playback\x18\x01 \x01(\x0b2!.text.v1.GetAudioPlaybackResponseR\x08playback"/\n\x10GetThreadRequest\x12\x1b\n\tthread_id\x18\x01 \x01(\tR\x08threadId">\n\x11GetThreadResponse\x12)\n\x06thread\x18\x01 \x01(\x0b2\x11.thread.v1.ThreadR\x06thread2\x99\x03\n\rThreadService\x12N\n\x0bListThreads\x12\x1d.thread.v1.ListThreadsRequest\x1a\x1e.thread.v1.ListThreadsResponse"\x00\x12H\n\tGetThread\x12\x1b.thread.v1.GetThreadRequest\x1a\x1c.thread.v1.GetThreadResponse"\x00\x12N\n\x0bCreateShare\x12\x1d.thread.v1.CreateShareRequest\x1a\x1e.thread.v1.CreateShareResponse"\x00\x12N\n\x0bRevokeShare\x12\x1d.thread.v1.RevokeShareRequest\x1a\x1e.thread.v1.RevokeShareResponse"\x00\x12N\n\x0bImportShare\x12\x1d.thread.v1.ImportShareRequest\x1a\x1e.thread.v1.ImportShareResponse"\x002\xda\x02\n\x13SharePreviewService\x12Q\n\x0cPreviewShare\x12\x1e.thread.v1.PreviewShareRequest\x1a\x1f.thread.v1.PreviewShareResponse"\x00\x12l\n\x15GetSharePreviewTiming\x12\'.thread.v1.GetSharePreviewTimingRequest\x1a(.thread.v1.GetSharePreviewTimingResponse"\x00\x12\x81\x01\n\x1cGetSharePreviewAudioPlayback\x12..thread.v1.GetSharePreviewAudioPlaybackRequest\x1a/.thread.v1.GetSharePreviewAudioPlaybackResponse"\x00BCZAgithub.com/sukhmai/language-tutor/internal/gen/thread/v1;threadv1b\x06proto3',
+    [
+        practice_pb.desc(),
+        text_pb.desc(),
+    ],
     {
         "Thread": Thread,
         "ListThreadsRequest": ListThreadsRequest,
         "ListThreadsResponse": ListThreadsResponse,
+        "CreateShareRequest": CreateShareRequest,
+        "CreateShareResponse": CreateShareResponse,
+        "RevokeShareRequest": RevokeShareRequest,
+        "RevokeShareResponse": RevokeShareResponse,
+        "ImportShareRequest": ImportShareRequest,
+        "ImportShareResponse": ImportShareResponse,
+        "PreviewShareRequest": PreviewShareRequest,
+        "PreviewShareResponse": PreviewShareResponse,
+        "GetSharePreviewTimingRequest": GetSharePreviewTimingRequest,
+        "GetSharePreviewTimingResponse": GetSharePreviewTimingResponse,
+        "GetSharePreviewAudioPlaybackRequest": GetSharePreviewAudioPlaybackRequest,
+        "GetSharePreviewAudioPlaybackResponse": GetSharePreviewAudioPlaybackResponse,
         "GetThreadRequest": GetThreadRequest,
         "GetThreadResponse": GetThreadResponse,
     },

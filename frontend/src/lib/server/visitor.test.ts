@@ -34,16 +34,16 @@ describe('classifyCookieless', () => {
 	it('creates a guest when a visitor acts', () => {
 		expect(classify('POST', '/?/saveWord')).toBe('guest');
 		expect(classify('POST', '/api/text/abc/ask')).toBe('guest');
-		expect(classify('POST', '/api/feedback')).toBe('guest');
 		expect(classify('GET', '/submit')).toBe('guest');
 		expect(classify('GET', '/practice/video/123')).toBe('guest');
 		expect(classify('GET', '/vocab')).toBe('guest');
 		expect(classify('GET', '/assessment')).toBe('guest');
+		expect(classify('PUT', '/api/native-language')).toBe('guest');
 	});
 
 	it('never creates a user just to look at something that is not theirs', () => {
 		expect(classify('GET', '/thread/f4031ffd-9ca0-4817-972f-39371a969c0b')).toBe('redirect');
-		expect(classify('GET', '/api/course')).toBe('redirect');
+		expect(classify('GET', '/api/native-language')).toBe('redirect');
 		expect(classify('GET', '/api/text/abc/inspect')).toBe('redirect');
 		expect(classify('GET', '/wp-login.php')).toBe('redirect');
 		expect(classify('GET', '/.env')).toBe('redirect');

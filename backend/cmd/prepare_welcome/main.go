@@ -32,8 +32,15 @@ func main() {
 	language := flag.String("language", welcome.Language, "content language")
 	target := flag.String("target-language", welcome.TargetLanguage, "translation language")
 	videoURL := flag.String("video-url", welcome.VideoURL, "welcome video URL; empty for transcript-only preparation")
+	deriveFrom := flag.String("derive-from", "", "existing lesson version to re-gloss into --target-language (same video, new gloss language)")
 	flag.Parse()
 	_ = godotenv.Load()
+	if *deriveFrom != "" {
+		if err := derive(*deriveFrom, *version, *target); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(*version, *source, *script, *language, *target, *videoURL); err != nil {
 		log.Fatal(err)
 	}
@@ -252,6 +259,9 @@ type nameAnchors struct {
 var nameCorrections = map[string]nameAnchors{
 	"ntTsSyefIvc": {token: 9, word: 8, before: "llamo", after: "y", tokenAfterSurf: "y"},
 	"KLUftsvmVxw": {token: 7, word: 6, before: "is", after: "and"},
+	// Same opening line ("Welcome to Amari. My name is Sukhmai, and"), so the name sits at the same positions.
+	"9n7bJiuFLZo": {token: 7, word: 6, before: "is", after: "and"},
+	"fgCufrNCqNk": {token: 7, word: 6, before: "is", after: "and"},
 }
 
 func correctWelcomeNameTiming(ctx context.Context, q *db.Queries, id pgtype.UUID) error {

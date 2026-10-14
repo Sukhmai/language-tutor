@@ -89,10 +89,13 @@ func NewAzurePronunciationScorer(key, region string) PronunciationScorer {
 }
 
 // azureLocales maps our language codes to the pronunciation-assessment locales
-// Azure supports. es-ES is the Spanish default; English uses en-US.
+// Azure supports. Use the standard national locale for each course language.
 var azureLocales = map[string]string{
 	"es": "es-ES",
 	"en": "en-US",
+	"fr": "fr-FR",
+	"de": "de-DE",
+	"it": "it-IT",
 }
 
 func azureLocale(language string) string {

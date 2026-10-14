@@ -64,15 +64,30 @@ type VocabHandler struct {
 
 var _ vocabv1connect.VocabServiceHandler = (*VocabHandler)(nil)
 
+// activeTargetLanguage resolves the gloss language for learner state in
+// language: the learner's native language. A learner studying their own
+// language (a native-language video filed under it) gets English glosses, or
+// Spanish when the language itself is English.
 func (h *VocabHandler) activeTargetLanguage(ctx context.Context, userID pgtype.UUID, language string) (string, error) {
-	active, err := h.db.GetActiveCourse(ctx, userID)
+	return glossLanguageFor(ctx, h.db, userID, language)
+}
+
+func glossLanguageFor(ctx context.Context, q *db.Queries, userID pgtype.UUID, language string) (string, error) {
+	native, err := q.GetNativeLanguage(ctx, userID)
 	if err != nil {
 		return "", connect.NewError(connect.CodeInternal, err)
 	}
-	if active.Language != language || !languages.IsSupported(active.Language, active.TargetLanguage) {
-		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("request language does not match the active course"))
+	target := native
+	if target == language {
+		target = "en"
+		if language == "en" {
+			target = "es"
+		}
 	}
-	return active.TargetLanguage, nil
+	if !languages.IsSupported(language, target) {
+		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported language"))
+	}
+	return target, nil
 }
 
 func (h *VocabHandler) SaveWord(ctx context.Context, req *connect.Request[vocabv1.SaveWordRequest]) (*connect.Response[vocabv1.SaveWordResponse], error) {

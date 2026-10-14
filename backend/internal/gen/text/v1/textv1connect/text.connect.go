@@ -37,6 +37,9 @@ const (
 	TextServiceSubmitURLProcedure = "/text.v1.TextService/SubmitURL"
 	// TextServiceGetTextProcedure is the fully-qualified name of the TextService's GetText RPC.
 	TextServiceGetTextProcedure = "/text.v1.TextService/GetText"
+	// TextServiceConfirmTextLanguageProcedure is the fully-qualified name of the TextService's
+	// ConfirmTextLanguage RPC.
+	TextServiceConfirmTextLanguageProcedure = "/text.v1.TextService/ConfirmTextLanguage"
 	// TextServiceGetAudioPlaybackProcedure is the fully-qualified name of the TextService's
 	// GetAudioPlayback RPC.
 	TextServiceGetAudioPlaybackProcedure = "/text.v1.TextService/GetAudioPlayback"
@@ -63,6 +66,7 @@ const (
 type TextServiceClient interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
+	ConfirmTextLanguage(context.Context, *connect.Request[v1.ConfirmTextLanguageRequest]) (*connect.Response[v1.ConfirmTextLanguageResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	GetTranscriptTiming(context.Context, *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
@@ -93,6 +97,12 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+TextServiceGetTextProcedure,
 			connect.WithSchema(textServiceMethods.ByName("GetText")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmTextLanguage: connect.NewClient[v1.ConfirmTextLanguageRequest, v1.ConfirmTextLanguageResponse](
+			httpClient,
+			baseURL+TextServiceConfirmTextLanguageProcedure,
+			connect.WithSchema(textServiceMethods.ByName("ConfirmTextLanguage")),
 			connect.WithClientOptions(opts...),
 		),
 		getAudioPlayback: connect.NewClient[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse](
@@ -144,6 +154,7 @@ func NewTextServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type textServiceClient struct {
 	submitURL                *connect.Client[v1.SubmitURLRequest, v1.SubmitURLResponse]
 	getText                  *connect.Client[v1.GetTextRequest, v1.GetTextResponse]
+	confirmTextLanguage      *connect.Client[v1.ConfirmTextLanguageRequest, v1.ConfirmTextLanguageResponse]
 	getAudioPlayback         *connect.Client[v1.GetAudioPlaybackRequest, v1.GetAudioPlaybackResponse]
 	getTranscriptTiming      *connect.Client[v1.GetTranscriptTimingRequest, v1.GetTranscriptTimingResponse]
 	listTexts                *connect.Client[v1.ListTextsRequest, v1.ListTextsResponse]
@@ -161,6 +172,11 @@ func (c *textServiceClient) SubmitURL(ctx context.Context, req *connect.Request[
 // GetText calls text.v1.TextService.GetText.
 func (c *textServiceClient) GetText(ctx context.Context, req *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error) {
 	return c.getText.CallUnary(ctx, req)
+}
+
+// ConfirmTextLanguage calls text.v1.TextService.ConfirmTextLanguage.
+func (c *textServiceClient) ConfirmTextLanguage(ctx context.Context, req *connect.Request[v1.ConfirmTextLanguageRequest]) (*connect.Response[v1.ConfirmTextLanguageResponse], error) {
+	return c.confirmTextLanguage.CallUnary(ctx, req)
 }
 
 // GetAudioPlayback calls text.v1.TextService.GetAudioPlayback.
@@ -202,6 +218,7 @@ func (c *textServiceClient) DeleteShadowingRecording(ctx context.Context, req *c
 type TextServiceHandler interface {
 	SubmitURL(context.Context, *connect.Request[v1.SubmitURLRequest]) (*connect.Response[v1.SubmitURLResponse], error)
 	GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error)
+	ConfirmTextLanguage(context.Context, *connect.Request[v1.ConfirmTextLanguageRequest]) (*connect.Response[v1.ConfirmTextLanguageResponse], error)
 	GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error)
 	GetTranscriptTiming(context.Context, *connect.Request[v1.GetTranscriptTimingRequest]) (*connect.Response[v1.GetTranscriptTimingResponse], error)
 	ListTexts(context.Context, *connect.Request[v1.ListTextsRequest]) (*connect.Response[v1.ListTextsResponse], error)
@@ -228,6 +245,12 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 		TextServiceGetTextProcedure,
 		svc.GetText,
 		connect.WithSchema(textServiceMethods.ByName("GetText")),
+		connect.WithHandlerOptions(opts...),
+	)
+	textServiceConfirmTextLanguageHandler := connect.NewUnaryHandler(
+		TextServiceConfirmTextLanguageProcedure,
+		svc.ConfirmTextLanguage,
+		connect.WithSchema(textServiceMethods.ByName("ConfirmTextLanguage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	textServiceGetAudioPlaybackHandler := connect.NewUnaryHandler(
@@ -278,6 +301,8 @@ func NewTextServiceHandler(svc TextServiceHandler, opts ...connect.HandlerOption
 			textServiceSubmitURLHandler.ServeHTTP(w, r)
 		case TextServiceGetTextProcedure:
 			textServiceGetTextHandler.ServeHTTP(w, r)
+		case TextServiceConfirmTextLanguageProcedure:
+			textServiceConfirmTextLanguageHandler.ServeHTTP(w, r)
 		case TextServiceGetAudioPlaybackProcedure:
 			textServiceGetAudioPlaybackHandler.ServeHTTP(w, r)
 		case TextServiceGetTranscriptTimingProcedure:
@@ -307,6 +332,10 @@ func (UnimplementedTextServiceHandler) SubmitURL(context.Context, *connect.Reque
 
 func (UnimplementedTextServiceHandler) GetText(context.Context, *connect.Request[v1.GetTextRequest]) (*connect.Response[v1.GetTextResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.GetText is not implemented"))
+}
+
+func (UnimplementedTextServiceHandler) ConfirmTextLanguage(context.Context, *connect.Request[v1.ConfirmTextLanguageRequest]) (*connect.Response[v1.ConfirmTextLanguageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("text.v1.TextService.ConfirmTextLanguage is not implemented"))
 }
 
 func (UnimplementedTextServiceHandler) GetAudioPlayback(context.Context, *connect.Request[v1.GetAudioPlaybackRequest]) (*connect.Response[v1.GetAudioPlaybackResponse], error) {

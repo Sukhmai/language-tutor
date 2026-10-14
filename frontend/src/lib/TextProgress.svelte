@@ -2,11 +2,13 @@
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import ChunkHover from '$lib/ChunkHover.svelte';
 	import HoverToken from '$lib/HoverToken.svelte';
 	import ActionKey from '$lib/ActionKey.svelte';
 	import SelectionRibbon from '$lib/SelectionRibbon.svelte';
 	import ShadowFocus from '$lib/ShadowFocus.svelte';
 	import AskTakeover from '$lib/AskTakeover.svelte';
+	import LanguageConfirmDialog from '$lib/LanguageConfirmDialog.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import {
 		buildSegments,
@@ -28,9 +30,18 @@
 	} from '$lib/selection.svelte';
 	import { writeTextToClipboard } from '$lib/selectionClipboard';
 	import { captureAnalytics } from '$lib/analytics';
+	import { buildWordIndex, setWordLead, speakingPosition, wordLead } from '$lib/wordSync';
 	import { isPipelineComplete, tokenAnchorId } from '$lib/textReport';
+	import {
+		canShowNative,
+		chunkPhrase,
+		chunkWords,
+		headTokenPosition,
+		nativeSegments,
+		sentencesForParagraph
+	} from '$lib/nativeTranscript';
+	import { transcriptMode } from '$lib/transcriptMode.svelte';
 	import { ProcessingStepStatus, type Text } from '$lib/gen/text/v1/text_pb';
-	import type { Course } from '$lib/course';
 
 	type TokenTiming = { startMillis: number; endMillis: number };
 
@@ -45,6 +56,10 @@
 		// case the paragraph gutter/highlight never render.
 		tokenTimings?: Map<number, TokenTiming> | null;
 		currentTimeMillis?: number | null;
+		// Extrapolated playhead for word-level sync (see wordSync.ts); read
+		// from an animation-frame loop, so it is a plain function, not state.
+		playheadMillis?: () => number | null;
+		isPlaying?: boolean;
 		onSeek?: (millis: number) => void;
 		// Optional sticky chrome rendered above the passage. Deep links position
 		// their token below its live bottom edge instead of behind it.
@@ -57,10 +72,9 @@
 		// complete, for data the embedding page loads outside this component
 		// (e.g. token timings, excerpts).
 		onStepComplete?: (key: string) => void;
-		// Called with the text's course on every poll. The worker can re-home a
-		// video to the course matching its spoken language while it processes,
-		// so the embedding page checks it against the learner's active course.
-		onCourse?: (course: Course) => void;
+		// Each poll's fresh text, for the page chrome that mirrors it (the
+		// language eyebrow settles when the worker detects the language).
+		onText?: (text: Text) => void;
 	};
 
 	let {
@@ -70,12 +84,14 @@
 		threadTitle = '',
 		tokenTimings = null,
 		currentTimeMillis = null,
+		playheadMillis,
+		isPlaying = false,
 		onSeek,
 		scrollObstruction,
 		excerpts = [],
 		excerptHeader,
 		onStepComplete,
-		onCourse
+		onText
 	}: Props = $props();
 
 	const slotId = $props.id();
@@ -102,6 +118,28 @@
 		)
 	);
 	const blocks = $derived(groupParagraphs(paragraphs, excerpts));
+
+	// --- Native-language transcript ---------------------------------------
+	// With the switch on native, each paragraph shows its sentences' translations
+	// instead of the source tokens. Aligned chunks are hoverable spans that
+	// resolve to a source token (so hover, save and the underline act on the
+	// video-language lemma); sentences without usable alignment show whole.
+	const nativeView = $derived(
+		transcriptMode.current === 'native' &&
+			currentText != null &&
+			canShowNative({
+				language: currentText.language,
+				targetLanguage: currentText.targetLanguage,
+				sentenceCount: currentText.sentenceTranslations.length
+			})
+	);
+	const tokensByPosition = $derived(new Map((currentText?.tokens ?? []).map((t) => [t.position, t])));
+	function nativeSentencesFor(pi: number) {
+		return sentencesForParagraph(
+			paragraphTokenPositions(paragraphs[pi]),
+			currentText?.sentenceTranslations ?? []
+		);
+	}
 	let passageEl = $state<HTMLDivElement | undefined>();
 
 	// --- Video sync: per-paragraph seek time and the currently-active one ---
@@ -135,6 +173,80 @@
 		}
 		return idx;
 	});
+
+	// --- Word-level sync ---
+	// Toggles a class on the spoken token's element directly instead of
+	// passing the active position into every HoverToken: updates run at frame
+	// rate and the passage holds hundreds of tokens.
+	// In the native transcript the words are translated, so per-word timings
+	// don't map onto what is on screen. Each aligned chunk lights for the span
+	// from its first source word's start to its last source word's end, keyed
+	// by the position its element carries in data-token-position.
+	const syncTimings = $derived.by((): Map<number, TokenTiming> | null => {
+		if (!nativeView || !tokenTimings || !currentText) return tokenTimings;
+		const out = new Map<number, TokenTiming>();
+		for (const sentence of currentText.sentenceTranslations) {
+			for (const seg of nativeSegments(sentence)) {
+				if (seg.type !== 'chunk') continue;
+				const words = chunkWords(currentText.tokens, seg.tokenStart, seg.tokenEnd);
+				const key =
+					words.length > 1
+						? words[0].position
+						: headTokenPosition(currentText.tokens, seg.tokenStart, seg.tokenEnd);
+				if (key === null || key === undefined) continue;
+				let startMillis = Infinity;
+				let endMillis = -Infinity;
+				for (let pos = seg.tokenStart; pos <= seg.tokenEnd; pos++) {
+					const t = tokenTimings.get(pos);
+					if (!t) continue;
+					startMillis = Math.min(startMillis, t.startMillis);
+					endMillis = Math.max(endMillis, t.endMillis);
+				}
+				if (startMillis <= endMillis) out.set(key, { startMillis, endMillis });
+			}
+		}
+		return out;
+	});
+	const wordIndex = $derived(buildWordIndex(syncTimings));
+	let speakingEl: Element | null = null;
+
+	function updateSpeakingWord() {
+		const millis = playheadMillis?.() ?? null;
+		const position = millis === null ? null : speakingPosition(wordIndex, millis + wordLead());
+		const next =
+			position === null
+				? null
+				: (passageEl?.querySelector(`[data-token-position="${position}"]`) ?? null);
+		if (next === speakingEl) return;
+		speakingEl?.classList.remove('speaking');
+		next?.classList.add('speaking');
+		speakingEl = next;
+	}
+
+	// Paused/seeked: refresh once per player update. Playing: every frame.
+	$effect(() => {
+		void currentTimeMillis;
+		void wordIndex;
+		void paragraphs; // tokens re-render -> the lit element may be stale
+		untrack(() => {
+			// Clear by query, not via speakingEl: a seek or re-render can leave
+			// the remembered element stale, and nulling it would orphan the class.
+			passageEl?.querySelectorAll('.speaking').forEach((el) => el.classList.remove('speaking'));
+			speakingEl = null;
+			updateSpeakingWord();
+		});
+	});
+	$effect(() => {
+		if (!isPlaying || !playheadMillis) return;
+		// Live tuning: setWordLead(150) in the console (persisted per browser).
+		(window as unknown as { setWordLead?: typeof setWordLead }).setWordLead = setWordLead;
+		let frame = requestAnimationFrame(function tick() {
+			updateSpeakingWord();
+			frame = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+	onDestroy(() => speakingEl?.classList.remove('speaking'));
 
 	// Auto-scroll follows the active paragraph, but a manual scroll (the
 	// learner deliberately looking elsewhere) suppresses it for a while so it
@@ -323,7 +435,7 @@
 			text = next.text;
 			savedSenses = next.savedSenses;
 			previousContent = next.text.content;
-			onCourse?.({ language: next.text.language, targetLanguage: next.text.targetLanguage });
+			onText?.(next.text);
 
 			if (contentChanged || (!wasComplete && pipelineComplete)) {
 				void invalidate('app:threads');
@@ -338,6 +450,22 @@
 		} finally {
 			pollInFlight = false;
 		}
+	}
+
+	// The worker paused on a low-confidence audio language detection. Saving
+	// the answer re-homes the text to that language, so refresh the
+	// text and thread data (the rail and study language follow it) and let
+	// polling carry on through the resumed pipeline.
+	const languageConfirmation = $derived(currentText?.languageConfirmation);
+	async function confirmLanguage(language: string) {
+		const response = await fetch(`/api/text/${textId}/language`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ language })
+		});
+		if (!response.ok) throw new Error(`confirm language: HTTP ${response.status}`);
+		await poll();
+		void invalidate('app:threads');
 	}
 
 	$effect(() => {
@@ -598,6 +726,15 @@
 
 <svelte:window onkeydown={onWindowKeydown} oncopy={onWindowCopy} />
 
+{#if languageConfirmation}
+	<LanguageConfirmDialog
+		open
+		detected={languageConfirmation.detectedLanguage}
+		candidates={languageConfirmation.candidateLanguages}
+		onConfirm={confirmLanguage}
+	/>
+{/if}
+
 {#if analyzed && currentText && currentText.tokens.length > 0 && !mobile.active && !takeoverOpen}
 	<!-- Mobile mounts the gesture key inside the study sheet's full detent.
 	     The Shadow / Ask takeovers cover <main>'s box only, so the gutter card
@@ -624,18 +761,56 @@
 						onclick={() => seekToParagraph(pi)}
 					>▶</button>
 				{/if}
-				{#each paragraph as segment, i (i)}
-					{#if segment.type === 'token'}
-						<HoverToken
-							token={segment.token}
-							textId={currentText.id}
-							savedSenses={renderSavedSenses}
-							anchorId={tokenAnchorId(textId, segment.token.position)}
-						/>
-					{:else}
-						{segment.text}
-					{/if}
-				{/each}
+				{#if nativeView}
+					{#each nativeSentencesFor(pi) as sentence, si (sentence.position)}
+						{#if si > 0}{' '}{/if}
+						{#each nativeSegments(sentence) as seg, gi (gi)}
+							{#if seg.type === 'chunk'}
+								{@const words = chunkWords(currentText.tokens, seg.tokenStart, seg.tokenEnd)}
+								{@const head = headTokenPosition(currentText.tokens, seg.tokenStart, seg.tokenEnd)}
+								{@const headToken = head === null ? undefined : tokensByPosition.get(head)}
+								{#if words.length > 1}
+									<ChunkHover
+										tokens={words}
+										label={seg.text}
+										phrase={chunkPhrase(currentText.content, words)}
+										textId={currentText.id}
+										savedSenses={renderSavedSenses}
+										anchorId={tokenAnchorId(textId, words[0].position)}
+									/>
+								{:else if headToken}
+									<HoverToken
+										token={headToken}
+										label={seg.text}
+										sourceView
+										textId={currentText.id}
+										savedSenses={renderSavedSenses}
+										anchorId={tokenAnchorId(textId, headToken.position)}
+									/>
+								{:else}
+									{seg.text}
+								{/if}
+							{:else if seg.type === 'sentence'}
+								<span title={seg.sourceText}>{seg.text}</span>
+							{:else}
+								{seg.text}
+							{/if}
+						{/each}
+					{/each}
+				{:else}
+					{#each paragraph as segment, i (i)}
+						{#if segment.type === 'token'}
+							<HoverToken
+								token={segment.token}
+								textId={currentText.id}
+								savedSenses={renderSavedSenses}
+								anchorId={tokenAnchorId(textId, segment.token.position)}
+							/>
+						{:else}
+							{segment.text}
+						{/if}
+					{/each}
+				{/if}
 			</p>
 		{/snippet}
 		{#each blocks as block (block.indices[0])}
@@ -774,6 +949,14 @@
 	/* Highlights the paragraph the video is currently on top of. Background
 	   only, same discipline as the token-level status/pool/selection tints in
 	   HoverToken, so it composes rather than fighting them. */
+	/* The word being spoken. Background only, like the paragraph tint, so it
+	   composes with the mastery underline and selection/staged tints. No
+	   transition: at frame rate a fade would smear across fast words. */
+	.passage :global(.token.speaking),
+	.passage :global(.chunk.speaking) {
+		background: color-mix(in srgb, var(--main-color) 28%, transparent);
+	}
+
 	.paragraph.active-paragraph {
 		background: color-mix(in srgb, var(--main-color) 6%, transparent);
 		border-radius: var(--radius-sm);
@@ -862,4 +1045,5 @@
 			text-indent: 0;
 		}
 	}
+
 </style>

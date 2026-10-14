@@ -10,23 +10,18 @@ message Course {
   string target_language = 2;
 }
 
-message ListSupportedCoursesRequest {}
-message ListSupportedCoursesResponse { repeated Course courses = 1; }
-message GetActiveCourseRequest {}
-message GetActiveCourseResponse { Course course = 1; }
-message SetActiveCourseRequest {
-  string language = 1;
-  string target_language = 2;
-}
-message SetActiveCourseResponse { Course course = 1; }
+// The learner's native ("I speak") language: glosses and native-language
+// transcripts are shown in it.
+message GetNativeLanguageRequest {}
+message GetNativeLanguageResponse { string native_language = 1; }
+message SetNativeLanguageRequest { string native_language = 1; }
+message SetNativeLanguageResponse { string native_language = 1; }
 
-// CourseService owns the learner's course: which directional pairs are
-// offered, and which one is active. The active course scopes the whole
-// workspace (texts, vocab, practice). Every RPC acts on the authenticated
-// caller -- unlike UserService, which must be reachable before a session
-// exists -- so this service sits behind the required auth interceptor.
+// CourseService holds the learner's native ("I speak") language. Every RPC
+// acts on the authenticated caller -- unlike UserService, which must be
+// reachable before a session exists -- so this service sits behind the
+// required auth interceptor.
 service CourseService {
-  rpc ListSupportedCourses(ListSupportedCoursesRequest) returns (ListSupportedCoursesResponse) {}
-  rpc GetActiveCourse(GetActiveCourseRequest) returns (GetActiveCourseResponse) {}
-  rpc SetActiveCourse(SetActiveCourseRequest) returns (SetActiveCourseResponse) {}
+  rpc GetNativeLanguage(GetNativeLanguageRequest) returns (GetNativeLanguageResponse) {}
+  rpc SetNativeLanguage(SetNativeLanguageRequest) returns (SetNativeLanguageResponse) {}
 }

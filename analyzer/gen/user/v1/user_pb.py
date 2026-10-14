@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from ...course.v1.course_pb import Course
 
 
-_CreateUserRequestFields: TypeAlias = Literal["preferred_course"]
+_CreateUserRequestFields: TypeAlias = Literal["preferred_course", "native_language"]
 
 class CreateUserRequest(Message[_CreateUserRequestFields]):
     """
@@ -41,9 +41,18 @@ class CreateUserRequest(Message[_CreateUserRequestFields]):
             ```proto
             optional course.v1.Course preferred_course = 1;
             ```
+        native_language:
+            The visitor's native language ("I speak"), inferred from the browser.
+            Independent of the course: an English speaker who picks German in the
+            welcome picker has course en->de but still speaks English. Defaults to
+            English when empty or unsupported.
+
+            ```proto
+            string native_language = 2;
+            ```
     """
 
-    __slots__ = ("preferred_course",)
+    __slots__ = ("preferred_course", "native_language")
 
     if TYPE_CHECKING:
 
@@ -51,10 +60,12 @@ class CreateUserRequest(Message[_CreateUserRequestFields]):
             self,
             *,
             preferred_course: Course | None = None,
+            native_language: str = "",
         ) -> None:
             pass
 
         preferred_course: Course | None
+        native_language: str
 
 _CreateUserResponseFields: TypeAlias = Literal["user_id"]
 
@@ -297,7 +308,7 @@ class FinishPasskeyLoginResponse(Message[_FinishPasskeyLoginResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x12user/v1/user.proto\x12\x07user.v1\x1a\x16course/v1/course.proto"Q\n\x11CreateUserRequest\x12<\n\x10preferred_course\x18\x01 \x01(\x0b2\x11.course.v1.CourseR\x0fpreferredCourse"-\n\x12CreateUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"\x9b\x01\n\x16UpsertOAuthUserRequest\x12\x1a\n\x08provider\x18\x01 \x01(\tR\x08provider\x12\x18\n\x07subject\x18\x02 \x01(\tR\x07subject\x12!\n\x0cprofile_json\x18\x03 \x01(\tR\x0bprofileJson\x12(\n\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId"L\n\x17UpsertOAuthUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x18\n\x07created\x18\x02 \x01(\x08R\x07created"\x1a\n\x18BeginPasskeyLoginRequest"c\n\x19BeginPasskeyLoginResponse\x12!\n\x0coptions_json\x18\x01 \x01(\tR\x0boptionsJson\x12#\n\rsession_token\x18\x02 \x01(\tR\x0csessionToken"g\n\x19FinishPasskeyLoginRequest\x12%\n\x0eassertion_json\x18\x01 \x01(\tR\rassertionJson\x12#\n\rsession_token\x18\x02 \x01(\tR\x0csessionToken"5\n\x1aFinishPasskeyLoginResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId2\xed\x02\n\x0bUserService\x12G\n\nCreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse"\x00\x12V\n\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse"\x00\x12\\\n\x11BeginPasskeyLogin\x12!.user.v1.BeginPasskeyLoginRequest\x1a".user.v1.BeginPasskeyLoginResponse"\x00\x12_\n\x12FinishPasskeyLogin\x12".user.v1.FinishPasskeyLoginRequest\x1a#.user.v1.FinishPasskeyLoginResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3',
+    b'\n\x12user/v1/user.proto\x12\x07user.v1\x1a\x16course/v1/course.proto"z\n\x11CreateUserRequest\x12<\n\x10preferred_course\x18\x01 \x01(\x0b2\x11.course.v1.CourseR\x0fpreferredCourse\x12\'\n\x0fnative_language\x18\x02 \x01(\tR\x0enativeLanguage"-\n\x12CreateUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"\x9b\x01\n\x16UpsertOAuthUserRequest\x12\x1a\n\x08provider\x18\x01 \x01(\tR\x08provider\x12\x18\n\x07subject\x18\x02 \x01(\tR\x07subject\x12!\n\x0cprofile_json\x18\x03 \x01(\tR\x0bprofileJson\x12(\n\x10existing_user_id\x18\x04 \x01(\tR\x0eexistingUserId"L\n\x17UpsertOAuthUserResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x18\n\x07created\x18\x02 \x01(\x08R\x07created"\x1a\n\x18BeginPasskeyLoginRequest"c\n\x19BeginPasskeyLoginResponse\x12!\n\x0coptions_json\x18\x01 \x01(\tR\x0boptionsJson\x12#\n\rsession_token\x18\x02 \x01(\tR\x0csessionToken"g\n\x19FinishPasskeyLoginRequest\x12%\n\x0eassertion_json\x18\x01 \x01(\tR\rassertionJson\x12#\n\rsession_token\x18\x02 \x01(\tR\x0csessionToken"5\n\x1aFinishPasskeyLoginResponse\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId2\xed\x02\n\x0bUserService\x12G\n\nCreateUser\x12\x1a.user.v1.CreateUserRequest\x1a\x1b.user.v1.CreateUserResponse"\x00\x12V\n\x0fUpsertOAuthUser\x12\x1f.user.v1.UpsertOAuthUserRequest\x1a .user.v1.UpsertOAuthUserResponse"\x00\x12\\\n\x11BeginPasskeyLogin\x12!.user.v1.BeginPasskeyLoginRequest\x1a".user.v1.BeginPasskeyLoginResponse"\x00\x12_\n\x12FinishPasskeyLogin\x12".user.v1.FinishPasskeyLoginRequest\x1a#.user.v1.FinishPasskeyLoginResponse"\x00B?Z=github.com/sukhmai/language-tutor/internal/gen/user/v1;userv1b\x06proto3',
     [
         course_pb.desc(),
     ],

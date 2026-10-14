@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import course_pb
-from .course_pb import GetActiveCourseRequest, GetActiveCourseResponse, ListSupportedCoursesRequest, ListSupportedCoursesResponse, SetActiveCourseRequest, SetActiveCourseResponse
+from .course_pb import GetNativeLanguageRequest, GetNativeLanguageResponse, SetNativeLanguageRequest, SetNativeLanguageResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -29,19 +29,15 @@ if TYPE_CHECKING:
 
 class CourseService(Protocol):
     """
-    CourseService owns the learner's course: which directional pairs are
-    offered, and which one is active. The active course scopes the whole
-    workspace (texts, vocab, practice). Every RPC acts on the authenticated
-    caller -- unlike UserService, which must be reachable before a session
-    exists -- so this service sits behind the required auth interceptor.
+    CourseService holds the learner's native ("I speak") language. Every RPC
+    acts on the authenticated caller -- unlike UserService, which must be
+    reachable before a session exists -- so this service sits behind the
+    required auth interceptor.
     """
-    async def list_supported_courses(self, request: ListSupportedCoursesRequest, ctx: RequestContext[ListSupportedCoursesRequest, ListSupportedCoursesResponse], /) -> ListSupportedCoursesResponse:
+    async def get_native_language(self, request: GetNativeLanguageRequest, ctx: RequestContext[GetNativeLanguageRequest, GetNativeLanguageResponse], /) -> GetNativeLanguageResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    async def get_active_course(self, request: GetActiveCourseRequest, ctx: RequestContext[GetActiveCourseRequest, GetActiveCourseResponse], /) -> GetActiveCourseResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def set_active_course(self, request: SetActiveCourseRequest, ctx: RequestContext[SetActiveCourseRequest, SetActiveCourseResponse], /) -> SetActiveCourseResponse:
+    async def set_native_language(self, request: SetNativeLanguageRequest, ctx: RequestContext[SetNativeLanguageRequest, SetNativeLanguageResponse], /) -> SetNativeLanguageResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -62,35 +58,25 @@ class CourseServiceASGIApplication(ConnectASGIApplication[CourseService]):
         super().__init__(
             service=service,
             endpoints=lambda svc: {
-                "/course.v1.CourseService/ListSupportedCourses": Endpoint.unary(
+                "/course.v1.CourseService/GetNativeLanguage": Endpoint.unary(
                     method=MethodInfo(
-                        name="ListSupportedCourses",
+                        name="GetNativeLanguage",
                         service_name="course.v1.CourseService",
-                        input=ListSupportedCoursesRequest,
-                        output=ListSupportedCoursesResponse,
+                        input=GetNativeLanguageRequest,
+                        output=GetNativeLanguageResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=svc.list_supported_courses,
+                    function=svc.get_native_language,
                 ),
-                "/course.v1.CourseService/GetActiveCourse": Endpoint.unary(
+                "/course.v1.CourseService/SetNativeLanguage": Endpoint.unary(
                     method=MethodInfo(
-                        name="GetActiveCourse",
+                        name="SetNativeLanguage",
                         service_name="course.v1.CourseService",
-                        input=GetActiveCourseRequest,
-                        output=GetActiveCourseResponse,
+                        input=SetNativeLanguageRequest,
+                        output=SetNativeLanguageResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=svc.get_active_course,
-                ),
-                "/course.v1.CourseService/SetActiveCourse": Endpoint.unary(
-                    method=MethodInfo(
-                        name="SetActiveCourse",
-                        service_name="course.v1.CourseService",
-                        input=SetActiveCourseRequest,
-                        output=SetActiveCourseResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=svc.set_active_course,
+                    function=svc.set_native_language,
                 ),
             },
             interceptors=interceptors,
@@ -107,66 +93,45 @@ class CourseServiceASGIApplication(ConnectASGIApplication[CourseService]):
 
 class CourseServiceClient(ConnectClient):
     """
-    CourseService owns the learner's course: which directional pairs are
-    offered, and which one is active. The active course scopes the whole
-    workspace (texts, vocab, practice). Every RPC acts on the authenticated
-    caller -- unlike UserService, which must be reachable before a session
-    exists -- so this service sits behind the required auth interceptor.
+    CourseService holds the learner's native ("I speak") language. Every RPC
+    acts on the authenticated caller -- unlike UserService, which must be
+    reachable before a session exists -- so this service sits behind the
+    required auth interceptor.
     """
-    async def list_supported_courses(
+    async def get_native_language(
         self,
-        request: ListSupportedCoursesRequest,
+        request: GetNativeLanguageRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> ListSupportedCoursesResponse:
+    ) -> GetNativeLanguageResponse:
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="ListSupportedCourses",
+                name="GetNativeLanguage",
                 service_name="course.v1.CourseService",
-                input=ListSupportedCoursesRequest,
-                output=ListSupportedCoursesResponse,
+                input=GetNativeLanguageRequest,
+                output=GetNativeLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
             timeout_ms=timeout_ms,
         )
 
-    async def get_active_course(
+    async def set_native_language(
         self,
-        request: GetActiveCourseRequest,
+        request: SetNativeLanguageRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetActiveCourseResponse:
+    ) -> SetNativeLanguageResponse:
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetActiveCourse",
+                name="SetNativeLanguage",
                 service_name="course.v1.CourseService",
-                input=GetActiveCourseRequest,
-                output=GetActiveCourseResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-
-    async def set_active_course(
-        self,
-        request: SetActiveCourseRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> SetActiveCourseResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="SetActiveCourse",
-                service_name="course.v1.CourseService",
-                input=SetActiveCourseRequest,
-                output=SetActiveCourseResponse,
+                input=SetNativeLanguageRequest,
+                output=SetNativeLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
@@ -175,19 +140,15 @@ class CourseServiceClient(ConnectClient):
 
 class CourseServiceSync(Protocol):
     """
-    CourseService owns the learner's course: which directional pairs are
-    offered, and which one is active. The active course scopes the whole
-    workspace (texts, vocab, practice). Every RPC acts on the authenticated
-    caller -- unlike UserService, which must be reachable before a session
-    exists -- so this service sits behind the required auth interceptor.
+    CourseService holds the learner's native ("I speak") language. Every RPC
+    acts on the authenticated caller -- unlike UserService, which must be
+    reachable before a session exists -- so this service sits behind the
+    required auth interceptor.
     """
-    def list_supported_courses(self, request: ListSupportedCoursesRequest, ctx: RequestContext[ListSupportedCoursesRequest, ListSupportedCoursesResponse], /) -> ListSupportedCoursesResponse:
+    def get_native_language(self, request: GetNativeLanguageRequest, ctx: RequestContext[GetNativeLanguageRequest, GetNativeLanguageResponse], /) -> GetNativeLanguageResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def get_active_course(self, request: GetActiveCourseRequest, ctx: RequestContext[GetActiveCourseRequest, GetActiveCourseResponse], /) -> GetActiveCourseResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    def set_active_course(self, request: SetActiveCourseRequest, ctx: RequestContext[SetActiveCourseRequest, SetActiveCourseResponse], /) -> SetActiveCourseResponse:
+    def set_native_language(self, request: SetNativeLanguageRequest, ctx: RequestContext[SetNativeLanguageRequest, SetNativeLanguageResponse], /) -> SetNativeLanguageResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -206,35 +167,25 @@ class CourseServiceWSGIApplication(ConnectWSGIApplication):
     ) -> None:
         super().__init__(
             endpoints={
-                "/course.v1.CourseService/ListSupportedCourses": EndpointSync.unary(
+                "/course.v1.CourseService/GetNativeLanguage": EndpointSync.unary(
                     method=MethodInfo(
-                        name="ListSupportedCourses",
+                        name="GetNativeLanguage",
                         service_name="course.v1.CourseService",
-                        input=ListSupportedCoursesRequest,
-                        output=ListSupportedCoursesResponse,
+                        input=GetNativeLanguageRequest,
+                        output=GetNativeLanguageResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=service.list_supported_courses,
+                    function=service.get_native_language,
                 ),
-                "/course.v1.CourseService/GetActiveCourse": EndpointSync.unary(
+                "/course.v1.CourseService/SetNativeLanguage": EndpointSync.unary(
                     method=MethodInfo(
-                        name="GetActiveCourse",
+                        name="SetNativeLanguage",
                         service_name="course.v1.CourseService",
-                        input=GetActiveCourseRequest,
-                        output=GetActiveCourseResponse,
+                        input=SetNativeLanguageRequest,
+                        output=SetNativeLanguageResponse,
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
-                    function=service.get_active_course,
-                ),
-                "/course.v1.CourseService/SetActiveCourse": EndpointSync.unary(
-                    method=MethodInfo(
-                        name="SetActiveCourse",
-                        service_name="course.v1.CourseService",
-                        input=SetActiveCourseRequest,
-                        output=SetActiveCourseResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=service.set_active_course,
+                    function=service.set_native_language,
                 ),
             },
             interceptors=interceptors,
@@ -251,64 +202,44 @@ class CourseServiceWSGIApplication(ConnectWSGIApplication):
 
 class CourseServiceClientSync(ConnectClientSync):
     """
-    CourseService owns the learner's course: which directional pairs are
-    offered, and which one is active. The active course scopes the whole
-    workspace (texts, vocab, practice). Every RPC acts on the authenticated
-    caller -- unlike UserService, which must be reachable before a session
-    exists -- so this service sits behind the required auth interceptor.
+    CourseService holds the learner's native ("I speak") language. Every RPC
+    acts on the authenticated caller -- unlike UserService, which must be
+    reachable before a session exists -- so this service sits behind the
+    required auth interceptor.
     """
-    def list_supported_courses(
+    def get_native_language(
         self,
-        request: ListSupportedCoursesRequest,
+        request: GetNativeLanguageRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> ListSupportedCoursesResponse:
+    ) -> GetNativeLanguageResponse:
         return self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="ListSupportedCourses",
+                name="GetNativeLanguage",
                 service_name="course.v1.CourseService",
-                input=ListSupportedCoursesRequest,
-                output=ListSupportedCoursesResponse,
+                input=GetNativeLanguageRequest,
+                output=GetNativeLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,
             timeout_ms=timeout_ms,
         )
-    def get_active_course(
+    def set_native_language(
         self,
-        request: GetActiveCourseRequest,
+        request: SetNativeLanguageRequest,
         *,
         headers: Headers | Mapping[str, str] | None = None, 
         timeout_ms: int | None = None,
-    ) -> GetActiveCourseResponse:
+    ) -> SetNativeLanguageResponse:
         return self.execute_unary(
             request=request,
             method=MethodInfo(
-                name="GetActiveCourse",
+                name="SetNativeLanguage",
                 service_name="course.v1.CourseService",
-                input=GetActiveCourseRequest,
-                output=GetActiveCourseResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def set_active_course(
-        self,
-        request: SetActiveCourseRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> SetActiveCourseResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="SetActiveCourse",
-                service_name="course.v1.CourseService",
-                input=SetActiveCourseRequest,
-                output=SetActiveCourseResponse,
+                input=SetNativeLanguageRequest,
+                output=SetNativeLanguageResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

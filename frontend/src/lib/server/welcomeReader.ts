@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { ThreadSchema } from '$lib/gen/thread/v1/thread_pb';
-import type { Course } from '$lib/course';
+import type { WelcomeCourse } from '$lib/welcomeChoice';
 import type { ReaderData } from '$lib/readerData';
 import { getWelcomeClient } from '$lib/server/welcomeClient';
 
@@ -16,7 +16,7 @@ const cache = new Map<string, { at: number; reader: ReaderData }>();
  * ThreadReader renders it. Its thread and text share the lesson's id, which
  * is what the anonymous audio/timing endpoints take.
  */
-export async function loadWelcomeReader(course: Course): Promise<ReaderData> {
+export async function loadWelcomeReader(course: WelcomeCourse): Promise<ReaderData> {
 	const key = `${course.language}-${course.targetLanguage}`;
 	const hit = cache.get(key);
 	if (hit && Date.now() - hit.at < TTL_MS) return hit.reader;

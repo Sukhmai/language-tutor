@@ -1,11 +1,13 @@
 package text
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -180,10 +182,40 @@ func (h *Handlers) HandleFetchTranscript(ctx context.Context, t *asynq.Task) err
 	return nil
 }
 
-// minAudioLanguageConfidence is the AssemblyAI language_confidence a detected
-// language needs before a video is re-homed to its course. Below it the course
-// the learner submitted under stands.
-const minAudioLanguageConfidence = 0.8
+// A material second language candidate asks the learner which language to study.
+const secondAudioLanguageCutoff = 0.15
+
+func audioLanguageDecision(transcript *DiarizedTranscript) (string, []string, bool) {
+	best := transcript.Language
+	if !slices.Contains(languages.Codes(), best) {
+		best = ""
+	}
+	// The provider lists candidates by score, but sort locally so the rule
+	// remains stable if it changes the response order.
+	candidates := append([]LanguageCandidate(nil), transcript.LanguageCandidates...)
+	slices.SortFunc(candidates, func(a, b LanguageCandidate) int { return cmp.Compare(b.Confidence, a.Confidence) })
+	options := make([]string, 0, 2)
+	for _, candidate := range candidates {
+		if slices.Contains(languages.Codes(), candidate.Code) && !slices.Contains(options, candidate.Code) {
+			options = append(options, candidate.Code)
+			if len(options) == 2 {
+				break
+			}
+		}
+	}
+	if len(options) > 0 {
+		best = options[0]
+	}
+	if len(options) < 2 {
+		return best, options, best == ""
+	}
+	for _, candidate := range candidates {
+		if candidate.Code == options[1] {
+			return best, options, candidate.Confidence >= secondAudioLanguageCutoff
+		}
+	}
+	return best, options, false
+}
 
 // captionSampleRunes bounds how much caption text language detection reads.
 const captionSampleRunes = 1500
@@ -226,7 +258,17 @@ func (h *Handlers) fetchCaptions(ctx context.Context, videoID, preferred string)
 // nothing moved. The frontend notices the thread's course no longer matches
 // the learner's active one and switches them (see the thread page).
 func (h *Handlers) rehomeToDetectedLanguage(ctx context.Context, qtx *db.Queries, row *db.Text, audioTrackID *pgtype.UUID, detected string) (string, error) {
-	if h.preparing || detected == "" || detected == row.Language {
+	if h.preparing {
+		return "", nil
+	}
+	return RehomeText(ctx, qtx, row, audioTrackID, detected)
+}
+
+// RehomeText is rehomeToDetectedLanguage without the worker's preparing guard,
+// shared with the API's ConfirmTextLanguage, which re-homes to the learner's
+// answer instead of a detection.
+func RehomeText(ctx context.Context, qtx *db.Queries, row *db.Text, audioTrackID *pgtype.UUID, detected string) (string, error) {
+	if detected == "" || detected == row.Language {
 		return "", nil
 	}
 	pair, ok := languages.PairFor(detected, row.TargetLanguage)
@@ -318,9 +360,14 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		return err
 	}
 	transcribeDurationMS := logStage("assemblyai_transcription", transcribeStartedAt)
-	detectedLanguage := ""
-	if transcript.LanguageConfidence >= minAudioLanguageConfidence {
-		detectedLanguage = transcript.Language
+	detectedLanguage, candidateLanguages, askLanguage := audioLanguageDecision(transcript)
+	askLanguage = askLanguage && !h.preparing
+	if askLanguage {
+		slog.Info("text worker: multiple audio language candidates; asking learner", "text_id", row.ID.String(), "guess", detectedLanguage, "candidate_count", len(candidateLanguages))
+	}
+	languageGuess := detectedLanguage
+	if askLanguage {
+		detectedLanguage = ""
 	}
 
 	// Keep the raw turns in content until the dedicated deterministic format
@@ -375,6 +422,14 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 			return fmt.Errorf("store transcript word %d: %w", position, err)
 		}
 	}
+	if askLanguage {
+		if err := qtx.SetTextLanguageConfirmationPending(ctx, db.SetTextLanguageConfirmationPendingParams{
+			ID: id, DetectedLanguage: pgtype.Text{String: languageGuess, Valid: languageGuess != ""},
+			DetectedLanguageCandidates: candidateLanguages,
+		}); err != nil {
+			return fmt.Errorf("mark language confirmation pending: %w", err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit diarized transcript: %w", err)
 	}
@@ -401,8 +456,10 @@ func (h *Handlers) fetchDiarizedTranscript(ctx context.Context, id pgtype.UUID, 
 		logStage("waveform_generate_and_persist", waveformStartedAt)
 		return nil
 	}
-	if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
-		return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
+	if !askLanguage {
+		if err := jobs.Enqueue(ctx, h.jobsClient, jobs.TypeFormatTranscript, row.ID.String(), asynq.MaxRetry(6)); err != nil {
+			return fmt.Errorf("enqueue deterministic format for diarized transcript %q: %w", id, err)
+		}
 	}
 	h.analytics.CaptureOnce(row.UserID.String(), "video transcription completed", row.ID.String(), map[string]any{
 		"text_id": row.ID.String(), "language": row.Language,

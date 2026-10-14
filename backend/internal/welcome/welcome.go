@@ -17,14 +17,17 @@ import (
 	"github.com/sukhmai/language-tutor/internal/youtube"
 )
 
-//go:embed transcript.es.txt
+// The one welcome video is English; every other language is a gloss set
+// derived from it (see cmd/prepare_welcome --derive-from).
+//
+//go:embed transcript.en.txt
 var Transcript string
 
-const Version = "welcome-es-en-v4"
-const VideoURL = "https://www.youtube.com/watch?v=ntTsSyefIvc"
+const Version = "welcome-en-es-v3"
+const VideoURL = "https://youtu.be/fgCufrNCqNk"
 const Title = "Welcome to Amari"
-const Language = "es"
-const TargetLanguage = "en"
+const Language = "en"
+const TargetLanguage = "es"
 
 type Result struct {
 	TextID, ThreadID                  pgtype.UUID

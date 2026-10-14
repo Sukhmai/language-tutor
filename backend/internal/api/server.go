@@ -18,7 +18,6 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	askv1connect "github.com/sukhmai/language-tutor/internal/gen/ask/v1/askv1connect"
 	coursev1connect "github.com/sukhmai/language-tutor/internal/gen/course/v1/coursev1connect"
-	feedbackv1connect "github.com/sukhmai/language-tutor/internal/gen/feedback/v1/feedbackv1connect"
 	practicev1connect "github.com/sukhmai/language-tutor/internal/gen/practice/v1/practicev1connect"
 	textv1connect "github.com/sukhmai/language-tutor/internal/gen/text/v1/textv1connect"
 	threadv1connect "github.com/sukhmai/language-tutor/internal/gen/thread/v1/threadv1connect"
@@ -49,10 +48,6 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, redisClient *redis.
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", newHealthHandler(pool, release))
-	mux.Handle(feedbackv1connect.NewFeedbackServiceHandler(&FeedbackHandler{
-		db:        queries,
-		analytics: analyticsClient,
-	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(practicev1connect.NewPracticeServiceHandler(&VideoPracticeHandler{pool: pool, jobs: jobsClient, analytics: analyticsClient}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(textv1connect.NewTextServiceHandler(&TextHandler{
 		db:            queries,
@@ -72,8 +67,10 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, redisClient *redis.
 		analytics:  analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor), connect.WithReadMaxBytes(26<<20), connect.WithSendMaxBytes(26<<20)))
 	mux.Handle(threadv1connect.NewThreadServiceHandler(&ThreadHandler{
-		db: queries,
+		db: queries, pool: pool, analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
+	mux.Handle(threadv1connect.NewSharePreviewServiceHandler(&SharePreviewHandler{pool: pool, media: mediaStore},
+		connect.WithInterceptors(loggingInterceptor)))
 	// UserService has no auth interceptor: UpsertOAuthUser must be reachable
 	// before a session/JWT exists.
 	mux.Handle(userv1connect.NewUserServiceHandler(&UserHandler{
@@ -87,7 +84,6 @@ func NewServer(pool *pgxpool.Pool, jobsClient *asynq.Client, redisClient *redis.
 		pool: pool, db: queries, webauthn: wn, challenges: challenges, analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))
 	mux.Handle(coursev1connect.NewCourseServiceHandler(&CourseHandler{
-		pool:      pool,
 		db:        queries,
 		analytics: analyticsClient,
 	}, connect.WithInterceptors(loggingInterceptor, authRequiredInterceptor)))

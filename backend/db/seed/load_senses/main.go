@@ -70,6 +70,23 @@ func main() {
 	// word_contexts, and review history. Park existing dictionary ranks while
 	// the desired inventory is reconciled, matching unchanged meanings by
 	// normalized gloss so a reordered sense keeps its UUID.
+	// A lexeme is shared by all translation targets for its source language.
+	// Keep an established primary POS when another target already uses it;
+	// otherwise a later pair's CSV can silently change assessment eligibility.
+	// A source with only this target may still update its primary POS on refresh.
+	if _, err := tx.Exec(ctx, `
+		CREATE TEMP TABLE prior_shared_primary ON COMMIT DROP AS
+		SELECT DISTINCT ON (l.lemma) l.lemma, l.pos
+		FROM lexemes l
+		WHERE l.language = $1 AND l.is_primary_lemma
+		  AND EXISTS (
+			SELECT 1 FROM lexeme_senses s
+			WHERE s.lexeme_id = l.id AND s.target_language <> $2
+			  AND s.source = 'dictionary' AND s.status = 'canonical'
+		  )
+		ORDER BY l.lemma, l.pos`, language, targetLanguage); err != nil {
+		log.Fatalf("snapshot shared primary flags: %v", err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE lexemes SET is_primary_lemma = FALSE WHERE language = $1`, language); err != nil {
 		log.Fatalf("clear primary flags: %v", err)
 	}
@@ -198,6 +215,23 @@ func main() {
 		WHERE l.id = s.lexeme_id AND l.language = $1 AND s.target_language = $3
 		  AND s.source = 'dictionary' AND s.sense_rank > $2`, language, parkedRankOffset, targetLanguage); err != nil {
 		log.Fatalf("remove stale dictionary senses: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE lexemes l SET is_primary_lemma = FALSE
+		FROM prior_shared_primary p
+		WHERE l.language = $1 AND l.lemma = p.lemma`, language); err != nil {
+		log.Fatalf("clear replaced primary flags: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE lexemes l SET is_primary_lemma = TRUE
+		FROM prior_shared_primary p
+		WHERE l.language = $1 AND l.lemma = p.lemma AND l.pos = p.pos
+		  AND EXISTS (
+			SELECT 1 FROM lexeme_senses s
+			WHERE s.lexeme_id = l.id AND s.source = 'dictionary'
+			  AND s.status = 'canonical'
+		  )`, language); err != nil {
+		log.Fatalf("restore shared primary flags: %v", err)
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE user_words uw

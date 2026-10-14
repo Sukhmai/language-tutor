@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import thread_pb
-from .thread_pb import GetThreadRequest, GetThreadResponse, ListThreadsRequest, ListThreadsResponse
+from .thread_pb import CreateShareRequest, CreateShareResponse, GetSharePreviewAudioPlaybackRequest, GetSharePreviewAudioPlaybackResponse, GetSharePreviewTimingRequest, GetSharePreviewTimingResponse, GetThreadRequest, GetThreadResponse, ImportShareRequest, ImportShareResponse, ListThreadsRequest, ListThreadsResponse, PreviewShareRequest, PreviewShareResponse, RevokeShareRequest, RevokeShareResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -32,6 +32,15 @@ class ThreadService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_thread(self, request: GetThreadRequest, ctx: RequestContext[GetThreadRequest, GetThreadResponse], /) -> GetThreadResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def create_share(self, request: CreateShareRequest, ctx: RequestContext[CreateShareRequest, CreateShareResponse], /) -> CreateShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def revoke_share(self, request: RevokeShareRequest, ctx: RequestContext[RevokeShareRequest, RevokeShareResponse], /) -> RevokeShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def import_share(self, request: ImportShareRequest, ctx: RequestContext[ImportShareRequest, ImportShareResponse], /) -> ImportShareResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -71,6 +80,36 @@ class ThreadServiceASGIApplication(ConnectASGIApplication[ThreadService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_thread,
+                ),
+                "/thread.v1.ThreadService/CreateShare": Endpoint.unary(
+                    method=MethodInfo(
+                        name="CreateShare",
+                        service_name="thread.v1.ThreadService",
+                        input=CreateShareRequest,
+                        output=CreateShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.create_share,
+                ),
+                "/thread.v1.ThreadService/RevokeShare": Endpoint.unary(
+                    method=MethodInfo(
+                        name="RevokeShare",
+                        service_name="thread.v1.ThreadService",
+                        input=RevokeShareRequest,
+                        output=RevokeShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.revoke_share,
+                ),
+                "/thread.v1.ThreadService/ImportShare": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ImportShare",
+                        service_name="thread.v1.ThreadService",
+                        input=ImportShareRequest,
+                        output=ImportShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.import_share,
                 ),
             },
             interceptors=interceptors,
@@ -126,11 +165,80 @@ class ThreadServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def create_share(
+        self,
+        request: CreateShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> CreateShareResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CreateShare",
+                service_name="thread.v1.ThreadService",
+                input=CreateShareRequest,
+                output=CreateShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def revoke_share(
+        self,
+        request: RevokeShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> RevokeShareResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="RevokeShare",
+                service_name="thread.v1.ThreadService",
+                input=RevokeShareRequest,
+                output=RevokeShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def import_share(
+        self,
+        request: ImportShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ImportShareResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ImportShare",
+                service_name="thread.v1.ThreadService",
+                input=ImportShareRequest,
+                output=ImportShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class ThreadServiceSync(Protocol):
     def list_threads(self, request: ListThreadsRequest, ctx: RequestContext[ListThreadsRequest, ListThreadsResponse], /) -> ListThreadsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def get_thread(self, request: GetThreadRequest, ctx: RequestContext[GetThreadRequest, GetThreadResponse], /) -> GetThreadResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def create_share(self, request: CreateShareRequest, ctx: RequestContext[CreateShareRequest, CreateShareResponse], /) -> CreateShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def revoke_share(self, request: RevokeShareRequest, ctx: RequestContext[RevokeShareRequest, RevokeShareResponse], /) -> RevokeShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def import_share(self, request: ImportShareRequest, ctx: RequestContext[ImportShareRequest, ImportShareResponse], /) -> ImportShareResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -168,6 +276,36 @@ class ThreadServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_thread,
+                ),
+                "/thread.v1.ThreadService/CreateShare": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="CreateShare",
+                        service_name="thread.v1.ThreadService",
+                        input=CreateShareRequest,
+                        output=CreateShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.create_share,
+                ),
+                "/thread.v1.ThreadService/RevokeShare": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="RevokeShare",
+                        service_name="thread.v1.ThreadService",
+                        input=RevokeShareRequest,
+                        output=RevokeShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.revoke_share,
+                ),
+                "/thread.v1.ThreadService/ImportShare": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ImportShare",
+                        service_name="thread.v1.ThreadService",
+                        input=ImportShareRequest,
+                        output=ImportShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.import_share,
                 ),
             },
             interceptors=interceptors,
@@ -216,6 +354,338 @@ class ThreadServiceClientSync(ConnectClientSync):
                 service_name="thread.v1.ThreadService",
                 input=GetThreadRequest,
                 output=GetThreadResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def create_share(
+        self,
+        request: CreateShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> CreateShareResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CreateShare",
+                service_name="thread.v1.ThreadService",
+                input=CreateShareRequest,
+                output=CreateShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def revoke_share(
+        self,
+        request: RevokeShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> RevokeShareResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="RevokeShare",
+                service_name="thread.v1.ThreadService",
+                input=RevokeShareRequest,
+                output=RevokeShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def import_share(
+        self,
+        request: ImportShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> ImportShareResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ImportShare",
+                service_name="thread.v1.ThreadService",
+                input=ImportShareRequest,
+                output=ImportShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+class SharePreviewService(Protocol):
+    """
+    SharePreviewService is public so a link can be previewed without creating a
+    guest. Its response contains source material metadata, never learner state.
+    """
+    async def preview_share(self, request: PreviewShareRequest, ctx: RequestContext[PreviewShareRequest, PreviewShareResponse], /) -> PreviewShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_share_preview_timing(self, request: GetSharePreviewTimingRequest, ctx: RequestContext[GetSharePreviewTimingRequest, GetSharePreviewTimingResponse], /) -> GetSharePreviewTimingResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_share_preview_audio_playback(self, request: GetSharePreviewAudioPlaybackRequest, ctx: RequestContext[GetSharePreviewAudioPlaybackRequest, GetSharePreviewAudioPlaybackResponse], /) -> GetSharePreviewAudioPlaybackResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    @classmethod
+    def desc(cls) -> DescService:
+        """Returns the descriptor for this service."""
+        return next(s for s in thread_pb.desc().services if s.type_name == 'thread.v1.SharePreviewService')
+
+class SharePreviewServiceASGIApplication(ConnectASGIApplication[SharePreviewService]):
+    def __init__(
+        self,
+        service: SharePreviewService | AsyncGenerator[SharePreviewService],
+        *,
+        interceptors: Iterable[Interceptor] = (),
+        read_max_bytes: int | None = DEFAULT_READ_MAX_BYTES,
+        compressions: Iterable[Compression] | None = None,
+        codecs: Iterable[Codec] | None = None,
+    ) -> None:
+        super().__init__(
+            service=service,
+            endpoints=lambda svc: {
+                "/thread.v1.SharePreviewService/PreviewShare": Endpoint.unary(
+                    method=MethodInfo(
+                        name="PreviewShare",
+                        service_name="thread.v1.SharePreviewService",
+                        input=PreviewShareRequest,
+                        output=PreviewShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.preview_share,
+                ),
+                "/thread.v1.SharePreviewService/GetSharePreviewTiming": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetSharePreviewTiming",
+                        service_name="thread.v1.SharePreviewService",
+                        input=GetSharePreviewTimingRequest,
+                        output=GetSharePreviewTimingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_share_preview_timing,
+                ),
+                "/thread.v1.SharePreviewService/GetSharePreviewAudioPlayback": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetSharePreviewAudioPlayback",
+                        service_name="thread.v1.SharePreviewService",
+                        input=GetSharePreviewAudioPlaybackRequest,
+                        output=GetSharePreviewAudioPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_share_preview_audio_playback,
+                ),
+            },
+            interceptors=interceptors,
+            read_max_bytes=read_max_bytes,
+            compressions=compressions,
+            codecs=codecs,
+        )
+
+    @property
+    def path(self) -> str:
+        """Returns the URL path to mount the application to when serving multiple applications."""
+        return "/thread.v1.SharePreviewService"
+
+
+class SharePreviewServiceClient(ConnectClient):
+    """
+    SharePreviewService is public so a link can be previewed without creating a
+    guest. Its response contains source material metadata, never learner state.
+    """
+    async def preview_share(
+        self,
+        request: PreviewShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> PreviewShareResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="PreviewShare",
+                service_name="thread.v1.SharePreviewService",
+                input=PreviewShareRequest,
+                output=PreviewShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def get_share_preview_timing(
+        self,
+        request: GetSharePreviewTimingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSharePreviewTimingResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSharePreviewTiming",
+                service_name="thread.v1.SharePreviewService",
+                input=GetSharePreviewTimingRequest,
+                output=GetSharePreviewTimingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def get_share_preview_audio_playback(
+        self,
+        request: GetSharePreviewAudioPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSharePreviewAudioPlaybackResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSharePreviewAudioPlayback",
+                service_name="thread.v1.SharePreviewService",
+                input=GetSharePreviewAudioPlaybackRequest,
+                output=GetSharePreviewAudioPlaybackResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+class SharePreviewServiceSync(Protocol):
+    """
+    SharePreviewService is public so a link can be previewed without creating a
+    guest. Its response contains source material metadata, never learner state.
+    """
+    def preview_share(self, request: PreviewShareRequest, ctx: RequestContext[PreviewShareRequest, PreviewShareResponse], /) -> PreviewShareResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_share_preview_timing(self, request: GetSharePreviewTimingRequest, ctx: RequestContext[GetSharePreviewTimingRequest, GetSharePreviewTimingResponse], /) -> GetSharePreviewTimingResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_share_preview_audio_playback(self, request: GetSharePreviewAudioPlaybackRequest, ctx: RequestContext[GetSharePreviewAudioPlaybackRequest, GetSharePreviewAudioPlaybackResponse], /) -> GetSharePreviewAudioPlaybackResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    @classmethod
+    def desc(cls) -> DescService:
+        """Returns the descriptor for this service."""
+        return next(s for s in thread_pb.desc().services if s.type_name == 'thread.v1.SharePreviewService')
+
+class SharePreviewServiceWSGIApplication(ConnectWSGIApplication):
+    def __init__(
+        self,
+        service: SharePreviewServiceSync,
+        interceptors: Iterable[InterceptorSync] = (),
+        read_max_bytes: int | None = DEFAULT_READ_MAX_BYTES,
+        compressions: Iterable[Compression] | None = None,
+        codecs: Iterable[Codec] | None = None,
+    ) -> None:
+        super().__init__(
+            endpoints={
+                "/thread.v1.SharePreviewService/PreviewShare": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="PreviewShare",
+                        service_name="thread.v1.SharePreviewService",
+                        input=PreviewShareRequest,
+                        output=PreviewShareResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.preview_share,
+                ),
+                "/thread.v1.SharePreviewService/GetSharePreviewTiming": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetSharePreviewTiming",
+                        service_name="thread.v1.SharePreviewService",
+                        input=GetSharePreviewTimingRequest,
+                        output=GetSharePreviewTimingResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_share_preview_timing,
+                ),
+                "/thread.v1.SharePreviewService/GetSharePreviewAudioPlayback": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetSharePreviewAudioPlayback",
+                        service_name="thread.v1.SharePreviewService",
+                        input=GetSharePreviewAudioPlaybackRequest,
+                        output=GetSharePreviewAudioPlaybackResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_share_preview_audio_playback,
+                ),
+            },
+            interceptors=interceptors,
+            read_max_bytes=read_max_bytes,
+            compressions=compressions,
+            codecs=codecs,
+        )
+
+    @property
+    def path(self) -> str:
+        """Returns the URL path to mount the application to when serving multiple applications."""
+        return "/thread.v1.SharePreviewService"
+
+
+class SharePreviewServiceClientSync(ConnectClientSync):
+    """
+    SharePreviewService is public so a link can be previewed without creating a
+    guest. Its response contains source material metadata, never learner state.
+    """
+    def preview_share(
+        self,
+        request: PreviewShareRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> PreviewShareResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="PreviewShare",
+                service_name="thread.v1.SharePreviewService",
+                input=PreviewShareRequest,
+                output=PreviewShareResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_share_preview_timing(
+        self,
+        request: GetSharePreviewTimingRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSharePreviewTimingResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSharePreviewTiming",
+                service_name="thread.v1.SharePreviewService",
+                input=GetSharePreviewTimingRequest,
+                output=GetSharePreviewTimingResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_share_preview_audio_playback(
+        self,
+        request: GetSharePreviewAudioPlaybackRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetSharePreviewAudioPlaybackResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetSharePreviewAudioPlayback",
+                service_name="thread.v1.SharePreviewService",
+                input=GetSharePreviewAudioPlaybackRequest,
+                output=GetSharePreviewAudioPlaybackResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

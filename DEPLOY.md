@@ -56,10 +56,11 @@ should list it; if not: `docker network create web`).
 
 #### Swap + memory
 
-The analyzer keeps the Spanish `es_core_news_md` and English
-`en_core_web_sm` linguistic pipelines resident. The unused multilingual E5
-embedding model has been removed from the runtime. On a 2GB box that's also
-running take, measure the new idle and long-transcript memory after deploy.
+The analyzer loads each language's spaCy pipeline on first use and retains up
+to two pipelines. Python's allocator may keep pages after a model is evicted,
+so measure memory after using several languages, not just after startup. The
+unused multilingual E5 embedding model has been removed from the runtime. On
+a 2GB box that's also running take, measure idle and long-transcript memory.
 `docker-compose.production.yml` caps the analyzer's *RAM* at 1.6GB with a 1GB
 reservation; keep at least ~200MB of headroom below that cap for analysis
 spikes. The cap isn't about killing
@@ -255,10 +256,12 @@ per-turn; nothing to configure on the Omnara side for the new domain.
 
 ## Environment variables
 
-The API offers Spanish → English and English → Spanish courses. Seed the
-English reference data described under "English reference data on an existing
-production database" before deploying the release that exposes English.
-The course switch persists the active direction for each user.
+The API offers Spanish ↔ English and French, German, and Italian ↔ English
+courses. Seed the English reference data described under "English reference
+data on an existing production database" before exposing English. For the
+three newer languages, follow the [production language rollout](docs/prod-language-rollout-fr-de-it.md)
+before deploying the release that offers them. The learner's native language
+and each text's language determine the translation direction.
 
 Create `/opt/amari/.env.production` on the droplet. One file is shared by
 `api`, `worker`, `amari-frontend`, `migrate` and `tools`. Never commit it.

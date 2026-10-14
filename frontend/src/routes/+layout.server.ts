@@ -1,17 +1,19 @@
-import { fallbackCourseState, inferCourseForLocale } from '$lib/course';
-import { getLocale } from '$lib/paraglide/runtime';
-import { loadCourseState } from '$lib/server/course';
+import { fallbackNativeLanguage, fallbackStudyLanguage } from '$lib/studyLanguage';
+import { welcomeChoice, WELCOME_LANGUAGE_COOKIE, WELCOME_NATIVE_COOKIE } from '$lib/welcomeChoice';
+import { loadLanguageState } from '$lib/server/studyLanguage';
 import { getThreadClient } from '$lib/server/threadClient';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
+export const load: LayoutServerLoad = async ({ locals, url, depends, cookies }) => {
 	depends('app:threads');
-	depends('app:course');
+	depends('app:language');
 
 	if (url.pathname.startsWith('/auth')) {
 		return {
 			threads: [],
-			course: fallbackCourseState,
+			studyLanguage: fallbackStudyLanguage,
+			studyLanguages: [fallbackStudyLanguage],
+			nativeLanguage: fallbackNativeLanguage,
 			userId: locals.userId || null,
 			hasAccount: locals.hasAccount,
 			dueCount: 0
@@ -19,13 +21,16 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	}
 
 	if (locals.anonymous) {
-		// No user yet, so no threads and no server-side course: the visitor
-		// reads the welcome lesson for the course their locale suggests, the
-		// same guess guest creation will make when they first act.
-		const active = inferCourseForLocale(getLocale());
+		// No user yet, so no threads: the visitor reads the welcome lesson with
+		// glosses for the languages they picked. Guest creation makes the same
+		// resolution when they first act.
+		const welcome = welcomeChoice(cookies.get(WELCOME_NATIVE_COOKIE), cookies.get(WELCOME_LANGUAGE_COOKIE));
 		return {
 			threads: [],
-			course: { courses: [active], active },
+			studyLanguage: welcome.course.language,
+			studyLanguages: [welcome.course.language],
+			nativeLanguage: welcome.native,
+			welcome: { native: welcome.native, learning: welcome.learning, hover: welcome.hover, needsPick: welcome.needsPick },
 			userId: null,
 			hasAccount: false,
 			dueCount: 0
@@ -33,15 +38,17 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	}
 
 	const threadClient = getThreadClient(locals.userId);
-	// The thread list is scoped server-side to the active course, so both
-	// load in parallel.
-	const [list, course] = await Promise.all([
-		threadClient.listThreads({ pageSize: 50 }),
-		loadCourseState(locals.userId)
-	]);
+	const list = await threadClient.listThreads({ pageSize: 50 });
+	const { native, studyLanguage, studyLanguages } = await loadLanguageState(
+		locals.userId,
+		list.threads,
+		url.searchParams.get('lang')
+	);
 	return {
 		threads: list.threads,
-		course,
+		studyLanguage,
+		studyLanguages,
+		nativeLanguage: native,
 		userId: locals.userId,
 		hasAccount: locals.hasAccount,
 		dueCount: 0

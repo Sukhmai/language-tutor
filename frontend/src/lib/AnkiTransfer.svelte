@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { captureAnalytics } from '$lib/analytics';
-	import { activeCourse } from '$lib/course';
+	import { studyLanguage } from '$lib/studyLanguage';
 	import { m } from '$lib/paraglide/messages.js';
 	import Button from '$lib/ui/Button.svelte';
 	import Eyebrow from '$lib/ui/Eyebrow.svelte';
@@ -14,7 +14,7 @@
 	let selectedTypeId = $state(''); let selectedDecks = $state<string[]>([]); let termField = $state(0); let translationField = $state(1); let posField = $state(-1); let cardOrdinal = $state(0);
 	let preview = $state<Preview>(); let status = $state<'idle'|'loading'|'importing'|'done'|'error'>('idle'); let errorText = $state('');
 	const noteType = $derived(inspection?.noteTypes.find((n) => n.id === selectedTypeId));
-	function open(){if(status==='done'){file=undefined;inspection=undefined;preview=undefined;status='idle';if(fileInput)fileInput.value=''}captureAnalytics('anki transfer opened',{language:activeCourse().language,source:'vocabulary'});dialog.showModal()}
+	function open(){if(status==='done'){file=undefined;inspection=undefined;preview=undefined;status='idle';if(fileInput)fileInput.value=''}captureAnalytics('anki transfer opened',{language:studyLanguage(),source:'vocabulary'});dialog.showModal()}
 	function namedField(type: NoteType | undefined, names: string[], fallback: number) { return type?.fields.find((field) => names.includes(field.name.trim().toLowerCase()))?.index ?? fallback; }
 	function resetMapping(){const type=inspection?.noteTypes.find((n)=>n.id===selectedTypeId);termField=namedField(type,['word','front','term','lemma'],type?.fields[0]?.index??0);translationField=namedField(type,['translation','back','meaning','definition'],type?.fields.find((field)=>field.index!==termField)?.index??termField);posField=namedField(type,['pos','part of speech','part-of-speech'],-1);cardOrdinal=type?.cardTemplates[0]?.ordinal??0;preview=undefined}
 	function requestForm(mode:string){if(!file)throw new Error('missing');const form=new FormData();form.set('mode',mode);form.set('file',file);if(mode!=='inspect'){form.set('deckIds',JSON.stringify(selectedDecks));form.set('mappings',JSON.stringify([{noteTypeId:selectedTypeId,termField,translationField,...(posField>=0?{posField}:{}),cardOrdinal}]))}return form}

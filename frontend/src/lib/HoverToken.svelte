@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAnonymous } from '$lib/ensureSession';
+	import { isAnonymous, isPreview } from '$lib/ensureSession';
 	import { onDestroy, type Snippet } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { invalidate } from '$app/navigation';
@@ -31,7 +31,9 @@
 		footer = '',
 		markStyle = '',
 		plainMark = false,
-		readonly = false
+		readonly = false,
+		label,
+		sourceView = false
 	}: {
 		token: Token;
 		textId: string;
@@ -53,6 +55,13 @@
 		/** Gloss card only: no save, stage, inspect or reset. For words that belong to no stored
 		    text, e.g. the learner's own sentence, where those actions would have nothing to address. */
 		readonly?: boolean;
+		/** Text shown in place of the token's surface. Native-language transcript mode shows a
+		    translated chunk that stands for this (video-language) token. */
+		label?: string;
+		/** The card describes the video-language word this span stands for, not its gloss:
+		    the lemma, grammar and frequency of the original, headed "In the video". Saving,
+		    staging and the underline already act on `token`, i.e. the original lemma. */
+		sourceView?: boolean;
 	} = $props();
 
 	const domId = $derived(anchorId || `token-${token.position}`);
@@ -70,7 +79,7 @@
 		if (readonly || inspectionRecorded || token.pos === 'PUNCT') return;
 		// Looking at a word isn't an action worth a user: an anonymous visitor's
 		// hover just isn't recorded.
-		if (isAnonymous()) return;
+		if (isAnonymous() || isPreview()) return;
 		inspectionRecorded = true;
 		void fetch(`/api/text/${encodeURIComponent(textId)}/inspect`, {
 			method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -302,6 +311,7 @@
 	class:fixed={readonly || (!!stage && isSaved)}
 	class:in-selection={inSelection}
 	class:linked
+	class:wrapping={sourceView}
 	style={`--underline-opacity: ${underlineOpacity}; ${markStyle}`}
 	tabindex="0"
 	role="button"
@@ -339,7 +349,7 @@
 		}
 	}}
 >
-	{token.surface}{#if active && !mobile.active}
+	{label ?? token.surface}{#if active && !mobile.active}
 		<div
 			bind:this={cardEl}
 			id={`gloss-${token.start}`}
@@ -373,10 +383,13 @@
 					</svg>
 				</div>
 			{/if}
+			{#if sourceView}
+				<Eyebrow size="sm">{m.inTheVideo()}</Eyebrow>
+			{/if}
 			<WordCard
 				lemma={token.lemma}
-				translation={token.translation}
-				altTranslations={token.altTranslations}
+				translation={sourceView ? token.lemma : token.translation}
+				altTranslations={sourceView ? [] : token.altTranslations}
 				frequencyRank={token.frequencyRank}
 			>
 				{#if glossParts.length > 0}
@@ -490,6 +503,13 @@
 	/* The token's Translate-card chunk is hovered (row, passage or sentence). */
 	.token.in-selection.linked {
 		background: color-mix(in srgb, var(--main-color) 32%, transparent);
+	}
+
+	/* Native-transcript chunks carry a multi-word translated label; as
+	   inline-block it can't wrap and jumps whole to the next line. */
+	.token.wrapping {
+		display: inline;
+		text-decoration-color: transparent;
 	}
 
 	.token:hover,

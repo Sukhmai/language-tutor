@@ -3,15 +3,14 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { GetActiveCourseRequest, GetActiveCourseResponse, ListSupportedCoursesRequest, ListSupportedCoursesResponse, SetActiveCourseRequest, SetActiveCourseResponse } from "./course_pb.js";
+import { GetNativeLanguageRequest, GetNativeLanguageResponse, SetNativeLanguageRequest, SetNativeLanguageResponse } from "./course_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
- * CourseService owns the learner's course: which directional pairs are
- * offered, and which one is active. The active course scopes the whole
- * workspace (texts, vocab, practice). Every RPC acts on the authenticated
- * caller -- unlike UserService, which must be reachable before a session
- * exists -- so this service sits behind the required auth interceptor.
+ * CourseService holds the learner's native ("I speak") language. Every RPC
+ * acts on the authenticated caller -- unlike UserService, which must be
+ * reachable before a session exists -- so this service sits behind the
+ * required auth interceptor.
  *
  * @generated from service course.v1.CourseService
  */
@@ -19,30 +18,21 @@ export const CourseService = {
   typeName: "course.v1.CourseService",
   methods: {
     /**
-     * @generated from rpc course.v1.CourseService.ListSupportedCourses
+     * @generated from rpc course.v1.CourseService.GetNativeLanguage
      */
-    listSupportedCourses: {
-      name: "ListSupportedCourses",
-      I: ListSupportedCoursesRequest,
-      O: ListSupportedCoursesResponse,
+    getNativeLanguage: {
+      name: "GetNativeLanguage",
+      I: GetNativeLanguageRequest,
+      O: GetNativeLanguageResponse,
       kind: MethodKind.Unary,
     },
     /**
-     * @generated from rpc course.v1.CourseService.GetActiveCourse
+     * @generated from rpc course.v1.CourseService.SetNativeLanguage
      */
-    getActiveCourse: {
-      name: "GetActiveCourse",
-      I: GetActiveCourseRequest,
-      O: GetActiveCourseResponse,
-      kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc course.v1.CourseService.SetActiveCourse
-     */
-    setActiveCourse: {
-      name: "SetActiveCourse",
-      I: SetActiveCourseRequest,
-      O: SetActiveCourseResponse,
+    setNativeLanguage: {
+      name: "SetNativeLanguage",
+      I: SetNativeLanguageRequest,
+      O: SetNativeLanguageResponse,
       kind: MethodKind.Unary,
     },
   }

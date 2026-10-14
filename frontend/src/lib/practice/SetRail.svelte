@@ -2,7 +2,8 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import CourseSwitcher from '$lib/CourseSwitcher.svelte';
+	import BrandLockup from '$lib/BrandLockup.svelte';
+	import LanguageFilter from '$lib/LanguageFilter.svelte';
 	import { deserialize } from '$app/forms';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
@@ -314,9 +315,9 @@
 <svelte:window onkeydown={onWindowKeydown} onclick={onWindowClick} />
 
 <nav class="rail" aria-label={m.practiceRailEyebrow()}>
-	<!-- The course scope, same lockup as the texts rail. -->
+	<!-- Same lockup as the texts rail. -->
 	<div class="lockup">
-		<CourseSwitcher course={page.data.course} />
+		<BrandLockup size={20} wordmarkSize="1.125rem" gap="0.5rem" glyph="var(--sub-alt-color)" />
 	</div>
 	<div class="head">
 		<DayRing
@@ -368,6 +369,10 @@
 				</ul>
 			{/if}
 		</div>
+	</div>
+
+	<div class="language-row">
+		<LanguageFilter compact />
 	</div>
 
 	<div class="list" bind:this={listEl}>
@@ -465,6 +470,18 @@
 		gap: 0.75rem;
 		padding: 1.125rem 1rem 0.875rem;
 		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+	}
+
+	/* Hidden (no padding or rule) when the learner has a single language and
+	   LanguageFilter renders nothing. */
+	.language-row {
+		flex: 0 0 auto;
+		padding: 0 1rem 0.75rem;
+		border-bottom: 1px solid color-mix(in srgb, var(--sub-color) 55%, transparent);
+	}
+
+	.language-row:empty {
+		display: none;
 	}
 
 	.today-label {

@@ -93,11 +93,11 @@ func TestAssemblyAITranscriberDetectsLanguage(t *testing.T) {
 			}
 			options, _ := body["language_detection_options"].(map[string]any)
 			expected, _ := options["expected_languages"].([]any)
-			if len(expected) != 2 || expected[0] != "es" || expected[1] != "en" || options["fallback_language"] != "es" {
+			if len(expected) != 2 || expected[0] != "es" || expected[1] != "en" || options["fallback_language"] != "auto" || options["code_switching"] != true {
 				t.Errorf("unexpected detection options: %+v", options)
 			}
 		} else {
-			response = `{"status":"completed","language_code":"en","language_confidence":0.97,"utterances":[{"speaker":"A","start":0,"end":400,"confidence":0.99,"text":"Hello"}],"words":[{"text":"Hello","start":0,"end":400,"confidence":0.99,"speaker":"A"}]}`
+			response = `{"status":"completed","language_code":"en","language_confidence":0.97,"language_detection_results":{"code_switching_languages":[{"language_code":"en","confidence":0.81},{"language_code":"es","confidence":0.19}]},"utterances":[{"speaker":"A","start":0,"end":400,"confidence":0.99,"text":"Hello"}],"words":[{"text":"Hello","start":0,"end":400,"confidence":0.99,"speaker":"A"}]}`
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
@@ -116,5 +116,8 @@ func TestAssemblyAITranscriberDetectsLanguage(t *testing.T) {
 	}
 	if transcript.Language != "en" || transcript.LanguageConfidence != 0.97 {
 		t.Fatalf("detected = %q (%.2f), want en (0.97)", transcript.Language, transcript.LanguageConfidence)
+	}
+	if len(transcript.LanguageCandidates) != 2 || transcript.LanguageCandidates[1].Code != "es" || transcript.LanguageCandidates[1].Confidence != 0.19 {
+		t.Fatalf("unexpected language candidates: %+v", transcript.LanguageCandidates)
 	}
 }

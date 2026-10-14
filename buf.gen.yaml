@@ -8,7 +8,7 @@ plugins:
     out: backend/internal/gen
     opt:
       - paths=source_relative
-  - remote: buf.build/bufbuild/py
+  - remote: buf.build/bufbuild/py:v0.6.0
     out: analyzer/gen
   - remote: buf.build/connectrpc/py:v0.12.1
     out: analyzer/gen

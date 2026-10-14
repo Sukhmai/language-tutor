@@ -2,20 +2,15 @@
 	import { page } from '$app/state';
 	import { m } from '$lib/paraglide/messages.js';
 	import SignInMethods from '$lib/SignInMethods.svelte';
-	import { getLocale, locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
+	import { getLocale, locales, type Locale } from '$lib/paraglide/runtime.js';
 	import Eyebrow from '$lib/ui/Eyebrow.svelte';
+	import { languageEndonym } from '$lib/languages';
+	import { nativeLanguageChoices, nativeLanguageStore } from '$lib/nativeLanguage.svelte';
 
 	// Language endonyms -- shown in their own language regardless of the
 	// current interface language, same convention as native OS language
 	// pickers (and consistent with ThemeSwitcher showing theme names
-	// untranslated). This only changes the interface language; the course
-	// (text/translation language) is switched from the lockup and is never
-	// changed by picking a locale here.
-	const localeNames: Record<Locale, string> = {
-		en: 'English',
-		es: 'Español'
-	};
-
+	// untranslated). Picking one stops the interface following "I speak".
 	// Where this is rendered. 'panel' is the study panel's settings footer,
 	// which sits at the bottom of the viewport and wants quieter chrome: the
 	// menu has to open upward or it lands offscreen, and a bordered button
@@ -32,7 +27,7 @@
 	}
 
 	function selectInterfaceLanguage(locale: Locale) {
-		if (locale !== getLocale()) setLocale(locale);
+		nativeLanguageStore.chooseInterface(locale);
 	}
 
 	function onWindowClick(event: MouseEvent) {
@@ -63,6 +58,22 @@
 	{#if open}
 		<div class="menu" role="dialog" aria-label={m.settingsLabel()}>
 			<div class="group">
+				<Eyebrow>{m.iSpeakLabel()}</Eyebrow>
+				<div class="chip-row">
+					{#each nativeLanguageChoices as code (code)}
+						<button
+							type="button"
+							class="chip"
+							class:active={code === nativeLanguageStore.current}
+							aria-pressed={code === nativeLanguageStore.current}
+							onclick={() => void nativeLanguageStore.set(code)}
+						>
+							{languageEndonym(code)}
+						</button>
+					{/each}
+				</div>
+			</div>
+			<div class="group">
 				<Eyebrow>{m.interfaceLanguageLabel()}</Eyebrow>
 				<div class="chip-row">
 					{#each locales as locale (locale)}
@@ -73,7 +84,7 @@
 							aria-pressed={locale === getLocale()}
 							onclick={() => selectInterfaceLanguage(locale)}
 						>
-							{localeNames[locale]}
+							{languageEndonym(locale)}
 						</button>
 					{/each}
 				</div>

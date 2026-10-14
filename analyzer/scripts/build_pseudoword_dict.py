@@ -27,7 +27,8 @@ script:
      guarantees genuine non-words regardless of which band produced it.
   4. Also rejects any candidate that happens to be a common word of the
      learner's *other* language (FOREIGN_WORD_LISTS: hermitdave/
-     FrequencyWords' en_50k.txt for Spanish, es_50k.txt for English; same
+     FrequencyWords' en_50k.txt for Spanish/French/German/Italian,
+     es_50k.txt for English; same
      MIT-licensed source family as build_frequency_dict.py). The training
      corpus is Spanish-language movie/TV subtitles, which are full of English
      proper nouns and loanwords, so the character model can and does
@@ -66,7 +67,7 @@ DEFAULT_ARTIFACT_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 
 FREQUENCY_WORDS_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{lang}/{lang}_50k.txt"
 # Language whose common words a pseudoword must not accidentally spell.
-FOREIGN_WORD_LISTS = {"es": "en", "en": "es"}
+FOREIGN_WORD_LISTS = {"es": "en", "en": "es", "fr": "en", "de": "en", "it": "en"}
 
 NUM_BANDS = 10
 PSEUDOWORDS_PER_BAND = 60

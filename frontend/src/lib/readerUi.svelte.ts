@@ -47,6 +47,8 @@ class ReaderUiState {
 	#sheetHeightPx = $state(0);
 	/** `{LANG}` for the top-bar eyebrow, written by the reader page. */
 	#eyebrowLang = $state('');
+	/** The video's language is still the submitted guess; show a pending label. */
+	#eyebrowPending = $state(false);
 	/** The passage has finished analysis and has tokens -- gates the top-bar
 	    `?` that summons the gesture key. Written by TextProgress. */
 	#keyAvailable = $state(false);
@@ -63,6 +65,9 @@ class ReaderUiState {
 	}
 	get sheetHeightPx(): number {
 		return this.#sheetHeightPx;
+	}
+	get eyebrowPending(): boolean {
+		return this.#eyebrowPending;
 	}
 	get eyebrowLang(): string {
 		return this.#eyebrowLang;
@@ -106,9 +111,10 @@ class ReaderUiState {
 		this.#sheetHeightPx = px;
 	}
 
-	setEyebrowLang(lang: string): void {
+	setEyebrowLang(lang: string, pending = false): void {
 		if (!browser) return;
 		this.#eyebrowLang = lang;
+		this.#eyebrowPending = pending;
 	}
 
 	/** TextProgress reports whether the gesture key has anything to describe

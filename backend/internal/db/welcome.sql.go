@@ -45,6 +45,19 @@ func (q *Queries) ClaimWelcomeProvision(ctx context.Context, arg ClaimWelcomePro
 	return user_id, err
 }
 
+const clearTextTokenGlosses = `-- name: ClearTextTokenGlosses :exec
+UPDATE text_tokens
+SET translation = '', alt_translations = '{}', lexeme_sense_id = NULL
+WHERE text_id = $1
+`
+
+// Resets a cloned draft's glosses before it is re-translated into another
+// language, so nothing from the source language's glosses survives.
+func (q *Queries) ClearTextTokenGlosses(ctx context.Context, textID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearTextTokenGlosses, textID)
+	return err
+}
+
 const cloneWelcomeAudio = `-- name: CloneWelcomeAudio :exec
 INSERT INTO text_audio_tracks (text_id, audio_asset_id, kind, language, waveform_peaks, waveform_peak_hz)
 SELECT $1, audio_asset_id, kind, language, waveform_peaks, waveform_peak_hz
@@ -104,7 +117,7 @@ SELECT $1, $2, t.content, t.language, t.target_language, 'youtube', t.url,
  -- Only payloads that snapshotted a plan (v3+) are planned; older versions stay
  -- unplanned rather than getting a false empty plan.
  CASE WHEN $3::jsonb ? 'excerpts' THEN NOW() END
-FROM jsonb_populate_record(NULL::texts, $3::jsonb->'text') t RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at
+FROM jsonb_populate_record(NULL::texts, $3::jsonb->'text') t RETURNING id, user_id, thread_id, content, language, target_language, analyzed_at, translated_at, transcript_downloaded_at, transcript_formatted_at, source, url, transcript_source, transcript_provider, transcript_model, audio_downloaded_at, transcribed_at, created_at, audio_aligned_at, excerpts_planned_at, detected_language, language_confirmation_pending, detected_language_candidates
 `
 
 type CloneWelcomeTextParams struct {
@@ -137,6 +150,9 @@ func (q *Queries) CloneWelcomeText(ctx context.Context, arg CloneWelcomeTextPara
 		&i.CreatedAt,
 		&i.AudioAlignedAt,
 		&i.ExcerptsPlannedAt,
+		&i.DetectedLanguage,
+		&i.LanguageConfirmationPending,
+		&i.DetectedLanguageCandidates,
 	)
 	return &i, err
 }
@@ -359,6 +375,62 @@ func (q *Queries) InsertWelcomeLesson(ctx context.Context, arg InsertWelcomeLess
 		&i.CreatedAt,
 	)
 	return &i, err
+}
+
+const listWelcomeVideoURLs = `-- name: ListWelcomeVideoURLs :many
+SELECT DISTINCT (payload->'text'->>'url')::text AS url
+FROM welcome_lessons
+WHERE payload->'text'->>'url' IS NOT NULL
+`
+
+// Every video URL a welcome lesson has ever shipped with, so threads cloned
+// from any version can be recognised as onboarding material.
+func (q *Queries) ListWelcomeVideoURLs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listWelcomeVideoURLs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			return nil, err
+		}
+		items = append(items, url)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setTextTokenDictionaryGloss = `-- name: SetTextTokenDictionaryGloss :exec
+UPDATE text_tokens
+SET translation = $1, alt_translations = $2, lexeme_sense_id = $3
+WHERE text_id = $4 AND position = $5
+`
+
+type SetTextTokenDictionaryGlossParams struct {
+	Translation     string
+	AltTranslations []string
+	LexemeSenseID   pgtype.UUID
+	TextID          pgtype.UUID
+	Position        int32
+}
+
+// Writes a token's instant dictionary gloss in place (token ids, and the audio
+// timings that reference them, stay put). Used when a cloned lesson is
+// re-glossed for another language.
+func (q *Queries) SetTextTokenDictionaryGloss(ctx context.Context, arg SetTextTokenDictionaryGlossParams) error {
+	_, err := q.db.Exec(ctx, setTextTokenDictionaryGloss,
+		arg.Translation,
+		arg.AltTranslations,
+		arg.LexemeSenseID,
+		arg.TextID,
+		arg.Position,
+	)
+	return err
 }
 
 const snapshotWelcomeText = `-- name: SnapshotWelcomeText :one

@@ -322,26 +322,29 @@ type ReviewCard struct {
 }
 
 type Text struct {
-	ID                     pgtype.UUID
-	UserID                 pgtype.UUID
-	ThreadID               pgtype.UUID
-	Content                string
-	Language               string
-	TargetLanguage         string
-	AnalyzedAt             pgtype.Timestamptz
-	TranslatedAt           pgtype.Timestamptz
-	TranscriptDownloadedAt pgtype.Timestamptz
-	TranscriptFormattedAt  pgtype.Timestamptz
-	Source                 string
-	Url                    pgtype.Text
-	TranscriptSource       pgtype.Text
-	TranscriptProvider     pgtype.Text
-	TranscriptModel        pgtype.Text
-	AudioDownloadedAt      pgtype.Timestamptz
-	TranscribedAt          pgtype.Timestamptz
-	CreatedAt              pgtype.Timestamptz
-	AudioAlignedAt         pgtype.Timestamptz
-	ExcerptsPlannedAt      pgtype.Timestamptz
+	ID                          pgtype.UUID
+	UserID                      pgtype.UUID
+	ThreadID                    pgtype.UUID
+	Content                     string
+	Language                    string
+	TargetLanguage              string
+	AnalyzedAt                  pgtype.Timestamptz
+	TranslatedAt                pgtype.Timestamptz
+	TranscriptDownloadedAt      pgtype.Timestamptz
+	TranscriptFormattedAt       pgtype.Timestamptz
+	Source                      string
+	Url                         pgtype.Text
+	TranscriptSource            pgtype.Text
+	TranscriptProvider          pgtype.Text
+	TranscriptModel             pgtype.Text
+	AudioDownloadedAt           pgtype.Timestamptz
+	TranscribedAt               pgtype.Timestamptz
+	CreatedAt                   pgtype.Timestamptz
+	AudioAlignedAt              pgtype.Timestamptz
+	ExcerptsPlannedAt           pgtype.Timestamptz
+	DetectedLanguage            pgtype.Text
+	LanguageConfirmationPending bool
+	DetectedLanguageCandidates  []string
 }
 
 type TextAudioTrack struct {
@@ -420,9 +423,25 @@ type Thread struct {
 	LastActivityAt pgtype.Timestamptz
 }
 
-type User struct {
+type ThreadShare struct {
 	ID        pgtype.UUID
+	ThreadID  pgtype.UUID
+	UserID    pgtype.UUID
 	CreatedAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
+type ThreadShareImport struct {
+	ShareID   pgtype.UUID
+	UserID    pgtype.UUID
+	ThreadID  pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type User struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	NativeLanguage string
 }
 
 type UserActiveCourse struct {

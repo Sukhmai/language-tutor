@@ -8,7 +8,7 @@ import { enumDesc, fileDesc, messageDesc, serviceDesc, tsEnum } from "@bufbuild/
  * Describes the file text/v1/text.proto.
  */
 export const file_text_v1_text = /*@__PURE__*/
-  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEipQIKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUSFwoPbGV4ZW1lX3NlbnNlX2lkGA8gASgJEhEKCWxleGVtZV9pZBgQIAEoCSJiCg5Qcm9jZXNzaW5nU3RlcBILCgNrZXkYASABKAkSLQoGc3RhdHVzGAIgASgOMh0udGV4dC52MS5Qcm9jZXNzaW5nU3RlcFN0YXR1cxIUCgxjb21wbGV0ZWRfYXQYAyABKAkizgEKE1NlbnRlbmNlVHJhbnNsYXRpb24SEAoIcG9zaXRpb24YASABKAUSFAoMc291cmNlX3N0YXJ0GAIgASgFEhIKCnNvdXJjZV9lbmQYAyABKAUSEwoLdG9rZW5fc3RhcnQYBCABKAUSEQoJdG9rZW5fZW5kGAUgASgFEhMKC3NvdXJjZV90ZXh0GAYgASgJEhMKC3RyYW5zbGF0aW9uGAcgASgJEikKBmNodW5rcxgIIAMoCzIZLnRleHQudjEuVHJhbnNsYXRpb25DaHVuayJkChBUcmFuc2xhdGlvbkNodW5rEhMKC3Rva2VuX3N0YXJ0GAEgASgFEhEKCXRva2VuX2VuZBgCIAEoBRIUCgx0YXJnZXRfc3RhcnQYAyABKAUSEgoKdGFyZ2V0X2VuZBgEIAEoBSK7AgoEVGV4dBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhAKCGxhbmd1YWdlGAMgASgJEh4KBnRva2VucxgEIAMoCzIOLnRleHQudjEuVG9rZW4SEgoKY3JlYXRlZF9hdBgFIAEoCRITCgthbmFseXplZF9hdBgGIAEoCRIVCg10cmFuc2xhdGVkX2F0GAcgASgJEg4KBnNvdXJjZRgIIAEoCRILCgN1cmwYCSABKAkSMQoQcHJvY2Vzc2luZ19zdGVwcxgKIAMoCzIXLnRleHQudjEuUHJvY2Vzc2luZ1N0ZXASOwoVc2VudGVuY2VfdHJhbnNsYXRpb25zGAsgAygLMhwudGV4dC52MS5TZW50ZW5jZVRyYW5zbGF0aW9uEhcKD3RhcmdldF9sYW5ndWFnZRgMIAEoCSJKChBTdWJtaXRVUkxSZXF1ZXN0EgsKA3VybBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCRIXCg90YXJnZXRfbGFuZ3VhZ2UYAyABKAkiQwoRU3VibWl0VVJMUmVzcG9uc2USGwoEdGV4dBgBIAEoCzINLnRleHQudjEuVGV4dBIRCgl0aHJlYWRfaWQYAiABKAkiIQoOR2V0VGV4dFJlcXVlc3QSDwoHdGV4dF9pZBgBIAEoCSIuCg9HZXRUZXh0UmVzcG9uc2USGwoEdGV4dBgBIAEoCzINLnRleHQudjEuVGV4dCJSChdHZXRBdWRpb1BsYXliYWNrUmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJEhMKC3Rva2VuX3N0YXJ0GAIgASgFEhEKCXRva2VuX2VuZBgDIAEoBSJGCglBdWRpb1dvcmQSDwoHc3VyZmFjZRgBIAEoCRIUCgxzdGFydF9taWxsaXMYAiABKAUSEgoKZW5kX21pbGxpcxgDIAEoBSLQAQoYR2V0QXVkaW9QbGF5YmFja1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIUCgxzdGFydF9taWxsaXMYAiABKAUSEgoKZW5kX21pbGxpcxgDIAEoBRIUCgxjb250ZW50X3R5cGUYBCABKAkSEgoKZXhwaXJlc19hdBgFIAEoCRIWCg53YXZlZm9ybV9wZWFrcxgGIAEoDBIYChB3YXZlZm9ybV9wZWFrX2h6GAcgASgFEiEKBXdvcmRzGAggAygLMhIudGV4dC52MS5BdWRpb1dvcmQiLQoaR2V0VHJhbnNjcmlwdFRpbWluZ1JlcXVlc3QSDwoHdGV4dF9pZBgBIAEoCSJOChBUcmFuc2NyaXB0VGltaW5nEhAKCHBvc2l0aW9uGAEgASgFEhQKDHN0YXJ0X21pbGxpcxgCIAEoBRISCgplbmRfbWlsbGlzGAMgASgFIkkKG0dldFRyYW5zY3JpcHRUaW1pbmdSZXNwb25zZRIqCgd0aW1pbmdzGAEgAygLMhkudGV4dC52MS5UcmFuc2NyaXB0VGltaW5nIk0KEExpc3RUZXh0c1JlcXVlc3QSEwoLY3Vyc29yX3RpbWUYASABKAkSEQoJY3Vyc29yX2lkGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBSJIChFMaXN0VGV4dHNSZXNwb25zZRIcCgV0ZXh0cxgBIAMoCzINLnRleHQudjEuVGV4dBIVCg1oYXNfbmV4dF9wYWdlGAIgASgIInwKFkFzc2Vzc1NoYWRvd2luZ1JlcXVlc3QSDwoHdGV4dF9pZBgBIAEoCRITCgt0b2tlbl9zdGFydBgCIAEoBRIRCgl0b2tlbl9lbmQYAyABKAUSDQoFYXVkaW8YBCABKAwSGgoSYXVkaW9fY29udGVudF90eXBlGAUgASgJIj0KElNoYWRvd1Bob25lbWVTY29yZRIPCgdwaG9uZW1lGAEgASgJEhYKDmFjY3VyYWN5X3Njb3JlGAIgASgBIqwBCg9TaGFkb3dXb3JkU2NvcmUSDwoHc3VyZmFjZRgBIAEoCRIWCg5hY2N1cmFjeV9zY29yZRgCIAEoARISCgplcnJvcl90eXBlGAMgASgJEi0KCHBob25lbWVzGAQgAygLMhsudGV4dC52MS5TaGFkb3dQaG9uZW1lU2NvcmUSFAoMc3RhcnRfbWlsbGlzGAUgASgFEhcKD2R1cmF0aW9uX21pbGxpcxgGIAEoBSKAAQoNU2hhZG93UHJvc29keRISCgpwYWNlX3JhdGlvGAEgASgBEhQKDHJoeXRobV9zY29yZRgCIAEoARIYChBpbnRvbmF0aW9uX3Njb3JlGAMgASgBEhQKDG5hdGl2ZV9waXRjaBgEIAMoARIVCg1sZWFybmVyX3BpdGNoGAUgAygBIvYBChdBc3Nlc3NTaGFkb3dpbmdSZXNwb25zZRISCgphdHRlbXB0X2lkGAEgASgJEhIKCnByb25fc2NvcmUYAiABKAESFgoOYWNjdXJhY3lfc2NvcmUYAyABKAESFQoNZmx1ZW5jeV9zY29yZRgEIAEoARIaChJjb21wbGV0ZW5lc3Nfc2NvcmUYBSABKAESJwoFd29yZHMYBiADKAsyGC50ZXh0LnYxLlNoYWRvd1dvcmRTY29yZRIWCg5wcm9zb2R5X3N0YXR1cxgHIAEoCRInCgdwcm9zb2R5GAggASgLMhYudGV4dC52MS5TaGFkb3dQcm9zb2R5IjAKGkdldFNoYWRvd2luZ0F0dGVtcHRSZXF1ZXN0EhIKCmF0dGVtcHRfaWQYASABKAkiXgobR2V0U2hhZG93aW5nQXR0ZW1wdFJlc3BvbnNlEhYKDnByb3NvZHlfc3RhdHVzGAEgASgJEicKB3Byb3NvZHkYAiABKAsyFi50ZXh0LnYxLlNoYWRvd1Byb3NvZHkiMQobR2V0U2hhZG93aW5nUGxheWJhY2tSZXF1ZXN0EhIKCmF0dGVtcHRfaWQYASABKAkiVQocR2V0U2hhZG93aW5nUGxheWJhY2tSZXNwb25zZRILCgN1cmwYASABKAkSFAoMY29udGVudF90eXBlGAIgASgJEhIKCmV4cGlyZXNfYXQYAyABKAkiNQofRGVsZXRlU2hhZG93aW5nUmVjb3JkaW5nUmVxdWVzdBISCgphdHRlbXB0X2lkGAEgASgJIiIKIERlbGV0ZVNoYWRvd2luZ1JlY29yZGluZ1Jlc3BvbnNlKtMBChRQcm9jZXNzaW5nU3RlcFN0YXR1cxImCiJQUk9DRVNTSU5HX1NURVBfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIgoeUFJPQ0VTU0lOR19TVEVQX1NUQVRVU19QRU5ESU5HEAESJgoiUFJPQ0VTU0lOR19TVEVQX1NUQVRVU19JTl9QUk9HUkVTUxACEiMKH1BST0NFU1NJTkdfU1RFUF9TVEFUVVNfQ09NUExFVEUQAxIiCh5QUk9DRVNTSU5HX1NURVBfU1RBVFVTX1NLSVBQRUQQBDKuBgoLVGV4dFNlcnZpY2USRAoJU3VibWl0VVJMEhkudGV4dC52MS5TdWJtaXRVUkxSZXF1ZXN0GhoudGV4dC52MS5TdWJtaXRVUkxSZXNwb25zZSIAEj4KB0dldFRleHQSFy50ZXh0LnYxLkdldFRleHRSZXF1ZXN0GhgudGV4dC52MS5HZXRUZXh0UmVzcG9uc2UiABJZChBHZXRBdWRpb1BsYXliYWNrEiAudGV4dC52MS5HZXRBdWRpb1BsYXliYWNrUmVxdWVzdBohLnRleHQudjEuR2V0QXVkaW9QbGF5YmFja1Jlc3BvbnNlIgASYgoTR2V0VHJhbnNjcmlwdFRpbWluZxIjLnRleHQudjEuR2V0VHJhbnNjcmlwdFRpbWluZ1JlcXVlc3QaJC50ZXh0LnYxLkdldFRyYW5zY3JpcHRUaW1pbmdSZXNwb25zZSIAEkQKCUxpc3RUZXh0cxIZLnRleHQudjEuTGlzdFRleHRzUmVxdWVzdBoaLnRleHQudjEuTGlzdFRleHRzUmVzcG9uc2UiABJWCg9Bc3Nlc3NTaGFkb3dpbmcSHy50ZXh0LnYxLkFzc2Vzc1NoYWRvd2luZ1JlcXVlc3QaIC50ZXh0LnYxLkFzc2Vzc1NoYWRvd2luZ1Jlc3BvbnNlIgASYgoTR2V0U2hhZG93aW5nQXR0ZW1wdBIjLnRleHQudjEuR2V0U2hhZG93aW5nQXR0ZW1wdFJlcXVlc3QaJC50ZXh0LnYxLkdldFNoYWRvd2luZ0F0dGVtcHRSZXNwb25zZSIAEmUKFEdldFNoYWRvd2luZ1BsYXliYWNrEiQudGV4dC52MS5HZXRTaGFkb3dpbmdQbGF5YmFja1JlcXVlc3QaJS50ZXh0LnYxLkdldFNoYWRvd2luZ1BsYXliYWNrUmVzcG9uc2UiABJxChhEZWxldGVTaGFkb3dpbmdSZWNvcmRpbmcSKC50ZXh0LnYxLkRlbGV0ZVNoYWRvd2luZ1JlY29yZGluZ1JlcXVlc3QaKS50ZXh0LnYxLkRlbGV0ZVNoYWRvd2luZ1JlY29yZGluZ1Jlc3BvbnNlIgBCP1o9Z2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi90ZXh0L3YxO3RleHR2MWIGcHJvdG8z");
+  fileDesc("ChJ0ZXh0L3YxL3RleHQucHJvdG8SB3RleHQudjEipQIKBVRva2VuEg8KB3N1cmZhY2UYASABKAkSDQoFbGVtbWEYAiABKAkSCwoDcG9zGAMgASgJEg0KBXRlbnNlGAQgASgJEgwKBG1vb2QYBSABKAkSDgoGcGVyc29uGAYgASgJEg4KBm51bWJlchgHIAEoCRIRCglmcmVxdWVuY3kYCCABKAESDQoFc3RhcnQYCSABKAUSCwoDZW5kGAogASgFEhYKDmZyZXF1ZW5jeV9yYW5rGAsgASgFEhMKC3RyYW5zbGF0aW9uGAwgASgJEhgKEGFsdF90cmFuc2xhdGlvbnMYDSADKAkSEAoIcG9zaXRpb24YDiABKAUSFwoPbGV4ZW1lX3NlbnNlX2lkGA8gASgJEhEKCWxleGVtZV9pZBgQIAEoCSJiCg5Qcm9jZXNzaW5nU3RlcBILCgNrZXkYASABKAkSLQoGc3RhdHVzGAIgASgOMh0udGV4dC52MS5Qcm9jZXNzaW5nU3RlcFN0YXR1cxIUCgxjb21wbGV0ZWRfYXQYAyABKAkizgEKE1NlbnRlbmNlVHJhbnNsYXRpb24SEAoIcG9zaXRpb24YASABKAUSFAoMc291cmNlX3N0YXJ0GAIgASgFEhIKCnNvdXJjZV9lbmQYAyABKAUSEwoLdG9rZW5fc3RhcnQYBCABKAUSEQoJdG9rZW5fZW5kGAUgASgFEhMKC3NvdXJjZV90ZXh0GAYgASgJEhMKC3RyYW5zbGF0aW9uGAcgASgJEikKBmNodW5rcxgIIAMoCzIZLnRleHQudjEuVHJhbnNsYXRpb25DaHVuayJkChBUcmFuc2xhdGlvbkNodW5rEhMKC3Rva2VuX3N0YXJ0GAEgASgFEhEKCXRva2VuX2VuZBgCIAEoBRIUCgx0YXJnZXRfc3RhcnQYAyABKAUSEgoKdGFyZ2V0X2VuZBgEIAEoBSJOChRMYW5ndWFnZUNvbmZpcm1hdGlvbhIZChFkZXRlY3RlZF9sYW5ndWFnZRgBIAEoCRIbChNjYW5kaWRhdGVfbGFuZ3VhZ2VzGAIgAygJIpMDCgRUZXh0EgoKAmlkGAEgASgJEg8KB2NvbnRlbnQYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSHgoGdG9rZW5zGAQgAygLMg4udGV4dC52MS5Ub2tlbhISCgpjcmVhdGVkX2F0GAUgASgJEhMKC2FuYWx5emVkX2F0GAYgASgJEhUKDXRyYW5zbGF0ZWRfYXQYByABKAkSDgoGc291cmNlGAggASgJEgsKA3VybBgJIAEoCRIxChBwcm9jZXNzaW5nX3N0ZXBzGAogAygLMhcudGV4dC52MS5Qcm9jZXNzaW5nU3RlcBI7ChVzZW50ZW5jZV90cmFuc2xhdGlvbnMYCyADKAsyHC50ZXh0LnYxLlNlbnRlbmNlVHJhbnNsYXRpb24SFwoPdGFyZ2V0X2xhbmd1YWdlGAwgASgJEjwKFWxhbmd1YWdlX2NvbmZpcm1hdGlvbhgNIAEoCzIdLnRleHQudjEuTGFuZ3VhZ2VDb25maXJtYXRpb24SGAoQbGFuZ3VhZ2VfcGVuZGluZxgOIAEoCCI/ChpDb25maXJtVGV4dExhbmd1YWdlUmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJIjoKG0NvbmZpcm1UZXh0TGFuZ3VhZ2VSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IkoKEFN1Ym1pdFVSTFJlcXVlc3QSCwoDdXJsGAEgASgJEhAKCGxhbmd1YWdlGAIgASgJEhcKD3RhcmdldF9sYW5ndWFnZRgDIAEoCSJDChFTdWJtaXRVUkxSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0EhEKCXRocmVhZF9pZBgCIAEoCSIhCg5HZXRUZXh0UmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJIi4KD0dldFRleHRSZXNwb25zZRIbCgR0ZXh0GAEgASgLMg0udGV4dC52MS5UZXh0IlIKF0dldEF1ZGlvUGxheWJhY2tSZXF1ZXN0Eg8KB3RleHRfaWQYASABKAkSEwoLdG9rZW5fc3RhcnQYAiABKAUSEQoJdG9rZW5fZW5kGAMgASgFIkYKCUF1ZGlvV29yZBIPCgdzdXJmYWNlGAEgASgJEhQKDHN0YXJ0X21pbGxpcxgCIAEoBRISCgplbmRfbWlsbGlzGAMgASgFItABChhHZXRBdWRpb1BsYXliYWNrUmVzcG9uc2USCwoDdXJsGAEgASgJEhQKDHN0YXJ0X21pbGxpcxgCIAEoBRISCgplbmRfbWlsbGlzGAMgASgFEhQKDGNvbnRlbnRfdHlwZRgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgJEhYKDndhdmVmb3JtX3BlYWtzGAYgASgMEhgKEHdhdmVmb3JtX3BlYWtfaHoYByABKAUSIQoFd29yZHMYCCADKAsyEi50ZXh0LnYxLkF1ZGlvV29yZCItChpHZXRUcmFuc2NyaXB0VGltaW5nUmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJIk4KEFRyYW5zY3JpcHRUaW1pbmcSEAoIcG9zaXRpb24YASABKAUSFAoMc3RhcnRfbWlsbGlzGAIgASgFEhIKCmVuZF9taWxsaXMYAyABKAUiSQobR2V0VHJhbnNjcmlwdFRpbWluZ1Jlc3BvbnNlEioKB3RpbWluZ3MYASADKAsyGS50ZXh0LnYxLlRyYW5zY3JpcHRUaW1pbmciTQoQTGlzdFRleHRzUmVxdWVzdBITCgtjdXJzb3JfdGltZRgBIAEoCRIRCgljdXJzb3JfaWQYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFIkgKEUxpc3RUZXh0c1Jlc3BvbnNlEhwKBXRleHRzGAEgAygLMg0udGV4dC52MS5UZXh0EhUKDWhhc19uZXh0X3BhZ2UYAiABKAgifAoWQXNzZXNzU2hhZG93aW5nUmVxdWVzdBIPCgd0ZXh0X2lkGAEgASgJEhMKC3Rva2VuX3N0YXJ0GAIgASgFEhEKCXRva2VuX2VuZBgDIAEoBRINCgVhdWRpbxgEIAEoDBIaChJhdWRpb19jb250ZW50X3R5cGUYBSABKAkiPQoSU2hhZG93UGhvbmVtZVNjb3JlEg8KB3Bob25lbWUYASABKAkSFgoOYWNjdXJhY3lfc2NvcmUYAiABKAEirAEKD1NoYWRvd1dvcmRTY29yZRIPCgdzdXJmYWNlGAEgASgJEhYKDmFjY3VyYWN5X3Njb3JlGAIgASgBEhIKCmVycm9yX3R5cGUYAyABKAkSLQoIcGhvbmVtZXMYBCADKAsyGy50ZXh0LnYxLlNoYWRvd1Bob25lbWVTY29yZRIUCgxzdGFydF9taWxsaXMYBSABKAUSFwoPZHVyYXRpb25fbWlsbGlzGAYgASgFIoABCg1TaGFkb3dQcm9zb2R5EhIKCnBhY2VfcmF0aW8YASABKAESFAoMcmh5dGhtX3Njb3JlGAIgASgBEhgKEGludG9uYXRpb25fc2NvcmUYAyABKAESFAoMbmF0aXZlX3BpdGNoGAQgAygBEhUKDWxlYXJuZXJfcGl0Y2gYBSADKAEi9gEKF0Fzc2Vzc1NoYWRvd2luZ1Jlc3BvbnNlEhIKCmF0dGVtcHRfaWQYASABKAkSEgoKcHJvbl9zY29yZRgCIAEoARIWCg5hY2N1cmFjeV9zY29yZRgDIAEoARIVCg1mbHVlbmN5X3Njb3JlGAQgASgBEhoKEmNvbXBsZXRlbmVzc19zY29yZRgFIAEoARInCgV3b3JkcxgGIAMoCzIYLnRleHQudjEuU2hhZG93V29yZFNjb3JlEhYKDnByb3NvZHlfc3RhdHVzGAcgASgJEicKB3Byb3NvZHkYCCABKAsyFi50ZXh0LnYxLlNoYWRvd1Byb3NvZHkiMAoaR2V0U2hhZG93aW5nQXR0ZW1wdFJlcXVlc3QSEgoKYXR0ZW1wdF9pZBgBIAEoCSJeChtHZXRTaGFkb3dpbmdBdHRlbXB0UmVzcG9uc2USFgoOcHJvc29keV9zdGF0dXMYASABKAkSJwoHcHJvc29keRgCIAEoCzIWLnRleHQudjEuU2hhZG93UHJvc29keSIxChtHZXRTaGFkb3dpbmdQbGF5YmFja1JlcXVlc3QSEgoKYXR0ZW1wdF9pZBgBIAEoCSJVChxHZXRTaGFkb3dpbmdQbGF5YmFja1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIUCgxjb250ZW50X3R5cGUYAiABKAkSEgoKZXhwaXJlc19hdBgDIAEoCSI1Ch9EZWxldGVTaGFkb3dpbmdSZWNvcmRpbmdSZXF1ZXN0EhIKCmF0dGVtcHRfaWQYASABKAkiIgogRGVsZXRlU2hhZG93aW5nUmVjb3JkaW5nUmVzcG9uc2Uq0wEKFFByb2Nlc3NpbmdTdGVwU3RhdHVzEiYKIlBST0NFU1NJTkdfU1RFUF9TVEFUVVNfVU5TUEVDSUZJRUQQABIiCh5QUk9DRVNTSU5HX1NURVBfU1RBVFVTX1BFTkRJTkcQARImCiJQUk9DRVNTSU5HX1NURVBfU1RBVFVTX0lOX1BST0dSRVNTEAISIwofUFJPQ0VTU0lOR19TVEVQX1NUQVRVU19DT01QTEVURRADEiIKHlBST0NFU1NJTkdfU1RFUF9TVEFUVVNfU0tJUFBFRBAEMpIHCgtUZXh0U2VydmljZRJECglTdWJtaXRVUkwSGS50ZXh0LnYxLlN1Ym1pdFVSTFJlcXVlc3QaGi50ZXh0LnYxLlN1Ym1pdFVSTFJlc3BvbnNlIgASPgoHR2V0VGV4dBIXLnRleHQudjEuR2V0VGV4dFJlcXVlc3QaGC50ZXh0LnYxLkdldFRleHRSZXNwb25zZSIAEmIKE0NvbmZpcm1UZXh0TGFuZ3VhZ2USIy50ZXh0LnYxLkNvbmZpcm1UZXh0TGFuZ3VhZ2VSZXF1ZXN0GiQudGV4dC52MS5Db25maXJtVGV4dExhbmd1YWdlUmVzcG9uc2UiABJZChBHZXRBdWRpb1BsYXliYWNrEiAudGV4dC52MS5HZXRBdWRpb1BsYXliYWNrUmVxdWVzdBohLnRleHQudjEuR2V0QXVkaW9QbGF5YmFja1Jlc3BvbnNlIgASYgoTR2V0VHJhbnNjcmlwdFRpbWluZxIjLnRleHQudjEuR2V0VHJhbnNjcmlwdFRpbWluZ1JlcXVlc3QaJC50ZXh0LnYxLkdldFRyYW5zY3JpcHRUaW1pbmdSZXNwb25zZSIAEkQKCUxpc3RUZXh0cxIZLnRleHQudjEuTGlzdFRleHRzUmVxdWVzdBoaLnRleHQudjEuTGlzdFRleHRzUmVzcG9uc2UiABJWCg9Bc3Nlc3NTaGFkb3dpbmcSHy50ZXh0LnYxLkFzc2Vzc1NoYWRvd2luZ1JlcXVlc3QaIC50ZXh0LnYxLkFzc2Vzc1NoYWRvd2luZ1Jlc3BvbnNlIgASYgoTR2V0U2hhZG93aW5nQXR0ZW1wdBIjLnRleHQudjEuR2V0U2hhZG93aW5nQXR0ZW1wdFJlcXVlc3QaJC50ZXh0LnYxLkdldFNoYWRvd2luZ0F0dGVtcHRSZXNwb25zZSIAEmUKFEdldFNoYWRvd2luZ1BsYXliYWNrEiQudGV4dC52MS5HZXRTaGFkb3dpbmdQbGF5YmFja1JlcXVlc3QaJS50ZXh0LnYxLkdldFNoYWRvd2luZ1BsYXliYWNrUmVzcG9uc2UiABJxChhEZWxldGVTaGFkb3dpbmdSZWNvcmRpbmcSKC50ZXh0LnYxLkRlbGV0ZVNoYWRvd2luZ1JlY29yZGluZ1JlcXVlc3QaKS50ZXh0LnYxLkRlbGV0ZVNoYWRvd2luZ1JlY29yZGluZ1Jlc3BvbnNlIgBCP1o9Z2l0aHViLmNvbS9zdWtobWFpL2xhbmd1YWdlLXR1dG9yL2ludGVybmFsL2dlbi90ZXh0L3YxO3RleHR2MWIGcHJvdG8z");
 
 /**
  * Describes the message text.v1.Token.
@@ -39,172 +39,193 @@ export const TranslationChunkSchema = /*@__PURE__*/
   messageDesc(file_text_v1_text, 3);
 
 /**
+ * Describes the message text.v1.LanguageConfirmation.
+ * Use `create(LanguageConfirmationSchema)` to create a new message.
+ */
+export const LanguageConfirmationSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 4);
+
+/**
  * Describes the message text.v1.Text.
  * Use `create(TextSchema)` to create a new message.
  */
 export const TextSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 4);
+  messageDesc(file_text_v1_text, 5);
+
+/**
+ * Describes the message text.v1.ConfirmTextLanguageRequest.
+ * Use `create(ConfirmTextLanguageRequestSchema)` to create a new message.
+ */
+export const ConfirmTextLanguageRequestSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 6);
+
+/**
+ * Describes the message text.v1.ConfirmTextLanguageResponse.
+ * Use `create(ConfirmTextLanguageResponseSchema)` to create a new message.
+ */
+export const ConfirmTextLanguageResponseSchema = /*@__PURE__*/
+  messageDesc(file_text_v1_text, 7);
 
 /**
  * Describes the message text.v1.SubmitURLRequest.
  * Use `create(SubmitURLRequestSchema)` to create a new message.
  */
 export const SubmitURLRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 5);
+  messageDesc(file_text_v1_text, 8);
 
 /**
  * Describes the message text.v1.SubmitURLResponse.
  * Use `create(SubmitURLResponseSchema)` to create a new message.
  */
 export const SubmitURLResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 6);
+  messageDesc(file_text_v1_text, 9);
 
 /**
  * Describes the message text.v1.GetTextRequest.
  * Use `create(GetTextRequestSchema)` to create a new message.
  */
 export const GetTextRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 7);
+  messageDesc(file_text_v1_text, 10);
 
 /**
  * Describes the message text.v1.GetTextResponse.
  * Use `create(GetTextResponseSchema)` to create a new message.
  */
 export const GetTextResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 8);
+  messageDesc(file_text_v1_text, 11);
 
 /**
  * Describes the message text.v1.GetAudioPlaybackRequest.
  * Use `create(GetAudioPlaybackRequestSchema)` to create a new message.
  */
 export const GetAudioPlaybackRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 9);
+  messageDesc(file_text_v1_text, 12);
 
 /**
  * Describes the message text.v1.AudioWord.
  * Use `create(AudioWordSchema)` to create a new message.
  */
 export const AudioWordSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 10);
+  messageDesc(file_text_v1_text, 13);
 
 /**
  * Describes the message text.v1.GetAudioPlaybackResponse.
  * Use `create(GetAudioPlaybackResponseSchema)` to create a new message.
  */
 export const GetAudioPlaybackResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 11);
+  messageDesc(file_text_v1_text, 14);
 
 /**
  * Describes the message text.v1.GetTranscriptTimingRequest.
  * Use `create(GetTranscriptTimingRequestSchema)` to create a new message.
  */
 export const GetTranscriptTimingRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 12);
+  messageDesc(file_text_v1_text, 15);
 
 /**
  * Describes the message text.v1.TranscriptTiming.
  * Use `create(TranscriptTimingSchema)` to create a new message.
  */
 export const TranscriptTimingSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 13);
+  messageDesc(file_text_v1_text, 16);
 
 /**
  * Describes the message text.v1.GetTranscriptTimingResponse.
  * Use `create(GetTranscriptTimingResponseSchema)` to create a new message.
  */
 export const GetTranscriptTimingResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 14);
+  messageDesc(file_text_v1_text, 17);
 
 /**
  * Describes the message text.v1.ListTextsRequest.
  * Use `create(ListTextsRequestSchema)` to create a new message.
  */
 export const ListTextsRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 15);
+  messageDesc(file_text_v1_text, 18);
 
 /**
  * Describes the message text.v1.ListTextsResponse.
  * Use `create(ListTextsResponseSchema)` to create a new message.
  */
 export const ListTextsResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 16);
+  messageDesc(file_text_v1_text, 19);
 
 /**
  * Describes the message text.v1.AssessShadowingRequest.
  * Use `create(AssessShadowingRequestSchema)` to create a new message.
  */
 export const AssessShadowingRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 17);
+  messageDesc(file_text_v1_text, 20);
 
 /**
  * Describes the message text.v1.ShadowPhonemeScore.
  * Use `create(ShadowPhonemeScoreSchema)` to create a new message.
  */
 export const ShadowPhonemeScoreSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 18);
+  messageDesc(file_text_v1_text, 21);
 
 /**
  * Describes the message text.v1.ShadowWordScore.
  * Use `create(ShadowWordScoreSchema)` to create a new message.
  */
 export const ShadowWordScoreSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 19);
+  messageDesc(file_text_v1_text, 22);
 
 /**
  * Describes the message text.v1.ShadowProsody.
  * Use `create(ShadowProsodySchema)` to create a new message.
  */
 export const ShadowProsodySchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 20);
+  messageDesc(file_text_v1_text, 23);
 
 /**
  * Describes the message text.v1.AssessShadowingResponse.
  * Use `create(AssessShadowingResponseSchema)` to create a new message.
  */
 export const AssessShadowingResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 21);
+  messageDesc(file_text_v1_text, 24);
 
 /**
  * Describes the message text.v1.GetShadowingAttemptRequest.
  * Use `create(GetShadowingAttemptRequestSchema)` to create a new message.
  */
 export const GetShadowingAttemptRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 22);
+  messageDesc(file_text_v1_text, 25);
 
 /**
  * Describes the message text.v1.GetShadowingAttemptResponse.
  * Use `create(GetShadowingAttemptResponseSchema)` to create a new message.
  */
 export const GetShadowingAttemptResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 23);
+  messageDesc(file_text_v1_text, 26);
 
 /**
  * Describes the message text.v1.GetShadowingPlaybackRequest.
  * Use `create(GetShadowingPlaybackRequestSchema)` to create a new message.
  */
 export const GetShadowingPlaybackRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 24);
+  messageDesc(file_text_v1_text, 27);
 
 /**
  * Describes the message text.v1.GetShadowingPlaybackResponse.
  * Use `create(GetShadowingPlaybackResponseSchema)` to create a new message.
  */
 export const GetShadowingPlaybackResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 25);
+  messageDesc(file_text_v1_text, 28);
 
 /**
  * Describes the message text.v1.DeleteShadowingRecordingRequest.
  * Use `create(DeleteShadowingRecordingRequestSchema)` to create a new message.
  */
 export const DeleteShadowingRecordingRequestSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 26);
+  messageDesc(file_text_v1_text, 29);
 
 /**
  * Describes the message text.v1.DeleteShadowingRecordingResponse.
  * Use `create(DeleteShadowingRecordingResponseSchema)` to create a new message.
  */
 export const DeleteShadowingRecordingResponseSchema = /*@__PURE__*/
-  messageDesc(file_text_v1_text, 27);
+  messageDesc(file_text_v1_text, 30);
 
 /**
  * Describes the enum text.v1.ProcessingStepStatus.
