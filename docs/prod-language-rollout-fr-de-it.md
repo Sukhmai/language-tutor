@@ -23,10 +23,13 @@ dumps need to go to the droplet.
 
 ## 1. Prepare and validate the local artifact set
 
-From the repository root on the development machine, with the archive present:
+From the repository root on the development machine, with the archive present.
+Run validation in a child shell so a failed command reports an error without
+closing your terminal. On success, the final `cd` and exports prepare your
+current shell for section 2:
 
 ```bash
-set -euo pipefail
+if bash -euo pipefail <<'BASH'
 mkdir -p backend/tmp/prod-language-reference
 tar -xzf backend/tmp/reference/multilingual-reference-2026-10-13.tar.gz \
   -C backend/tmp/prod-language-reference
@@ -53,6 +56,14 @@ for language in fr de it; do
   "$PYTHON" scripts/validate_reference.py "$language" en "$ARTIFACT_DIR"
   "$PYTHON" scripts/validate_reference.py en "$language" "$ARTIFACT_DIR"
 done
+BASH
+then
+  cd backend
+  export ARTIFACT_DIR=tmp/prod-language-reference
+  export PYTHON=../analyzer/.venv/bin/python
+else
+  echo 'Artifact preparation failed; inspect the error above before continuing.' >&2
+fi
 ```
 
 The validator must succeed for all six directions, including each new source
@@ -64,7 +75,7 @@ unavailable, use Python 3.12 or newer for `PYTHON`.
 On the droplet as an operator with Docker and backup access:
 
 ```bash
-set -euo pipefail
+if bash -euo pipefail <<'BASH'
 cd /opt/amari
 docker compose -f docker-compose.production.yml --env-file .env.production ps
 mkdir -p /backups/amari-deploy
@@ -79,6 +90,12 @@ gzip -t "$backup"
 echo "$backup"
 
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' amari-db
+BASH
+then
+  echo 'Production checks and backup completed.'
+else
+  echo 'Production checks or backup failed; inspect the error above before continuing.' >&2
+fi
 ```
 
 Record the backup path and the database container IP printed by the last
@@ -147,12 +164,14 @@ its CSVs, then loads frequency, POS, senses, probe lexemes, and pseudowords.
 Each sense refresh is transactional and preserves matching dictionary IDs.
 
 ```bash
+bash -euo pipefail <<'BASH'
 for language in fr de it; do
   PYTHON="$PYTHON" scripts/load_reference.sh "$language" en "$ARTIFACT_DIR"
 done
+BASH
 ```
 
-The shell's `set -e` stops on failure. Inspect any error before continuing;
+The child shell stops on failure. Inspect any error before continuing;
 do not deploy the new application release with a partial reference load.
 
 English frequency, POS, and probe data are already in production. Validate
@@ -160,12 +179,14 @@ and load only the three new English-to-target sense files, using the current
 loader so those imports do not reset the existing English primary POS choices:
 
 ```bash
+bash -euo pipefail <<'BASH'
 for target in fr de it; do
   "$PYTHON" scripts/validate_reference.py en "$target" "$ARTIFACT_DIR"
   go run ./db/seed/load_senses \
     -language en -target-language "$target" \
     -file "$ARTIFACT_DIR/en_${target}_lemma_senses.csv"
 done
+BASH
 ```
 
 Confirm that all three languages in each loop completed before moving to
@@ -392,7 +413,7 @@ clone each one (this must report zero missing for every version; if not, do not
 leave it active and use the rollback below):
 
 ```bash
-docker exec amari-db psql -U languagetutor languagetutordb <<'SQL'
+docker exec -i amari-db psql -U languagetutor languagetutordb -v ON_ERROR_STOP=1 <<'SQL'
 WITH t AS (
   SELECT w.version, (x->>'lexeme_id')::uuid AS lid, (x->>'lexeme_sense_id')::uuid AS sid
   FROM welcome_lessons w, jsonb_array_elements(w.payload->'tokens') x

@@ -14,6 +14,9 @@
 	import type { StageControl } from '$lib/readerUi.svelte';
 	import { isStageable, MAX_STAGED_WORDS, type StageWord } from '$lib/practice/excerptWords';
 	import RosterStrip from '$lib/practice/RosterStrip.svelte';
+	import AccentRow from '$lib/practice/AccentRow.svelte';
+	import { mobile } from '$lib/mobile.svelte';
+	import { nativeLanguageStore } from '$lib/nativeLanguage.svelte';
 	import AudioContextPlayer, { type PlayerLoaded } from '$lib/AudioContextPlayer.svelte';
 	import DictationFeedback from '$lib/practice/DictationFeedback.svelte';
 	import { activeWord, alignTimings, matchSurfaces, type WordTiming } from '$lib/practice/dictationLogic';
@@ -50,10 +53,8 @@
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 
-	// Mirrors /practice/session's runner: same header, stage, outcome row and
-	// footer, with each video item kind rendered as the session exercise it
-	// corresponds to (comprehension = recognition, meaning = typed blank,
-	// use = production).
+	// The runner has a header, stage, outcome row and footer. Each video item
+	// kind renders as an exercise (comprehension, meaning, use and so on).
 	//
 	// Adaptive sets (set.adaptive) practise a roster fixed on Begin: the
 	// staged new words plus a few saved ones for review. The server creates
@@ -280,6 +281,7 @@
 	const sectionPosition = $derived(card ? sectionItems.indexOf(card) + 1 : 0);
 
 	let answer = $state('');
+	const accentVariant = $derived(mobile.active ? 'dock' : 'inline');
 	let attempt = $state('');
 	// The cloze hint (a gloss) stays hidden until asked for; keyed by item so
 	// it resets on the next card.
@@ -1003,6 +1005,9 @@
 							spellcheck="false"
 							disabled={submitting}
 						></textarea>
+						{#if !done}
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						{/if}
 					{/if}
 				{:else if isChoice(card.kind)}
 					{#if card.kind === 'recognition'}
@@ -1063,6 +1068,9 @@
 								/>{/if}
 						</span>
 					</p>
+					{#if !done}
+						<AccentRow input={inputEl} language={nativeLanguageStore.current} bind:value={answer} variant={accentVariant} />
+					{/if}
 				{:else if card.kind === 'cloze'}
 					<p class="prompt-label">{m.practiceVideoClozePrompt()}</p>
 					{#snippet blank()}
@@ -1082,14 +1090,19 @@
 					{#snippet plainCloze()}{prompt.before}
 						{@render blank()}
 						{prompt.after}{/snippet}
-					<p class="passage" class:answered={done}>
-						{#if prompt.audio_start !== undefined && prompt.audio_end !== undefined}<TargetText
-								tokenStart={prompt.audio_start}
-								tokenEnd={prompt.audio_end}
-								slots={{ [card.tokenStart]: blank }}
-								fallback={plainCloze}
-							/>{:else}{@render plainCloze()}{/if}
-					</p>
+					<div class="accent-group tight">
+						<p class="passage" class:answered={done}>
+							{#if prompt.audio_start !== undefined && prompt.audio_end !== undefined}<TargetText
+									tokenStart={prompt.audio_start}
+									tokenEnd={prompt.audio_end}
+									slots={{ [card.tokenStart]: blank }}
+									fallback={plainCloze}
+								/>{:else}{@render plainCloze()}{/if}
+						</p>
+						{#if !done}
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						{/if}
+					</div>
 					{#if prompt.hint}
 						{#if done || hintShownFor === card.id}
 							<p class="production-translation">{prompt.hint}</p>
@@ -1137,18 +1150,21 @@
 					{:else if done}
 						<p class="passage centered answered">{attempt}</p>
 					{:else}
-						<input
-							class="line-answer"
-							bind:this={inputEl}
-							bind:value={answer}
-							type="text"
-							aria-label={m.practiceVideoDictationAnswerLabel()}
-							placeholder={m.practiceVideoDictationPlaceholder()}
-							autocomplete="off"
-							autocapitalize="off"
-							spellcheck="false"
-							disabled={submitting}
-						/>
+						<div class="accent-group">
+							<input
+								class="line-answer"
+								bind:this={inputEl}
+								bind:value={answer}
+								type="text"
+								aria-label={m.practiceVideoDictationAnswerLabel()}
+								placeholder={m.practiceVideoDictationPlaceholder()}
+								autocomplete="off"
+								autocapitalize="off"
+								spellcheck="false"
+								disabled={submitting}
+							/>
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						</div>
 					{/if}
 				{:else if card.kind === 'shadow'}
 					<p class="prompt-label">{m.practiceVideoShadowPrompt()}</p>
@@ -1453,7 +1469,7 @@
 </div>
 
 <style>
-	/* Copied from /practice/session so the two runners read as one screen. */
+	/* Full-screen runner layout. */
 	.screen {
 		--dim: color-mix(in srgb, var(--sub-color) 35%, var(--text-color));
 		--rule: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
@@ -1779,6 +1795,24 @@
 	.line-answer:focus {
 		outline: none;
 		border-color: var(--main-color);
+	}
+
+	.accent-group {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.accent-group.tight {
+		gap: 6px;
+	}
+
+	@media (max-width: 700px) {
+		.production-answer,
+		.line-answer,
+		.blank input {
+			scroll-margin-bottom: 72px;
+		}
 	}
 
 	.options {

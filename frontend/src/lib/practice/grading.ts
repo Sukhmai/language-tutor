@@ -1,10 +1,7 @@
-import { CheckResult, ReviewMode, type ReviewCard } from '../gen/vocab/v1/vocab_pb';
+import { CheckResult } from '../gen/vocab/v1/vocab_pb';
 
-// A port of backend/internal/review/answer.go, so the practice runner can
-// show a verdict the moment an answer is in instead of after SubmitAnswer's
-// round trip. The server still grades and records authoritatively; both
-// implementations run the same cases (backend/internal/review/testdata/
-// compare_cases.json), so change them together.
+// Shared answer matching for video practice. The comparison cases mirror
+// backend/internal/review/testdata/compare_cases.json.
 
 const ACCENTS: Record<string, string> = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u', ü: 'u' };
 
@@ -36,37 +33,6 @@ export function compare(typed: string, correct: string): CheckResult {
 /** review.AccentSlip: only accents/diaeresis differ (case aside). Accepted at reduced credit. */
 export function isAccentSlip(typed: string, correct: string): boolean {
 	return typed.toLowerCase() !== correct.toLowerCase() && normalize(typed) === normalize(correct);
-}
-
-/** review.MatchesTranslation, without alts (SubmitAnswer passes none). */
-export function matchesTranslation(selected: string, correct: string): boolean {
-	return selected.trim().toLowerCase() === correct.trim().toLowerCase();
-}
-
-/**
- * The verdict SubmitAnswer will reach for this card, or null when only the
- * server can decide: cards without a shipped answer (persisted before the
- * field existed), and typed-recognition misses, which the server re-checks
- * against dictionary alternatives it alone can look up.
- */
-export function gradeLocally(
-	card: Pick<ReviewCard, 'mode' | 'answer'>,
-	answer: string
-): CheckResult | null {
-	if (card.answer === '') return null;
-	switch (card.mode) {
-		case ReviewMode.RECOGNITION:
-			return matchesTranslation(answer, card.answer) ? CheckResult.EXACT : CheckResult.INCORRECT;
-		case ReviewMode.RECALL:
-			return compare(answer, card.answer);
-		case ReviewMode.TYPED_RECOGNITION: {
-			const result = compare(answer, card.answer);
-			if (result === CheckResult.INCORRECT && answer.trim() !== '') return null;
-			return result;
-		}
-		default:
-			return null;
-	}
 }
 
 /** A line split for display: words keep their index, punctuation and spaces don't. */

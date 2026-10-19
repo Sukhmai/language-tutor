@@ -29,9 +29,8 @@
 	let { data, children } = $props();
 
 	const onSubmitRoute = $derived(page.url.pathname === '/submit');
-	// startsWith, not equality: the practice hub (/practice, /practice/[id])
-	// mounts its own ThreeColumnLayout the way /vocab does, and the card runner
-	// (/practice/session) is full-bleed -- none of them want the global shell.
+	// The practice hub and video recaps mount their own ThreeColumnLayout,
+	// while the video runner is full-bleed.
 	const onPracticeRoute = $derived(page.url.pathname.startsWith('/practice'));
 	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
 	// startsWith, not equality: /vocab/[id] carries its own rail and panel
@@ -56,9 +55,7 @@
 				? `${readerUi.eyebrowLang.toUpperCase()} · material`
 				: m.sidebarTitle()
 	);
-	const showAppNav = $derived(
-		!isAuthRoute && !onAssessmentRoute && page.url.pathname !== '/practice/session'
-	);
+	const showAppNav = $derived(!isAuthRoute && !onAssessmentRoute);
 
 	// Run the sign-in nudge triggers off the layout data already loaded on
 	// every navigation. acctPrompt decides whether anything actually shows.

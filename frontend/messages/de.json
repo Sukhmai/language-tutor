@@ -608,5 +608,11 @@
 	"languageConfirmDetected": "Beste Vermutung",
 	"languageConfirmOther": "Andere Sprachen anzeigen",
 	"languageConfirmContinue": "Weiter",
-	"languageConfirmFailed": "Speichern fehlgeschlagen. Versuch es erneut."
+	"languageConfirmFailed": "Speichern fehlgeschlagen. Versuch es erneut.",
+	"accentRowLabel": "Sonderzeichen einfügen",
+	"accentFormsLabel": "Wähle eine Form des Buchstabens vor dem Cursor",
+	"accentInsert": "{char} einfügen",
+	"accentUse": "{char} verwenden ({shortcut})",
+	"accentAll": "Alle",
+	"accentHint": "Alt + Zahl zum Auswählen"
 }

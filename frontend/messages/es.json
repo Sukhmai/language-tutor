@@ -612,5 +612,11 @@
 	"languageConfirmDetected": "Mejor opción",
 	"languageConfirmOther": "Mostrar otros idiomas",
 	"languageConfirmContinue": "Continuar",
-	"languageConfirmFailed": "No se pudo guardar. Inténtalo de nuevo."
+	"languageConfirmFailed": "No se pudo guardar. Inténtalo de nuevo.",
+	"accentRowLabel": "Insertar un carácter especial",
+	"accentFormsLabel": "Elige una forma de la letra antes del cursor",
+	"accentInsert": "Insertar {char}",
+	"accentUse": "Usar {char} ({shortcut})",
+	"accentAll": "Todos",
+	"accentHint": "Alt + número para elegir"
 }

@@ -138,7 +138,7 @@ func (h *VideoPracticeHandler) loadSetSummaries(ctx context.Context, user pgtype
 		limit = defaultSetListLimit
 	}
 	limit = min(limit, maxSetListLimit)
-	rows, err := h.pool.Query(ctx, `SELECT s.id::text,COALESCE(NULLIF(th.title,''),'Video practice'),s.status,s.completed_at,s.text_id::text,s.token_start,s.token_end,s.start_millis,s.end_millis,s.created_at,s.excerpt FROM video_practice_sets s JOIN texts t ON t.id=s.text_id JOIN threads th ON th.id=t.thread_id WHERE s.user_id=$1 AND ($2='' OR s.language=$2) AND ($3::uuid IS NULL OR s.text_id=$3) AND ($4::uuid IS NULL OR s.id=$4) ORDER BY CASE WHEN $7 THEN s.created_at END ASC,CASE WHEN $7 THEN s.id END ASC,s.created_at DESC,s.id DESC LIMIT $5 OFFSET $6`, user, f.language, textID, f.setID, limit+1, max(f.offset, 0), f.oldest)
+	rows, err := h.pool.Query(ctx, `SELECT s.id::text,COALESCE(NULLIF(th.title,''),'Video practice'),s.status,s.completed_at,s.text_id::text,s.token_start,s.token_end,s.start_millis,s.end_millis,s.created_at,s.excerpt,s.language FROM video_practice_sets s JOIN texts t ON t.id=s.text_id JOIN threads th ON th.id=t.thread_id WHERE s.user_id=$1 AND ($2='' OR s.language=$2) AND ($3::uuid IS NULL OR s.text_id=$3) AND ($4::uuid IS NULL OR s.id=$4) ORDER BY CASE WHEN $7 THEN s.created_at END ASC,CASE WHEN $7 THEN s.id END ASC,s.created_at DESC,s.id DESC LIMIT $5 OFFSET $6`, user, f.language, textID, f.setID, limit+1, max(f.offset, 0), f.oldest)
 	if err != nil {
 		return nil, false, err
 	}
@@ -148,7 +148,7 @@ func (h *VideoPracticeHandler) loadSetSummaries(ctx context.Context, user pgtype
 		s := &practicev1.SetSummary{}
 		var completed, created pgtype.Timestamptz
 		var start, end pgtype.Int4
-		if err = rows.Scan(&s.SetId, &s.Title, &s.Status, &completed, &s.TextId, &s.TokenStart, &s.TokenEnd, &start, &end, &created, &s.Excerpt); err != nil {
+		if err = rows.Scan(&s.SetId, &s.Title, &s.Status, &completed, &s.TextId, &s.TokenStart, &s.TokenEnd, &start, &end, &created, &s.Excerpt, &s.Language); err != nil {
 			rows.Close()
 			return nil, false, err
 		}
