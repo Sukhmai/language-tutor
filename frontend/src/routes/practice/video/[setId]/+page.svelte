@@ -30,7 +30,7 @@
 	import TakeWaveform from '$lib/practice/TakeWaveform.svelte';
 	import { pollProsody, type ShadowProsody, type ShadowResult } from '$lib/shadowScoring';
 	import { captureAnalytics } from '$lib/analytics';
-	import { alignLine } from '$lib/practice/grading';
+	import { alignLine, gradeLocally } from '$lib/practice/grading';
 	import {
 		fxArcSegment,
 		fxCorrectTarget,
@@ -593,33 +593,35 @@
 		formData.set('answer', submitted);
 		formData.set('shadowAttemptId', shadowAttemptId);
 
+		// Choice, meaning, cloze and dictation items carry their answer, so the
+		// verdict is shown at once; the attempt is recorded in the background.
+		// Shadow and use items are graded by the server.
+		const local = gradeLocally(answered.kind, submitted, parse<Answer>(answered.answerJson));
+
 		submitting = true;
 		errorMessage = '';
 		try {
-			const saved = (await postAction('submit', formData)).result as SubmitResult;
-			if (answered.kind === 'use') {
-				// Graded in the background, like a session production card: move
-				// on now; the coach's feedback lands in the recap.
-				await invalidateAll();
-				advance(sectionOf(answered));
-				return;
-			}
-			pinnedId = answered.id;
-			answeredCount += 1;
-			if (saved.correct && !giveUp) {
-				verdict = 'correct';
-				combo += 1;
-				correctCount += 1;
-				// Cloze and dictation accept slips; kept to show what was off.
-				if (answered.kind === 'cloze' || answered.kind === 'dictation') attempt = submitted;
+			if (local === null) {
+				const saved = (await postAction('submit', formData)).result as SubmitResult;
+				if (answered.kind === 'use') {
+					// Graded in the background, like a session production card: move
+					// on now; the coach's feedback lands in the recap.
+					await invalidateAll();
+					advance(sectionOf(answered));
+					return;
+				}
+				showVerdict(answered, saved.correct && !giveUp, submitted);
 			} else {
-				verdict = 'wrong';
-				attempt = isChoice(answered.kind) || answered.kind === 'shadow' ? '' : submitted;
-				combo = 0;
+				showVerdict(answered, local, submitted);
 			}
 			const wasLearned = new Set(roster.filter((word) => word.status === 'learned').map((word) => word.userWordId));
+			if (local !== null) {
+				void playVerdict(answeredIndex, answered.kind, local);
+				const saved = (await postAction('submit', formData)).result as SubmitResult;
+				if (saved.correct !== local) console.warn('practice grade mismatch', answered.kind, local, saved.correct);
+			}
 			await invalidateAll();
-			void playVerdict(answeredIndex, answered.kind, verdict === 'correct');
+			if (local === null) void playVerdict(answeredIndex, answered.kind, verdict === 'correct');
 			const justLearned = roster.find((word) => word.status === 'learned' && !wasLearned.has(word.userWordId));
 			if (justLearned) {
 				learnedWord = justLearned.lemma;
@@ -629,6 +631,22 @@
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
 			submitting = false;
+		}
+	}
+
+	function showVerdict(answered: Item, correct: boolean, submitted: string) {
+		pinnedId = answered.id;
+		answeredCount += 1;
+		if (correct) {
+			verdict = 'correct';
+			combo += 1;
+			correctCount += 1;
+			// Cloze and dictation accept slips; kept to show what was off.
+			if (answered.kind === 'cloze' || answered.kind === 'dictation') attempt = submitted;
+		} else {
+			verdict = 'wrong';
+			attempt = isChoice(answered.kind) || answered.kind === 'shadow' ? '' : submitted;
+			combo = 0;
 		}
 	}
 

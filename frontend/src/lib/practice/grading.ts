@@ -152,3 +152,132 @@ export function alignLine(
 		extras
 	};
 }
+
+// --- Whole-answer grading ---------------------------------------------------
+// Ports of review.MatchesGloss and review.LineAccepted, so a typed answer is
+// graded on the spot; the server grades it again when recording the attempt.
+
+/** review.GlossAnswers: each ,/; item of a gloss, the whole gloss, "to" optional, qualifiers dropped. */
+function glossAnswers(gloss: string): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	const add = (raw: string) => {
+		const s = raw.split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+		if (s === '') return;
+		for (const v of [s, s.startsWith('to ') ? s.slice(3) : s]) {
+			if (v !== '' && !seen.has(v)) {
+				seen.add(v);
+				out.push(v);
+			}
+		}
+	};
+
+	let item = '';
+	let bare = '';
+	let depth = 0;
+	for (const ch of gloss) {
+		if (ch === '(') depth++;
+		else if (ch === ')') {
+			if (depth > 0) depth--;
+		} else if (depth > 0) continue;
+		else if (ch === ',' || ch === ';') {
+			add(item);
+			item = '';
+			bare += ch;
+		} else {
+			item += ch;
+			bare += ch;
+		}
+	}
+	add(item);
+	add(bare);
+	return out;
+}
+
+const SUBJECT_PRONOUNS = ['i ', 'you ', 'he ', 'she ', 'it ', 'we ', 'they ', 'to '];
+
+/** review.englishBases: dictionary-form candidates of an English answer. Over-generating only widens what is accepted. */
+function englishBases(s: string): string[] {
+	const forms = [s];
+	for (const p of SUBJECT_PRONOUNS) {
+		if (s.startsWith(p) && s.length > p.length) forms.push(s.slice(p.length));
+	}
+	const out = [...forms];
+	for (const f of forms) {
+		if (f.endsWith('ies') && f.length > 4) out.push(f.slice(0, -3) + 'y');
+		else if (f.endsWith('es') && f.length > 3) out.push(f.slice(0, -2), f.slice(0, -1));
+		else if (f.endsWith('s') && !f.endsWith('ss') && f.length > 3) out.push(f.slice(0, -1));
+		if (f.endsWith('ing') && f.length > 5) out.push(f.slice(0, -3), f.slice(0, -3) + 'e');
+		if (f.endsWith('ed') && f.length > 4) out.push(f.slice(0, -2), f.slice(0, -2) + 'e');
+	}
+	return out;
+}
+
+/** review.typedItems: ,/; separated senses of a typed answer, qualifiers and edge punctuation dropped. */
+function typedItems(answer: string): string[] {
+	const items: string[] = [];
+	let item = '';
+	let depth = 0;
+	const flush = () => {
+		const s = item
+			.replace(/^[.,!?¡¿:]+|[.,!?¡¿:]+$/g, '')
+			.split(/\s+/)
+			.filter(Boolean)
+			.join(' ')
+			.toLowerCase();
+		if (s !== '') items.push(s);
+		item = '';
+	};
+	for (const ch of answer) {
+		if (ch === '(') depth++;
+		else if (ch === ')') {
+			if (depth > 0) depth--;
+		} else if (depth > 0) continue;
+		else if (ch === ',' || ch === ';') flush();
+		else item += ch;
+	}
+	flush();
+	return items;
+}
+
+/** review.MatchesGloss: every sense listed in the answer must be accepted for the gloss. */
+export function matchesGloss(answer: string, gloss: string): boolean {
+	const accepted = new Set(glossAnswers(gloss));
+	for (const a of [...accepted]) for (const b of englishBases(a)) accepted.add(b);
+	const items = typedItems(answer);
+	return items.length > 0 && items.every((item) => englishBases(item).some((b) => accepted.has(b)));
+}
+
+/** review.LineAccepted: exact word-for-word below four words, then one slip per four words. */
+export function lineAccepted(typed: string, correct: string): boolean {
+	const { errors, correct: line } = alignLine(typed, correct);
+	const words = line.segments.filter((s) => s.word !== null).length;
+	return errors <= Math.floor(words / 4);
+}
+
+export type GradableAnswer = { translation?: string; alternatives?: string; text?: string; correct?: string };
+
+/**
+ * The verdict the server's SubmitAnswer would reach for the item kinds it
+ * grades from the stored answer, or null for kinds it grades by other means
+ * (shadow, use) or when the answer isn't loaded.
+ */
+export function gradeLocally(kind: string, typed: string, answer: GradableAnswer | null): boolean | null {
+	if (!answer) return null;
+	switch (kind) {
+		case 'meaning':
+			if (answer.translation === undefined) return null;
+			return [answer.translation, ...(answer.alternatives ?? '').split('|')].some(
+				(gloss) => gloss !== '' && matchesGloss(typed, gloss)
+			);
+		case 'dictation':
+			return answer.text === undefined ? null : lineAccepted(typed, answer.text);
+		case 'comprehension':
+		case 'recognition':
+			return answer.correct === undefined ? null : typed === answer.correct;
+		case 'cloze':
+			return answer.text === undefined ? null : compare(typed, answer.text) !== CheckResult.INCORRECT;
+		default:
+			return null;
+	}
+}

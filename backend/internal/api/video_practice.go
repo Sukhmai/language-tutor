@@ -230,7 +230,7 @@ func (h *VideoPracticeHandler) GetSet(ctx context.Context, req *connect.Request[
 			}
 		}
 	}
-	rows, err := h.pool.Query(ctx, `SELECT i.id::text,i.position,i.kind,i.prompt::text,i.status,i.completed_at IS NOT NULL,COALESCE((SELECT json_build_object('status',a.status,'correct',a.correct,'feedback',a.feedback)::text FROM video_practice_attempts a WHERE a.item_id=i.id ORDER BY a.created_at DESC LIMIT 1),''),i.token_start,i.token_end,CASE WHEN i.completed_at IS NOT NULL OR $2 <> 'active' THEN i.answer::text ELSE '' END FROM video_practice_items i WHERE i.set_id=$1 ORDER BY i.position`, id, out.Status)
+	rows, err := h.pool.Query(ctx, `SELECT i.id::text,i.position,i.kind,i.prompt::text,i.status,i.completed_at IS NOT NULL,COALESCE((SELECT json_build_object('status',a.status,'correct',a.correct,'feedback',a.feedback)::text FROM video_practice_attempts a WHERE a.item_id=i.id ORDER BY a.created_at DESC LIMIT 1),''),i.token_start,i.token_end,i.answer::text FROM video_practice_items i WHERE i.set_id=$1 ORDER BY i.position`, id)
 	if err != nil {
 		return nil, practiceErr(err)
 	}
