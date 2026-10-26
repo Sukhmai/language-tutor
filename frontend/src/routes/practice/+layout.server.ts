@@ -1,13 +1,13 @@
 import { getVocabClient } from '$lib/server/vocabClient';
 import { getPracticeClient } from '$lib/server/practiceClient';
 import { forecastTimezone } from '$lib/server/timezone';
-import { loadStudyLanguage } from '$lib/server/studyLanguage';
+import { loadPracticeLanguage } from '$lib/server/practiceLanguage';
 import { practiceSetsPageSize, readPracticeSort } from '$lib/practiceSort';
 import { isVideoRunnerPath } from '$lib/practice/videoSets';
 import { toLibraryVideo, type LibraryVideo } from '$lib/practice/library';
 import type { LayoutServerLoad } from './$types';
 
-// Shared shell data for /practice and the recaps under it. Lives in the
+// Shared shell data for /practice and the video recaps under it. Lives in the
 // layout, like vocab's, so the rail and panel keep their state when the centre
 // column swaps to a recap.
 export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, parent }) => {
@@ -18,10 +18,8 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 	const sort = readPracticeSort(url);
 	const { dueCount, hasAccount } = await parent();
 
-	// The runners render bare (the video runner here, the legacy card runner
-	// via its `+page@` reset, which does not stop this load from running), so
-	// skip the shell's fetches for them.
-	if (isVideoRunnerPath(url.pathname) || url.pathname === '/practice/session') {
+	// The video runner renders bare, so skip the shell's fetches for it.
+	if (isVideoRunnerPath(url.pathname)) {
 		return {
 			dueCount,
 			hasAccount,
@@ -34,7 +32,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 	}
 
 	const practice = getPracticeClient(locals.userId);
-	const language = await loadStudyLanguage(locals.userId, url);
+	const language = await loadPracticeLanguage(locals.userId, url);
 
 	// Streamed: the hub shows skeleton cards and the rail its plain labels
 	// until it lands. A failed call reads as an empty library.
@@ -51,5 +49,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 		getVocabClient(locals.userId).getPracticeProgress({ language, timezone })
 	]);
 
-	return { dueCount, hasAccount, timezone, sort, videoSets, progress, library };
+	// Overrides the root layout's thread-derived value so the language chips
+	// and the rail follow what was actually loaded.
+	return { dueCount, hasAccount, timezone, sort, videoSets, progress, library, studyLanguage: language };
 };

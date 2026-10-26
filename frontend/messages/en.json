@@ -612,5 +612,11 @@
 	"languageConfirmDetected": "Best guess",
 	"languageConfirmOther": "Show other languages",
 	"languageConfirmContinue": "Continue",
-	"languageConfirmFailed": "Couldn't save that. Try again."
+	"languageConfirmFailed": "Couldn't save that. Try again.",
+	"accentRowLabel": "Insert a special character",
+	"accentFormsLabel": "Choose a form of the letter before the cursor",
+	"accentInsert": "Insert {char}",
+	"accentUse": "Use {char} ({shortcut})",
+	"accentAll": "All",
+	"accentHint": "Alt + number to pick"
 }

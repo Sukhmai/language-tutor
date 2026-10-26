@@ -31,7 +31,7 @@ const PILL_DISMISS_BACKOFF_MS = 72 * 60 * 60 * 1000;
 // Ambient triggers are hidden on these routes so the nudge never lands
 // mid-task. Explicit completion triggers (practice/probe finished) ignore
 // this list -- finishing a session is exactly the right moment to ask.
-const SUPPRESSED_PATHS = ['/auth', '/practice/session', '/assessment'];
+const SUPPRESSED_PATHS = ['/auth', '/assessment'];
 
 export type PromptReason = 'returning' | 'investment' | 'practice_complete' | 'probe_complete';
 

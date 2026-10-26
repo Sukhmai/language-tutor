@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CheckResult, ReviewMode } from '../gen/vocab/v1/vocab_pb';
-import { alignLine, compare, gradeLocally, isAccentSlip } from './grading';
+import { CheckResult } from '../gen/vocab/v1/vocab_pb';
+import { alignLine, compare, gradeLocally, isAccentSlip, lineAccepted, matchesGloss } from './grading';
 
 // Shared with the Go implementation's TestCompare.
 const cases = JSON.parse(
@@ -20,35 +20,6 @@ const results = {
 describe('compare', () => {
 	it.each(cases)('$name', ({ typed, correct, want }) => {
 		expect(compare(typed, correct)).toBe(results[want]);
-	});
-});
-
-describe('gradeLocally', () => {
-	it('defers to the server when the card carries no answer', () => {
-		expect(gradeLocally({ mode: ReviewMode.RECALL, answer: '' }, 'hablé')).toBeNull();
-	});
-
-	it('grades recognition options case- and whitespace-insensitively', () => {
-		const card = { mode: ReviewMode.RECOGNITION, answer: 'to speak' };
-		expect(gradeLocally(card, ' To Speak ')).toBe(CheckResult.EXACT);
-		expect(gradeLocally(card, 'to eat')).toBe(CheckResult.INCORRECT);
-	});
-
-	it('grades recall against the surface form', () => {
-		const card = { mode: ReviewMode.RECALL, answer: 'hablé' };
-		expect(gradeLocally(card, 'hable')).toBe(CheckResult.CLOSE);
-		expect(gradeLocally(card, 'hablo')).toBe(CheckResult.INCORRECT);
-	});
-
-	it('defers typed-recognition misses to the server dictionary check', () => {
-		const card = { mode: ReviewMode.TYPED_RECOGNITION, answer: 'divertido' };
-		expect(gradeLocally(card, 'divertido')).toBe(CheckResult.EXACT);
-		expect(gradeLocally(card, 'gracioso')).toBeNull();
-		expect(gradeLocally(card, '')).toBe(CheckResult.INCORRECT);
-	});
-
-	it('never grades production locally', () => {
-		expect(gradeLocally({ mode: ReviewMode.PRODUCTION, answer: 'x' }, 'x')).toBeNull();
 	});
 });
 
@@ -121,5 +92,55 @@ describe('isAccentSlip', () => {
 		expect(isAccentSlip('Café', 'café')).toBe(false);
 		expect(isAccentSlip('cfaé', 'café')).toBe(false);
 		expect(isAccentSlip('cafe', 'cafe')).toBe(false);
+	});
+});
+
+describe('matchesGloss', () => {
+	it('accepts any ;-separated item, with or without "to"', () => {
+		expect(matchesGloss('usually', 'normally; usually; most of the time')).toBe(true);
+		expect(matchesGloss('compare', 'to compare')).toBe(true);
+		expect(matchesGloss('we compare', 'to compare')).toBe(true);
+	});
+	it('ignores qualifiers, case and edge punctuation', () => {
+		expect(matchesGloss('Bank.', 'bank (financial institution)')).toBe(true);
+	});
+	it('accepts plurals and rejects other words', () => {
+		expect(matchesGloss('companies', 'company')).toBe(true);
+		expect(matchesGloss('table', 'chair')).toBe(false);
+		expect(matchesGloss('', 'chair')).toBe(false);
+	});
+	it('requires every listed sense to be accepted', () => {
+		expect(matchesGloss('big, table', 'big; large')).toBe(false);
+		expect(matchesGloss('big, large', 'big; large')).toBe(true);
+	});
+});
+
+describe('lineAccepted', () => {
+	it('is exact below four words, then one slip per four', () => {
+		expect(lineAccepted('hola mundo', 'hola mundo')).toBe(true);
+		expect(lineAccepted('hola gato', 'hola mundo')).toBe(false);
+		expect(lineAccepted('uno dos tres cuatro', 'uno dos tres cuatro')).toBe(true);
+		expect(lineAccepted('uno dos tres gato', 'uno dos tres cuatro')).toBe(true);
+		expect(lineAccepted('uno dos gato perro', 'uno dos tres cuatro')).toBe(false);
+		expect(lineAccepted('uno gato tres perro cinco seis siete ocho', 'uno dos tres cuatro cinco seis siete ocho')).toBe(true);
+		expect(lineAccepted('uno gato perro loro cinco seis siete ocho', 'uno dos tres cuatro cinco seis siete ocho')).toBe(false);
+	});
+});
+
+describe('gradeLocally', () => {
+	it('grades choice kinds by option index', () => {
+		expect(gradeLocally('recognition', '2', { correct: '2' })).toBe(true);
+		expect(gradeLocally('comprehension', '1', { correct: '2' })).toBe(false);
+	});
+	it('accepts a meaning alternative', () => {
+		expect(gradeLocally('meaning', 'house', { translation: 'home', alternatives: 'house|dwelling' })).toBe(true);
+	});
+	it('accepts cloze slips but not other words', () => {
+		expect(gradeLocally('cloze', 'esta', { text: 'está' })).toBe(true);
+		expect(gradeLocally('cloze', 'estoy', { text: 'está' })).toBe(false);
+	});
+	it('defers when ungradable or the answer is missing', () => {
+		expect(gradeLocally('shadow', '', { text: 'x' })).toBeNull();
+		expect(gradeLocally('cloze', 'x', null)).toBeNull();
 	});
 });

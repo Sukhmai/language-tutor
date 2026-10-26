@@ -1580,6 +1580,7 @@ type SetSummary struct {
 	MovesDown     int32  `protobuf:"varint,15,opt,name=moves_down,json=movesDown,proto3" json:"moves_down,omitempty"`
 	HasAudio      bool   `protobuf:"varint,16,opt,name=has_audio,json=hasAudio,proto3" json:"has_audio,omitempty"`
 	Excerpt       string `protobuf:"bytes,17,opt,name=excerpt,proto3" json:"excerpt,omitempty"`
+	Language      string `protobuf:"bytes,18,opt,name=language,proto3" json:"language,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1729,6 +1730,13 @@ func (x *SetSummary) GetHasAudio() bool {
 func (x *SetSummary) GetExcerpt() string {
 	if x != nil {
 		return x.Excerpt
+	}
+	return ""
+}
+
+func (x *SetSummary) GetLanguage() string {
+	if x != nil {
+		return x.Language
 	}
 	return ""
 }
@@ -2576,7 +2584,7 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\x04sort\x18\x05 \x01(\tR\x04sort\"=\n" +
 	"\aArcItem\x12\x18\n" +
 	"\asection\x18\x01 \x01(\tR\asection\x12\x18\n" +
-	"\aoutcome\x18\x02 \x01(\tR\aoutcome\"\x91\x04\n" +
+	"\aoutcome\x18\x02 \x01(\tR\aoutcome\"\xad\x04\n" +
 	"\n" +
 	"SetSummary\x12\x15\n" +
 	"\x06set_id\x18\x01 \x01(\tR\x05setId\x12\x14\n" +
@@ -2600,7 +2608,8 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\n" +
 	"moves_down\x18\x0f \x01(\x05R\tmovesDown\x12\x1b\n" +
 	"\thas_audio\x18\x10 \x01(\bR\bhasAudio\x12\x18\n" +
-	"\aexcerpt\x18\x11 \x01(\tR\aexcerpt\"Z\n" +
+	"\aexcerpt\x18\x11 \x01(\tR\aexcerpt\x12\x1a\n" +
+	"\blanguage\x18\x12 \x01(\tR\blanguage\"Z\n" +
 	"\x10ListSetsResponse\x12+\n" +
 	"\x04sets\x18\x01 \x03(\v2\x17.practice.v1.SetSummaryR\x04sets\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"+\n" +

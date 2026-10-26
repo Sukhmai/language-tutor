@@ -792,6 +792,11 @@ export declare type SetSummary = Message<"practice.v1.SetSummary"> & {
    * @generated from field: string excerpt = 17;
    */
   excerpt: string;
+
+  /**
+   * @generated from field: string language = 18;
+   */
+  language: string;
 };
 
 /**

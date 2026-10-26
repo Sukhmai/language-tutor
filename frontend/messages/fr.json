@@ -608,5 +608,11 @@
 	"languageConfirmDetected": "Meilleure hypothèse",
 	"languageConfirmOther": "Afficher d'autres langues",
 	"languageConfirmContinue": "Continuer",
-	"languageConfirmFailed": "Impossible d'enregistrer. Réessaie."
+	"languageConfirmFailed": "Impossible d'enregistrer. Réessaie.",
+	"accentRowLabel": "Insérer un caractère spécial",
+	"accentFormsLabel": "Choisissez une forme de la lettre avant le curseur",
+	"accentInsert": "Insérer {char}",
+	"accentUse": "Utiliser {char} ({shortcut})",
+	"accentAll": "Tous",
+	"accentHint": "Alt + chiffre pour choisir"
 }

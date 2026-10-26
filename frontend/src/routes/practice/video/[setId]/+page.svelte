@@ -14,6 +14,9 @@
 	import type { StageControl } from '$lib/readerUi.svelte';
 	import { isStageable, MAX_STAGED_WORDS, type StageWord } from '$lib/practice/excerptWords';
 	import RosterStrip from '$lib/practice/RosterStrip.svelte';
+	import AccentRow from '$lib/practice/AccentRow.svelte';
+	import { mobile } from '$lib/mobile.svelte';
+	import { nativeLanguageStore } from '$lib/nativeLanguage.svelte';
 	import AudioContextPlayer, { type PlayerLoaded } from '$lib/AudioContextPlayer.svelte';
 	import DictationFeedback from '$lib/practice/DictationFeedback.svelte';
 	import { activeWord, alignTimings, matchSurfaces, type WordTiming } from '$lib/practice/dictationLogic';
@@ -27,7 +30,7 @@
 	import TakeWaveform from '$lib/practice/TakeWaveform.svelte';
 	import { pollProsody, type ShadowProsody, type ShadowResult } from '$lib/shadowScoring';
 	import { captureAnalytics } from '$lib/analytics';
-	import { alignLine } from '$lib/practice/grading';
+	import { alignLine, gradeLocally } from '$lib/practice/grading';
 	import {
 		fxArcSegment,
 		fxCorrectTarget,
@@ -50,10 +53,8 @@
 	import type { Token } from '$lib/gen/text/v1/text_pb';
 	import type { PageData } from './$types';
 
-	// Mirrors /practice/session's runner: same header, stage, outcome row and
-	// footer, with each video item kind rendered as the session exercise it
-	// corresponds to (comprehension = recognition, meaning = typed blank,
-	// use = production).
+	// The runner has a header, stage, outcome row and footer. Each video item
+	// kind renders as an exercise (comprehension, meaning, use and so on).
 	//
 	// Adaptive sets (set.adaptive) practise a roster fixed on Begin: the
 	// staged new words plus a few saved ones for review. The server creates
@@ -280,6 +281,7 @@
 	const sectionPosition = $derived(card ? sectionItems.indexOf(card) + 1 : 0);
 
 	let answer = $state('');
+	const accentVariant = $derived(mobile.active ? 'dock' : 'inline');
 	let attempt = $state('');
 	// The cloze hint (a gloss) stays hidden until asked for; keyed by item so
 	// it resets on the next card.
@@ -591,33 +593,35 @@
 		formData.set('answer', submitted);
 		formData.set('shadowAttemptId', shadowAttemptId);
 
+		// Choice, meaning, cloze and dictation items carry their answer, so the
+		// verdict is shown at once; the attempt is recorded in the background.
+		// Shadow and use items are graded by the server.
+		const local = gradeLocally(answered.kind, submitted, parse<Answer>(answered.answerJson));
+
 		submitting = true;
 		errorMessage = '';
 		try {
-			const saved = (await postAction('submit', formData)).result as SubmitResult;
-			if (answered.kind === 'use') {
-				// Graded in the background, like a session production card: move
-				// on now; the coach's feedback lands in the recap.
-				await invalidateAll();
-				advance(sectionOf(answered));
-				return;
-			}
-			pinnedId = answered.id;
-			answeredCount += 1;
-			if (saved.correct && !giveUp) {
-				verdict = 'correct';
-				combo += 1;
-				correctCount += 1;
-				// Cloze and dictation accept slips; kept to show what was off.
-				if (answered.kind === 'cloze' || answered.kind === 'dictation') attempt = submitted;
+			if (local === null) {
+				const saved = (await postAction('submit', formData)).result as SubmitResult;
+				if (answered.kind === 'use') {
+					// Graded in the background, like a session production card: move
+					// on now; the coach's feedback lands in the recap.
+					await invalidateAll();
+					advance(sectionOf(answered));
+					return;
+				}
+				showVerdict(answered, saved.correct && !giveUp, submitted);
 			} else {
-				verdict = 'wrong';
-				attempt = isChoice(answered.kind) || answered.kind === 'shadow' ? '' : submitted;
-				combo = 0;
+				showVerdict(answered, local, submitted);
 			}
 			const wasLearned = new Set(roster.filter((word) => word.status === 'learned').map((word) => word.userWordId));
+			if (local !== null) {
+				void playVerdict(answeredIndex, answered.kind, local);
+				const saved = (await postAction('submit', formData)).result as SubmitResult;
+				if (saved.correct !== local) console.warn('practice grade mismatch', answered.kind, local, saved.correct);
+			}
 			await invalidateAll();
-			void playVerdict(answeredIndex, answered.kind, verdict === 'correct');
+			if (local === null) void playVerdict(answeredIndex, answered.kind, verdict === 'correct');
 			const justLearned = roster.find((word) => word.status === 'learned' && !wasLearned.has(word.userWordId));
 			if (justLearned) {
 				learnedWord = justLearned.lemma;
@@ -627,6 +631,22 @@
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
 			submitting = false;
+		}
+	}
+
+	function showVerdict(answered: Item, correct: boolean, submitted: string) {
+		pinnedId = answered.id;
+		answeredCount += 1;
+		if (correct) {
+			verdict = 'correct';
+			combo += 1;
+			correctCount += 1;
+			// Cloze and dictation accept slips; kept to show what was off.
+			if (answered.kind === 'cloze' || answered.kind === 'dictation') attempt = submitted;
+		} else {
+			verdict = 'wrong';
+			attempt = isChoice(answered.kind) || answered.kind === 'shadow' ? '' : submitted;
+			combo = 0;
 		}
 	}
 
@@ -1003,6 +1023,9 @@
 							spellcheck="false"
 							disabled={submitting}
 						></textarea>
+						{#if !done}
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						{/if}
 					{/if}
 				{:else if isChoice(card.kind)}
 					{#if card.kind === 'recognition'}
@@ -1063,6 +1086,9 @@
 								/>{/if}
 						</span>
 					</p>
+					{#if !done}
+						<AccentRow input={inputEl} language={nativeLanguageStore.current} bind:value={answer} variant={accentVariant} />
+					{/if}
 				{:else if card.kind === 'cloze'}
 					<p class="prompt-label">{m.practiceVideoClozePrompt()}</p>
 					{#snippet blank()}
@@ -1082,14 +1108,19 @@
 					{#snippet plainCloze()}{prompt.before}
 						{@render blank()}
 						{prompt.after}{/snippet}
-					<p class="passage" class:answered={done}>
-						{#if prompt.audio_start !== undefined && prompt.audio_end !== undefined}<TargetText
-								tokenStart={prompt.audio_start}
-								tokenEnd={prompt.audio_end}
-								slots={{ [card.tokenStart]: blank }}
-								fallback={plainCloze}
-							/>{:else}{@render plainCloze()}{/if}
-					</p>
+					<div class="accent-group tight">
+						<p class="passage" class:answered={done}>
+							{#if prompt.audio_start !== undefined && prompt.audio_end !== undefined}<TargetText
+									tokenStart={prompt.audio_start}
+									tokenEnd={prompt.audio_end}
+									slots={{ [card.tokenStart]: blank }}
+									fallback={plainCloze}
+								/>{:else}{@render plainCloze()}{/if}
+						</p>
+						{#if !done}
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						{/if}
+					</div>
 					{#if prompt.hint}
 						{#if done || hintShownFor === card.id}
 							<p class="production-translation">{prompt.hint}</p>
@@ -1137,18 +1168,21 @@
 					{:else if done}
 						<p class="passage centered answered">{attempt}</p>
 					{:else}
-						<input
-							class="line-answer"
-							bind:this={inputEl}
-							bind:value={answer}
-							type="text"
-							aria-label={m.practiceVideoDictationAnswerLabel()}
-							placeholder={m.practiceVideoDictationPlaceholder()}
-							autocomplete="off"
-							autocapitalize="off"
-							spellcheck="false"
-							disabled={submitting}
-						/>
+						<div class="accent-group">
+							<input
+								class="line-answer"
+								bind:this={inputEl}
+								bind:value={answer}
+								type="text"
+								aria-label={m.practiceVideoDictationAnswerLabel()}
+								placeholder={m.practiceVideoDictationPlaceholder()}
+								autocomplete="off"
+								autocapitalize="off"
+								spellcheck="false"
+								disabled={submitting}
+							/>
+							<AccentRow input={inputEl} language={set.language} bind:value={answer} variant={accentVariant} />
+						</div>
 					{/if}
 				{:else if card.kind === 'shadow'}
 					<p class="prompt-label">{m.practiceVideoShadowPrompt()}</p>
@@ -1453,7 +1487,7 @@
 </div>
 
 <style>
-	/* Copied from /practice/session so the two runners read as one screen. */
+	/* Full-screen runner layout. */
 	.screen {
 		--dim: color-mix(in srgb, var(--sub-color) 35%, var(--text-color));
 		--rule: color-mix(in srgb, var(--sub-color) 25%, var(--bg-color));
@@ -1779,6 +1813,24 @@
 	.line-answer:focus {
 		outline: none;
 		border-color: var(--main-color);
+	}
+
+	.accent-group {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.accent-group.tight {
+		gap: 6px;
+	}
+
+	@media (max-width: 700px) {
+		.production-answer,
+		.line-answer,
+		.blank input {
+			scroll-margin-bottom: 72px;
+		}
 	}
 
 	.options {

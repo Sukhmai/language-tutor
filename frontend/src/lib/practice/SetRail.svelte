@@ -93,9 +93,11 @@
 	const dayClosed = $derived(excerptsToday >= EXCERPTS_PER_DAY);
 	const wordsUpToday = $derived(progress?.todayPromotions.length ?? 0);
 
-	// Seeded eagerly (SSR runs no effects) and re-seeded only when the sort
-	// changes -- not merely because the pathname moved to another set.
-	let loadedSort = $state(untrack(() => sort));
+	// Seeded eagerly (SSR runs no effects) and re-seeded only when the sort or
+	// study language changes -- not merely because the pathname moved to
+	// another set.
+	const seedKey = $derived(`${sort}|${page.data.studyLanguage ?? ''}`);
+	let loadedKey = $state(untrack(() => seedKey));
 	let rows = $state<SetRow[]>(untrack(() => initialVideoRows(initialVideo)));
 	// Raw count fetched, abandoned sets included, for the next offset.
 	let videoFetched = $state(untrack(() => initialVideo?.sets.length ?? 0));
@@ -103,8 +105,8 @@
 	let loading = $state(false);
 
 	$effect(() => {
-		if (sort === loadedSort) return;
-		loadedSort = sort;
+		if (seedKey === loadedKey) return;
+		loadedKey = seedKey;
 		rows = initialVideoRows(initialVideo);
 		videoFetched = initialVideo?.sets.length ?? 0;
 		videoHasMore = initialVideo?.hasMore ?? false;
@@ -284,6 +286,7 @@
 		const formData = new FormData();
 		formData.set('offset', String(videoFetched));
 		formData.set('sort', sort);
+		formData.set('lang', page.data.studyLanguage);
 		try {
 			const response = await fetch('/practice?/loadMoreSets', { method: 'POST', body: formData });
 			const result = deserialize(await response.text());

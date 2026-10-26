@@ -112,6 +112,7 @@ message SetSummary {
   int32 moves_down = 15;
   bool has_audio = 16;
   string excerpt = 17;
+  string language = 18;
 }
 message ListSetsResponse { repeated SetSummary sets = 1; bool has_more = 2; }
 message GetSetRecapRequest { string set_id = 1; }
