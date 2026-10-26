@@ -10,7 +10,7 @@
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-	const selectedSessionId = $derived((page.params.sessionId ?? page.params.setId ?? '') as string);
+	const selectedSessionId = $derived((page.params.setId ?? '') as string);
 </script>
 
 <svelte:head>
