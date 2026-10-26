@@ -211,7 +211,7 @@
 	.dock .key {
 		flex: 1 0 36px;
 		height: 44px;
-		font-size: 1.25rem;
+		font-size: var(--text-title-md);
 		background: var(--bg-color);
 	}
 
@@ -246,7 +246,7 @@
 		position: relative;
 		width: 36px;
 		height: 36px;
-		font-size: 18px;
+		font-size: var(--text-title-sm);
 		background: transparent;
 	}
 
@@ -267,7 +267,7 @@
 		top: 2px;
 		left: 4px;
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		line-height: 1;
 		color: var(--sub-color);
 	}
@@ -285,7 +285,7 @@
 	.hint {
 		margin-left: auto;
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--text-label-sm);
 		color: var(--dim);
 	}
 </style>
