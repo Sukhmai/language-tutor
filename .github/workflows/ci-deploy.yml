@@ -43,6 +43,7 @@ jobs:
       - run: npm test
         working-directory: frontend
 
+<<<<<<< HEAD
   analyzer:
     name: Analyzer image and tests
     runs-on: ubuntu-latest
@@ -81,6 +82,8 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: docker run --rm amari-analyzer-ci python -m unittest discover -s /app -p 'test_*.py'
 
+=======
+>>>>>>> main
   repository:
     name: Generated code and deployment policy
     runs-on: ubuntu-latest
@@ -124,7 +127,7 @@ jobs:
   deploy:
     name: Deploy production
     if: github.event_name == 'workflow_dispatch'
-    needs: [backend, frontend, analyzer, repository]
+    needs: [backend, frontend, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
