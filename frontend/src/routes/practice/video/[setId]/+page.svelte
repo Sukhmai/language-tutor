@@ -289,6 +289,10 @@
 	let chosenOption = $state<number | null>(null);
 	let verdict = $state<'correct' | 'wrong' | null>(null);
 	let submitting = $state(false);
+	// Next/Enter pressed after the verdict but before the background save and
+	// reload land: the next card comes from the reloaded queue, so the advance
+	// waits for it rather than re-showing the answered card.
+	let advanceQueued = $state(false);
 	let errorMessage = $state('');
 	let submissionId = $state('');
 	let inputEl: HTMLInputElement | HTMLTextAreaElement | undefined = $state();
@@ -572,6 +576,13 @@
 		if (from && to && from !== to) void openInterstitial(from, to);
 	}
 
+	// The one entry point for Next, shared by the button and Enter.
+	function requestAdvance() {
+		if (!done) return;
+		if (submitting) advanceQueued = true;
+		else advance();
+	}
+
 	async function postAction(action: string, formData: FormData): Promise<Record<string, unknown>> {
 		const response = await fetch(`?/${action}`, { method: 'POST', body: formData });
 		const result = deserialize(await response.text());
@@ -627,7 +638,12 @@
 				learnedWord = justLearned.lemma;
 				void celebrateWord(justLearned.userWordId);
 			}
+			if (advanceQueued) {
+				advanceQueued = false;
+				advance();
+			}
 		} catch {
+			advanceQueued = false;
 			errorMessage = m.practiceErrorGeneric();
 		} finally {
 			submitting = false;
@@ -723,7 +739,7 @@
 			}
 			return;
 		}
-		if (submitting || !card || showIntro) return;
+		if ((submitting && !done) || !card || showIntro) return;
 		if (card.kind === 'dictation' && dictPlayer?.handleShortcut(event)) return;
 
 		const isModEnter = event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey;
@@ -761,7 +777,7 @@
 
 		if (event.key === 'Enter' && done && !isInteractiveTarget(event.target)) {
 			event.preventDefault();
-			advance();
+			requestAdvance();
 		}
 	}
 
@@ -979,7 +995,7 @@
 				class="column"
 				onsubmit={(e) => {
 					e.preventDefault();
-					if (done) advance();
+					if (done) requestAdvance();
 					else void submit();
 				}}
 			>
