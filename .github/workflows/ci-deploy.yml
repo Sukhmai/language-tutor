@@ -43,47 +43,6 @@ jobs:
       - run: npm test
         working-directory: frontend
 
-<<<<<<< HEAD
-  analyzer:
-    name: Analyzer image and tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      # Always run for manual deploys; otherwise only when the analyzer, its
-      # protos, or this workflow changed. The job itself never skips so the
-      # deploy job's `needs` still resolves.
-      - name: Detect analyzer changes
-        id: changes
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE_SHA" HEAD -- analyzer proto .github/workflows/ci-deploy.yml; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Build production analyzer image
-        if: steps.changes.outputs.run == 'true'
-        # public.ecr.aws rate-limits anonymous pulls from shared runner IPs
-        # (429 "Data limit exceeded"), so retry with backoff.
-        run: |
-          for attempt in 1 2 3 4; do
-            docker build --tag amari-analyzer-ci ./analyzer && exit 0
-            echo "build attempt $attempt failed; retrying" >&2
-            sleep $((attempt * 30))
-          done
-          exit 1
-      - name: Run analyzer tests in the production image
-        if: steps.changes.outputs.run == 'true'
-        run: docker run --rm amari-analyzer-ci python -m unittest discover -s /app -p 'test_*.py'
-
-=======
->>>>>>> main
   repository:
     name: Generated code and deployment policy
     runs-on: ubuntu-latest
