@@ -2465,6 +2465,654 @@ func (x *ListVideosResponse) GetVideos() []*LibraryVideo {
 	return nil
 }
 
+// Word Storm: a timed lemma-translation game. StartStorm pre-picks the
+// whole run (common -> rare along the frequency rank) so the client never
+// waits between words; the client grades and keeps the clock.
+type StormWord struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Lemma string                 `protobuf:"bytes,1,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	Pos   string                 `protobuf:"bytes,2,opt,name=pos,proto3" json:"pos,omitempty"`
+	Rank  int32                  `protobuf:"varint,3,opt,name=rank,proto3" json:"rank,omitempty"`
+	// Canonical sense translations in the gloss language, best first. Any one
+	// is an accepted answer.
+	Senses []string `protobuf:"bytes,4,rep,name=senses,proto3" json:"senses,omitempty"`
+	// The learner's own word for this lemma, so the recap can link to
+	// /vocab/[id]; "" when they haven't saved it.
+	UserWordId    string `protobuf:"bytes,5,opt,name=user_word_id,json=userWordId,proto3" json:"user_word_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StormWord) Reset() {
+	*x = StormWord{}
+	mi := &file_practice_v1_practice_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StormWord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StormWord) ProtoMessage() {}
+
+func (x *StormWord) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StormWord.ProtoReflect.Descriptor instead.
+func (*StormWord) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *StormWord) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *StormWord) GetPos() string {
+	if x != nil {
+		return x.Pos
+	}
+	return ""
+}
+
+func (x *StormWord) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
+func (x *StormWord) GetSenses() []string {
+	if x != nil {
+		return x.Senses
+	}
+	return nil
+}
+
+func (x *StormWord) GetUserWordId() string {
+	if x != nil {
+		return x.UserWordId
+	}
+	return ""
+}
+
+// Difficulty-ramp knobs, for tuning by feel (the page's debug panel). Omit the
+// message for the server defaults; the server clamps every field.
+type StormTuning struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the run settles, in ln(rank) relative to level_rank. 0 is the
+	// learner's edge (~50% of words known); negative is easier. About -0.35
+	// is ~60% known and -0.7 is ~70%, for a typical learner.
+	PlateauOffset float64 `protobuf:"fixed64,1,opt,name=plateau_offset,json=plateauOffset,proto3" json:"plateau_offset,omitempty"`
+	// Words spent climbing from start_rank to the plateau.
+	WarmupWords int32 `protobuf:"varint,2,opt,name=warmup_words,json=warmupWords,proto3" json:"warmup_words,omitempty"`
+	// Rank of the first word (the very top words are skipped).
+	StartRank float64 `protobuf:"fixed64,3,opt,name=start_rank,json=startRank,proto3" json:"start_rank,omitempty"`
+	// Half-width, in ln(rank), of the uniform spread around the pointer.
+	Jitter        float64 `protobuf:"fixed64,4,opt,name=jitter,proto3" json:"jitter,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StormTuning) Reset() {
+	*x = StormTuning{}
+	mi := &file_practice_v1_practice_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StormTuning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StormTuning) ProtoMessage() {}
+
+func (x *StormTuning) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StormTuning.ProtoReflect.Descriptor instead.
+func (*StormTuning) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *StormTuning) GetPlateauOffset() float64 {
+	if x != nil {
+		return x.PlateauOffset
+	}
+	return 0
+}
+
+func (x *StormTuning) GetWarmupWords() int32 {
+	if x != nil {
+		return x.WarmupWords
+	}
+	return 0
+}
+
+func (x *StormTuning) GetStartRank() float64 {
+	if x != nil {
+		return x.StartRank
+	}
+	return 0
+}
+
+func (x *StormTuning) GetJitter() float64 {
+	if x != nil {
+		return x.Jitter
+	}
+	return 0
+}
+
+type StartStormRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Language string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	// Rank at which the learner gets ~50% right, from the client's stored
+	// estimate. 0 = unknown (a first run): the ramp keeps climbing past any
+	// level, so the run itself finds it. No placement quiz.
+	LevelRank     float64      `protobuf:"fixed64,2,opt,name=level_rank,json=levelRank,proto3" json:"level_rank,omitempty"`
+	Tuning        *StormTuning `protobuf:"bytes,3,opt,name=tuning,proto3" json:"tuning,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartStormRequest) Reset() {
+	*x = StartStormRequest{}
+	mi := &file_practice_v1_practice_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartStormRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartStormRequest) ProtoMessage() {}
+
+func (x *StartStormRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartStormRequest.ProtoReflect.Descriptor instead.
+func (*StartStormRequest) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *StartStormRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *StartStormRequest) GetLevelRank() float64 {
+	if x != nil {
+		return x.LevelRank
+	}
+	return 0
+}
+
+func (x *StartStormRequest) GetTuning() *StormTuning {
+	if x != nil {
+		return x.Tuning
+	}
+	return nil
+}
+
+type StartStormResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Words         []*StormWord           `protobuf:"bytes,2,rep,name=words,proto3" json:"words,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartStormResponse) Reset() {
+	*x = StartStormResponse{}
+	mi := &file_practice_v1_practice_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartStormResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartStormResponse) ProtoMessage() {}
+
+func (x *StartStormResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartStormResponse.ProtoReflect.Descriptor instead.
+func (*StartStormResponse) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *StartStormResponse) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *StartStormResponse) GetWords() []*StormWord {
+	if x != nil {
+		return x.Words
+	}
+	return nil
+}
+
+type StormResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Lemma string                 `protobuf:"bytes,1,opt,name=lemma,proto3" json:"lemma,omitempty"`
+	Ok    bool                   `protobuf:"varint,2,opt,name=ok,proto3" json:"ok,omitempty"`
+	// What the learner typed; "" for a skip.
+	Attempt       string `protobuf:"bytes,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Ms            int32  `protobuf:"varint,4,opt,name=ms,proto3" json:"ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StormResult) Reset() {
+	*x = StormResult{}
+	mi := &file_practice_v1_practice_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StormResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StormResult) ProtoMessage() {}
+
+func (x *StormResult) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StormResult.ProtoReflect.Descriptor instead.
+func (*StormResult) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *StormResult) GetLemma() string {
+	if x != nil {
+		return x.Lemma
+	}
+	return ""
+}
+
+func (x *StormResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *StormResult) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *StormResult) GetMs() int32 {
+	if x != nil {
+		return x.Ms
+	}
+	return 0
+}
+
+type StormHighscores struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AllTime       int32                  `protobuf:"varint,1,opt,name=all_time,json=allTime,proto3" json:"all_time,omitempty"`
+	Month         int32                  `protobuf:"varint,2,opt,name=month,proto3" json:"month,omitempty"`
+	Week          int32                  `protobuf:"varint,3,opt,name=week,proto3" json:"week,omitempty"`
+	Today         int32                  `protobuf:"varint,4,opt,name=today,proto3" json:"today,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StormHighscores) Reset() {
+	*x = StormHighscores{}
+	mi := &file_practice_v1_practice_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StormHighscores) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StormHighscores) ProtoMessage() {}
+
+func (x *StormHighscores) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StormHighscores.ProtoReflect.Descriptor instead.
+func (*StormHighscores) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *StormHighscores) GetAllTime() int32 {
+	if x != nil {
+		return x.AllTime
+	}
+	return 0
+}
+
+func (x *StormHighscores) GetMonth() int32 {
+	if x != nil {
+		return x.Month
+	}
+	return 0
+}
+
+func (x *StormHighscores) GetWeek() int32 {
+	if x != nil {
+		return x.Week
+	}
+	return 0
+}
+
+func (x *StormHighscores) GetToday() int32 {
+	if x != nil {
+		return x.Today
+	}
+	return 0
+}
+
+type FinishStormRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	RunId string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// IANA zone for the today/week/month boundaries; "" means UTC.
+	Timezone string `protobuf:"bytes,2,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	// In answer order; must be a prefix of the run's words.
+	Results       []*StormResult `protobuf:"bytes,3,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishStormRequest) Reset() {
+	*x = FinishStormRequest{}
+	mi := &file_practice_v1_practice_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishStormRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishStormRequest) ProtoMessage() {}
+
+func (x *FinishStormRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishStormRequest.ProtoReflect.Descriptor instead.
+func (*FinishStormRequest) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *FinishStormRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *FinishStormRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *FinishStormRequest) GetResults() []*StormResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+type FinishStormResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Score      int32                  `protobuf:"varint,1,opt,name=score,proto3" json:"score,omitempty"`
+	BestStreak int32                  `protobuf:"varint,4,opt,name=best_streak,json=bestStreak,proto3" json:"best_streak,omitempty"`
+	// Highscores before this run, and including it.
+	Previous   *StormHighscores `protobuf:"bytes,2,opt,name=previous,proto3" json:"previous,omitempty"`
+	Highscores *StormHighscores `protobuf:"bytes,3,opt,name=highscores,proto3" json:"highscores,omitempty"`
+	// lemma -> the learner's saved word, for every answered word FinishStorm
+	// saved or recorded evidence on (unsaved words get their id here).
+	UserWordIds   map[string]string `protobuf:"bytes,5,rep,name=user_word_ids,json=userWordIds,proto3" json:"user_word_ids,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishStormResponse) Reset() {
+	*x = FinishStormResponse{}
+	mi := &file_practice_v1_practice_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishStormResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishStormResponse) ProtoMessage() {}
+
+func (x *FinishStormResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishStormResponse.ProtoReflect.Descriptor instead.
+func (*FinishStormResponse) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *FinishStormResponse) GetScore() int32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *FinishStormResponse) GetBestStreak() int32 {
+	if x != nil {
+		return x.BestStreak
+	}
+	return 0
+}
+
+func (x *FinishStormResponse) GetPrevious() *StormHighscores {
+	if x != nil {
+		return x.Previous
+	}
+	return nil
+}
+
+func (x *FinishStormResponse) GetHighscores() *StormHighscores {
+	if x != nil {
+		return x.Highscores
+	}
+	return nil
+}
+
+func (x *FinishStormResponse) GetUserWordIds() map[string]string {
+	if x != nil {
+		return x.UserWordIds
+	}
+	return nil
+}
+
+type GetStormHighscoresRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	Timezone      string                 `protobuf:"bytes,2,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStormHighscoresRequest) Reset() {
+	*x = GetStormHighscoresRequest{}
+	mi := &file_practice_v1_practice_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStormHighscoresRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStormHighscoresRequest) ProtoMessage() {}
+
+func (x *GetStormHighscoresRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStormHighscoresRequest.ProtoReflect.Descriptor instead.
+func (*GetStormHighscoresRequest) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *GetStormHighscoresRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *GetStormHighscoresRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+type GetStormHighscoresResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Highscores    *StormHighscores       `protobuf:"bytes,1,opt,name=highscores,proto3" json:"highscores,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStormHighscoresResponse) Reset() {
+	*x = GetStormHighscoresResponse{}
+	mi := &file_practice_v1_practice_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStormHighscoresResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStormHighscoresResponse) ProtoMessage() {}
+
+func (x *GetStormHighscoresResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_practice_v1_practice_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStormHighscoresResponse.ProtoReflect.Descriptor instead.
+func (*GetStormHighscoresResponse) Descriptor() ([]byte, []int) {
+	return file_practice_v1_practice_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *GetStormHighscoresResponse) GetHighscores() *StormHighscores {
+	if x != nil {
+		return x.Highscores
+	}
+	return nil
+}
+
 var File_practice_v1_practice_proto protoreflect.FileDescriptor
 
 const file_practice_v1_practice_proto_rawDesc = "" +
@@ -2685,7 +3333,62 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\vsuggestions\x18\b \x03(\v2\x14.practice.v1.ExcerptR\vsuggestions\x12+\n" +
 	"\x04sets\x18\t \x03(\v2\x17.practice.v1.SetSummaryR\x04sets\"G\n" +
 	"\x12ListVideosResponse\x121\n" +
-	"\x06videos\x18\x01 \x03(\v2\x19.practice.v1.LibraryVideoR\x06videos2\xa0\b\n" +
+	"\x06videos\x18\x01 \x03(\v2\x19.practice.v1.LibraryVideoR\x06videos\"\x81\x01\n" +
+	"\tStormWord\x12\x14\n" +
+	"\x05lemma\x18\x01 \x01(\tR\x05lemma\x12\x10\n" +
+	"\x03pos\x18\x02 \x01(\tR\x03pos\x12\x12\n" +
+	"\x04rank\x18\x03 \x01(\x05R\x04rank\x12\x16\n" +
+	"\x06senses\x18\x04 \x03(\tR\x06senses\x12 \n" +
+	"\fuser_word_id\x18\x05 \x01(\tR\n" +
+	"userWordId\"\x8e\x01\n" +
+	"\vStormTuning\x12%\n" +
+	"\x0eplateau_offset\x18\x01 \x01(\x01R\rplateauOffset\x12!\n" +
+	"\fwarmup_words\x18\x02 \x01(\x05R\vwarmupWords\x12\x1d\n" +
+	"\n" +
+	"start_rank\x18\x03 \x01(\x01R\tstartRank\x12\x16\n" +
+	"\x06jitter\x18\x04 \x01(\x01R\x06jitter\"\x80\x01\n" +
+	"\x11StartStormRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1d\n" +
+	"\n" +
+	"level_rank\x18\x02 \x01(\x01R\tlevelRank\x120\n" +
+	"\x06tuning\x18\x03 \x01(\v2\x18.practice.v1.StormTuningR\x06tuning\"Y\n" +
+	"\x12StartStormResponse\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12,\n" +
+	"\x05words\x18\x02 \x03(\v2\x16.practice.v1.StormWordR\x05words\"]\n" +
+	"\vStormResult\x12\x14\n" +
+	"\x05lemma\x18\x01 \x01(\tR\x05lemma\x12\x0e\n" +
+	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x18\n" +
+	"\aattempt\x18\x03 \x01(\tR\aattempt\x12\x0e\n" +
+	"\x02ms\x18\x04 \x01(\x05R\x02ms\"l\n" +
+	"\x0fStormHighscores\x12\x19\n" +
+	"\ball_time\x18\x01 \x01(\x05R\aallTime\x12\x14\n" +
+	"\x05month\x18\x02 \x01(\x05R\x05month\x12\x12\n" +
+	"\x04week\x18\x03 \x01(\x05R\x04week\x12\x14\n" +
+	"\x05today\x18\x04 \x01(\x05R\x05today\"{\n" +
+	"\x12FinishStormRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1a\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\x122\n" +
+	"\aresults\x18\x03 \x03(\v2\x18.practice.v1.StormResultR\aresults\"\xdb\x02\n" +
+	"\x13FinishStormResponse\x12\x14\n" +
+	"\x05score\x18\x01 \x01(\x05R\x05score\x12\x1f\n" +
+	"\vbest_streak\x18\x04 \x01(\x05R\n" +
+	"bestStreak\x128\n" +
+	"\bprevious\x18\x02 \x01(\v2\x1c.practice.v1.StormHighscoresR\bprevious\x12<\n" +
+	"\n" +
+	"highscores\x18\x03 \x01(\v2\x1c.practice.v1.StormHighscoresR\n" +
+	"highscores\x12U\n" +
+	"\ruser_word_ids\x18\x05 \x03(\v21.practice.v1.FinishStormResponse.UserWordIdsEntryR\vuserWordIds\x1a>\n" +
+	"\x10UserWordIdsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"S\n" +
+	"\x19GetStormHighscoresRequest\x12\x1a\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x1a\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\"Z\n" +
+	"\x1aGetStormHighscoresResponse\x12<\n" +
+	"\n" +
+	"highscores\x18\x01 \x01(\v2\x1c.practice.v1.StormHighscoresR\n" +
+	"highscores2\xa8\n" +
+	"\n" +
 	"\x0fPracticeService\x12\\\n" +
 	"\x0fSuggestExcerpts\x12#.practice.v1.SuggestExcerptsRequest\x1a$.practice.v1.SuggestExcerptsResponse\x12P\n" +
 	"\vInspectWord\x12\x1f.practice.v1.InspectWordRequest\x1a .practice.v1.InspectWordResponse\x12G\n" +
@@ -2701,7 +3404,11 @@ const file_practice_v1_practice_proto_rawDesc = "" +
 	"\bListSets\x12\x1c.practice.v1.ListSetsRequest\x1a\x1d.practice.v1.ListSetsResponse\x12P\n" +
 	"\vGetSetRecap\x12\x1f.practice.v1.GetSetRecapRequest\x1a .practice.v1.GetSetRecapResponse\x12M\n" +
 	"\n" +
-	"ListVideos\x12\x1e.practice.v1.ListVideosRequest\x1a\x1f.practice.v1.ListVideosResponseBGZEgithub.com/sukhmai/language-tutor/internal/gen/practice/v1;practicev1b\x06proto3"
+	"ListVideos\x12\x1e.practice.v1.ListVideosRequest\x1a\x1f.practice.v1.ListVideosResponse\x12M\n" +
+	"\n" +
+	"StartStorm\x12\x1e.practice.v1.StartStormRequest\x1a\x1f.practice.v1.StartStormResponse\x12P\n" +
+	"\vFinishStorm\x12\x1f.practice.v1.FinishStormRequest\x1a .practice.v1.FinishStormResponse\x12e\n" +
+	"\x12GetStormHighscores\x12&.practice.v1.GetStormHighscoresRequest\x1a'.practice.v1.GetStormHighscoresResponseBGZEgithub.com/sukhmai/language-tutor/internal/gen/practice/v1;practicev1b\x06proto3"
 
 var (
 	file_practice_v1_practice_proto_rawDescOnce sync.Once
@@ -2715,42 +3422,53 @@ func file_practice_v1_practice_proto_rawDescGZIP() []byte {
 	return file_practice_v1_practice_proto_rawDescData
 }
 
-var file_practice_v1_practice_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_practice_v1_practice_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_practice_v1_practice_proto_goTypes = []any{
-	(*Excerpt)(nil),                 // 0: practice.v1.Excerpt
-	(*SuggestExcerptsRequest)(nil),  // 1: practice.v1.SuggestExcerptsRequest
-	(*SuggestExcerptsResponse)(nil), // 2: practice.v1.SuggestExcerptsResponse
-	(*InspectWordRequest)(nil),      // 3: practice.v1.InspectWordRequest
-	(*InspectWordResponse)(nil),     // 4: practice.v1.InspectWordResponse
-	(*StartSetRequest)(nil),         // 5: practice.v1.StartSetRequest
-	(*StartSetResponse)(nil),        // 6: practice.v1.StartSetResponse
-	(*Item)(nil),                    // 7: practice.v1.Item
-	(*GetSetRequest)(nil),           // 8: practice.v1.GetSetRequest
-	(*GetSetResponse)(nil),          // 9: practice.v1.GetSetResponse
-	(*RosterWord)(nil),              // 10: practice.v1.RosterWord
-	(*BeginSetRequest)(nil),         // 11: practice.v1.BeginSetRequest
-	(*BeginSetResponse)(nil),        // 12: practice.v1.BeginSetResponse
-	(*SubmitAnswerRequest)(nil),     // 13: practice.v1.SubmitAnswerRequest
-	(*SubmitAnswerResponse)(nil),    // 14: practice.v1.SubmitAnswerResponse
-	(*AbandonSetRequest)(nil),       // 15: practice.v1.AbandonSetRequest
-	(*AbandonSetResponse)(nil),      // 16: practice.v1.AbandonSetResponse
-	(*ChooseUseWordRequest)(nil),    // 17: practice.v1.ChooseUseWordRequest
-	(*ChooseUseWordResponse)(nil),   // 18: practice.v1.ChooseUseWordResponse
-	(*SkipItemRequest)(nil),         // 19: practice.v1.SkipItemRequest
-	(*SkipItemResponse)(nil),        // 20: practice.v1.SkipItemResponse
-	(*LinkSavedWordsRequest)(nil),   // 21: practice.v1.LinkSavedWordsRequest
-	(*LinkSavedWordsResponse)(nil),  // 22: practice.v1.LinkSavedWordsResponse
-	(*ListSetsRequest)(nil),         // 23: practice.v1.ListSetsRequest
-	(*ArcItem)(nil),                 // 24: practice.v1.ArcItem
-	(*SetSummary)(nil),              // 25: practice.v1.SetSummary
-	(*ListSetsResponse)(nil),        // 26: practice.v1.ListSetsResponse
-	(*GetSetRecapRequest)(nil),      // 27: practice.v1.GetSetRecapRequest
-	(*RecapItem)(nil),               // 28: practice.v1.RecapItem
-	(*RecapWord)(nil),               // 29: practice.v1.RecapWord
-	(*GetSetRecapResponse)(nil),     // 30: practice.v1.GetSetRecapResponse
-	(*ListVideosRequest)(nil),       // 31: practice.v1.ListVideosRequest
-	(*LibraryVideo)(nil),            // 32: practice.v1.LibraryVideo
-	(*ListVideosResponse)(nil),      // 33: practice.v1.ListVideosResponse
+	(*Excerpt)(nil),                    // 0: practice.v1.Excerpt
+	(*SuggestExcerptsRequest)(nil),     // 1: practice.v1.SuggestExcerptsRequest
+	(*SuggestExcerptsResponse)(nil),    // 2: practice.v1.SuggestExcerptsResponse
+	(*InspectWordRequest)(nil),         // 3: practice.v1.InspectWordRequest
+	(*InspectWordResponse)(nil),        // 4: practice.v1.InspectWordResponse
+	(*StartSetRequest)(nil),            // 5: practice.v1.StartSetRequest
+	(*StartSetResponse)(nil),           // 6: practice.v1.StartSetResponse
+	(*Item)(nil),                       // 7: practice.v1.Item
+	(*GetSetRequest)(nil),              // 8: practice.v1.GetSetRequest
+	(*GetSetResponse)(nil),             // 9: practice.v1.GetSetResponse
+	(*RosterWord)(nil),                 // 10: practice.v1.RosterWord
+	(*BeginSetRequest)(nil),            // 11: practice.v1.BeginSetRequest
+	(*BeginSetResponse)(nil),           // 12: practice.v1.BeginSetResponse
+	(*SubmitAnswerRequest)(nil),        // 13: practice.v1.SubmitAnswerRequest
+	(*SubmitAnswerResponse)(nil),       // 14: practice.v1.SubmitAnswerResponse
+	(*AbandonSetRequest)(nil),          // 15: practice.v1.AbandonSetRequest
+	(*AbandonSetResponse)(nil),         // 16: practice.v1.AbandonSetResponse
+	(*ChooseUseWordRequest)(nil),       // 17: practice.v1.ChooseUseWordRequest
+	(*ChooseUseWordResponse)(nil),      // 18: practice.v1.ChooseUseWordResponse
+	(*SkipItemRequest)(nil),            // 19: practice.v1.SkipItemRequest
+	(*SkipItemResponse)(nil),           // 20: practice.v1.SkipItemResponse
+	(*LinkSavedWordsRequest)(nil),      // 21: practice.v1.LinkSavedWordsRequest
+	(*LinkSavedWordsResponse)(nil),     // 22: practice.v1.LinkSavedWordsResponse
+	(*ListSetsRequest)(nil),            // 23: practice.v1.ListSetsRequest
+	(*ArcItem)(nil),                    // 24: practice.v1.ArcItem
+	(*SetSummary)(nil),                 // 25: practice.v1.SetSummary
+	(*ListSetsResponse)(nil),           // 26: practice.v1.ListSetsResponse
+	(*GetSetRecapRequest)(nil),         // 27: practice.v1.GetSetRecapRequest
+	(*RecapItem)(nil),                  // 28: practice.v1.RecapItem
+	(*RecapWord)(nil),                  // 29: practice.v1.RecapWord
+	(*GetSetRecapResponse)(nil),        // 30: practice.v1.GetSetRecapResponse
+	(*ListVideosRequest)(nil),          // 31: practice.v1.ListVideosRequest
+	(*LibraryVideo)(nil),               // 32: practice.v1.LibraryVideo
+	(*ListVideosResponse)(nil),         // 33: practice.v1.ListVideosResponse
+	(*StormWord)(nil),                  // 34: practice.v1.StormWord
+	(*StormTuning)(nil),                // 35: practice.v1.StormTuning
+	(*StartStormRequest)(nil),          // 36: practice.v1.StartStormRequest
+	(*StartStormResponse)(nil),         // 37: practice.v1.StartStormResponse
+	(*StormResult)(nil),                // 38: practice.v1.StormResult
+	(*StormHighscores)(nil),            // 39: practice.v1.StormHighscores
+	(*FinishStormRequest)(nil),         // 40: practice.v1.FinishStormRequest
+	(*FinishStormResponse)(nil),        // 41: practice.v1.FinishStormResponse
+	(*GetStormHighscoresRequest)(nil),  // 42: practice.v1.GetStormHighscoresRequest
+	(*GetStormHighscoresResponse)(nil), // 43: practice.v1.GetStormHighscoresResponse
+	nil,                                // 44: practice.v1.FinishStormResponse.UserWordIdsEntry
 }
 var file_practice_v1_practice_proto_depIdxs = []int32{
 	0,  // 0: practice.v1.SuggestExcerptsResponse.suggestions:type_name -> practice.v1.Excerpt
@@ -2769,37 +3487,50 @@ var file_practice_v1_practice_proto_depIdxs = []int32{
 	0,  // 13: practice.v1.LibraryVideo.suggestions:type_name -> practice.v1.Excerpt
 	25, // 14: practice.v1.LibraryVideo.sets:type_name -> practice.v1.SetSummary
 	32, // 15: practice.v1.ListVideosResponse.videos:type_name -> practice.v1.LibraryVideo
-	1,  // 16: practice.v1.PracticeService.SuggestExcerpts:input_type -> practice.v1.SuggestExcerptsRequest
-	3,  // 17: practice.v1.PracticeService.InspectWord:input_type -> practice.v1.InspectWordRequest
-	5,  // 18: practice.v1.PracticeService.StartSet:input_type -> practice.v1.StartSetRequest
-	8,  // 19: practice.v1.PracticeService.GetSet:input_type -> practice.v1.GetSetRequest
-	13, // 20: practice.v1.PracticeService.SubmitAnswer:input_type -> practice.v1.SubmitAnswerRequest
-	15, // 21: practice.v1.PracticeService.AbandonSet:input_type -> practice.v1.AbandonSetRequest
-	17, // 22: practice.v1.PracticeService.ChooseUseWord:input_type -> practice.v1.ChooseUseWordRequest
-	19, // 23: practice.v1.PracticeService.SkipItem:input_type -> practice.v1.SkipItemRequest
-	21, // 24: practice.v1.PracticeService.LinkSavedWords:input_type -> practice.v1.LinkSavedWordsRequest
-	11, // 25: practice.v1.PracticeService.BeginSet:input_type -> practice.v1.BeginSetRequest
-	23, // 26: practice.v1.PracticeService.ListSets:input_type -> practice.v1.ListSetsRequest
-	27, // 27: practice.v1.PracticeService.GetSetRecap:input_type -> practice.v1.GetSetRecapRequest
-	31, // 28: practice.v1.PracticeService.ListVideos:input_type -> practice.v1.ListVideosRequest
-	2,  // 29: practice.v1.PracticeService.SuggestExcerpts:output_type -> practice.v1.SuggestExcerptsResponse
-	4,  // 30: practice.v1.PracticeService.InspectWord:output_type -> practice.v1.InspectWordResponse
-	6,  // 31: practice.v1.PracticeService.StartSet:output_type -> practice.v1.StartSetResponse
-	9,  // 32: practice.v1.PracticeService.GetSet:output_type -> practice.v1.GetSetResponse
-	14, // 33: practice.v1.PracticeService.SubmitAnswer:output_type -> practice.v1.SubmitAnswerResponse
-	16, // 34: practice.v1.PracticeService.AbandonSet:output_type -> practice.v1.AbandonSetResponse
-	18, // 35: practice.v1.PracticeService.ChooseUseWord:output_type -> practice.v1.ChooseUseWordResponse
-	20, // 36: practice.v1.PracticeService.SkipItem:output_type -> practice.v1.SkipItemResponse
-	22, // 37: practice.v1.PracticeService.LinkSavedWords:output_type -> practice.v1.LinkSavedWordsResponse
-	12, // 38: practice.v1.PracticeService.BeginSet:output_type -> practice.v1.BeginSetResponse
-	26, // 39: practice.v1.PracticeService.ListSets:output_type -> practice.v1.ListSetsResponse
-	30, // 40: practice.v1.PracticeService.GetSetRecap:output_type -> practice.v1.GetSetRecapResponse
-	33, // 41: practice.v1.PracticeService.ListVideos:output_type -> practice.v1.ListVideosResponse
-	29, // [29:42] is the sub-list for method output_type
-	16, // [16:29] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	35, // 16: practice.v1.StartStormRequest.tuning:type_name -> practice.v1.StormTuning
+	34, // 17: practice.v1.StartStormResponse.words:type_name -> practice.v1.StormWord
+	38, // 18: practice.v1.FinishStormRequest.results:type_name -> practice.v1.StormResult
+	39, // 19: practice.v1.FinishStormResponse.previous:type_name -> practice.v1.StormHighscores
+	39, // 20: practice.v1.FinishStormResponse.highscores:type_name -> practice.v1.StormHighscores
+	44, // 21: practice.v1.FinishStormResponse.user_word_ids:type_name -> practice.v1.FinishStormResponse.UserWordIdsEntry
+	39, // 22: practice.v1.GetStormHighscoresResponse.highscores:type_name -> practice.v1.StormHighscores
+	1,  // 23: practice.v1.PracticeService.SuggestExcerpts:input_type -> practice.v1.SuggestExcerptsRequest
+	3,  // 24: practice.v1.PracticeService.InspectWord:input_type -> practice.v1.InspectWordRequest
+	5,  // 25: practice.v1.PracticeService.StartSet:input_type -> practice.v1.StartSetRequest
+	8,  // 26: practice.v1.PracticeService.GetSet:input_type -> practice.v1.GetSetRequest
+	13, // 27: practice.v1.PracticeService.SubmitAnswer:input_type -> practice.v1.SubmitAnswerRequest
+	15, // 28: practice.v1.PracticeService.AbandonSet:input_type -> practice.v1.AbandonSetRequest
+	17, // 29: practice.v1.PracticeService.ChooseUseWord:input_type -> practice.v1.ChooseUseWordRequest
+	19, // 30: practice.v1.PracticeService.SkipItem:input_type -> practice.v1.SkipItemRequest
+	21, // 31: practice.v1.PracticeService.LinkSavedWords:input_type -> practice.v1.LinkSavedWordsRequest
+	11, // 32: practice.v1.PracticeService.BeginSet:input_type -> practice.v1.BeginSetRequest
+	23, // 33: practice.v1.PracticeService.ListSets:input_type -> practice.v1.ListSetsRequest
+	27, // 34: practice.v1.PracticeService.GetSetRecap:input_type -> practice.v1.GetSetRecapRequest
+	31, // 35: practice.v1.PracticeService.ListVideos:input_type -> practice.v1.ListVideosRequest
+	36, // 36: practice.v1.PracticeService.StartStorm:input_type -> practice.v1.StartStormRequest
+	40, // 37: practice.v1.PracticeService.FinishStorm:input_type -> practice.v1.FinishStormRequest
+	42, // 38: practice.v1.PracticeService.GetStormHighscores:input_type -> practice.v1.GetStormHighscoresRequest
+	2,  // 39: practice.v1.PracticeService.SuggestExcerpts:output_type -> practice.v1.SuggestExcerptsResponse
+	4,  // 40: practice.v1.PracticeService.InspectWord:output_type -> practice.v1.InspectWordResponse
+	6,  // 41: practice.v1.PracticeService.StartSet:output_type -> practice.v1.StartSetResponse
+	9,  // 42: practice.v1.PracticeService.GetSet:output_type -> practice.v1.GetSetResponse
+	14, // 43: practice.v1.PracticeService.SubmitAnswer:output_type -> practice.v1.SubmitAnswerResponse
+	16, // 44: practice.v1.PracticeService.AbandonSet:output_type -> practice.v1.AbandonSetResponse
+	18, // 45: practice.v1.PracticeService.ChooseUseWord:output_type -> practice.v1.ChooseUseWordResponse
+	20, // 46: practice.v1.PracticeService.SkipItem:output_type -> practice.v1.SkipItemResponse
+	22, // 47: practice.v1.PracticeService.LinkSavedWords:output_type -> practice.v1.LinkSavedWordsResponse
+	12, // 48: practice.v1.PracticeService.BeginSet:output_type -> practice.v1.BeginSetResponse
+	26, // 49: practice.v1.PracticeService.ListSets:output_type -> practice.v1.ListSetsResponse
+	30, // 50: practice.v1.PracticeService.GetSetRecap:output_type -> practice.v1.GetSetRecapResponse
+	33, // 51: practice.v1.PracticeService.ListVideos:output_type -> practice.v1.ListVideosResponse
+	37, // 52: practice.v1.PracticeService.StartStorm:output_type -> practice.v1.StartStormResponse
+	41, // 53: practice.v1.PracticeService.FinishStorm:output_type -> practice.v1.FinishStormResponse
+	43, // 54: practice.v1.PracticeService.GetStormHighscores:output_type -> practice.v1.GetStormHighscoresResponse
+	39, // [39:55] is the sub-list for method output_type
+	23, // [23:39] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_practice_v1_practice_proto_init() }
@@ -2813,7 +3544,7 @@ func file_practice_v1_practice_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_practice_v1_practice_proto_rawDesc), len(file_practice_v1_practice_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

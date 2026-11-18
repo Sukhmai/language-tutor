@@ -13,9 +13,6 @@ func TestCEFRMarkers(t *testing.T) {
 				t.Errorf("%s: %s (%d) must exceed %s (%d)", language, markers[i].Level, markers[i].WordCount, markers[i-1].Level, markers[i-1].WordCount)
 			}
 		}
-		if last := markers[len(markers)-1].WordCount; last > ProbeMaxRank {
-			t.Errorf("%s: top marker %d exceeds ProbeMaxRank %d", language, last, ProbeMaxRank)
-		}
 	}
 	if CEFRMarkers("fr") != nil {
 		t.Error("unknown language should have no markers")

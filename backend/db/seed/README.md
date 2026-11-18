@@ -175,15 +175,45 @@ python3 analyzer/scripts/build_pseudoword_dict.py \
   --language en --artifact-dir backend/tmp/reference
 ```
 
-Eligibility is "has a dictionary-validated non-proper-noun sense", so the
+Eligibility is "has a dictionary-validated non-proper-noun sense, and the
+primary lexeme has a sense that defines it" (see Pointer senses below), so the
 English lexicon (8,666 lemmas in the 2026-09-30 snapshot) is bounded by
 Spanish-Wiktionary sense coverage, well below the 20,000 `ProbeMaxRank`
-ceiling. Growing sense coverage raises the measurable range. The English
-lexicon also drops digit tokens such as `4th` and stray single letters.
+ceiling. Growing sense coverage raises the measurable range. Every lexicon
+drops digit tokens such as `4th` and dotted abbreviations (`m.`); English and
+Spanish also drop stray single letters (Spanish keeps a, e, o, u, y).
 Pseudowords are rejected if they are a frequency lemma in the same
 language or a common word of the learner's other language. The bands are
 log-spaced, so very common bands fall back to a whole-lexicon model.
 The download for the exclusion word list needs network access.
+
+## Pointer senses
+
+Wiktionary defines many entries by pointing at another one: "past participle
+of desaparecer", "alternative form of quizá", "abbreviation of por",
+"female equivalent of médico". Every sense builder applies the rules in
+`analyzer/scripts/sense_pointers.py`, keyed by the gloss language:
+
+1. **Resolve.** A lexeme with no definition, whose pointer names a
+   same-meaning word (alternative form or spelling, synonym), inherits up to
+   three of the target's definitions ahead of the pointer: `quizás` →
+   "perhaps, maybe". Gender equivalents always do, even beside other senses:
+   `presidenta` → "president, head (leader)". Rows are only ever added, so a
+   reload keeps every existing sense id.
+2. **Order.** Empty pointers (participles, inflections, variant spellings,
+   abbreviations, clippings) rank after a lexeme's real senses, and never make
+   a POS the primary when another POS has a real rank-1 sense: `perdido` is
+   ADJ "lost", not VERB "past participle of perder". Derivational pointers
+   ("diminutive of gato") keep their place.
+3. **Exclude.** A lemma whose primary lexeme still has no quizzable sense
+   (only pointers, or chat shorthand such as "(Internet slang, text
+   messaging)") stays in the reader but is left out of the probe lexicon, and
+   so out of Word Storm.
+
+The reader is unaffected beyond the reordering: pointer senses are kept, so
+hovering `x` still says "abbreviation of por". Re-ranking the probe lexicon
+shifts every dense rank slightly, so reload `probe_lexemes` and
+`lemma_pseudowords` together with the senses (`load_reference.sh` does).
 
 ## Load order
 

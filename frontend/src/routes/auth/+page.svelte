@@ -111,7 +111,7 @@
 
 		<div class="new-here">
 			<p>{m.authNewHere()}</p>
-			<a href="/">{m.authStartReading()}</a>
+			<a href="/read">{m.authStartReading()}</a>
 		</div>
 	</main>
 

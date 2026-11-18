@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import vocab_pb
-from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, EstimateVocabProbeRequest, EstimateVocabProbeResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, ResetWordRequest, ResetWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse
+from .vocab_pb import AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, ResetWordRequest, ResetWordResponse, SaveWordRequest, SaveWordResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -56,18 +56,6 @@ class VocabService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_production_attempt(self, request: GetProductionAttemptRequest, ctx: RequestContext[GetProductionAttemptRequest, GetProductionAttemptResponse], /) -> GetProductionAttemptResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def start_vocab_probe(self, request: StartVocabProbeRequest, ctx: RequestContext[StartVocabProbeRequest, StartVocabProbeResponse], /) -> StartVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def submit_vocab_probe(self, request: SubmitVocabProbeRequest, ctx: RequestContext[SubmitVocabProbeRequest, SubmitVocabProbeResponse], /) -> SubmitVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def estimate_vocab_probe(self, request: EstimateVocabProbeRequest, ctx: RequestContext[EstimateVocabProbeRequest, EstimateVocabProbeResponse], /) -> EstimateVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    async def get_vocab_ability(self, request: GetVocabAbilityRequest, ctx: RequestContext[GetVocabAbilityRequest, GetVocabAbilityResponse], /) -> GetVocabAbilityResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse], /) -> GetVocabStatsResponse:
@@ -238,46 +226,6 @@ class VocabServiceASGIApplication(ConnectASGIApplication[VocabService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_production_attempt,
-                ),
-                "/vocab.v1.VocabService/StartVocabProbe": Endpoint.unary(
-                    method=MethodInfo(
-                        name="StartVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=StartVocabProbeRequest,
-                        output=StartVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=svc.start_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/SubmitVocabProbe": Endpoint.unary(
-                    method=MethodInfo(
-                        name="SubmitVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=SubmitVocabProbeRequest,
-                        output=SubmitVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=svc.submit_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/EstimateVocabProbe": Endpoint.unary(
-                    method=MethodInfo(
-                        name="EstimateVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=EstimateVocabProbeRequest,
-                        output=EstimateVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=svc.estimate_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/GetVocabAbility": Endpoint.unary(
-                    method=MethodInfo(
-                        name="GetVocabAbility",
-                        service_name="vocab.v1.VocabService",
-                        input=GetVocabAbilityRequest,
-                        output=GetVocabAbilityResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=svc.get_vocab_ability,
                 ),
                 "/vocab.v1.VocabService/GetVocabStats": Endpoint.unary(
                     method=MethodInfo(
@@ -663,86 +611,6 @@ class VocabServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
-    async def start_vocab_probe(
-        self,
-        request: StartVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> StartVocabProbeResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="StartVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=StartVocabProbeRequest,
-                output=StartVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-
-    async def submit_vocab_probe(
-        self,
-        request: SubmitVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> SubmitVocabProbeResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="SubmitVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=SubmitVocabProbeRequest,
-                output=SubmitVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-
-    async def estimate_vocab_probe(
-        self,
-        request: EstimateVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> EstimateVocabProbeResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="EstimateVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=EstimateVocabProbeRequest,
-                output=EstimateVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-
-    async def get_vocab_ability(
-        self,
-        request: GetVocabAbilityRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> GetVocabAbilityResponse:
-        return await self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="GetVocabAbility",
-                service_name="vocab.v1.VocabService",
-                input=GetVocabAbilityRequest,
-                output=GetVocabAbilityResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-
     async def get_vocab_stats(
         self,
         request: GetVocabStatsRequest,
@@ -1114,18 +982,6 @@ class VocabServiceSync(Protocol):
     def get_production_attempt(self, request: GetProductionAttemptRequest, ctx: RequestContext[GetProductionAttemptRequest, GetProductionAttemptResponse], /) -> GetProductionAttemptResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
-    def start_vocab_probe(self, request: StartVocabProbeRequest, ctx: RequestContext[StartVocabProbeRequest, StartVocabProbeResponse], /) -> StartVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    def submit_vocab_probe(self, request: SubmitVocabProbeRequest, ctx: RequestContext[SubmitVocabProbeRequest, SubmitVocabProbeResponse], /) -> SubmitVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    def estimate_vocab_probe(self, request: EstimateVocabProbeRequest, ctx: RequestContext[EstimateVocabProbeRequest, EstimateVocabProbeResponse], /) -> EstimateVocabProbeResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
-    def get_vocab_ability(self, request: GetVocabAbilityRequest, ctx: RequestContext[GetVocabAbilityRequest, GetVocabAbilityResponse], /) -> GetVocabAbilityResponse:
-        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
-
     def get_vocab_stats(self, request: GetVocabStatsRequest, ctx: RequestContext[GetVocabStatsRequest, GetVocabStatsResponse], /) -> GetVocabStatsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1292,46 +1148,6 @@ class VocabServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_production_attempt,
-                ),
-                "/vocab.v1.VocabService/StartVocabProbe": EndpointSync.unary(
-                    method=MethodInfo(
-                        name="StartVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=StartVocabProbeRequest,
-                        output=StartVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=service.start_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/SubmitVocabProbe": EndpointSync.unary(
-                    method=MethodInfo(
-                        name="SubmitVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=SubmitVocabProbeRequest,
-                        output=SubmitVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=service.submit_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/EstimateVocabProbe": EndpointSync.unary(
-                    method=MethodInfo(
-                        name="EstimateVocabProbe",
-                        service_name="vocab.v1.VocabService",
-                        input=EstimateVocabProbeRequest,
-                        output=EstimateVocabProbeResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=service.estimate_vocab_probe,
-                ),
-                "/vocab.v1.VocabService/GetVocabAbility": EndpointSync.unary(
-                    method=MethodInfo(
-                        name="GetVocabAbility",
-                        service_name="vocab.v1.VocabService",
-                        input=GetVocabAbilityRequest,
-                        output=GetVocabAbilityResponse,
-                        idempotency_level=IdempotencyLevel.UNKNOWN,
-                    ),
-                    function=service.get_vocab_ability,
                 ),
                 "/vocab.v1.VocabService/GetVocabStats": EndpointSync.unary(
                     method=MethodInfo(
@@ -1702,82 +1518,6 @@ class VocabServiceClientSync(ConnectClientSync):
                 service_name="vocab.v1.VocabService",
                 input=GetProductionAttemptRequest,
                 output=GetProductionAttemptResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def start_vocab_probe(
-        self,
-        request: StartVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> StartVocabProbeResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="StartVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=StartVocabProbeRequest,
-                output=StartVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def submit_vocab_probe(
-        self,
-        request: SubmitVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> SubmitVocabProbeResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="SubmitVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=SubmitVocabProbeRequest,
-                output=SubmitVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def estimate_vocab_probe(
-        self,
-        request: EstimateVocabProbeRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> EstimateVocabProbeResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="EstimateVocabProbe",
-                service_name="vocab.v1.VocabService",
-                input=EstimateVocabProbeRequest,
-                output=EstimateVocabProbeResponse,
-                idempotency_level=IdempotencyLevel.UNKNOWN,
-            ),
-            headers=headers,
-            timeout_ms=timeout_ms,
-        )
-    def get_vocab_ability(
-        self,
-        request: GetVocabAbilityRequest,
-        *,
-        headers: Headers | Mapping[str, str] | None = None, 
-        timeout_ms: int | None = None,
-    ) -> GetVocabAbilityResponse:
-        return self.execute_unary(
-            request=request,
-            method=MethodInfo(
-                name="GetVocabAbility",
-                service_name="vocab.v1.VocabService",
-                input=GetVocabAbilityRequest,
-                output=GetVocabAbilityResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

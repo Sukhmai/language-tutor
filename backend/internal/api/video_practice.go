@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/hibiken/asynq"
@@ -20,6 +19,7 @@ import (
 	practicev1 "github.com/sukhmai/language-tutor/internal/gen/practice/v1"
 	"github.com/sukhmai/language-tutor/internal/gen/practice/v1/practicev1connect"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/learner"
 	"github.com/sukhmai/language-tutor/internal/mastery"
 	"github.com/sukhmai/language-tutor/internal/review"
 	"github.com/sukhmai/language-tutor/internal/videopractice"
@@ -608,43 +608,16 @@ func videoEvidenceSkill(kind string) string {
 }
 
 func applyVideoEvidence(ctx context.Context, tx pgx.Tx, user, word, attemptID pgtype.UUID, correct bool, skill, kind string, weight float64) error {
-	q := db.New(tx)
-	rows, err := q.GetWordMasteryForWord(ctx, word)
-	if err != nil {
-		return err
-	}
-	prior := mastery.Composite(toSkillStates(rows))
-	row, err := q.GetWordMastery(ctx, db.GetWordMasteryParams{UserWordID: word, Skill: skill, TargetForm: ""})
-	if errors.Is(err, pgx.ErrNoRows) {
-		row, err = q.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{UserWordID: word, Skill: skill, TargetForm: ""})
-	}
-	if err != nil {
-		return err
-	}
-	if prior > 0 && row.ProvisionalStrength == 0 && row.VerifiedPositiveWeight == 0 && row.VerifiedNegativeWeight == 0 {
-		if err = q.SeedSkillPriorFromComposite(ctx, db.SeedSkillPriorFromCompositeParams{UserWordID: word, Skill: skill, TargetForm: "", ProvisionalProbability: prior, ProvisionalStrength: mastery.NewSkillPriorStrength, ModelVersion: mastery.ModelVersion}); err != nil {
-			return err
-		}
-		row.ProvisionalProbability = prior
-		row.ProvisionalStrength = mastery.NewSkillPriorStrength
-	}
 	outcome := 0.0
 	if correct {
 		outcome = 1
 	}
-	state := mastery.ApplyEvidence(mastery.State{ProvisionalProbability: row.ProvisionalProbability, ProvisionalStrength: row.ProvisionalStrength, VerifiedPositive: row.VerifiedPositiveWeight, VerifiedNegative: row.VerifiedNegativeWeight}, outcome, weight)
-	if _, err = q.UpdateWordMastery(ctx, db.UpdateWordMasteryParams{UserWordID: word, Skill: skill, TargetForm: "", VerifiedPositiveWeight: state.VerifiedPositive, VerifiedNegativeWeight: state.VerifiedNegative, MasteryProbability: mastery.SkillScore(state, prior), LastEvidenceAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, ModelVersion: mastery.ModelVersion}); err != nil {
-		return err
-	}
-	rows, err = q.GetWordMasteryForWord(ctx, word)
-	if err != nil {
-		return err
-	}
-	score := mastery.Composite(toSkillStates(rows))
-	if _, err = q.InsertEvidenceEvent(ctx, db.InsertEvidenceEventParams{UserWordID: word, Skill: skill, Source: "video_practice", TargetForm: "", Outcome: outcome, Weight: weight, SourceID: attemptID, Metadata: jsonValue(map[string]any{"kind": kind}), MasteryAfter: pgtype.Float8{Float64: score, Valid: true}}); err != nil {
-		return err
-	}
-	_, err = q.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{ID: word, UserID: user, MasteryScore: score, Status: review.StatusFor(score, false)})
+	_, err := learner.Record(ctx, db.New(tx), learner.Evidence{
+		UserID: user, UserWordID: word, SourceID: attemptID,
+		Skill: skill, Source: mastery.SourceVideoPractice,
+		Outcome: outcome, Weight: weight,
+		Metadata: jsonValue(map[string]any{"kind": kind}),
+	})
 	return err
 }
 

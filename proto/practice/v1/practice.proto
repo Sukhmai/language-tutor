@@ -193,6 +193,75 @@ message LibraryVideo {
   repeated SetSummary sets = 9;
 }
 message ListVideosResponse { repeated LibraryVideo videos = 1; }
+// Word Storm: a timed lemma-translation game. StartStorm pre-picks the
+// whole run (common -> rare along the frequency rank) so the client never
+// waits between words; the client grades and keeps the clock.
+message StormWord {
+  string lemma = 1;
+  string pos = 2;
+  int32 rank = 3;
+  // Canonical sense translations in the gloss language, best first. Any one
+  // is an accepted answer.
+  repeated string senses = 4;
+  // The learner's own word for this lemma, so the recap can link to
+  // /vocab/[id]; "" when they haven't saved it.
+  string user_word_id = 5;
+}
+// Difficulty-ramp knobs, for tuning by feel (the page's debug panel). Omit the
+// message for the server defaults; the server clamps every field.
+message StormTuning {
+  // Where the run settles, in ln(rank) relative to level_rank. 0 is the
+  // learner's edge (~50% of words known); negative is easier. About -0.35
+  // is ~60% known and -0.7 is ~70%, for a typical learner.
+  double plateau_offset = 1;
+  // Words spent climbing from start_rank to the plateau.
+  int32 warmup_words = 2;
+  // Rank of the first word (the very top words are skipped).
+  double start_rank = 3;
+  // Half-width, in ln(rank), of the uniform spread around the pointer.
+  double jitter = 4;
+}
+message StartStormRequest {
+  string language = 1;
+  // Rank at which the learner gets ~50% right, from the client's stored
+  // estimate. 0 = unknown (a first run): the ramp keeps climbing past any
+  // level, so the run itself finds it. No placement quiz.
+  double level_rank = 2;
+  StormTuning tuning = 3;
+}
+message StartStormResponse { string run_id = 1; repeated StormWord words = 2; }
+message StormResult {
+  string lemma = 1;
+  bool ok = 2;
+  // What the learner typed; "" for a skip.
+  string attempt = 3;
+  int32 ms = 4;
+}
+message StormHighscores {
+  int32 all_time = 1;
+  int32 month = 2;
+  int32 week = 3;
+  int32 today = 4;
+}
+message FinishStormRequest {
+  string run_id = 1;
+  // IANA zone for the today/week/month boundaries; "" means UTC.
+  string timezone = 2;
+  // In answer order; must be a prefix of the run's words.
+  repeated StormResult results = 3;
+}
+message FinishStormResponse {
+  int32 score = 1;
+  int32 best_streak = 4;
+  // Highscores before this run, and including it.
+  StormHighscores previous = 2;
+  StormHighscores highscores = 3;
+  // lemma -> the learner's saved word, for every answered word FinishStorm
+  // saved or recorded evidence on (unsaved words get their id here).
+  map<string, string> user_word_ids = 5;
+}
+message GetStormHighscoresRequest { string language = 1; string timezone = 2; }
+message GetStormHighscoresResponse { StormHighscores highscores = 1; }
 service PracticeService {
   rpc SuggestExcerpts(SuggestExcerptsRequest) returns (SuggestExcerptsResponse);
   rpc InspectWord(InspectWordRequest) returns (InspectWordResponse);
@@ -207,4 +276,7 @@ service PracticeService {
   rpc ListSets(ListSetsRequest) returns (ListSetsResponse);
   rpc GetSetRecap(GetSetRecapRequest) returns (GetSetRecapResponse);
   rpc ListVideos(ListVideosRequest) returns (ListVideosResponse);
+  rpc StartStorm(StartStormRequest) returns (StartStormResponse);
+  rpc FinishStorm(FinishStormRequest) returns (FinishStormResponse);
+  rpc GetStormHighscores(GetStormHighscoresRequest) returns (GetStormHighscoresResponse);
 }

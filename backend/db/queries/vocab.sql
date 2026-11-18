@@ -82,23 +82,6 @@ WHERE t.user_id = $1 AND t.language = $2
 ORDER BY t.created_at DESC
 LIMIT $5;
 
--- name: FindOtherLexemeOccurrencesBulk :many
--- Bulk sibling of FindOtherSenseOccurrences for probe-seeded words: scoped
--- by lexeme (a probe-seeded word has no occurrence to pin a sense to, unlike
--- a manual save) and by a whole array of newly-seeded lexemes at once,
--- capped per-lexeme via ROW_NUMBER so this is one indexed pass over the
--- user's tokens rather than one query per word.
-SELECT tt.* FROM (
-  SELECT tt.*,
-         ROW_NUMBER() OVER (PARTITION BY tt.lexeme_id ORDER BY t.created_at DESC) AS rn
-  FROM text_tokens tt
-  JOIN texts t ON t.id = tt.text_id
-  WHERE t.user_id = sqlc.arg(user_id)::uuid
-    AND t.language = sqlc.arg(language)::text
-    AND tt.lexeme_id = ANY(sqlc.arg(lexeme_ids)::uuid[])
-) tt
-WHERE tt.rn <= sqlc.arg(per_lexeme_limit)::int;
-
 -- name: InsertWordContexts :execrows
 -- Bulk sibling of InsertWordContext for probe-seeded backfill. JSONB rather
 -- than parallel unnest arrays for the same reason as

@@ -71,6 +71,15 @@ const (
 	// PracticeServiceListVideosProcedure is the fully-qualified name of the PracticeService's
 	// ListVideos RPC.
 	PracticeServiceListVideosProcedure = "/practice.v1.PracticeService/ListVideos"
+	// PracticeServiceStartStormProcedure is the fully-qualified name of the PracticeService's
+	// StartStorm RPC.
+	PracticeServiceStartStormProcedure = "/practice.v1.PracticeService/StartStorm"
+	// PracticeServiceFinishStormProcedure is the fully-qualified name of the PracticeService's
+	// FinishStorm RPC.
+	PracticeServiceFinishStormProcedure = "/practice.v1.PracticeService/FinishStorm"
+	// PracticeServiceGetStormHighscoresProcedure is the fully-qualified name of the PracticeService's
+	// GetStormHighscores RPC.
+	PracticeServiceGetStormHighscoresProcedure = "/practice.v1.PracticeService/GetStormHighscores"
 )
 
 // PracticeServiceClient is a client for the practice.v1.PracticeService service.
@@ -88,6 +97,9 @@ type PracticeServiceClient interface {
 	ListSets(context.Context, *connect.Request[v1.ListSetsRequest]) (*connect.Response[v1.ListSetsResponse], error)
 	GetSetRecap(context.Context, *connect.Request[v1.GetSetRecapRequest]) (*connect.Response[v1.GetSetRecapResponse], error)
 	ListVideos(context.Context, *connect.Request[v1.ListVideosRequest]) (*connect.Response[v1.ListVideosResponse], error)
+	StartStorm(context.Context, *connect.Request[v1.StartStormRequest]) (*connect.Response[v1.StartStormResponse], error)
+	FinishStorm(context.Context, *connect.Request[v1.FinishStormRequest]) (*connect.Response[v1.FinishStormResponse], error)
+	GetStormHighscores(context.Context, *connect.Request[v1.GetStormHighscoresRequest]) (*connect.Response[v1.GetStormHighscoresResponse], error)
 }
 
 // NewPracticeServiceClient constructs a client for the practice.v1.PracticeService service. By
@@ -179,24 +191,45 @@ func NewPracticeServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(practiceServiceMethods.ByName("ListVideos")),
 			connect.WithClientOptions(opts...),
 		),
+		startStorm: connect.NewClient[v1.StartStormRequest, v1.StartStormResponse](
+			httpClient,
+			baseURL+PracticeServiceStartStormProcedure,
+			connect.WithSchema(practiceServiceMethods.ByName("StartStorm")),
+			connect.WithClientOptions(opts...),
+		),
+		finishStorm: connect.NewClient[v1.FinishStormRequest, v1.FinishStormResponse](
+			httpClient,
+			baseURL+PracticeServiceFinishStormProcedure,
+			connect.WithSchema(practiceServiceMethods.ByName("FinishStorm")),
+			connect.WithClientOptions(opts...),
+		),
+		getStormHighscores: connect.NewClient[v1.GetStormHighscoresRequest, v1.GetStormHighscoresResponse](
+			httpClient,
+			baseURL+PracticeServiceGetStormHighscoresProcedure,
+			connect.WithSchema(practiceServiceMethods.ByName("GetStormHighscores")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // practiceServiceClient implements PracticeServiceClient.
 type practiceServiceClient struct {
-	suggestExcerpts *connect.Client[v1.SuggestExcerptsRequest, v1.SuggestExcerptsResponse]
-	inspectWord     *connect.Client[v1.InspectWordRequest, v1.InspectWordResponse]
-	startSet        *connect.Client[v1.StartSetRequest, v1.StartSetResponse]
-	getSet          *connect.Client[v1.GetSetRequest, v1.GetSetResponse]
-	submitAnswer    *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
-	abandonSet      *connect.Client[v1.AbandonSetRequest, v1.AbandonSetResponse]
-	chooseUseWord   *connect.Client[v1.ChooseUseWordRequest, v1.ChooseUseWordResponse]
-	skipItem        *connect.Client[v1.SkipItemRequest, v1.SkipItemResponse]
-	linkSavedWords  *connect.Client[v1.LinkSavedWordsRequest, v1.LinkSavedWordsResponse]
-	beginSet        *connect.Client[v1.BeginSetRequest, v1.BeginSetResponse]
-	listSets        *connect.Client[v1.ListSetsRequest, v1.ListSetsResponse]
-	getSetRecap     *connect.Client[v1.GetSetRecapRequest, v1.GetSetRecapResponse]
-	listVideos      *connect.Client[v1.ListVideosRequest, v1.ListVideosResponse]
+	suggestExcerpts    *connect.Client[v1.SuggestExcerptsRequest, v1.SuggestExcerptsResponse]
+	inspectWord        *connect.Client[v1.InspectWordRequest, v1.InspectWordResponse]
+	startSet           *connect.Client[v1.StartSetRequest, v1.StartSetResponse]
+	getSet             *connect.Client[v1.GetSetRequest, v1.GetSetResponse]
+	submitAnswer       *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
+	abandonSet         *connect.Client[v1.AbandonSetRequest, v1.AbandonSetResponse]
+	chooseUseWord      *connect.Client[v1.ChooseUseWordRequest, v1.ChooseUseWordResponse]
+	skipItem           *connect.Client[v1.SkipItemRequest, v1.SkipItemResponse]
+	linkSavedWords     *connect.Client[v1.LinkSavedWordsRequest, v1.LinkSavedWordsResponse]
+	beginSet           *connect.Client[v1.BeginSetRequest, v1.BeginSetResponse]
+	listSets           *connect.Client[v1.ListSetsRequest, v1.ListSetsResponse]
+	getSetRecap        *connect.Client[v1.GetSetRecapRequest, v1.GetSetRecapResponse]
+	listVideos         *connect.Client[v1.ListVideosRequest, v1.ListVideosResponse]
+	startStorm         *connect.Client[v1.StartStormRequest, v1.StartStormResponse]
+	finishStorm        *connect.Client[v1.FinishStormRequest, v1.FinishStormResponse]
+	getStormHighscores *connect.Client[v1.GetStormHighscoresRequest, v1.GetStormHighscoresResponse]
 }
 
 // SuggestExcerpts calls practice.v1.PracticeService.SuggestExcerpts.
@@ -264,6 +297,21 @@ func (c *practiceServiceClient) ListVideos(ctx context.Context, req *connect.Req
 	return c.listVideos.CallUnary(ctx, req)
 }
 
+// StartStorm calls practice.v1.PracticeService.StartStorm.
+func (c *practiceServiceClient) StartStorm(ctx context.Context, req *connect.Request[v1.StartStormRequest]) (*connect.Response[v1.StartStormResponse], error) {
+	return c.startStorm.CallUnary(ctx, req)
+}
+
+// FinishStorm calls practice.v1.PracticeService.FinishStorm.
+func (c *practiceServiceClient) FinishStorm(ctx context.Context, req *connect.Request[v1.FinishStormRequest]) (*connect.Response[v1.FinishStormResponse], error) {
+	return c.finishStorm.CallUnary(ctx, req)
+}
+
+// GetStormHighscores calls practice.v1.PracticeService.GetStormHighscores.
+func (c *practiceServiceClient) GetStormHighscores(ctx context.Context, req *connect.Request[v1.GetStormHighscoresRequest]) (*connect.Response[v1.GetStormHighscoresResponse], error) {
+	return c.getStormHighscores.CallUnary(ctx, req)
+}
+
 // PracticeServiceHandler is an implementation of the practice.v1.PracticeService service.
 type PracticeServiceHandler interface {
 	SuggestExcerpts(context.Context, *connect.Request[v1.SuggestExcerptsRequest]) (*connect.Response[v1.SuggestExcerptsResponse], error)
@@ -279,6 +327,9 @@ type PracticeServiceHandler interface {
 	ListSets(context.Context, *connect.Request[v1.ListSetsRequest]) (*connect.Response[v1.ListSetsResponse], error)
 	GetSetRecap(context.Context, *connect.Request[v1.GetSetRecapRequest]) (*connect.Response[v1.GetSetRecapResponse], error)
 	ListVideos(context.Context, *connect.Request[v1.ListVideosRequest]) (*connect.Response[v1.ListVideosResponse], error)
+	StartStorm(context.Context, *connect.Request[v1.StartStormRequest]) (*connect.Response[v1.StartStormResponse], error)
+	FinishStorm(context.Context, *connect.Request[v1.FinishStormRequest]) (*connect.Response[v1.FinishStormResponse], error)
+	GetStormHighscores(context.Context, *connect.Request[v1.GetStormHighscoresRequest]) (*connect.Response[v1.GetStormHighscoresResponse], error)
 }
 
 // NewPracticeServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -366,6 +417,24 @@ func NewPracticeServiceHandler(svc PracticeServiceHandler, opts ...connect.Handl
 		connect.WithSchema(practiceServiceMethods.ByName("ListVideos")),
 		connect.WithHandlerOptions(opts...),
 	)
+	practiceServiceStartStormHandler := connect.NewUnaryHandler(
+		PracticeServiceStartStormProcedure,
+		svc.StartStorm,
+		connect.WithSchema(practiceServiceMethods.ByName("StartStorm")),
+		connect.WithHandlerOptions(opts...),
+	)
+	practiceServiceFinishStormHandler := connect.NewUnaryHandler(
+		PracticeServiceFinishStormProcedure,
+		svc.FinishStorm,
+		connect.WithSchema(practiceServiceMethods.ByName("FinishStorm")),
+		connect.WithHandlerOptions(opts...),
+	)
+	practiceServiceGetStormHighscoresHandler := connect.NewUnaryHandler(
+		PracticeServiceGetStormHighscoresProcedure,
+		svc.GetStormHighscores,
+		connect.WithSchema(practiceServiceMethods.ByName("GetStormHighscores")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/practice.v1.PracticeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PracticeServiceSuggestExcerptsProcedure:
@@ -394,6 +463,12 @@ func NewPracticeServiceHandler(svc PracticeServiceHandler, opts ...connect.Handl
 			practiceServiceGetSetRecapHandler.ServeHTTP(w, r)
 		case PracticeServiceListVideosProcedure:
 			practiceServiceListVideosHandler.ServeHTTP(w, r)
+		case PracticeServiceStartStormProcedure:
+			practiceServiceStartStormHandler.ServeHTTP(w, r)
+		case PracticeServiceFinishStormProcedure:
+			practiceServiceFinishStormHandler.ServeHTTP(w, r)
+		case PracticeServiceGetStormHighscoresProcedure:
+			practiceServiceGetStormHighscoresHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -453,4 +528,16 @@ func (UnimplementedPracticeServiceHandler) GetSetRecap(context.Context, *connect
 
 func (UnimplementedPracticeServiceHandler) ListVideos(context.Context, *connect.Request[v1.ListVideosRequest]) (*connect.Response[v1.ListVideosResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.ListVideos is not implemented"))
+}
+
+func (UnimplementedPracticeServiceHandler) StartStorm(context.Context, *connect.Request[v1.StartStormRequest]) (*connect.Response[v1.StartStormResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.StartStorm is not implemented"))
+}
+
+func (UnimplementedPracticeServiceHandler) FinishStorm(context.Context, *connect.Request[v1.FinishStormRequest]) (*connect.Response[v1.FinishStormResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.FinishStorm is not implemented"))
+}
+
+func (UnimplementedPracticeServiceHandler) GetStormHighscores(context.Context, *connect.Request[v1.GetStormHighscoresRequest]) (*connect.Response[v1.GetStormHighscoresResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("practice.v1.PracticeService.GetStormHighscores is not implemented"))
 }

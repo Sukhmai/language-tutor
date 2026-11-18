@@ -60,18 +60,6 @@ const (
 	// VocabServiceGetProductionAttemptProcedure is the fully-qualified name of the VocabService's
 	// GetProductionAttempt RPC.
 	VocabServiceGetProductionAttemptProcedure = "/vocab.v1.VocabService/GetProductionAttempt"
-	// VocabServiceStartVocabProbeProcedure is the fully-qualified name of the VocabService's
-	// StartVocabProbe RPC.
-	VocabServiceStartVocabProbeProcedure = "/vocab.v1.VocabService/StartVocabProbe"
-	// VocabServiceSubmitVocabProbeProcedure is the fully-qualified name of the VocabService's
-	// SubmitVocabProbe RPC.
-	VocabServiceSubmitVocabProbeProcedure = "/vocab.v1.VocabService/SubmitVocabProbe"
-	// VocabServiceEstimateVocabProbeProcedure is the fully-qualified name of the VocabService's
-	// EstimateVocabProbe RPC.
-	VocabServiceEstimateVocabProbeProcedure = "/vocab.v1.VocabService/EstimateVocabProbe"
-	// VocabServiceGetVocabAbilityProcedure is the fully-qualified name of the VocabService's
-	// GetVocabAbility RPC.
-	VocabServiceGetVocabAbilityProcedure = "/vocab.v1.VocabService/GetVocabAbility"
 	// VocabServiceGetVocabStatsProcedure is the fully-qualified name of the VocabService's
 	// GetVocabStats RPC.
 	VocabServiceGetVocabStatsProcedure = "/vocab.v1.VocabService/GetVocabStats"
@@ -137,10 +125,6 @@ type VocabServiceClient interface {
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	SubmitProduction(context.Context, *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error)
 	GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error)
-	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
-	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
-	EstimateVocabProbe(context.Context, *connect.Request[v1.EstimateVocabProbeRequest]) (*connect.Response[v1.EstimateVocabProbeResponse], error)
-	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
@@ -229,30 +213,6 @@ func NewVocabServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+VocabServiceGetProductionAttemptProcedure,
 			connect.WithSchema(vocabServiceMethods.ByName("GetProductionAttempt")),
-			connect.WithClientOptions(opts...),
-		),
-		startVocabProbe: connect.NewClient[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse](
-			httpClient,
-			baseURL+VocabServiceStartVocabProbeProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("StartVocabProbe")),
-			connect.WithClientOptions(opts...),
-		),
-		submitVocabProbe: connect.NewClient[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse](
-			httpClient,
-			baseURL+VocabServiceSubmitVocabProbeProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("SubmitVocabProbe")),
-			connect.WithClientOptions(opts...),
-		),
-		estimateVocabProbe: connect.NewClient[v1.EstimateVocabProbeRequest, v1.EstimateVocabProbeResponse](
-			httpClient,
-			baseURL+VocabServiceEstimateVocabProbeProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("EstimateVocabProbe")),
-			connect.WithClientOptions(opts...),
-		),
-		getVocabAbility: connect.NewClient[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse](
-			httpClient,
-			baseURL+VocabServiceGetVocabAbilityProcedure,
-			connect.WithSchema(vocabServiceMethods.ByName("GetVocabAbility")),
 			connect.WithClientOptions(opts...),
 		),
 		getVocabStats: connect.NewClient[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse](
@@ -372,10 +332,6 @@ type vocabServiceClient struct {
 	submitAnswer             *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
 	submitProduction         *connect.Client[v1.SubmitProductionRequest, v1.SubmitProductionResponse]
 	getProductionAttempt     *connect.Client[v1.GetProductionAttemptRequest, v1.GetProductionAttemptResponse]
-	startVocabProbe          *connect.Client[v1.StartVocabProbeRequest, v1.StartVocabProbeResponse]
-	submitVocabProbe         *connect.Client[v1.SubmitVocabProbeRequest, v1.SubmitVocabProbeResponse]
-	estimateVocabProbe       *connect.Client[v1.EstimateVocabProbeRequest, v1.EstimateVocabProbeResponse]
-	getVocabAbility          *connect.Client[v1.GetVocabAbilityRequest, v1.GetVocabAbilityResponse]
 	getVocabStats            *connect.Client[v1.GetVocabStatsRequest, v1.GetVocabStatsResponse]
 	getReviewForecast        *connect.Client[v1.GetReviewForecastRequest, v1.GetReviewForecastResponse]
 	getWordDetail            *connect.Client[v1.GetWordDetailRequest, v1.GetWordDetailResponse]
@@ -443,26 +399,6 @@ func (c *vocabServiceClient) SubmitProduction(ctx context.Context, req *connect.
 // GetProductionAttempt calls vocab.v1.VocabService.GetProductionAttempt.
 func (c *vocabServiceClient) GetProductionAttempt(ctx context.Context, req *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error) {
 	return c.getProductionAttempt.CallUnary(ctx, req)
-}
-
-// StartVocabProbe calls vocab.v1.VocabService.StartVocabProbe.
-func (c *vocabServiceClient) StartVocabProbe(ctx context.Context, req *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error) {
-	return c.startVocabProbe.CallUnary(ctx, req)
-}
-
-// SubmitVocabProbe calls vocab.v1.VocabService.SubmitVocabProbe.
-func (c *vocabServiceClient) SubmitVocabProbe(ctx context.Context, req *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error) {
-	return c.submitVocabProbe.CallUnary(ctx, req)
-}
-
-// EstimateVocabProbe calls vocab.v1.VocabService.EstimateVocabProbe.
-func (c *vocabServiceClient) EstimateVocabProbe(ctx context.Context, req *connect.Request[v1.EstimateVocabProbeRequest]) (*connect.Response[v1.EstimateVocabProbeResponse], error) {
-	return c.estimateVocabProbe.CallUnary(ctx, req)
-}
-
-// GetVocabAbility calls vocab.v1.VocabService.GetVocabAbility.
-func (c *vocabServiceClient) GetVocabAbility(ctx context.Context, req *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error) {
-	return c.getVocabAbility.CallUnary(ctx, req)
 }
 
 // GetVocabStats calls vocab.v1.VocabService.GetVocabStats.
@@ -562,10 +498,6 @@ type VocabServiceHandler interface {
 	SubmitAnswer(context.Context, *connect.Request[v1.SubmitAnswerRequest]) (*connect.Response[v1.SubmitAnswerResponse], error)
 	SubmitProduction(context.Context, *connect.Request[v1.SubmitProductionRequest]) (*connect.Response[v1.SubmitProductionResponse], error)
 	GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error)
-	StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error)
-	SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error)
-	EstimateVocabProbe(context.Context, *connect.Request[v1.EstimateVocabProbeRequest]) (*connect.Response[v1.EstimateVocabProbeResponse], error)
-	GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error)
 	GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error)
 	GetReviewForecast(context.Context, *connect.Request[v1.GetReviewForecastRequest]) (*connect.Response[v1.GetReviewForecastResponse], error)
 	GetWordDetail(context.Context, *connect.Request[v1.GetWordDetailRequest]) (*connect.Response[v1.GetWordDetailResponse], error)
@@ -650,30 +582,6 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 		VocabServiceGetProductionAttemptProcedure,
 		svc.GetProductionAttempt,
 		connect.WithSchema(vocabServiceMethods.ByName("GetProductionAttempt")),
-		connect.WithHandlerOptions(opts...),
-	)
-	vocabServiceStartVocabProbeHandler := connect.NewUnaryHandler(
-		VocabServiceStartVocabProbeProcedure,
-		svc.StartVocabProbe,
-		connect.WithSchema(vocabServiceMethods.ByName("StartVocabProbe")),
-		connect.WithHandlerOptions(opts...),
-	)
-	vocabServiceSubmitVocabProbeHandler := connect.NewUnaryHandler(
-		VocabServiceSubmitVocabProbeProcedure,
-		svc.SubmitVocabProbe,
-		connect.WithSchema(vocabServiceMethods.ByName("SubmitVocabProbe")),
-		connect.WithHandlerOptions(opts...),
-	)
-	vocabServiceEstimateVocabProbeHandler := connect.NewUnaryHandler(
-		VocabServiceEstimateVocabProbeProcedure,
-		svc.EstimateVocabProbe,
-		connect.WithSchema(vocabServiceMethods.ByName("EstimateVocabProbe")),
-		connect.WithHandlerOptions(opts...),
-	)
-	vocabServiceGetVocabAbilityHandler := connect.NewUnaryHandler(
-		VocabServiceGetVocabAbilityProcedure,
-		svc.GetVocabAbility,
-		connect.WithSchema(vocabServiceMethods.ByName("GetVocabAbility")),
 		connect.WithHandlerOptions(opts...),
 	)
 	vocabServiceGetVocabStatsHandler := connect.NewUnaryHandler(
@@ -800,14 +708,6 @@ func NewVocabServiceHandler(svc VocabServiceHandler, opts ...connect.HandlerOpti
 			vocabServiceSubmitProductionHandler.ServeHTTP(w, r)
 		case VocabServiceGetProductionAttemptProcedure:
 			vocabServiceGetProductionAttemptHandler.ServeHTTP(w, r)
-		case VocabServiceStartVocabProbeProcedure:
-			vocabServiceStartVocabProbeHandler.ServeHTTP(w, r)
-		case VocabServiceSubmitVocabProbeProcedure:
-			vocabServiceSubmitVocabProbeHandler.ServeHTTP(w, r)
-		case VocabServiceEstimateVocabProbeProcedure:
-			vocabServiceEstimateVocabProbeHandler.ServeHTTP(w, r)
-		case VocabServiceGetVocabAbilityProcedure:
-			vocabServiceGetVocabAbilityHandler.ServeHTTP(w, r)
 		case VocabServiceGetVocabStatsProcedure:
 			vocabServiceGetVocabStatsHandler.ServeHTTP(w, r)
 		case VocabServiceGetReviewForecastProcedure:
@@ -889,22 +789,6 @@ func (UnimplementedVocabServiceHandler) SubmitProduction(context.Context, *conne
 
 func (UnimplementedVocabServiceHandler) GetProductionAttempt(context.Context, *connect.Request[v1.GetProductionAttemptRequest]) (*connect.Response[v1.GetProductionAttemptResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetProductionAttempt is not implemented"))
-}
-
-func (UnimplementedVocabServiceHandler) StartVocabProbe(context.Context, *connect.Request[v1.StartVocabProbeRequest]) (*connect.Response[v1.StartVocabProbeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.StartVocabProbe is not implemented"))
-}
-
-func (UnimplementedVocabServiceHandler) SubmitVocabProbe(context.Context, *connect.Request[v1.SubmitVocabProbeRequest]) (*connect.Response[v1.SubmitVocabProbeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.SubmitVocabProbe is not implemented"))
-}
-
-func (UnimplementedVocabServiceHandler) EstimateVocabProbe(context.Context, *connect.Request[v1.EstimateVocabProbeRequest]) (*connect.Response[v1.EstimateVocabProbeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.EstimateVocabProbe is not implemented"))
-}
-
-func (UnimplementedVocabServiceHandler) GetVocabAbility(context.Context, *connect.Request[v1.GetVocabAbilityRequest]) (*connect.Response[v1.GetVocabAbilityResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("vocab.v1.VocabService.GetVocabAbility is not implemented"))
 }
 
 func (UnimplementedVocabServiceHandler) GetVocabStats(context.Context, *connect.Request[v1.GetVocabStatsRequest]) (*connect.Response[v1.GetVocabStatsResponse], error) {

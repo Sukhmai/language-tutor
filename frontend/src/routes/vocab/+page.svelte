@@ -3,8 +3,6 @@
 	import { APP_NAME } from '$lib/brand';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import type { VocabStats } from '$lib/gen/vocab/v1/vocab_pb';
-	import Button from '$lib/ui/Button.svelte';
-	import Eyebrow from '$lib/ui/Eyebrow.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -57,29 +55,6 @@
 		const hours = Math.max(0, seconds) / 3600;
 		return hours.toLocaleString(locale, { maximumFractionDigits: hours < 10 ? 1 : 0 });
 	}
-
-	// The vocabulary check card. The status block only exists once a check has
-	// finished: before that there is no estimate to describe the precision of.
-	const ability = $derived(stats?.hasAbility ? stats.ability : undefined);
-	const probeCount = $derived(stats?.probeCount ?? 0);
-	const hasChecked = $derived(probeCount > 0 && !!ability);
-	const precision = $derived(Math.min(Math.max(ability?.precision ?? 0, 0), 1));
-	const precisionSegments = $derived(
-		Array.from({ length: 4 }, (_, i) => Math.min(Math.max(precision * 4 - i, 0), 1))
-	);
-	const lastCheckLabel = $derived.by(() => {
-		if (!stats?.lastProbeAt) return '';
-		const days = Math.max(0, Math.floor((Date.now() - Date.parse(stats.lastProbeAt)) / 86_400_000));
-		return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
-	});
-	const checkSummary = $derived(
-		[
-			probeCount === 1 ? m.vocabCheckCountOne() : m.vocabCheckCount({ count: probeCount }),
-			lastCheckLabel && m.vocabCheckLast({ when: lastCheckLabel })
-		]
-			.filter(Boolean)
-			.join(' · ')
-	);
 
 	const videoSeconds = $derived(stats?.videoSeconds ?? 0);
 	const practiceSeconds = $derived(stats?.practiceSeconds ?? 0);
@@ -166,52 +141,6 @@
 
 		<p class="method-note"><span aria-hidden="true">↳</span> {m.vocabLevelMethod()}</p>
 	</section>
-
-	<section class="check-card" aria-labelledby="check-heading">
-		<div class="check-copy">
-			<Eyebrow size="sm">
-				<span class="check-mode nowrap">{m.vocabCheckCardEyebrow()}</span>
-				<span class="nowrap">{m.vocabCheckCardEyebrowSuffix()}</span>
-			</Eyebrow>
-			<h2 id="check-heading">{m.vocabCheckCardTitle()}</h2>
-			<p class="check-body">{m.vocabCheckCardBody()}</p>
-
-			{#if hasChecked && ability}
-				<div class="check-status">
-					<div class="status-head">
-						<Eyebrow size="sm">{m.vocabCheckPrecision()}</Eyebrow>
-						<strong>{Math.round(precision * 100)}%</strong>
-					</div>
-					<div class="status-bar" aria-hidden="true">
-						{#each precisionSegments as fill, i (i)}
-							<span
-								class="segment"
-								style:background={fill >= 1
-									? 'var(--main-color)'
-									: fill <= 0
-										? undefined
-										: `linear-gradient(90deg, var(--main-color) ${fill * 100}%, var(--segment-empty) ${fill * 100}%)`}
-							></span>
-						{/each}
-					</div>
-					<div class="status-foot">
-						<span>
-							{m.vocabCheckRange({
-								low: formatCount(ability.estimatedRankLow),
-								high: formatCount(ability.estimatedRankHigh)
-							})}
-						</span>
-						<span>{checkSummary}</span>
-					</div>
-				</div>
-			{/if}
-		</div>
-
-		<Button href="/assessment" size="touch" class="check-cta">
-			{hasChecked ? m.vocabCheckCardCta() : m.vocabCheckCardCtaFirst()}
-		</Button>
-	</section>
-
 </main>
 
 <style>
@@ -465,146 +394,6 @@
 		color: var(--main-color);
 	}
 
-
-	.check-card {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 1.5rem 2.5rem;
-		margin-top: 1.25rem;
-		padding: 1.5rem 2rem;
-		border: 1px solid color-mix(in srgb, var(--sub-color) 58%, transparent);
-		background: color-mix(in srgb, var(--sub-alt-color) 72%, var(--bg-color));
-		box-shadow: var(--elev-popover);
-	}
-
-	.check-copy {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		min-width: 0;
-	}
-
-	.check-copy :global(.eyebrow) {
-		flex-wrap: wrap;
-		column-gap: 0.4rem;
-	}
-
-	.nowrap {
-		white-space: nowrap;
-	}
-
-	.check-mode {
-		color: var(--main-color);
-	}
-
-	.check-copy h2 {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: var(--text-title-md);
-		font-weight: 400;
-		line-height: 1.15;
-		color: var(--text-color);
-	}
-
-	.check-body {
-		max-width: 30rem;
-		margin: 0;
-		font-size: var(--text-body-md);
-		line-height: 1.5;
-		color: color-mix(in srgb, var(--text-color) 72%, var(--bg-color));
-	}
-
-	.check-status {
-		--segment-empty: color-mix(in srgb, var(--sub-color) 22%, transparent);
-		display: flex;
-		flex-direction: column;
-		gap: 0.45rem;
-		max-width: 22rem;
-		margin-top: 0.5rem;
-	}
-
-	.status-head,
-	.status-foot {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-
-	.status-head strong {
-		font-family: var(--font-mono);
-		font-size: var(--text-label-md);
-		font-weight: 600;
-		color: var(--main-color);
-	}
-
-	.status-bar {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: 3px;
-	}
-
-	.segment {
-		height: 0.375rem;
-		border-radius: var(--radius-xs);
-		background: var(--segment-empty);
-	}
-
-	.status-foot {
-		font-family: var(--font-mono);
-		font-size: var(--text-label-sm);
-		color: var(--sub-color);
-	}
-
-	.check-card :global(.check-cta) {
-		padding-inline: 1.25rem;
-	}
-
-	@media (max-width: 700px) {
-		.check-card {
-			grid-template-columns: minmax(0, 1fr);
-			padding: 1.25rem;
-		}
-
-		.status-foot {
-			flex-direction: column;
-			gap: 0.2rem;
-		}
-	}
-
-	@media (max-width: 700px) {
-		.level-heading-row {
-			align-items: flex-start;
-			flex-direction: column;
-		}
-
-		.effective-count {
-			align-items: flex-start;
-			text-align: left;
-		}
-
-		.estimate-actions {
-			width: 100%;
-			max-width: none;
-			align-items: flex-start;
-		}
-
-		.level-readout {
-			align-items: flex-start;
-			flex-direction: column;
-			gap: 0.55rem;
-		}
-
-		.level-track {
-			display: none;
-		}
-
-		.progress-summary {
-			margin-top: 2rem;
-		}
-
-	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.track-progress,

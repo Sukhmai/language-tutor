@@ -141,27 +141,6 @@ WHERE uw.user_id = sqlc.arg(user_id)
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 3;
 
--- name: SeedProvisionalReviewCards :execrows
--- One verification card per lemma, not per seeded lexeme. The probe showed a
--- bare spelling, so "do you know this word?" is a lemma-level question;
--- callers pass only the primary lexeme's user_word (see
--- ListProbeOwnedWordRanks). Fanning cards out would put several
--- near-identical prompts for one spelling in the queue, off one answer.
---
--- Keyed by user_word_id rather than lemma for the same reason as
--- SeedWordMasteryPriors: a lemma join would also schedule the other POS the
--- reader saved from text.
-INSERT INTO review_cards (
-    user_word_id, skill, target_form, phase, next_review_at, next_review_mode
-)
-SELECT uw.id, 'lemma_recall', '', 'inferred', s.next_review_at, s.next_review_mode
-FROM unnest(sqlc.arg(user_word_ids)::uuid[]) WITH ORDINALITY AS w(user_word_id, ord)
-JOIN unnest(sqlc.arg(next_review_ats)::timestamptz[]) WITH ORDINALITY AS d(next_review_at, ord) USING (ord)
-JOIN unnest(sqlc.arg(next_review_modes)::text[]) WITH ORDINALITY AS m(next_review_mode, ord) USING (ord)
-JOIN LATERAL (SELECT d.next_review_at, m.next_review_mode) AS s ON TRUE
-JOIN user_words uw ON uw.id = w.user_word_id
-ON CONFLICT (user_word_id, skill, target_form) DO NOTHING;
-
 -- name: UpdateReviewCard :one
 UPDATE review_cards
 SET

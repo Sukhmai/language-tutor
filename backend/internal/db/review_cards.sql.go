@@ -486,42 +486,6 @@ func (q *Queries) GetReviewForecast(ctx context.Context, arg GetReviewForecastPa
 	return items, nil
 }
 
-const seedProvisionalReviewCards = `-- name: SeedProvisionalReviewCards :execrows
-INSERT INTO review_cards (
-    user_word_id, skill, target_form, phase, next_review_at, next_review_mode
-)
-SELECT uw.id, 'lemma_recall', '', 'inferred', s.next_review_at, s.next_review_mode
-FROM unnest($1::uuid[]) WITH ORDINALITY AS w(user_word_id, ord)
-JOIN unnest($2::timestamptz[]) WITH ORDINALITY AS d(next_review_at, ord) USING (ord)
-JOIN unnest($3::text[]) WITH ORDINALITY AS m(next_review_mode, ord) USING (ord)
-JOIN LATERAL (SELECT d.next_review_at, m.next_review_mode) AS s ON TRUE
-JOIN user_words uw ON uw.id = w.user_word_id
-ON CONFLICT (user_word_id, skill, target_form) DO NOTHING
-`
-
-type SeedProvisionalReviewCardsParams struct {
-	UserWordIds     []pgtype.UUID
-	NextReviewAts   []pgtype.Timestamptz
-	NextReviewModes []string
-}
-
-// One verification card per lemma, not per seeded lexeme. The probe showed a
-// bare spelling, so "do you know this word?" is a lemma-level question;
-// callers pass only the primary lexeme's user_word (see
-// ListProbeOwnedWordRanks). Fanning cards out would put several
-// near-identical prompts for one spelling in the queue, off one answer.
-//
-// Keyed by user_word_id rather than lemma for the same reason as
-// SeedWordMasteryPriors: a lemma join would also schedule the other POS the
-// reader saved from text.
-func (q *Queries) SeedProvisionalReviewCards(ctx context.Context, arg SeedProvisionalReviewCardsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, seedProvisionalReviewCards, arg.UserWordIds, arg.NextReviewAts, arg.NextReviewModes)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateReviewCard = `-- name: UpdateReviewCard :one
 UPDATE review_cards
 SET

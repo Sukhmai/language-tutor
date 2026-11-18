@@ -139,7 +139,7 @@
 		{#if videos.length === 0}
 			<p class="empty">
 				{m.practiceHubEmpty()}
-				<a href="/">{m.practiceHubEmptyLink()}</a>
+				<a href="/read">{m.practiceHubEmptyLink()}</a>
 			</p>
 		{:else}
 			{#if featured}

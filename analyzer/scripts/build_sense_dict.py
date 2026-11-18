@@ -71,6 +71,11 @@ import re
 import urllib.request
 from pathlib import Path
 
+try:  # run as a script (scripts/ on sys.path) or imported as scripts.* in tests
+    from sense_pointers import is_pointer_gloss, order_senses, resolve_pointers
+except ImportError:
+    from scripts.sense_pointers import is_pointer_gloss, order_senses, resolve_pointers
+
 DUMP_URL = "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz"
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 FREQ_CSV_PATH = DATA_DIR / "es_lemma_freq.csv"
@@ -343,7 +348,10 @@ def choose_primary(
     if override in available:
         return override
 
-    defined = [pos for pos in available if not VARIANT_GLOSS_RE.match(rank1_gloss.get(pos, ""))]
+    defined = [
+        pos for pos in available
+        if not (VARIANT_GLOSS_RE.match(rank1_gloss.get(pos, "")) or is_pointer_gloss(rank1_gloss.get(pos, ""), "en"))
+    ]
     candidates = defined or available
 
     lemma_shares = shares.get(lemma)
@@ -558,6 +566,14 @@ def write_output(
     first_pos_by_lemma: dict[str, str],
     shares: dict[str, dict[str, float]],
 ) -> None:
+    # Same-meaning pointers inherit their target's definitions ("alternative
+    # form of quizá" -> "perhaps"), then empty pointers ("past participle of
+    # perder") rank after real senses, so sense_rank=1 and the primary choice
+    # below see a definition when there is one (sense_pointers.py).
+    resolved = resolve_pointers(senses_by_key, "en")
+    print(f"Resolved {resolved} pointer-only lexemes to their target's senses")
+    for key, glosses in senses_by_key.items():
+        senses_by_key[key] = order_senses(glosses, "en")
     pos_by_lemma: dict[str, list[str]] = {}
     for lemma, pos in senses_by_key:
         pos_by_lemma.setdefault(lemma, []).append(pos)

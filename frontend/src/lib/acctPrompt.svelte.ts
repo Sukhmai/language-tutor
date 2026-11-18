@@ -29,13 +29,13 @@ const MAX_DISMISSALS = 3;
 const PILL_DISMISS_BACKOFF_MS = 72 * 60 * 60 * 1000;
 
 // Ambient triggers are hidden on these routes so the nudge never lands
-// mid-task. Explicit completion triggers (practice/probe finished) ignore
+// mid-task. Explicit completion triggers (practice finished) ignore
 // this list -- finishing a session is exactly the right moment to ask.
-const SUPPRESSED_PATHS = ['/auth', '/assessment'];
+const SUPPRESSED_PATHS = ['/auth'];
 
-export type PromptReason = 'returning' | 'investment' | 'practice_complete' | 'probe_complete';
+export type PromptReason = 'returning' | 'investment' | 'practice_complete';
 
-type CompletionTrigger = 'practice_complete' | 'probe_complete';
+type CompletionTrigger = 'practice_complete';
 
 export type PromptContext = {
 	hasAccount: boolean;

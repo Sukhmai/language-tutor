@@ -8,6 +8,11 @@ Thumbs.db
 .env.*
 !.env.example
 
+# Xcode per-user state (the iOS app lives on the shorts branch)
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
 # Local production deployment credentials and host-key capture
 /amari_actions
 /amari_actions.pub

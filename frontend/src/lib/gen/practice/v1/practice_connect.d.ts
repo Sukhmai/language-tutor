@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
+import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, FinishStormRequest, FinishStormResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, GetStormHighscoresRequest, GetStormHighscoresResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, StartStormRequest, StartStormResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -127,6 +127,33 @@ export declare const PracticeService: {
       readonly name: "ListVideos",
       readonly I: typeof ListVideosRequest,
       readonly O: typeof ListVideosResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.StartStorm
+     */
+    readonly startStorm: {
+      readonly name: "StartStorm",
+      readonly I: typeof StartStormRequest,
+      readonly O: typeof StartStormResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.FinishStorm
+     */
+    readonly finishStorm: {
+      readonly name: "FinishStorm",
+      readonly I: typeof FinishStormRequest,
+      readonly O: typeof FinishStormResponse,
+      readonly kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.GetStormHighscores
+     */
+    readonly getStormHighscores: {
+      readonly name: "GetStormHighscores",
+      readonly I: typeof GetStormHighscoresRequest,
+      readonly O: typeof GetStormHighscoresResponse,
       readonly kind: MethodKind.Unary,
     },
   }

@@ -22,13 +22,13 @@ const welcomeMedia = /^\/api\/text\/[^/]+\/(audio|timing)$/;
 
 // Pages that exist only for a user. Navigating to one is itself the first
 // action, so it creates the guest.
-const userPages = ['/submit', '/practice', '/vocab', '/assessment', '/chat'];
+const userPages = ['/submit', '/practice', '/vocab', '/chat'];
 
 export function classifyCookieless({ request, url }: Pick<RequestEvent, 'request' | 'url'>): CookielessAction {
 	const { pathname } = url;
 	const read = READ.has(request.method);
 
-	if (read && (pathname === '/' || pathname === '/sitemap.xml' || /^\/share\/[^/]+$/.test(pathname))) return 'anonymous';
+	if (read && (pathname === '/' || pathname === '/read' || pathname === '/sitemap.xml' || /^\/share\/[^/]+$/.test(pathname))) return 'anonymous';
 	if (read && welcomeMedia.test(pathname)) return 'anonymous';
 	if (request.method === 'POST' && pathname === '/api/session/start') return 'anonymous';
 	// Sign-in starts and finishes without a user; the callback upgrades or

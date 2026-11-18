@@ -321,6 +321,20 @@ type ReviewCard struct {
 	UpdatedAt      pgtype.Timestamptz
 }
 
+type StormRun struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Language       string
+	TargetLanguage string
+	Words          []byte
+	Score          pgtype.Int4
+	BestStreak     pgtype.Int4
+	Answered       pgtype.Int4
+	Results        []byte
+	StartedAt      pgtype.Timestamptz
+	FinishedAt     pgtype.Timestamptz
+}
+
 type Text struct {
 	ID                          pgtype.UUID
 	UserID                      pgtype.UUID
