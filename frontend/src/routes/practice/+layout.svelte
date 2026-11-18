@@ -5,7 +5,7 @@
 	import ThreeColumnLayout from '$lib/ThreeColumnLayout.svelte';
 	import SetRail from '$lib/practice/SetRail.svelte';
 	import PracticePanel from '$lib/practice/PracticePanel.svelte';
-	import { isVideoRunnerPath } from '$lib/practice/videoSets';
+	import { isBarePracticePath } from '$lib/practice/videoSets';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
@@ -17,7 +17,7 @@
 	<title>{m.practiceHubTitleTab()} · {APP_NAME}</title>
 </svelte:head>
 
-{#if isVideoRunnerPath(page.url.pathname)}
+{#if isBarePracticePath(page.url.pathname)}
 	{@render children()}
 {:else}
 <ThreeColumnLayout

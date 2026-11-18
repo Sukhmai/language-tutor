@@ -27,6 +27,13 @@ import urllib.request
 
 import spacy
 
+import sys
+
+# Shared with analyzer/scripts (the repo is mounted whole when these run in the
+# analyzer image).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analyzer" / "scripts"))
+from sense_pointers import is_pointer_gloss, order_senses, resolve_pointers  # noqa: E402
+
 
 FREQUENCY_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
 OPUS_URL = "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz"
@@ -282,11 +289,17 @@ def build_senses(output_dir: Path) -> dict:
         if key[0] in target_lemmas and (key in senses or key[1] in shares.get(key[0], {})):
             senses[key] = [gloss] + [existing for existing in senses[key]
                                      if existing.casefold().rstrip(".;") != gloss.casefold()]
+    # Same-meaning pointers inherit their target's senses, pointer glosses ("Grafía alternativa de valour.") rank last and never
+    # make a POS the primary when another POS has a real rank-1 sense.
+    resolve_pointers(senses, "es")
+    for key in senses:
+        senses[key] = order_senses(senses[key], "es")
     for lemma, pos in senses:
         by_lemma[lemma].append(pos)
     primary = {}
     for lemma, poses in by_lemma.items():
-        primary[lemma] = min(poses, key=lambda pos: (-shares.get(lemma, {}).get(pos, 0), pos))
+        defined = [pos for pos in poses if not is_pointer_gloss(senses[(lemma, pos)][0], "es")] or poses
+        primary[lemma] = min(defined, key=lambda pos: (-shares.get(lemma, {}).get(pos, 0), pos))
     output = output_dir / "en_es_lemma_senses.csv"
     rows = 0
     with output.open("w", newline="", encoding="utf-8") as file:

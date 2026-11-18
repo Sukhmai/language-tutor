@@ -595,7 +595,7 @@
 		{shown.languagePending ? m.railDetectingLanguage() : `${shown.language.toUpperCase()} · material`}
 	</p>
 	<h1>{data.thread.title || data.thread.preview}</h1>
-	{#if !isAnonymous() && data.text.analyzedAt && (page.url.pathname === `/thread/${data.thread.id}` || page.url.pathname === '/')}
+	{#if !isAnonymous() && data.text.analyzedAt && (page.url.pathname === `/thread/${data.thread.id}` || page.url.pathname === '/read')}
 		<div class="share-tools">
 			{#if form?.shareId}
 				{@const link = `${page.url.origin}/share/${form.shareId}`}

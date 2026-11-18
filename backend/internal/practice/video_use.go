@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
@@ -14,8 +13,8 @@ import (
 	"github.com/sukhmai/language-tutor/internal/db"
 	analyzerv1 "github.com/sukhmai/language-tutor/internal/gen/analyzer/v1"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/learner"
 	"github.com/sukhmai/language-tutor/internal/mastery"
-	"github.com/sukhmai/language-tutor/internal/review"
 )
 
 func (h *Handlers) HandleGradeVideoUse(ctx context.Context, task *asynq.Task) error {
@@ -69,39 +68,12 @@ func (h *Handlers) HandleGradeVideoUse(ctx context.Context, task *asynq.Task) er
 		return nil
 	}
 	q := h.queries.WithTx(tx)
-	priorRows, err := q.GetWordMasteryForWord(ctx, word)
-	if err != nil {
-		return err
-	}
-	prior := mastery.Composite(toSkillStates(priorRows))
-	row, err := q.GetWordMastery(ctx, db.GetWordMasteryParams{UserWordID: word, Skill: mastery.SkillProduction, TargetForm: ""})
-	if errors.Is(err, pgx.ErrNoRows) {
-		row, err = q.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{UserWordID: word, Skill: mastery.SkillProduction, TargetForm: ""})
-	}
-	if err != nil {
-		return err
-	}
-	if prior > 0 && row.ProvisionalStrength == 0 && row.VerifiedPositiveWeight == 0 && row.VerifiedNegativeWeight == 0 {
-		if err = q.SeedSkillPriorFromComposite(ctx, db.SeedSkillPriorFromCompositeParams{UserWordID: word, Skill: mastery.SkillProduction, TargetForm: "", ProvisionalProbability: prior, ProvisionalStrength: mastery.NewSkillPriorStrength, ModelVersion: mastery.ModelVersion}); err != nil {
-			return err
-		}
-		row.ProvisionalProbability = prior
-		row.ProvisionalStrength = mastery.NewSkillPriorStrength
-	}
-	state := mastery.ApplyEvidence(mastery.State{ProvisionalProbability: row.ProvisionalProbability, ProvisionalStrength: row.ProvisionalStrength, VerifiedPositive: row.VerifiedPositiveWeight, VerifiedNegative: row.VerifiedNegativeWeight}, outcome, 1)
-	if _, err = q.UpdateWordMastery(ctx, db.UpdateWordMasteryParams{UserWordID: word, Skill: mastery.SkillProduction, TargetForm: "", VerifiedPositiveWeight: state.VerifiedPositive, VerifiedNegativeWeight: state.VerifiedNegative, MasteryProbability: mastery.SkillScore(state, prior), LastEvidenceAt: pgtype.Timestamptz{Valid: true, Time: time.Now()}, ModelVersion: mastery.ModelVersion}); err != nil {
-		return err
-	}
-	rows, err := q.GetWordMasteryForWord(ctx, word)
-	if err != nil {
-		return err
-	}
-	score := mastery.Composite(toSkillStates(rows))
 	evidence, _ := json.Marshal(map[string]any{"points": points, "target_use": grade.TargetUse})
-	if _, err = q.InsertEvidenceEvent(ctx, db.InsertEvidenceEventParams{UserWordID: word, Skill: mastery.SkillProduction, Source: "video_practice", TargetForm: "", Outcome: outcome, Weight: 1, SourceID: id, Metadata: evidence, MasteryAfter: pgtype.Float8{Float64: score, Valid: true}}); err != nil {
-		return err
-	}
-	if _, err = q.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{ID: word, UserID: user, MasteryScore: score, Status: review.StatusFor(score, false)}); err != nil {
+	if _, err = learner.Record(ctx, q, learner.Evidence{
+		UserID: user, UserWordID: word, SourceID: id,
+		Skill: mastery.SkillProduction, Source: mastery.SourceVideoPractice,
+		Outcome: outcome, Weight: 1, Metadata: evidence,
+	}); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE video_practice_attempts SET status='graded',correct=$2,feedback=$3,response=response || jsonb_build_object('correction',$4::text,'tokens',$5::jsonb) WHERE id=$1`, id, outcome >= 0.5, grade.Feedback, grade.Correction, tokensJSON)

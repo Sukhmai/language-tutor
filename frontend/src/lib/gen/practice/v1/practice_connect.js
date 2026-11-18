@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
+import { AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, FinishStormRequest, FinishStormResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, GetStormHighscoresRequest, GetStormHighscoresResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, StartStormRequest, StartStormResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse } from "./practice_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -127,6 +127,33 @@ export const PracticeService = {
       name: "ListVideos",
       I: ListVideosRequest,
       O: ListVideosResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.StartStorm
+     */
+    startStorm: {
+      name: "StartStorm",
+      I: StartStormRequest,
+      O: StartStormResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.FinishStorm
+     */
+    finishStorm: {
+      name: "FinishStorm",
+      I: FinishStormRequest,
+      O: FinishStormResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * @generated from rpc practice.v1.PracticeService.GetStormHighscores
+     */
+    getStormHighscores: {
+      name: "GetStormHighscores",
+      I: GetStormHighscoresRequest,
+      O: GetStormHighscoresResponse,
       kind: MethodKind.Unary,
     },
   }

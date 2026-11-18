@@ -50,6 +50,12 @@ export function isVideoRunnerPath(pathname: string): boolean {
 	return /^\/practice\/video\/[^/]+\/?$/.test(pathname);
 }
 
+// Full-screen practice takeovers that skip the three-column shell: the video
+// runner and Word Storm.
+export function isBarePracticePath(pathname: string): boolean {
+	return isVideoRunnerPath(pathname) || /^\/practice\/storm\/?$/.test(pathname);
+}
+
 // The section shape of a standard ten-item video set (videopractice.Plan),
 // for previewing an excerpt that has no set yet.
 export const VIDEO_SET_SHAPE: ArcItem[] = [

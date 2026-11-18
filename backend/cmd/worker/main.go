@@ -98,7 +98,6 @@ func main() {
 	mux.HandleFunc(jobs.TypePlanExcerpts, handlers.InstrumentJob(jobs.TypePlanExcerpts, handlers.HandlePlanExcerpts))
 	mux.HandleFunc(jobs.TypeScoreShadowProsody, handlers.InstrumentJob(jobs.TypeScoreShadowProsody, handlers.HandleScoreShadowProsody))
 	mux.HandleFunc(jobs.TypeGenerateLemmaSenses, handlers.InstrumentJob(jobs.TypeGenerateLemmaSenses, handlers.HandleGenerateLemmaSenses))
-	mux.HandleFunc(jobs.TypeBackfillProbeWordContexts, handlers.InstrumentJob(jobs.TypeBackfillProbeWordContexts, handlers.HandleBackfillProbeWordContexts))
 	mux.HandleFunc(jobs.TypeGradeProduction, practiceHandlers.HandleGradeProduction)
 	mux.HandleFunc(jobs.TypeGeneratePracticeQuestion, practiceHandlers.HandleGeneratePracticeQuestion)
 	mux.HandleFunc(jobs.TypeGradeVideoUse, practiceHandlers.HandleGradeVideoUse)

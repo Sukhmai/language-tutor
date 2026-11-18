@@ -1,6 +1,6 @@
 import { ReviewMode } from './gen/vocab/v1/vocab_pb';
 
-export type MasteryEventKind = 'recognition' | 'typed_recognition' | 'recall' | 'production' | 'other';
+export type MasteryEventKind = 'recognition' | 'typed_recognition' | 'recall' | 'production' | 'storm' | 'other';
 
 // Prefer the stable skill identifier. Mode is a compatibility fallback for
 // events returned by an older API that predates ReviewEvent.skill.
@@ -11,6 +11,9 @@ export function masteryEventKind(skill: string, source: string, mode: ReviewMode
 	) {
 		return 'production';
 	}
+	// Word Storm writes its own evidence; name it so those rows are
+	// identifiable in the history.
+	if (source === 'storm') return 'storm';
 	// A new source represents a new kind of learning event even if it happens
 	// to update an existing skill. Show the generic label until that source has
 	// an intentional localized name.

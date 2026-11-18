@@ -16,7 +16,10 @@
 		contextCount = 0,
 		tiers = [],
 		hasAccount = false,
-		inSheet = false
+		inSheet = false,
+		embedded = false,
+		highlightIndex = -1,
+		lastPointTone = undefined
 	}: {
 		word?: UserWord;
 		history?: ReviewEvent[];
@@ -29,6 +32,14 @@
 		// full-height column shell and let the sheet body own scrolling. The
 		// non-sheet instance hides itself at the mobile breakpoint.
 		inSheet?: boolean;
+		// Hosted inside another surface (the Word Storm recap sheet): shed the
+		// sticky column shell, rail and settings at every width.
+		embedded?: boolean;
+		// Index into `history` (newest-first) of the event to mark, e.g. the one
+		// a practice run just wrote. -1 marks nothing.
+		highlightIndex?: number;
+		// Adds a dot on the chart's last point: that run's answer was right/wrong.
+		lastPointTone?: 'ok' | 'miss';
 	} = $props();
 
 	const tierColor = $derived(`var(${statusColorVar(word?.status)})`);
@@ -45,6 +56,8 @@
 				return m.vocabReviewTypeTypedRecognition();
 			case 'recall':
 				return m.vocabReviewTypeRecall();
+			case 'storm':
+				return m.vocabReviewTypeStorm();
 			default:
 				return m.vocabReviewTypeOther();
 		}
@@ -97,8 +110,8 @@
 	}
 </script>
 
-<aside class="word-panel" class:in-sheet={inSheet} aria-label={m.vocabThisWordLabel()}>
-	{#if !inSheet}
+<aside class="word-panel" class:in-sheet={inSheet} class:embedded aria-label={m.vocabThisWordLabel()}>
+	{#if !inSheet && !embedded}
 		<div class="app-nav"><AppNav variant="rail" /></div>
 	{/if}
 	{#if word}
@@ -146,6 +159,13 @@
 								})}
 							</span>
 						{/if}
+						{#if lastPointTone}
+							<span
+								class="last-dot {lastPointTone}"
+								style={`left:${((CHART_W - CHART_PAD) / CHART_W) * 100}%; top:${(yFor(points[points.length - 1]) / CHART_H) * 100}%`}
+								aria-hidden="true"
+							></span>
+						{/if}
 					</div>
 				{/if}
 			</section>
@@ -163,7 +183,7 @@
 				{:else}
 					<ul>
 						{#each history as event, i (event.reviewedAt + i)}
-							<li>
+							<li class:highlight={i === highlightIndex}>
 								<span class="left">
 									<span
 										class="dot"
@@ -190,7 +210,7 @@
 	{/if}
 
 	<div class="bottom">
-		{#if !inSheet}
+		{#if !inSheet && !embedded}
 			<StudySettings {hasAccount} />
 		{/if}
 	</div>
@@ -323,6 +343,19 @@
 		stroke: none;
 	}
 
+	.chart .last-dot {
+		position: absolute;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		transform: translate(-50%, -50%);
+		background: var(--success-color);
+	}
+
+	.chart .last-dot.miss {
+		background: var(--error-color);
+	}
+
 	.chart .guide {
 		stroke: color-mix(in srgb, var(--main-color) 28%, transparent);
 		stroke-width: 1;
@@ -393,6 +426,13 @@
 		color: color-mix(in srgb, var(--sub-color) 70%, var(--bg-color));
 	}
 
+	.log li.highlight {
+		margin: 0 -6px;
+		padding: 3px 6px;
+		border-radius: var(--radius-xs);
+		background: color-mix(in srgb, var(--bg-color) 70%, transparent);
+	}
+
 	.log .left {
 		display: flex;
 		align-items: center;
@@ -437,8 +477,23 @@
 	   vocab/+layout). The desktop `right` instance hides -- mirrors StudyPanel
 	   -- and the sheet copy sheds its sticky full-height shell so the sheet
 	   owns scrolling. Above 700px it stays the desktop column at every width. */
+	/* Embedded (Word Storm recap): the host owns the shell and the padding. */
+	.word-panel.embedded {
+		position: static;
+		height: auto;
+		flex: 1 1 auto;
+		border: 0;
+		background: transparent;
+	}
+
+	.word-panel.embedded .body {
+		flex: 0 0 auto;
+		overflow-y: visible;
+		padding: 0;
+	}
+
 	@media (max-width: 700px) {
-		.word-panel:not(.in-sheet) {
+		.word-panel:not(.in-sheet):not(.embedded) {
 			display: none;
 		}
 

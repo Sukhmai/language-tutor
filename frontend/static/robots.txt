@@ -1,8 +1,9 @@
-# `/` is the only public page. Everything else belongs to a signed-in
+# `/` (home) and `/read` (the welcome reader) are the only public pages. Everything else belongs to a signed-in
 # learner (a guest's own threads, practice, vocabulary) and is of no use to
 # search engines.
 User-agent: *
 Allow: /$
+Allow: /read$
 Disallow: /thread/
 Disallow: /submit
 Disallow: /practice

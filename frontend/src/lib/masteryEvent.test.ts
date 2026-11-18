@@ -10,6 +10,10 @@ describe('masteryEventKind', () => {
 		expect(masteryEventKind('free_composition', 'free_composition', ReviewMode.UNSPECIFIED)).toBe('production');
 	});
 
+	it('names Word Storm evidence', () => {
+		expect(masteryEventKind('meaning_recognition', 'storm', ReviewMode.UNSPECIFIED)).toBe('storm');
+	});
+
 	it('keeps an unknown future exercise visible under the generic label', () => {
 		expect(masteryEventKind('future_listening_exercise', 'listening_challenge', ReviewMode.UNSPECIFIED)).toBe('other');
 		expect(masteryEventKind('meaning_recognition', 'future_quiz', ReviewMode.RECOGNITION)).toBe('other');

@@ -3,7 +3,7 @@ import { getPracticeClient } from '$lib/server/practiceClient';
 import { forecastTimezone } from '$lib/server/timezone';
 import { loadPracticeLanguage } from '$lib/server/practiceLanguage';
 import { practiceSetsPageSize, readPracticeSort } from '$lib/practiceSort';
-import { isVideoRunnerPath } from '$lib/practice/videoSets';
+import { isBarePracticePath } from '$lib/practice/videoSets';
 import { toLibraryVideo, type LibraryVideo } from '$lib/practice/library';
 import type { LayoutServerLoad } from './$types';
 
@@ -18,8 +18,8 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies, depends, pa
 	const sort = readPracticeSort(url);
 	const { dueCount, hasAccount } = await parent();
 
-	// The video runner renders bare, so skip the shell's fetches for it.
-	if (isVideoRunnerPath(url.pathname)) {
+	// Bare takeovers (video runner, storm) render without the shell, so skip the shell's fetches for it.
+	if (isBarePracticePath(url.pathname)) {
 		return {
 			dueCount,
 			hasAccount,
