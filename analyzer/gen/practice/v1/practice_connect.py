@@ -16,7 +16,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import practice_pb
-from .practice_pb import AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse
+from .practice_pb import AbandonSetRequest, AbandonSetResponse, BeginSetRequest, BeginSetResponse, ChooseUseWordRequest, ChooseUseWordResponse, FinishStormRequest, FinishStormResponse, GetSetRecapRequest, GetSetRecapResponse, GetSetRequest, GetSetResponse, GetStormHighscoresRequest, GetStormHighscoresResponse, InspectWordRequest, InspectWordResponse, LinkSavedWordsRequest, LinkSavedWordsResponse, ListSetsRequest, ListSetsResponse, ListVideosRequest, ListVideosResponse, SkipItemRequest, SkipItemResponse, StartSetRequest, StartSetResponse, StartStormRequest, StartStormResponse, SubmitAnswerRequest, SubmitAnswerResponse, SuggestExcerptsRequest, SuggestExcerptsResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -65,6 +65,15 @@ class PracticeService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_videos(self, request: ListVideosRequest, ctx: RequestContext[ListVideosRequest, ListVideosResponse], /) -> ListVideosResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def start_storm(self, request: StartStormRequest, ctx: RequestContext[StartStormRequest, StartStormResponse], /) -> StartStormResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def finish_storm(self, request: FinishStormRequest, ctx: RequestContext[FinishStormRequest, FinishStormResponse], /) -> FinishStormResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_storm_highscores(self, request: GetStormHighscoresRequest, ctx: RequestContext[GetStormHighscoresRequest, GetStormHighscoresResponse], /) -> GetStormHighscoresResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -214,6 +223,36 @@ class PracticeServiceASGIApplication(ConnectASGIApplication[PracticeService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.list_videos,
+                ),
+                "/practice.v1.PracticeService/StartStorm": Endpoint.unary(
+                    method=MethodInfo(
+                        name="StartStorm",
+                        service_name="practice.v1.PracticeService",
+                        input=StartStormRequest,
+                        output=StartStormResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.start_storm,
+                ),
+                "/practice.v1.PracticeService/FinishStorm": Endpoint.unary(
+                    method=MethodInfo(
+                        name="FinishStorm",
+                        service_name="practice.v1.PracticeService",
+                        input=FinishStormRequest,
+                        output=FinishStormResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.finish_storm,
+                ),
+                "/practice.v1.PracticeService/GetStormHighscores": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetStormHighscores",
+                        service_name="practice.v1.PracticeService",
+                        input=GetStormHighscoresRequest,
+                        output=GetStormHighscoresResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.get_storm_highscores,
                 ),
             },
             interceptors=interceptors,
@@ -489,6 +528,66 @@ class PracticeServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def start_storm(
+        self,
+        request: StartStormRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> StartStormResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="StartStorm",
+                service_name="practice.v1.PracticeService",
+                input=StartStormRequest,
+                output=StartStormResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def finish_storm(
+        self,
+        request: FinishStormRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> FinishStormResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="FinishStorm",
+                service_name="practice.v1.PracticeService",
+                input=FinishStormRequest,
+                output=FinishStormResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def get_storm_highscores(
+        self,
+        request: GetStormHighscoresRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetStormHighscoresResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetStormHighscores",
+                service_name="practice.v1.PracticeService",
+                input=GetStormHighscoresRequest,
+                output=GetStormHighscoresResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 class PracticeServiceSync(Protocol):
     def suggest_excerpts(self, request: SuggestExcerptsRequest, ctx: RequestContext[SuggestExcerptsRequest, SuggestExcerptsResponse], /) -> SuggestExcerptsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
@@ -527,6 +626,15 @@ class PracticeServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_videos(self, request: ListVideosRequest, ctx: RequestContext[ListVideosRequest, ListVideosResponse], /) -> ListVideosResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def start_storm(self, request: StartStormRequest, ctx: RequestContext[StartStormRequest, StartStormResponse], /) -> StartStormResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def finish_storm(self, request: FinishStormRequest, ctx: RequestContext[FinishStormRequest, FinishStormResponse], /) -> FinishStormResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_storm_highscores(self, request: GetStormHighscoresRequest, ctx: RequestContext[GetStormHighscoresRequest, GetStormHighscoresResponse], /) -> GetStormHighscoresResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -674,6 +782,36 @@ class PracticeServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.list_videos,
+                ),
+                "/practice.v1.PracticeService/StartStorm": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="StartStorm",
+                        service_name="practice.v1.PracticeService",
+                        input=StartStormRequest,
+                        output=StartStormResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.start_storm,
+                ),
+                "/practice.v1.PracticeService/FinishStorm": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="FinishStorm",
+                        service_name="practice.v1.PracticeService",
+                        input=FinishStormRequest,
+                        output=FinishStormResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.finish_storm,
+                ),
+                "/practice.v1.PracticeService/GetStormHighscores": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetStormHighscores",
+                        service_name="practice.v1.PracticeService",
+                        input=GetStormHighscoresRequest,
+                        output=GetStormHighscoresResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.get_storm_highscores,
                 ),
             },
             interceptors=interceptors,
@@ -931,6 +1069,63 @@ class PracticeServiceClientSync(ConnectClientSync):
                 service_name="practice.v1.PracticeService",
                 input=ListVideosRequest,
                 output=ListVideosResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def start_storm(
+        self,
+        request: StartStormRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> StartStormResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="StartStorm",
+                service_name="practice.v1.PracticeService",
+                input=StartStormRequest,
+                output=StartStormResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def finish_storm(
+        self,
+        request: FinishStormRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> FinishStormResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="FinishStorm",
+                service_name="practice.v1.PracticeService",
+                input=FinishStormRequest,
+                output=FinishStormResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_storm_highscores(
+        self,
+        request: GetStormHighscoresRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None, 
+        timeout_ms: int | None = None,
+    ) -> GetStormHighscoresResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetStormHighscores",
+                service_name="practice.v1.PracticeService",
+                input=GetStormHighscoresRequest,
+                output=GetStormHighscoresResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

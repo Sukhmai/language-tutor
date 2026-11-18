@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, EstimateVocabProbeRequest, EstimateVocabProbeResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabAbilityRequest, GetVocabAbilityResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, ResetWordRequest, ResetWordResponse, SaveWordRequest, SaveWordResponse, StartVocabProbeRequest, StartVocabProbeResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse, SubmitVocabProbeRequest, SubmitVocabProbeResponse } from "./vocab_pb.js";
+import { AbandonPracticeSessionRequest, AbandonPracticeSessionResponse, CommitAnkiImportRequest, CommitAnkiImportResponse, ExportAnkiPackageRequest, ExportAnkiPackageResponse, GetActivePracticeSessionRequest, GetActivePracticeSessionResponse, GetDueCountRequest, GetDueCountResponse, GetPracticeDiscoveriesRequest, GetPracticeDiscoveriesResponse, GetPracticePassagesRequest, GetPracticePassagesResponse, GetPracticeProgressRequest, GetPracticeProgressResponse, GetPracticeRhythmRequest, GetPracticeRhythmResponse, GetPracticeSetRecapRequest, GetPracticeSetRecapResponse, GetPracticeSetsRequest, GetPracticeSetsResponse, GetPracticeTierFlowRequest, GetPracticeTierFlowResponse, GetProductionAttemptRequest, GetProductionAttemptResponse, GetReviewForecastRequest, GetReviewForecastResponse, GetSavedLexemesRequest, GetSavedLexemesResponse, GetVocabStatsRequest, GetVocabStatsResponse, GetWordDetailRequest, GetWordDetailResponse, InspectAnkiImportRequest, InspectAnkiImportResponse, ListDueWordsRequest, ListDueWordsResponse, ListUserWordsRequest, ListUserWordsResponse, PreviewAnkiImportRequest, PreviewAnkiImportResponse, PreviewPracticeSessionRequest, PreviewPracticeSessionResponse, RemoveWordRequest, RemoveWordResponse, ResetWordRequest, ResetWordResponse, SaveWordRequest, SaveWordResponse, SubmitAnswerRequest, SubmitAnswerResponse, SubmitProductionRequest, SubmitProductionResponse } from "./vocab_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -100,42 +100,6 @@ export declare const VocabService: {
       readonly name: "GetProductionAttempt",
       readonly I: typeof GetProductionAttemptRequest,
       readonly O: typeof GetProductionAttemptResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc vocab.v1.VocabService.StartVocabProbe
-     */
-    readonly startVocabProbe: {
-      readonly name: "StartVocabProbe",
-      readonly I: typeof StartVocabProbeRequest,
-      readonly O: typeof StartVocabProbeResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc vocab.v1.VocabService.SubmitVocabProbe
-     */
-    readonly submitVocabProbe: {
-      readonly name: "SubmitVocabProbe",
-      readonly I: typeof SubmitVocabProbeRequest,
-      readonly O: typeof SubmitVocabProbeResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc vocab.v1.VocabService.EstimateVocabProbe
-     */
-    readonly estimateVocabProbe: {
-      readonly name: "EstimateVocabProbe",
-      readonly I: typeof EstimateVocabProbeRequest,
-      readonly O: typeof EstimateVocabProbeResponse,
-      readonly kind: MethodKind.Unary,
-    },
-    /**
-     * @generated from rpc vocab.v1.VocabService.GetVocabAbility
-     */
-    readonly getVocabAbility: {
-      readonly name: "GetVocabAbility",
-      readonly I: typeof GetVocabAbilityRequest,
-      readonly O: typeof GetVocabAbilityResponse,
       readonly kind: MethodKind.Unary,
     },
     /**

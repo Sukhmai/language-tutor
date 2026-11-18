@@ -21,7 +21,7 @@
 </script>
 
 <nav class:bottom={variant === 'bottom'} class:rail={variant === 'rail'} aria-label={m.appNavigationLabel()}>
-	<a href="/" class:active={area === 'read'} aria-current={area === 'read' ? 'page' : undefined}>
+	<a href="/read" class:active={area === 'read'} aria-current={area === 'read' ? 'page' : undefined}>
 		<svg viewBox="0 0 20 20" aria-hidden="true">
 			<path d="M3.25 4.25c2.3-.55 4.5-.18 6.75 1.15v10.35c-2.25-1.33-4.45-1.7-6.75-1.15V4.25Z" />
 			<path d="M16.75 4.25c-2.3-.55-4.5-.18-6.75 1.15v10.35c2.25-1.33 4.45-1.7 6.75-1.15V4.25Z" />

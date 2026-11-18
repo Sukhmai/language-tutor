@@ -143,11 +143,13 @@ func recomputeWord(ctx context.Context, tx pgx.Tx, wordID string) (wordsChanged,
 	type event struct {
 		id      string
 		key     skillKey
-		source  string
 		outcome float64
+		// weight is replayed as stored: products set it (retry, accent
+		// slip, source quality) at write time via learner.Record.
+		weight float64
 	}
 	erows, err := tx.Query(ctx, `
-		SELECT id, skill, target_form, source, outcome
+		SELECT id, skill, target_form, outcome, weight
 		FROM evidence_events WHERE user_word_id = $1
 		ORDER BY created_at, id`, wordID)
 	if err != nil {
@@ -156,7 +158,7 @@ func recomputeWord(ctx context.Context, tx pgx.Tx, wordID string) (wordsChanged,
 	var events []event
 	for erows.Next() {
 		var e event
-		if err := erows.Scan(&e.id, &e.key.skill, &e.key.targetForm, &e.source, &e.outcome); err != nil {
+		if err := erows.Scan(&e.id, &e.key.skill, &e.key.targetForm, &e.outcome, &e.weight); err != nil {
 			erows.Close()
 			return 0, 0, 0, err
 		}
@@ -185,7 +187,7 @@ func recomputeWord(ctx context.Context, tx pgx.Tx, wordID string) (wordsChanged,
 				a.seeded = true
 			}
 		}
-		a.st = mastery.ApplyEvidence(a.st, e.outcome, mastery.SourceWeight(e.source))
+		a.st = mastery.ApplyEvidence(a.st, e.outcome, e.weight)
 		masteryAfter[e.id] = mastery.Composite(skills.states())
 	}
 

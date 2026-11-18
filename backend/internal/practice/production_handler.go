@@ -16,8 +16,8 @@ import (
 	"github.com/sukhmai/language-tutor/internal/analytics"
 	"github.com/sukhmai/language-tutor/internal/db"
 	"github.com/sukhmai/language-tutor/internal/jobs"
+	"github.com/sukhmai/language-tutor/internal/learner"
 	"github.com/sukhmai/language-tutor/internal/mastery"
-	"github.com/sukhmai/language-tutor/internal/review"
 	"github.com/sukhmai/language-tutor/internal/text"
 )
 
@@ -101,68 +101,16 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 	defer tx.Rollback(ctx) //nolint:errcheck
 	qtx := h.queries.WithTx(tx)
 
-	priorRows, err := qtx.GetWordMasteryForWord(ctx, attempt.UserWordID)
-	if err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: load mastery: %w", err))
-	}
-	priorComposite := mastery.Composite(toSkillStates(priorRows))
-	masteryRow, err := qtx.GetWordMastery(ctx, db.GetWordMasteryParams{
-		UserWordID: attempt.UserWordID, Skill: mastery.SkillProduction, TargetForm: "",
+	// Idempotent per attempt: evidence_events_one_production_attempt makes a
+	// redelivered task fail the insert rather than double-count.
+	recorded, err := learner.Record(ctx, qtx, learner.Evidence{
+		UserID: attempt.UserID, UserWordID: attempt.UserWordID, SourceID: attempt.ID,
+		Skill: mastery.SkillProduction, Source: mastery.SourceFreeComposition,
+		Outcome: outcome, Weight: 1, Metadata: evidence,
+		At: attempt.SubmittedAt.Time,
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		masteryRow, err = qtx.UpsertWordMasteryBase(ctx, db.UpsertWordMasteryBaseParams{
-			UserWordID: attempt.UserWordID, Skill: mastery.SkillProduction, TargetForm: "",
-		})
-	}
 	if err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: upsert mastery: %w", err))
-	}
-	if priorComposite > 0 && masteryRow.ProvisionalStrength == 0 &&
-		masteryRow.VerifiedPositiveWeight == 0 && masteryRow.VerifiedNegativeWeight == 0 {
-		if err := qtx.SeedSkillPriorFromComposite(ctx, db.SeedSkillPriorFromCompositeParams{
-			UserWordID: attempt.UserWordID, Skill: mastery.SkillProduction, TargetForm: "",
-			ProvisionalProbability: priorComposite,
-			ProvisionalStrength:    mastery.NewSkillPriorStrength, ModelVersion: mastery.ModelVersion,
-		}); err != nil {
-			return h.retryOrFail(ctx, attempt, fmt.Errorf("production: seed mastery: %w", err))
-		}
-		masteryRow.ProvisionalProbability = priorComposite
-		masteryRow.ProvisionalStrength = mastery.NewSkillPriorStrength
-	}
-	state := mastery.ApplyEvidence(mastery.State{
-		ProvisionalProbability: masteryRow.ProvisionalProbability,
-		ProvisionalStrength:    masteryRow.ProvisionalStrength,
-		VerifiedPositive:       masteryRow.VerifiedPositiveWeight,
-		VerifiedNegative:       masteryRow.VerifiedNegativeWeight,
-	}, outcome, 1)
-	if _, err := qtx.UpdateWordMastery(ctx, db.UpdateWordMasteryParams{
-		UserWordID: attempt.UserWordID, Skill: mastery.SkillProduction, TargetForm: "",
-		VerifiedPositiveWeight: state.VerifiedPositive,
-		VerifiedNegativeWeight: state.VerifiedNegative,
-		MasteryProbability:     mastery.SkillScore(state, priorComposite),
-		LastEvidenceAt:         pgtype.Timestamptz{Time: attempt.SubmittedAt.Time, Valid: true},
-		ModelVersion:           mastery.ModelVersion,
-	}); err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: update mastery: %w", err))
-	}
-	masteryRows, err := qtx.GetWordMasteryForWord(ctx, attempt.UserWordID)
-	if err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: reload mastery: %w", err))
-	}
-	masteryScore := mastery.Composite(toSkillStates(masteryRows))
-	if _, err := qtx.InsertEvidenceEvent(ctx, db.InsertEvidenceEventParams{
-		UserWordID: attempt.UserWordID, Skill: mastery.SkillProduction,
-		Source: "free_composition", TargetForm: "", Outcome: outcome, Weight: 1,
-		SourceID: attempt.ID, Metadata: evidence,
-		MasteryAfter: pgtype.Float8{Float64: masteryScore, Valid: true},
-	}); err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: insert evidence: %w", err))
-	}
-	if _, err := qtx.UpdateUserWordMasteryCache(ctx, db.UpdateUserWordMasteryCacheParams{
-		ID: attempt.UserWordID, UserID: attempt.UserID, MasteryScore: masteryScore,
-		Status: review.StatusFor(masteryScore, false),
-	}); err != nil {
-		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: update word mastery: %w", err))
+		return h.retryOrFail(ctx, attempt, fmt.Errorf("production: record evidence: %w", err))
 	}
 	if _, err := qtx.CompleteProductionAttempt(ctx, db.CompleteProductionAttemptParams{
 		ID:               attempt.ID,
@@ -186,7 +134,7 @@ func (h *Handlers) HandleGradeProduction(ctx context.Context, task *asynq.Task) 
 		"task_fulfilled":     grade.TaskFulfilled, "total_points": points,
 		"detail_bonus":   grade.DetailSuccess && points > 0,
 		"ambition_bonus": grade.AmbitionSuccess && points > 0,
-		"mastery_before": priorComposite, "mastery_after": masteryScore,
+		"mastery_before": recorded.CompositeBefore, "mastery_after": recorded.Composite,
 	})
 	return nil
 }
@@ -232,17 +180,4 @@ func (h *Handlers) retryOrFail(ctx context.Context, attempt *db.ProductionAttemp
 		})
 	}
 	return cause
-}
-
-func toSkillStates(rows []*db.WordMastery) []mastery.SkillState {
-	states := make([]mastery.SkillState, len(rows))
-	for i, row := range rows {
-		states[i] = mastery.SkillState{Skill: row.Skill, State: mastery.State{
-			ProvisionalProbability: row.ProvisionalProbability,
-			ProvisionalStrength:    row.ProvisionalStrength,
-			VerifiedPositive:       row.VerifiedPositiveWeight,
-			VerifiedNegative:       row.VerifiedNegativeWeight,
-		}}
-	}
-	return states
 }

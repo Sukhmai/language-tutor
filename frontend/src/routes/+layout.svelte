@@ -32,17 +32,18 @@
 	// The practice hub and video recaps mount their own ThreeColumnLayout,
 	// while the video runner is full-bleed.
 	const onPracticeRoute = $derived(page.url.pathname.startsWith('/practice'));
-	const onAssessmentRoute = $derived(page.url.pathname === '/assessment');
+	// `/` is the bare home page: no rail, no study panel.
+	const onHomeRoute = $derived(page.url.pathname === '/');
 	// startsWith, not equality: /vocab/[id] carries its own rail and panel
 	// too, and would otherwise inherit the global sidebar and StudyPanel
 	// alongside them.
 	const onVocabRoute = $derived(page.url.pathname.startsWith('/vocab'));
 	const isAuthRoute = $derived(page.url.pathname.startsWith('/auth'));
 	const isShareRoute = $derived(page.url.pathname.startsWith('/share/'));
-	// `/` renders the reader too (the latest thread, or the welcome lesson
+	// `/read` renders the reader too (the latest thread, or the welcome lesson
 	// before the visitor has a user), so it gets the reader's chrome.
 	const isReaderRoute = $derived(
-		page.url.pathname.startsWith('/thread/') || page.url.pathname.startsWith('/share/') || page.url.pathname === '/'
+		page.url.pathname.startsWith('/thread/') || page.url.pathname.startsWith('/share/') || page.url.pathname === '/read'
 	);
 	// A shared lesson being previewed: shown as a temporary entry atop the list.
 	const sharePreview = $derived<{ shareId: string; title: string } | null>(
@@ -55,7 +56,11 @@
 				? `${readerUi.eyebrowLang.toUpperCase()} · material`
 				: m.sidebarTitle()
 	);
-	const showAppNav = $derived(!isAuthRoute && !onAssessmentRoute);
+	// Word Storm is a full-screen game and the home page is a bare landing:
+	// neither carries the Practice/Immerse/Vocab bottom bar.
+	const showAppNav = $derived(
+		!isAuthRoute && page.url.pathname !== '/' && page.url.pathname !== '/practice/storm'
+	);
 
 	// Run the sign-in nudge triggers off the layout data already loaded on
 	// every navigation. acctPrompt decides whether anything actually shows.
@@ -91,7 +96,7 @@
 
 	function threadActive(t: { id: string }) {
 		if (onSubmitRoute) return false;
-		if (page.url.pathname === '/') return t.id === data.threads[0]?.id;
+		if (page.url.pathname === '/read') return t.id === data.threads[0]?.id;
 		return page.url.pathname === `/thread/${t.id}`;
 	}
 
@@ -187,12 +192,12 @@
 {#if isAuthRoute}
 	{@render children()}
 {:else}
-	<!-- Practice, the vocabulary check and the vocabulary browser each own
+	<!-- Practice and the vocabulary browser each own
 	     their whole viewport and carry their own controls, so they render
 	     bare -- no sidebar, no study panel. Everything else gets the three
 	     column layout, with the panel holding every control that isn't
 	     reading material. -->
-	{#if onPracticeRoute || onAssessmentRoute || onVocabRoute}
+	{#if onPracticeRoute || onVocabRoute || onHomeRoute}
 		{@render children()}
 	{:else}
 		{#snippet threadList()}

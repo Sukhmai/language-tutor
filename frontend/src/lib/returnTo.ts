@@ -1,6 +1,6 @@
 // Where Exit should go when leaving a full-bleed session route.
 //
-// Practice, the vocabulary check and the vocabulary browser take over the
+// Practice and the vocabulary browser take over the
 // viewport, and their Exit used to be a hardcoded href="/" -- which drops you
 // on the default text even if you started from /?id=<something else>. The
 // study panel records where you were on the way in.

@@ -98,8 +98,9 @@ message VocabStats {
   // a raw count of only fully-"known" words.
   double effective_known_words = 2;
   repeated CEFRMarker cefr_markers = 3;
-  VocabAbility        ability      = 4;
-  bool                has_ability  = 5;
+  // 4, 5, 9, 10: the removed vocabulary check's ability estimate and history.
+  reserved 4, 5, 9, 10;
+  reserved "ability", "has_ability", "probe_count", "last_probe_at";
   // Historical effective vocabulary, derived from the same mastery-weighted
   // sum as effective_known_words. Days without a change are omitted.
   repeated EffectiveVocabPoint effective_vocab_history = 6;
@@ -107,10 +108,6 @@ message VocabStats {
   double video_seconds = 7;
   // Estimated active seconds spent in practice sessions.
   double practice_seconds = 8;
-  // Completed vocabulary checks for this course, and when the latest finished
-  // (RFC3339; empty when there is none).
-  int32  probe_count        = 9;
-  string last_probe_at      = 10;
 }
 
 message EffectiveVocabPoint {
@@ -386,98 +383,6 @@ message GetProductionAttemptRequest {
 
 message GetProductionAttemptResponse {
   ProductionAttempt attempt = 1;
-}
-
-// ProbeItem is one item in a vocab probe batch (see StartVocabProbe): a
-// lemma or a generated pseudoword, shown to the user as a fast Yes/No
-// "do you know this" tap rather than a multiple-choice question. The
-// client doesn't know (and shouldn't display) which type it is -- that
-// would defeat the point of mixing pseudowords in to catch overclaiming.
-message ProbeItem {
-  string item_type = 1; // "word" | "pseudoword"
-  string form       = 2; // the lemma or pseudoword surface form to show
-  string item_id    = 3; // opaque, session-bound id required at submission
-  // Shown only once the item is answered (the assessment's "previous word"
-  // strip). Empty for pseudowords. They add no leak beyond item_type, which
-  // already tells a network-tab reader which items are real.
-  string pos        = 4; // canonical POS of the lemma's primary lexeme, e.g. "NOUN"
-  string definition = 5; // short gloss in the learner's target language; empty if none yet
-}
-
-message StartVocabProbeRequest {
-  string language   = 1;
-  int32  batch_size = 2; // defaults server-side (vocab.DefaultProbeBatchSize) if 0
-}
-
-message StartVocabProbeResponse {
-  string             session_id = 1;
-  repeated ProbeItem items      = 2;
-  int32              total_rounds = 3; // vocab.ProbeTotalRounds, for the "round N of M" label
-}
-
-message ProbeResponseItem {
-  string item_id = 1; // echoes ProbeItem.item_id
-  bool   known   = 2; // the user's self-report
-}
-
-// VocabAbility is the fitted Rasch ability estimate (see
-// internal/vocab/irt): a range, not a single misleadingly precise number
-// -- estimated_rank_low/high come from theta's confidence interval.
-message VocabAbility {
-  double theta               = 1;
-  double theta_se            = 2;
-  int32  estimated_rank      = 3;
-  int32  estimated_rank_low  = 4;
-  int32  estimated_rank_high = 5;
-  // 0-1 share of the prior's uncertainty that the evidence has removed:
-  // 1 - theta_se / vocab.ProbePrecisionBaselineSE, clamped. Rendered as a
-  // percentage on the dashboard card and the assessment recap.
-  double precision           = 6;
-}
-
-message SubmitVocabProbeRequest {
-  string                      language   = 1;
-  string                      session_id = 2;
-  repeated ProbeResponseItem  responses  = 3;
-}
-
-// SubmitVocabProbeResponse is either an interim result (next_round_items
-// set, everything else empty) or a final result (ability/newly_known_words
-// set, next_round_items empty) -- see internal/vocab/probe.go's multi-round
-// design. A client should keep answering and resubmitting with the same
-// session_id while next_round_items is non-empty.
-message SubmitVocabProbeResponse {
-  VocabAbility ability           = 1;
-  int32        newly_known_words = 2; // count bulk-seeded this round, for recap UI
-  // Set only when this submission completed a non-final round: the next
-  // round's items, to answer and submit with the same session_id. Empty
-  // once the session is finalized.
-  repeated ProbeItem next_round_items = 3;
-}
-
-// EstimateVocabProbe returns a live, never-persisted ability estimate for the
-// answers given so far in the session's current round (plus any earlier
-// rounds already recorded). It exists for the assessment's fill meter and has
-// no effect on the session: SubmitVocabProbe stays the only write path.
-// responses may be empty, which returns the prior.
-message EstimateVocabProbeRequest {
-  string                      language   = 1;
-  string                      session_id = 2;
-  repeated ProbeResponseItem  responses  = 3; // current round only
-}
-
-message EstimateVocabProbeResponse {
-  VocabAbility ability     = 1;
-  int32        fake_claims = 2; // pseudowords marked known so far this session
-}
-
-message GetVocabAbilityRequest {
-  string language = 1;
-}
-
-message GetVocabAbilityResponse {
-  VocabAbility ability      = 1;
-  bool         has_estimate = 2;
 }
 
 // WordContextRef is one place a saved word was met, for the word page's
@@ -995,10 +900,6 @@ service VocabService {
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse) {}
   rpc SubmitProduction(SubmitProductionRequest) returns (SubmitProductionResponse) {}
   rpc GetProductionAttempt(GetProductionAttemptRequest) returns (GetProductionAttemptResponse) {}
-  rpc StartVocabProbe(StartVocabProbeRequest) returns (StartVocabProbeResponse) {}
-  rpc SubmitVocabProbe(SubmitVocabProbeRequest) returns (SubmitVocabProbeResponse) {}
-  rpc EstimateVocabProbe(EstimateVocabProbeRequest) returns (EstimateVocabProbeResponse) {}
-  rpc GetVocabAbility(GetVocabAbilityRequest) returns (GetVocabAbilityResponse) {}
   rpc GetVocabStats(GetVocabStatsRequest) returns (GetVocabStatsResponse) {}
   rpc GetReviewForecast(GetReviewForecastRequest) returns (GetReviewForecastResponse) {}
   rpc GetWordDetail(GetWordDetailRequest) returns (GetWordDetailResponse) {}

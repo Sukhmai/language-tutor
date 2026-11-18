@@ -26,6 +26,13 @@ import re
 
 import spacy
 
+import sys
+
+# Shared with analyzer/scripts (the repo is mounted whole when these run in the
+# analyzer image).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analyzer" / "scripts"))
+from sense_pointers import is_pointer_gloss, order_senses, resolve_pointers  # noqa: E402
+
 from build_english_reference import download_source, POS_MAP, POS_FOLD, SKIP_POS, SKIP_TAGS
 
 
@@ -301,11 +308,17 @@ def build_senses(output: Path, edition: str, sources: tuple[str, ...]) -> dict[s
             ]
             preferred_pos[lemma] = pos
         by_lemma: dict[str, list[str]] = defaultdict(list)
+        # Same-meaning pointers inherit their target's senses, pointer glosses ("alternative form of …") rank last and never make
+        # a POS the primary when another POS has a real rank-1 sense.
+        resolve_pointers(senses[language], edition)
+        for key in senses[language]:
+            senses[language][key] = order_senses(senses[language][key], edition)
         for lemma, pos in senses[language]:
             by_lemma[lemma].append(pos)
         primary = {
             lemma: preferred_pos.get(lemma) or min(
-                poses, key=lambda pos: (-shares[language].get(lemma, {}).get(pos, 0), pos)
+                [pos for pos in poses if not is_pointer_gloss(senses[language][(lemma, pos)][0], edition)] or poses,
+                key=lambda pos: (-shares[language].get(lemma, {}).get(pos, 0), pos),
             )
             for lemma, poses in by_lemma.items()
         }

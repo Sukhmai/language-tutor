@@ -84,12 +84,33 @@ func DifficultyWeight(skill string) float64 {
 	}
 }
 
+// Evidence sources: which product or surface produced an evidence_events row.
+// Every product that records learner evidence names itself with one of these
+// (add a constant here when a new product starts writing evidence); see
+// docs/learner-state-platform.md.
+const (
+	SourceScheduledReview = "scheduled_review"
+	SourceVideoPractice   = "video_practice"
+	SourceFreeComposition = "free_composition"
+	SourcePassiveText     = "passive_text"
+	SourceStorm           = "storm"
+)
+
+// KnownSkill reports whether skill is one the composite understands.
+func KnownSkill(skill string) bool {
+	switch skill {
+	case SkillMeaningRecognition, SkillCuedRecall, SkillProduction, SkillLegacyTypedRecognition:
+		return true
+	}
+	return false
+}
+
 // SourceWeight maps evidence provenance to strength. It is deliberately not
 // about task difficulty -- that lives in DifficultyWeight. A passive text
 // encounter is much weaker evidence than a deliberate scheduled answer.
 func SourceWeight(source string) float64 {
 	switch source {
-	case "passive_text":
+	case SourcePassiveText:
 		return 0.1
 	default:
 		return 1.0

@@ -37,7 +37,6 @@ describe('classifyCookieless', () => {
 		expect(classify('GET', '/submit')).toBe('guest');
 		expect(classify('GET', '/practice/video/123')).toBe('guest');
 		expect(classify('GET', '/vocab')).toBe('guest');
-		expect(classify('GET', '/assessment')).toBe('guest');
 		expect(classify('PUT', '/api/native-language')).toBe('guest');
 	});
 
